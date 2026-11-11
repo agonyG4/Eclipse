@@ -1,6 +1,7 @@
 #include "platform/wayland/HiddenSurfaceRelease.hpp"
 
 #include <QQuickWindow>
+#include <QSurfaceFormat>
 #include <QTimer>
 
 namespace AstreaHiddenSurface {
@@ -29,6 +30,16 @@ void releaseWhileHidden(QQuickWindow *window, std::chrono::milliseconds grace)
     });
     if (!window->isVisible())
         timer->start();
+}
+
+void useColorOnlyFramebuffer(QQuickWindow *window)
+{
+    if (!window || !qEnvironmentVariableIsSet("QSG_NO_DEPTH_BUFFER"))
+        return;
+    QSurfaceFormat format = window->requestedFormat();
+    format.setDepthBufferSize(0);
+    format.setStencilBufferSize(0);
+    window->setFormat(format);
 }
 
 } // namespace AstreaHiddenSurface

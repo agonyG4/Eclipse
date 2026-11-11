@@ -15,4 +15,10 @@ namespace AstreaHiddenSurface {
 // the same layer surface; showing again within `grace` costs nothing.
 void releaseWhileHidden(QQuickWindow *window, std::chrono::milliseconds grace);
 
+// Requests a colour-only framebuffer (no depth, no stencil) for a surface
+// whose content never needs them: no non-rectangular clips, and the process
+// runs with QSG_NO_DEPTH_BUFFER. Saves ~8 MiB per output-sized surface.
+// Must run before the native window is created.
+void useColorOnlyFramebuffer(QQuickWindow *window);
+
 } // namespace AstreaHiddenSurface

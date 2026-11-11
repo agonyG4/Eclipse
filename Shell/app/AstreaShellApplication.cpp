@@ -351,6 +351,8 @@ bool AstreaShellApplication::initializeQml()
     m_dockWindowPreviewInputRegion->setWindow(m_dockWindowPreviewWindow);
     // Both are output-sized and hidden unless the pointer is on the Dock;
     // kept mapped they hold ~30 MiB of VRAM each while invisible.
+    AstreaHiddenSurface::useColorOnlyFramebuffer(m_dockTooltipWindow);
+    AstreaHiddenSurface::useColorOnlyFramebuffer(m_dockWindowPreviewWindow);
     AstreaHiddenSurface::releaseWhileHidden(m_dockTooltipWindow, std::chrono::seconds(3));
     AstreaHiddenSurface::releaseWhileHidden(m_dockWindowPreviewWindow, std::chrono::seconds(3));
 

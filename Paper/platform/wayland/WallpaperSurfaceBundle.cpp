@@ -2,6 +2,7 @@
 
 #include "core/WallpaperService.hpp"
 #include "WallpaperSurfacePolicy.hpp"
+#include "platform/wayland/HiddenSurfaceRelease.hpp"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -96,6 +97,8 @@ bool WallpaperSurfaceBundle::initialize(QString *errorOut)
     }
     QQmlEngine::setObjectOwnership(quickWindow, QQmlEngine::CppOwnership);
     quickWindow->setScreen(m_screen.data());
+    // One opaque image: no depth or stencil needed.
+    AstreaHiddenSurface::useColorOnlyFramebuffer(quickWindow);
     quickWindow->setFlag(Qt::WindowTransparentForInput, m_desktopInteraction.isNull());
     quickWindow->setFlag(Qt::WindowDoesNotAcceptFocus, true);
     quickWindow->setVisible(false);

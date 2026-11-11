@@ -30,4 +30,8 @@ public:
     static bool configure(QQuickWindow *window, const AstreaLayerShellConfig &config,
                           QString *errorOut = nullptr);
     static bool compiled();
+    // Updates the margins of an already configured layer surface. Margins are
+    // pending layer state, applied with the surface's next buffer commit.
+    static bool setMargins(QQuickWindow *window, const QMargins &margins,
+                           QString *errorOut = nullptr);
 };

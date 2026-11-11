@@ -43,6 +43,10 @@ public:
 
     int run();
 
+private slots:
+    // Follows the QML surfaceOrigin of the bubble-sized Dock tooltip.
+    void syncDockTooltipOrigin();
+
 private:
     bool initializeRuntime();
     void scheduleHeapTrim(std::chrono::milliseconds delay);

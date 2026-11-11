@@ -4,6 +4,7 @@
 #include "dock/DockConfig.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 
+#include <QPoint>
 #include <QString>
 #include <QtGlobal>
 
@@ -33,6 +34,8 @@ public:
     // Publish the compositor's logical output geometry to the Dock root. The
     // Dock window itself remains content-sized; its context-menu anchor math
     // consumes these output-local dimensions.
+    static bool setTooltipOrigin(QQuickWindow *window, const QPoint &origin,
+                                 QString *errorOut = nullptr);
     static bool setOutputGeometry(QQuickWindow *window, QScreen *screen,
                                   QString *errorOut = nullptr);
     static bool updateExclusiveZone(QQuickWindow *window, int exclusiveZoneHeight,

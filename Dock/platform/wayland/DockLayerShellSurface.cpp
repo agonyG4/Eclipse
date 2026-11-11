@@ -69,10 +69,10 @@ AstreaLayerShellConfig DockLayerShellSurface::tooltipConfigurationFor(QScreen *s
     layerConfig.scope = QStringLiteral("astrea-dock-tooltip");
     layerConfig.layer = AstreaLayerShellConfig::Layer::Top;
     layerConfig.keyboardInteractivity = AstreaLayerShellConfig::KeyboardInteractivity::None;
+    // Bubble-sized surface placed by its top-left margins (setTooltipOrigin),
+    // in output coordinates: exclusive zone -1 ignores other reservations.
     layerConfig.anchorTop = true;
-    layerConfig.anchorBottom = true;
     layerConfig.anchorLeft = true;
-    layerConfig.anchorRight = true;
     layerConfig.exclusiveZone = -1;
     layerConfig.screen = screen;
     return layerConfig;
@@ -80,8 +80,11 @@ AstreaLayerShellConfig DockLayerShellSurface::tooltipConfigurationFor(QScreen *s
 
 AstreaLayerShellConfig DockLayerShellSurface::windowPreviewConfigurationFor(QScreen *screen)
 {
+    // Output-sized: the preview dims the whole output behind it.
     AstreaLayerShellConfig layerConfig = tooltipConfigurationFor(screen);
     layerConfig.scope = QStringLiteral("astrea-dock-window-preview");
+    layerConfig.anchorBottom = true;
+    layerConfig.anchorRight = true;
     return layerConfig;
 }
 
@@ -100,6 +103,13 @@ bool DockLayerShellSurface::configureWindowPreview(QQuickWindow *window, QScreen
         return false;
     return AstreaLayerShellHelper::configure(window,
                                               windowPreviewConfigurationFor(screen), errorOut);
+}
+
+bool DockLayerShellSurface::setTooltipOrigin(QQuickWindow *window, const QPoint &origin,
+                                             QString *errorOut)
+{
+    return AstreaLayerShellHelper::setMargins(
+        window, QMargins(qMax(0, origin.x()), qMax(0, origin.y()), 0, 0), errorOut);
 }
 
 bool DockLayerShellSurface::setOutputGeometry(QQuickWindow *window, QScreen *screen,

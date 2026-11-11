@@ -198,3 +198,27 @@ bool AstreaLayerShellHelper::compiled()
     return false;
 #endif
 }
+
+bool AstreaLayerShellHelper::setMargins(QQuickWindow *window, const QMargins &margins,
+                                        QString *errorOut)
+{
+    if (!window) {
+        setError(errorOut, QStringLiteral("Null window"));
+        return false;
+    }
+#if defined(ASTREA_HAVE_LAYER_SHELL_QT) && ASTREA_HAVE_LAYER_SHELL_QT
+    auto *layerWindow = LayerShellQt::Window::get(window);
+    if (!layerWindow) {
+        setError(errorOut, QStringLiteral("Failed to create LayerShellQt::Window"));
+        return false;
+    }
+    if (layerWindow->margins() != margins)
+        layerWindow->setMargins(margins);
+    return true;
+#else
+    Q_UNUSED(margins);
+    setError(errorOut, QStringLiteral(
+                        "LayerShellQt is disabled; Layer Shell margins cannot be set"));
+    return false;
+#endif
+}

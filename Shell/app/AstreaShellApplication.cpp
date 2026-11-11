@@ -351,6 +351,8 @@ bool AstreaShellApplication::initializeQml()
     m_dockWindowPreviewInputRegion->setWindow(m_dockWindowPreviewWindow);
     // Both are output-sized and hidden unless the pointer is on the Dock;
     // kept mapped they hold ~30 MiB of VRAM each while invisible.
+    connect(m_dockTooltipWindow, SIGNAL(surfaceOriginChanged()),
+            this, SLOT(syncDockTooltipOrigin()));
     AstreaHiddenSurface::useColorOnlyFramebuffer(m_dockTooltipWindow);
     AstreaHiddenSurface::useColorOnlyFramebuffer(m_dockWindowPreviewWindow);
     AstreaHiddenSurface::releaseWhileHidden(m_dockTooltipWindow, std::chrono::seconds(3));
@@ -603,7 +605,18 @@ bool AstreaShellApplication::configureDockSurface()
             [this](const QRect &) { updateDockOutputGeometry(); });
     }
     m_dockLayerConfigurationRequested = true;
+    syncDockTooltipOrigin();
     return true;
+}
+
+void AstreaShellApplication::syncDockTooltipOrigin()
+{
+    if (!m_dockTooltipWindow)
+        return;
+    QString error;
+    const QPoint origin = m_dockTooltipWindow->property("surfaceOrigin").toPointF().toPoint();
+    if (!DockLayerShellSurface::setTooltipOrigin(m_dockTooltipWindow, origin, &error))
+        qWarning("Astrea shell Dock tooltip placement failed: %s", qPrintable(error));
 }
 
 void AstreaShellApplication::updateDockExclusiveZone()

@@ -3122,8 +3122,17 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
     window->setProperty("outputHeight", 1080);
     QTRY_COMPARE_WITH_TIMEOUT(panel->property("outputWidth").toInt(), 1920, 1000);
     QTRY_COMPARE_WITH_TIMEOUT(panel->property("outputHeight").toInt(), 1080, 1000);
-    QTRY_COMPARE_WITH_TIMEOUT(tooltipWindow->width(), 1920, 1000);
-    QTRY_COMPARE_WITH_TIMEOUT(tooltipWindow->height(), 1080, 1000);
+    // The tooltip surface is bubble-sized, not output-sized; its content is
+    // laid out in output coordinates inside dockTooltipContent.
+    auto *tooltipContent = tooltipWindow->findChild<QQuickItem *>(
+        QStringLiteral("dockTooltipContent"));
+    QVERIFY(tooltipContent);
+    QTRY_COMPARE_WITH_TIMEOUT(tooltipWindow->width(),
+                              tooltipWindow->property("surfaceWidth").toInt(), 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(tooltipWindow->height(),
+                              tooltipWindow->property("surfaceHeight").toInt(), 1000);
+    QVERIFY(tooltipWindow->width() < 600);
+    QVERIFY(tooltipWindow->height() < 150);
     QVERIFY(tooltipWindow->flags().testFlag(Qt::WindowTransparentForInput));
     QVERIFY(tooltipWindow->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
     QVERIFY(!tooltipWindow->isVisible());
@@ -3219,7 +3228,10 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
         QVERIFY(!resolved.isEmpty());
         QVERIFY(resolved.size() <= 96);
         const QRect currentCardRect = tooltipWindow->property("cardRect").toRect();
-        QVERIFY(backdropContains(resolved, currentCardRect.center()));
+        // Resolved regions are surface-local; the card rect is in output space.
+        const QPoint surfaceOrigin =
+            tooltipWindow->property("surfaceOrigin").toPointF().toPoint();
+        QVERIFY(backdropContains(resolved, currentCardRect.center() - surfaceOrigin));
 
         const qreal bodyX = tooltipBubble->property("bodyX").toReal();
         const qreal bodyY = tooltipBubble->property("bodyY").toReal();
@@ -3233,7 +3245,14 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
         const qreal renderPadding = tooltipBubble->property("renderPadding").toReal();
         QVERIFY(renderPadding > tooltipStroke->property("strokeWidth").toReal() / 2.0);
         const QRectF bodyRect = tooltipBubble->mapRectToItem(
-            tooltipWindow->contentItem(), QRectF(bodyX, bodyY, cardWidth, bodyHeight));
+            tooltipContent, QRectF(bodyX, bodyY, cardWidth, bodyHeight));
+        // The whole bubble, shadow room included, lies inside the surface.
+        const QRectF surfaceBubble = tooltipBubble->mapRectToItem(
+            tooltipWindow->contentItem(),
+            QRectF(0, 0, tooltipBubble->width(), tooltipBubble->height()));
+        QVERIFY(surfaceBubble.left() >= 0 && surfaceBubble.top() >= 0);
+        QVERIFY(surfaceBubble.right() <= tooltipWindow->width());
+        QVERIFY(surfaceBubble.bottom() <= tooltipWindow->height());
         QVERIFY(qAbs(bodyRect.x() - currentCardRect.x()) < 0.01);
         QVERIFY(qAbs(bodyRect.y() - currentCardRect.y()) < 0.01);
         QVERIFY(qAbs(bodyRect.width() - currentCardRect.width()) < 0.01);
@@ -3252,8 +3271,7 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
         QVERIFY(tooltipBubble->height() - pathBottom
                 > tooltipStroke->property("strokeWidth").toReal() / 2.0);
 
-        const QPointF outputTip = tooltipBubble->mapToItem(
-            tooltipWindow->contentItem(), localTailTip);
+        const QPointF outputTip = tooltipBubble->mapToItem(tooltipContent, localTailTip);
         qreal expectedGap = 0.0;
         if (edge == QStringLiteral("bottom")) {
             QVERIFY(qAbs(outputTip.x() - (currentCardRect.x() + center)) < 0.01);
@@ -3272,13 +3290,14 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
 
         const auto resolvedAnalytic = effectRegions.constFirst()->resolvedAnalyticCoverage();
         QVERIFY(resolvedAnalytic.has_value());
-        QCOMPARE(resolvedAnalytic->roundedRect->rect, bodyRect);
+        QCOMPARE(resolvedAnalytic->roundedRect->rect, bodyRect.translated(-surfaceOrigin));
         QCOMPARE(resolvedAnalytic->roundedRect->radius, qreal(17.0));
         QCOMPARE(resolvedAnalytic->triangle->a, tooltipBubble->mapToItem(
                      tooltipWindow->contentItem(), tailBaseA));
         QCOMPARE(resolvedAnalytic->triangle->b, tooltipBubble->mapToItem(
                      tooltipWindow->contentItem(), tailBaseB));
-        QCOMPARE(resolvedAnalytic->triangle->c, outputTip);
+        QCOMPARE(resolvedAnalytic->triangle->c,
+                 tooltipBubble->mapToItem(tooltipWindow->contentItem(), localTailTip));
         const auto analyticWork = effectRegions.constFirst()->resolvedAnalyticWorkRegion();
         QCOMPARE(analyticWork.size(), 1);
         const QRectF triangleBounds(
@@ -3498,7 +3517,8 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
     const qreal soberBodyY = tooltipBubble->property("bodyY").toReal();
     const qreal soberBodyHeight = tooltipBubble->property("bodyHeight").toReal();
     const QPointF soberLocalTip = tooltipBubble->property("tailTip").toPointF();
-    const QPointF soberTip = tooltipBubble->mapToItem(
+    const QPointF soberTip = tooltipBubble->mapToItem(tooltipContent, soberLocalTip);
+    const QPointF soberSurfaceTip = tooltipBubble->mapToItem(
         tooltipWindow->contentItem(), soberLocalTip);
     QCOMPARE(soberAnchor.top() - soberTip.y(), qreal(3.0));
 
@@ -3513,7 +3533,7 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
     QVERIFY(soberCoverage.has_value());
     QCOMPARE(soberCoverage->roundedRect->rect.size(), QSizeF(72.0, 34.0));
     QCOMPARE(soberCoverage->roundedRect->radius, qreal(17.0));
-    QCOMPARE(soberCoverage->triangle->c, soberTip);
+    QCOMPARE(soberCoverage->triangle->c, soberSurfaceTip);
     const auto soberWorkRegion = effectRegions.constFirst()->resolvedAnalyticWorkRegion();
     QCOMPARE(soberWorkRegion.size(), 1);
     QCOMPARE(soberWorkRegion.constFirst().size(), QSize(76, 46));
@@ -3656,7 +3676,7 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
     const qreal longNameBodyX = tooltipBubble->property("bodyX").toReal();
     const qreal longNameBodyY = tooltipBubble->property("bodyY").toReal();
     const QPointF longNameTip = tooltipBubble->mapToItem(
-        tooltipWindow->contentItem(),
+        tooltipContent,
         QPointF(longNameBodyX + tooltipBubble->property("pointerCenter").toReal(),
                 longNameBodyY + tooltipBubble->property("bodyHeight").toReal()
                     + tooltipBubble->property("pointerDepth").toReal()));
@@ -3676,7 +3696,9 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
                  tooltipText->property("elide").toInt())),
              QStringLiteral("ElideRight"));
     tooltipWindow->setProperty("outputWidth", 1920);
-    QTRY_COMPARE_WITH_TIMEOUT(tooltipWindow->width(), 1920, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(tooltipWindow->width(),
+                              tooltipWindow->property("surfaceWidth").toInt(), 1000);
+    QVERIFY(tooltipWindow->width() < 1920);
 
     struct TooltipMaterialExpectation {
         int themeMode;

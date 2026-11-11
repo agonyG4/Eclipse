@@ -20,7 +20,7 @@ private slots:
     void runtimePlacementUsesPhysicalEdgeMargins();
     void placementSnapshotSelectsItsOwnAnchor();
     void explicitOutputGeometryDoesNotDependOnWindowScreen();
-    void tooltipSurfaceIgnoresExclusiveZonesOnFullOutputPassiveTopLayer();
+    void tooltipSurfaceIsTopLeftPlacedPassiveTopLayer();
     void windowPreviewUsesDedicatedInteractiveFullOutputLayer();
 };
 
@@ -190,18 +190,19 @@ void DockLayerShellSurfaceTest::explicitOutputGeometryDoesNotDependOnWindowScree
     delete window;
 }
 
-void DockLayerShellSurfaceTest::tooltipSurfaceIgnoresExclusiveZonesOnFullOutputPassiveTopLayer()
+void DockLayerShellSurfaceTest::tooltipSurfaceIsTopLeftPlacedPassiveTopLayer()
 {
     const AstreaLayerShellConfig layer = DockLayerShellSurface::tooltipConfigurationFor();
     QCOMPARE(layer.scope, QStringLiteral("astrea-dock-tooltip"));
     QCOMPARE(layer.layer, AstreaLayerShellConfig::Layer::Top);
     QCOMPARE(layer.keyboardInteractivity,
              AstreaLayerShellConfig::KeyboardInteractivity::None);
+    // Bubble-sized and placed by top/left margins in output coordinates.
     QCOMPARE(layer.exclusiveZone, -1);
     QVERIFY(layer.anchorTop);
-    QVERIFY(layer.anchorBottom);
+    QVERIFY(!layer.anchorBottom);
     QVERIFY(layer.anchorLeft);
-    QVERIFY(layer.anchorRight);
+    QVERIFY(!layer.anchorRight);
 }
 
 void DockLayerShellSurfaceTest::windowPreviewUsesDedicatedInteractiveFullOutputLayer()

@@ -1,5 +1,9 @@
 #pragma once
 
+#include <chrono>
+
+class QTimer;
+
 #include "platform/ipc/ShellIpcServer.hpp"
 
 #include <QObject>
@@ -41,6 +45,7 @@ public:
 
 private:
     bool initializeRuntime();
+    void scheduleHeapTrim(std::chrono::milliseconds delay);
     bool listenForCommands();
     bool initializeQml();
     bool loadSurface(const QUrl &url, QQuickWindow **windowOut);
@@ -72,6 +77,7 @@ private:
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotOverlaySlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotThumbnailSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotPreviewSlot;
+    QTimer *m_heapTrimTimer = nullptr;
     QPointer<QQuickWindow> m_dockWindow;
     QPointer<QQuickWindow> m_dockTooltipWindow;
     QPointer<QQuickWindow> m_dockWindowPreviewWindow;

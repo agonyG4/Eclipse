@@ -58,6 +58,10 @@
 #include <QVariantMap>
 #include <QWindow>
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 namespace {
 
 constexpr QLatin1StringView kIpcName("astrea-shell-v1");
@@ -133,7 +137,30 @@ int AstreaShellApplication::run()
     m_runtime->start();
     m_fontconfigDpiSync = std::make_unique<Astrea::FontconfigDpiSync>();
     m_fontconfigDpiSync->start();
+    scheduleHeapTrim(std::chrono::seconds(15));
     return m_application.exec();
+}
+
+void AstreaShellApplication::scheduleHeapTrim(std::chrono::milliseconds delay)
+{
+#if defined(__GLIBC__)
+    // Startup (catalog, icons, QML compilation, driver init) peaks far above
+    // the steady state, and glibc keeps the freed pages in its arenas; they
+    // end up in swap instead of going back to the kernel. Hand them back.
+    // One pending trim at a time; a later request restarts the wait so a burst
+    // of teardown is trimmed once, after it settles.
+    if (!m_heapTrimTimer) {
+        m_heapTrimTimer = new QTimer(this);
+        m_heapTrimTimer->setSingleShot(true);
+        connect(m_heapTrimTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
+    }
+    m_heapTrimTimer->start(qMax(delay, m_heapTrimTimer->isActive()
+                                           ? std::chrono::milliseconds(
+                                                 m_heapTrimTimer->remainingTime())
+                                           : std::chrono::milliseconds(0)));
+#else
+    Q_UNUSED(delay);
+#endif
 }
 
 bool AstreaShellApplication::initializeRuntime()
@@ -252,6 +279,15 @@ bool AstreaShellApplication::initializeQml()
         QStringLiteral("screenshotThumbnail"));
     m_screenshotPreviewSlot = std::make_unique<TransientQmlWindowSlot>(
         QStringLiteral("screenshotPreview"));
+    // Tearing down a transient surface (Spotlight, Alt-Tab, screenshot UI)
+    // frees its QML tree and scene graph; return that memory too.
+    for (TransientQmlWindowSlot *slot : {m_altTabSlot.get(), m_spotlightSlot.get(),
+                                         m_screenshotOverlaySlot.get(),
+                                         m_screenshotThumbnailSlot.get(),
+                                         m_screenshotPreviewSlot.get()}) {
+        connect(slot, &TransientQmlWindowSlot::windowDestroyed, this,
+                [this] { scheduleHeapTrim(std::chrono::seconds(2)); });
+    }
 
     connect(m_runtime->altTabController(), &AltTabController::surfaceVisibleChanged,
             this, &AstreaShellApplication::syncAltTabSurface, Qt::DirectConnection);

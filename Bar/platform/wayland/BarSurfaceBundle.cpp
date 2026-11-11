@@ -6,6 +6,7 @@
 #include "core/BarPopupController.hpp"
 #include "platform/wayland/BarSurfacePolicy.hpp"
 #include "core/WorkspaceModel.hpp"
+#include "platform/wayland/HiddenSurfaceRelease.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 #include "system/audio/AudioService.hpp"
 #include "system/network/NetworkService.hpp"
@@ -120,6 +121,8 @@ bool BarSurfaceBundle::initialize(QString *errorOut)
             return false;
         }
     }
+    // The tray tooltip is hidden almost always; do not keep its swapchain.
+    AstreaHiddenSurface::releaseWhileHidden(m_tooltipWindow, std::chrono::seconds(3));
     m_layerConfigurationRequested = true;
     updateForScreen();
     return true;

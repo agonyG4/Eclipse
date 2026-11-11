@@ -22,6 +22,7 @@
 #include "Paper/platform/wayland/WallpaperSurfaceManager.hpp"
 #include "platform/ipc/ShellIpcServer.hpp"
 #include "runtime/ShellRuntime.hpp"
+#include "platform/wayland/HiddenSurfaceRelease.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 #include "platform/wayland/TransientQmlWindowSlot.hpp"
 #include "icons/AstreaIconProvider.hpp"
@@ -312,6 +313,10 @@ bool AstreaShellApplication::initializeQml()
     }
     m_dockInputRegion->setWindow(m_dockWindow);
     m_dockWindowPreviewInputRegion->setWindow(m_dockWindowPreviewWindow);
+    // Both are output-sized and hidden unless the pointer is on the Dock;
+    // kept mapped they hold ~30 MiB of VRAM each while invisible.
+    AstreaHiddenSurface::releaseWhileHidden(m_dockTooltipWindow, std::chrono::seconds(3));
+    AstreaHiddenSurface::releaseWhileHidden(m_dockWindowPreviewWindow, std::chrono::seconds(3));
 
     if (!configureSurfaces())
         return false;

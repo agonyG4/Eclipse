@@ -268,6 +268,8 @@ target_link_libraries(astrea-shared-system INTERFACE
 add_library(astrea-shared-layer-shell STATIC
     platform/wayland/LayerShellHelper.cpp
     platform/wayland/LayerShellHelper.hpp
+    platform/wayland/HiddenSurfaceRelease.cpp
+    platform/wayland/HiddenSurfaceRelease.hpp
     platform/wayland/TransientQmlWindowSlot.cpp
     platform/wayland/TransientQmlWindowSlot.hpp
 )
@@ -900,6 +902,21 @@ if(BUILD_TESTING AND ASTREA_SHARED_BUILD_TESTS AND ASTREA_BUILD_TESTS)
     )
     astrea_shared_enable_sanitizers(transient-qml-window-slot-test)
     add_test(NAME transient-qml-window-slot-test COMMAND transient-qml-window-slot-test)
+
+    add_executable(hidden-surface-release-test
+        tests/HiddenSurfaceReleaseTest.cpp
+    )
+    target_include_directories(hidden-surface-release-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    target_link_libraries(hidden-surface-release-test PRIVATE
+        astrea-shared-layer-shell
+        Qt6::Test
+    )
+    astrea_shared_enable_sanitizers(hidden-surface-release-test)
+    add_test(NAME hidden-surface-release-test COMMAND hidden-surface-release-test)
+    set_tests_properties(hidden-surface-release-test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(rounded-effect-region-test
         tests/RoundedEffectRegionTest.cpp

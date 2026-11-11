@@ -47,6 +47,25 @@ public:
     WallpaperDescriptor effective;
 };
 
+class DesktopInteractionRecorder final : public QObject
+{
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE bool presentDesktop(int x, int y, const QString &outputKey)
+    {
+        calls.append({x, y, outputKey});
+        return true;
+    }
+
+    struct Call {
+        int x;
+        int y;
+        QString outputKey;
+    };
+    QList<Call> calls;
+};
+
 class WallpaperSurfaceManagerTest final : public QObject
 {
     Q_OBJECT
@@ -55,6 +74,7 @@ private slots:
     void createsOneBackgroundBundlePerCurrentScreen();
     void forwardsOnlyEffectiveWallpaperToBundles();
     void reloadsSameSourceForEachNewGeneration();
+    void desktopInteractionControlsInputAndDecodeSize();
 
 private:
     static QString writeImage(const QString &path, QColor color = Qt::red);
@@ -192,6 +212,48 @@ void WallpaperSurfaceManagerTest::reloadsSameSourceForEachNewGeneration()
     window->setProperty("wallpaperGeneration", 4);
     QTRY_COMPARE_WITH_TIMEOUT(window->property("visibleGeneration").toInt(), 4, 3000);
     QVERIFY(window->property("loadStartCount").toInt() >= initialStarts + 3);
+}
+
+void WallpaperSurfaceManagerTest::desktopInteractionControlsInputAndDecodeSize()
+{
+    QQmlApplicationEngine engine;
+    QQmlComponent component(&engine,
+                            QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Paper/qml/WallpaperSurface.qml")));
+    QVERIFY2(component.status() == QQmlComponent::Ready,
+             qPrintable(component.errorString()));
+
+    auto *plain = qobject_cast<QQuickWindow *>(component.createWithInitialProperties({
+        {QStringLiteral("outputWidth"), 1920},
+        {QStringLiteral("outputHeight"), 1080},
+    }));
+    QVERIFY(plain);
+    QScopedPointer<QQuickWindow> plainGuard(plain);
+    QVERIFY(plain->flags().testFlag(Qt::WindowTransparentForInput));
+    QCOMPARE(plain->property("decodeSize").toSizeF().toSize(), QSize(1920, 1080));
+    plain->setProperty("wallpaperFit", QStringLiteral("tile"));
+    QVERIFY(!plain->property("decodeSize").toSizeF().isValid()
+            || plain->property("decodeSize").toSizeF().width() < 0);
+
+    DesktopInteractionRecorder recorder;
+    auto *interactive = qobject_cast<QQuickWindow *>(component.createWithInitialProperties({
+        {QStringLiteral("outputWidth"), 200},
+        {QStringLiteral("outputHeight"), 100},
+        {QStringLiteral("outputKey"), QStringLiteral("DP-1")},
+        {QStringLiteral("desktopInteraction"), QVariant::fromValue<QObject *>(&recorder)},
+    }));
+    QVERIFY(interactive);
+    QScopedPointer<QQuickWindow> interactiveGuard(interactive);
+    QVERIFY(!interactive->flags().testFlag(Qt::WindowTransparentForInput));
+    interactive->resize(200, 100);
+    interactive->show();
+    QVERIFY(QTest::qWaitForWindowExposed(interactive));
+    QTest::mouseClick(interactive, Qt::RightButton, {}, QPoint(40, 30));
+    QTRY_COMPARE(recorder.calls.size(), 1);
+    QCOMPARE(recorder.calls.constFirst().x, 40);
+    QCOMPARE(recorder.calls.constFirst().y, 30);
+    QCOMPARE(recorder.calls.constFirst().outputKey, QStringLiteral("DP-1"));
+    QTest::mouseClick(interactive, Qt::LeftButton, {}, QPoint(40, 30));
+    QCOMPARE(recorder.calls.size(), 1);
 }
 
 QTEST_MAIN(WallpaperSurfaceManagerTest)

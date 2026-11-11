@@ -76,16 +76,18 @@ bool ContextMenuSurfaceBundle::initialize(QString *errorOut)
         {QStringLiteral("outputOriginX"), geometry.x()},
         {QStringLiteral("outputOriginY"), geometry.y()},
     };
-    m_desktopInteractionWindow = createSurface(
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/ContextMenu/qml/DesktopInteractionSurface.qml")),
-        commonProperties, errorOut);
-    if (!m_desktopInteractionWindow) {
-        destroySurfaces();
-        return false;
-    }
-    if (!configureSurface(m_desktopInteractionWindow, false, errorOut)) {
-        destroySurfaces();
-        return false;
+    if (m_desktopInteractionSurfaceEnabled) {
+        m_desktopInteractionWindow = createSurface(
+            QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/ContextMenu/qml/DesktopInteractionSurface.qml")),
+            commonProperties, errorOut);
+        if (!m_desktopInteractionWindow) {
+            destroySurfaces();
+            return false;
+        }
+        if (!configureSurface(m_desktopInteractionWindow, false, errorOut)) {
+            destroySurfaces();
+            return false;
+        }
     }
     m_layerConfigurationRequested = true;
     updateForScreen();

@@ -109,6 +109,7 @@ bool WallpaperSurfaceManager::addScreen(QScreen *screen, QString *errorOut)
         }
         return false;
     }
+    bundle->setDesktopInteraction(m_desktopInteraction.data());
     if (!bundle->initialize(errorOut)) {
         delete bundle;
         return false;

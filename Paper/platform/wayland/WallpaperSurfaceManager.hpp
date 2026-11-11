@@ -35,6 +35,8 @@ public:
     bool initialize(QString *errorOut = nullptr);
     void shutdown();
     int bundleCount() const { return m_bundles.size(); }
+    // Applies to bundles created after the call; set it before initialize().
+    void setDesktopInteraction(QObject *handler) { m_desktopInteraction = handler; }
 
 signals:
     void bundleCountChanged();
@@ -52,6 +54,7 @@ private:
     WallpaperService *m_service = nullptr;
     QHash<QScreen *, WallpaperSurfaceBundle *> m_bundles;
     BundleFactory m_bundleFactory;
+    QPointer<QObject> m_desktopInteraction;
     bool m_initialized = false;
 };
 

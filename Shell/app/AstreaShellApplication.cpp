@@ -345,6 +345,10 @@ bool AstreaShellApplication::initializeQml()
     m_contextMenuSurfaceManager = std::make_unique<ContextMenuSurfaceManager>(
         m_application, *m_engine, m_runtime->contextMenuController(), this,
         ContextMenuSurfaceManager::BundleFactory{}, m_runtime->statusNotifier());
+    // The wallpaper forwards desktop right-clicks (below), so the context menu
+    // does not need its own full-output input window: saves one output-sized
+    // swapchain (~29 MiB VRAM at 1080p) per head.
+    m_contextMenuSurfaceManager->setDesktopInteractionSurfaceEnabled(false);
     if (!m_contextMenuSurfaceManager->initialize(&contextMenuError)) {
         qCritical("Astrea shell Context Menu surface initialization failed: %s",
                   qPrintable(contextMenuError));
@@ -354,6 +358,7 @@ bool AstreaShellApplication::initializeQml()
     QString wallpaperError;
     m_wallpaperSurfaceManager = std::make_unique<Paper::WallpaperSurfaceManager>(
         m_application, *m_engine, m_runtime->wallpaperService(), this);
+    m_wallpaperSurfaceManager->setDesktopInteraction(m_runtime->contextMenuController());
     if (!m_wallpaperSurfaceManager->initialize(&wallpaperError)) {
         qCritical("Astrea shell Paper wallpaper surface initialization failed: %s",
                   qPrintable(wallpaperError));

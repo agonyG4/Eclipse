@@ -30,6 +30,12 @@ public:
     virtual void updateForScreen();
     virtual void destroySurface();
 
+    // Optional desktop pointer handler: when set before initialize(), the
+    // wallpaper accepts input and forwards right-clicks to
+    // handler->presentDesktop(x, y, outputKey). This lets the shell drop its
+    // separate full-output input surface (a whole extra swapchain).
+    void setDesktopInteraction(QObject *handler) { m_desktopInteraction = handler; }
+
     QScreen *screen() const { return m_screen.data(); }
     bool layerConfigured() const { return m_layerConfigured; }
     bool mapped() const { return m_mapped; }
@@ -42,6 +48,7 @@ private:
     QQmlApplicationEngine *m_engine = nullptr;
     WallpaperService *m_service = nullptr;
     QPointer<QQuickWindow> m_window;
+    QPointer<QObject> m_desktopInteraction;
     bool m_layerConfigured = false;
     bool m_mapped = false;
 };

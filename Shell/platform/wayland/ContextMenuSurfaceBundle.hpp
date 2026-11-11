@@ -37,6 +37,12 @@ public:
     int surfaceCount() const;
     virtual bool overlayMapped() const;
     QVariantMap overlayResidency() const { return m_overlaySlot.residencySnapshot(); }
+    // When another full-output surface (the wallpaper) forwards desktop
+    // right-clicks, skip the dedicated input window. Set before initialize().
+    void setDesktopInteractionSurfaceEnabled(bool enabled)
+    {
+        m_desktopInteractionSurfaceEnabled = enabled;
+    }
     bool layerConfigurationRequested() const { return m_layerConfigurationRequested; }
 
 signals:
@@ -62,4 +68,5 @@ private:
     TransientQmlWindowSlot m_overlaySlot;
     bool m_layerConfigurationRequested = false;
     bool m_mapped = false;
+    bool m_desktopInteractionSurfaceEnabled = true;
 };

@@ -79,6 +79,9 @@ bool WallpaperSurfaceBundle::initialize(QString *errorOut)
          static_cast<qulonglong>(m_service->snapshot().generation)},
         {QStringLiteral("outputWidth"), qMax(1, geometry.width())},
         {QStringLiteral("outputHeight"), qMax(1, geometry.height())},
+        {QStringLiteral("outputKey"), m_screen->name()},
+        {QStringLiteral("desktopInteraction"),
+         QVariant::fromValue(static_cast<QObject *>(m_desktopInteraction.data()))},
     };
     QObject *object = component.createWithInitialProperties(properties, m_engine->rootContext());
     auto *quickWindow = qobject_cast<QQuickWindow *>(object);
@@ -93,7 +96,7 @@ bool WallpaperSurfaceBundle::initialize(QString *errorOut)
     }
     QQmlEngine::setObjectOwnership(quickWindow, QQmlEngine::CppOwnership);
     quickWindow->setScreen(m_screen.data());
-    quickWindow->setFlag(Qt::WindowTransparentForInput, true);
+    quickWindow->setFlag(Qt::WindowTransparentForInput, m_desktopInteraction.isNull());
     quickWindow->setFlag(Qt::WindowDoesNotAcceptFocus, true);
     quickWindow->setVisible(false);
     quickWindow->resize(qMax(1, geometry.width()), qMax(1, geometry.height()));

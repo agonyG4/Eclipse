@@ -6,7 +6,13 @@ Window {
 
     color: "#10131a"
     visible: false
-    flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
+    flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+        | (desktopInteraction ? 0 : Qt.WindowTransparentForInput)
+
+    // Set by the shell: receives presentDesktop(x, y, outputKey) for
+    // right-clicks on the bare desktop. Null keeps the wallpaper input-transparent.
+    property var desktopInteraction: null
+    property string outputKey: ""
 
     property string wallpaperSource: ""
     property string wallpaperFit: "cover"
@@ -141,6 +147,19 @@ Window {
                 root.completeLoad(back, 1)
             else if (status === Image.Error)
                 root.failedLoad(back)
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: root.desktopInteraction !== null
+        acceptedButtons: Qt.RightButton
+        onPressed: function(mouse) {
+            if (mouse.button !== Qt.RightButton || !root.desktopInteraction)
+                return
+            root.desktopInteraction.presentDesktop(Math.round(mouse.x), Math.round(mouse.y),
+                                                   root.outputKey)
+            mouse.accepted = true
         }
     }
 

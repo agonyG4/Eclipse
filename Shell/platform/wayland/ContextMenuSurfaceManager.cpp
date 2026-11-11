@@ -160,6 +160,7 @@ bool ContextMenuSurfaceManager::addScreen(QScreen *screen, QString *errorOut)
             *errorOut = QStringLiteral("Context menu surface bundle factory returned null");
         return false;
     }
+    bundle->setDesktopInteractionSurfaceEnabled(m_desktopInteractionSurfaceEnabled);
     if (!bundle->initialize(errorOut)) {
         delete bundle;
         return false;

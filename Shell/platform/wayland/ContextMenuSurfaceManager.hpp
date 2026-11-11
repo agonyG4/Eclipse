@@ -40,6 +40,11 @@ public:
     bool overlayMapped() const;
     bool layerConfigurationRequested() const;
     QVariantMap overlayResidency() const;
+    // Applies to bundles created after the call; set it before initialize().
+    void setDesktopInteractionSurfaceEnabled(bool enabled)
+    {
+        m_desktopInteractionSurfaceEnabled = enabled;
+    }
 
 signals:
     void bundleCountChanged();
@@ -60,5 +65,6 @@ private:
     BundleFactory m_bundleFactory;
     bool m_initialized = false;
     bool m_stopped = false;
+    bool m_desktopInteractionSurfaceEnabled = true;
     bool m_lastOverlayMapped = false;
 };

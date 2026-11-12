@@ -113,7 +113,7 @@ void BarWaylandTest::reservePolicyUsesTransparentTopReservation()
 {
     const auto policy = BarSurfacePolicy::reserve();
     QCOMPARE(policy.scope, QStringLiteral("astrea-bar-reserve"));
-    QCOMPARE(policy.layer, AstreaLayerShellConfig::Layer::Top);
+    QCOMPARE(policy.layer, AstreaLayerShellConfig::Layer::Bottom);
     QCOMPARE(policy.keyboardInteractivity,
              AstreaLayerShellConfig::KeyboardInteractivity::None);
     QVERIFY(policy.anchorTop);

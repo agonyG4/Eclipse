@@ -18,6 +18,11 @@ AstreaLayerShellConfig baseConfig(const QString &scope)
 AstreaLayerShellConfig BarSurfacePolicy::reserve()
 {
     auto config = baseConfig(QStringLiteral("astrea-bar-reserve"));
+    // The reserve only holds the exclusive zone and draws nothing. Below
+    // windows it joins the compositor's shared shell backdrop; on the top
+    // layer it sits between windows and the blurred pills, so the pills fall
+    // back to a live capture that re-blurs whenever a window repaints nearby.
+    config.layer = AstreaLayerShellConfig::Layer::Bottom;
     config.anchorTop = true;
     config.anchorLeft = true;
     config.anchorRight = true;

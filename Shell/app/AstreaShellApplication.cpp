@@ -506,6 +506,8 @@ QJsonObject AstreaShellApplication::surfaceResidencyJson() const
     int visibleWindowCount = 0;
     qint64 livePixelArea = 0;
     qint64 hiddenPixelArea = 0;
+    int nativeWindowCount = 0;
+    qint64 hiddenNativePixelArea = 0;
     for (QWindow *nativeWindow : QGuiApplication::allWindows()) {
         auto *window = qobject_cast<QQuickWindow *>(nativeWindow);
         if (!window)
@@ -513,10 +515,16 @@ QJsonObject AstreaShellApplication::surfaceResidencyJson() const
         ++liveWindowCount;
         const qint64 area = qint64(qMax(0, window->width())) * qMax(0, window->height());
         livePixelArea += area;
-        if (window->isVisible())
+        const bool hasNativeSurface = window->handle() != nullptr;
+        if (hasNativeSurface)
+            ++nativeWindowCount;
+        if (window->isVisible()) {
             ++visibleWindowCount;
-        else
+        } else {
             hiddenPixelArea += area;
+            if (hasNativeSurface)
+                hiddenNativePixelArea += area;
+        }
     }
 
     const QVariantMap barPopup = m_barSurfaceManager
@@ -552,6 +560,8 @@ QJsonObject AstreaShellApplication::surfaceResidencyJson() const
         {QStringLiteral("hiddenWindowCount"), liveWindowCount - visibleWindowCount},
         {QStringLiteral("livePixelArea"), livePixelArea},
         {QStringLiteral("hiddenPixelArea"), hiddenPixelArea},
+        {QStringLiteral("nativeWindowCount"), nativeWindowCount},
+        {QStringLiteral("hiddenNativePixelArea"), hiddenNativePixelArea},
         {QStringLiteral("transientCreatedCount"), transientCreatedCount},
         {QStringLiteral("transientVisibleCount"), transientVisibleCount},
         {QStringLiteral("surfaces"), QJsonObject{

@@ -37,6 +37,7 @@ private slots:
     void menuLayoutValueAcceptsRootAndFullReplyShapes();
     void menuModelExposesNestedChildren();
     void serviceKeepsPassiveItemsAndHealthIsSafe();
+    void itemModelPreservesSnapshotAndQtNotifications();
     void testWatcherDeduplicatesAndRecoversAddresses();
     void localHostOwnershipExpires();
     void watcherAuthorityPrefersFreedesktopOnAliasConflict();
@@ -496,6 +497,63 @@ void StatusNotifierTest::serviceKeepsPassiveItemsAndHealthIsSafe()
                                             StatusNotifierItemModel::StatusRole).toString(),
              QStringLiteral("Passive"));
     QVERIFY(service.healthJson().contains(QStringLiteral("mode")));
+}
+
+void StatusNotifierTest::itemModelPreservesSnapshotAndQtNotifications()
+{
+    StatusNotifierItemModel model;
+    QSignalSpy inserted(&model, &QAbstractItemModel::rowsInserted);
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    QSignalSpy removed(&model, &StatusNotifierItemModel::itemRemoved);
+
+    ItemSnapshot snapshot;
+    snapshot.address = {QStringLiteral("org.example.Model"),
+                        QStringLiteral("/StatusNotifierItem"), QStringLiteral(":1.51")};
+    snapshot.id = QStringLiteral("tray-model");
+    snapshot.iconName = QStringLiteral("first-icon");
+    snapshot.iconThemePath = QStringLiteral("/tmp/theme");
+    snapshot.pixmaps = {{1, 1, QByteArray::fromHex("01020304")}};
+    snapshot.attentionIconName = QStringLiteral("attention-icon");
+    snapshot.overlayIconName = QStringLiteral("overlay-icon");
+    snapshot.status = ItemStatus::NeedsAttention;
+    snapshot.menuPath = QStringLiteral("/Menu");
+    snapshot.tooltipTitle = QStringLiteral("tooltip");
+    snapshot.ready = true;
+
+    const QString key = snapshot.address.key();
+    model.upsert(snapshot, QStringLiteral("image://astrea-tray/model"));
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(inserted.count(), 1);
+    QVERIFY(model.contains(key));
+    QCOMPARE(model.data(model.index(0), StatusNotifierItemModel::IconSourceRole).toString(),
+             QStringLiteral("image://astrea-tray/model"));
+
+    const ItemSnapshot stored = model.item(key);
+    QCOMPARE(stored.address.uniqueOwner, snapshot.address.uniqueOwner);
+    QCOMPARE(stored.pixmaps.size(), 1);
+    QCOMPARE(stored.pixmaps.first().argb32Network, snapshot.pixmaps.first().argb32Network);
+    QCOMPARE(stored.iconThemePath, snapshot.iconThemePath);
+    QCOMPARE(stored.attentionIconName, snapshot.attentionIconName);
+    QCOMPARE(stored.overlayIconName, snapshot.overlayIconName);
+    QCOMPARE(stored.tooltipTitle, snapshot.tooltipTitle);
+
+    snapshot.title = QStringLiteral("refreshed");
+    model.upsert(snapshot, QStringLiteral("image://astrea-tray/refreshed"));
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(model.data(model.index(0), StatusNotifierItemModel::TitleRole).toString(),
+             QStringLiteral("refreshed"));
+
+    model.setUnreadCount(key, 5);
+    QCOMPARE(changed.count(), 2);
+    QCOMPARE(model.data(model.index(0), StatusNotifierItemModel::UnreadCountRole).toInt(), 5);
+    QCOMPARE(changed.last().at(2).value<QList<int>>(),
+             QList<int>{StatusNotifierItemModel::UnreadCountRole});
+
+    QVERIFY(model.removeKey(key));
+    QCOMPARE(model.rowCount(), 0);
+    QCOMPARE(removed.count(), 1);
+    QCOMPARE(removed.first().first().toString(), key);
 }
 
 void StatusNotifierTest::testWatcherDeduplicatesAndRecoversAddresses()

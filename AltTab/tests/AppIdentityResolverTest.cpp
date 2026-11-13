@@ -1,10 +1,12 @@
 #include <QTest>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QSignalSpy>
 
 #include "apps/appidentity/AppIdentityResolver.hpp"
+#include "apps/appidentity/WineExecutableResolver.hpp"
 
 class TestAppIdentityResolver : public QObject {
     Q_OBJECT
@@ -27,6 +29,8 @@ private slots:
     void testDeepPendingForProton();
     void testAsyncResolution();
     void testSharedCatalogResolution();
+    void testWineProcessFoundBehindProxyPid();
+    void testWindowsPathTranslation();
 };
 
 void TestAppIdentityResolver::testWindowIconOverridesClassFallback() {
@@ -238,6 +242,47 @@ void TestAppIdentityResolver::testSharedCatalogResolution()
     QCOMPARE(identity.iconName, QStringLiteral("shared-icon"));
     QCOMPARE(identity.displayName, QStringLiteral("Shared App"));
     QCOMPARE(resolver.desktopIndexRevision(), catalog.revision());
+}
+
+namespace {
+void writeFile(const QString &path, const QByteArray &contents)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(contents);
+}
+} // namespace
+
+void TestAppIdentityResolver::testWineProcessFoundBehindProxyPid()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString proc = root.filePath(QStringLiteral("proc"));
+    const QString prefix = root.filePath(QStringLiteral("pfx"));
+    QVERIFY(QDir().mkpath(proc + QStringLiteral("/100")));
+    QVERIFY(QDir().mkpath(proc + QStringLiteral("/200")));
+    QVERIFY(QDir().mkpath(prefix + QStringLiteral("/drive_c/Games")));
+    QVERIFY(QDir().mkpath(prefix + QStringLiteral("/dosdevices")));
+    QVERIFY(QFile::link(prefix + QStringLiteral("/drive_c"), prefix + QStringLiteral("/dosdevices/c:")));
+    writeFile(prefix + QStringLiteral("/drive_c/Games/Foo.exe"), "MZ");
+    // pid 100 is the X11 proxy (xwayland-satellite); 200 runs the game.
+    writeFile(proc + QStringLiteral("/100/cmdline"), QByteArray("xwayland-satellite\0:0\0", 23));
+    writeFile(proc + QStringLiteral("/200/cmdline"), QByteArray("C:\\Games\\Foo.exe\0-windowed\0", 26));
+    writeFile(proc + QStringLiteral("/200/environ"), "WINEPREFIX=" + prefix.toUtf8() + '\0');
+
+    QCOMPARE(WineExecutableResolver::findProcessForExe(QStringLiteral("foo.exe"), 100, proc), 200);
+    QCOMPARE(WineExecutableResolver::findProcessForExe(QStringLiteral("bar.exe"), 100, proc), 0);
+    QCOMPARE(WineExecutableResolver::hostExecutablePath(200, proc),
+             QFileInfo(prefix + QStringLiteral("/drive_c/Games/Foo.exe")).canonicalFilePath());
+}
+
+void TestAppIdentityResolver::testWindowsPathTranslation()
+{
+    QCOMPARE(WineExecutableResolver::translateWindowsPath(QStringLiteral("Z:\\home\\a b\\x.exe"),
+                                                          QStringLiteral("/p")),
+             QStringLiteral("/p/dosdevices/z:/home/a b/x.exe"));
+    QCOMPARE(WineExecutableResolver::translateWindowsPath(QStringLiteral("x.exe"), QStringLiteral("/p")),
+             QString());
 }
 
 QTEST_MAIN(TestAppIdentityResolver)

@@ -1,5 +1,6 @@
 #include "apps/appidentity/AppIdentityResolver.hpp"
 
+#include "apps/appidentity/ExecutableIconCache.hpp"
 #include "apps/appidentity/ProcessInspector.hpp"
 #include "apps/appidentity/WineExecutableResolver.hpp"
 
@@ -9,6 +10,19 @@
 #include <QRunnable>
 
 #include <algorithm>
+
+namespace {
+
+// A running AppImage executes from its mount point (/tmp/.mount_XXXX).
+bool runsFromAppImage(qint64 pid, const QString &procRoot)
+{
+    if (pid <= 0)
+        return false;
+    const QFileInfo exe(procRoot + QLatin1Char('/') + QString::number(pid) + QStringLiteral("/exe"));
+    return exe.symLinkTarget().contains(QStringLiteral("/.mount_"));
+}
+
+} // namespace
 
 class ResolveTask : public QRunnable {
 public:
@@ -138,7 +152,8 @@ AppIdentity AppIdentityResolver::resolveFast(const WindowIdentityInput &input) {
                         || checkText.contains(QStringLiteral("proton"))
                         || checkText.contains(QStringLiteral("pressure-vessel"))
                         || checkText.contains(QStringLiteral("steam_app_"))
-                        || checkText.contains(QStringLiteral("unidentified game"));
+                        || checkText.contains(QStringLiteral("unidentified game"))
+                        || runsFromAppImage(input.pid, m_procRoot);
 
     if (needsDeep) {
         result.iconPending = true;
@@ -202,6 +217,25 @@ AppIdentity AppIdentityResolver::resolveDeep(const WindowIdentityInput &input) {
             steamAppId = match.captured(1);
     }
 
+    // Under xwayland-satellite the window pid is the proxy, not Wine: find
+    // the process running the window's .exe and read its Steam id instead.
+    const QString exeName = input.className.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)
+        ? input.className
+        : QString();
+    const qint64 winePid = exeName.isEmpty()
+        ? 0
+        : WineExecutableResolver::findProcessForExe(exeName, input.pid, m_procRoot);
+    if (steamAppId.isEmpty() && winePid > 0 && winePid != input.pid) {
+        const auto wineProc = ProcessInspector::inspectProcess(winePid, m_procRoot);
+        for (const char *key : {"SteamAppId", "SteamGameId", "STEAM_COMPAT_APP_ID"}) {
+            const QString value = wineProc.env.value(QString::fromLatin1(key));
+            if (!value.isEmpty() && value != QStringLiteral("0")) {
+                steamAppId = value;
+                break;
+            }
+        }
+    }
+
     if (steamAppId.isEmpty() && !proc.cwd.isEmpty()) {
         static const QRegularExpression compatRe(QStringLiteral("steamapps/compatdata/(\\d+)"));
         auto match = compatRe.match(proc.cwd);
@@ -221,8 +255,45 @@ AppIdentity AppIdentityResolver::resolveDeep(const WindowIdentityInput &input) {
         }
     }
 
+    // A running AppImage: its mounted .DirIcon, else the icon read from the
+    // AppImage file itself.
+    const QString appImage = proc.env.value(QStringLiteral("APPIMAGE"));
+    if (!appImage.isEmpty()) {
+        const QString appDir = proc.env.value(QStringLiteral("APPDIR"));
+        QString icon = appDir.isEmpty()
+            ? QString()
+            : ExecutableIconCache::cacheIconFile(appDir + QStringLiteral("/.DirIcon"), appImage);
+        if (icon.isEmpty())
+            icon = ExecutableIconCache::iconForExecutable(appImage);
+        if (!icon.isEmpty()) {
+            const AppIdentity named = resolveThemeFallback(input);
+            result.iconPath = icon;
+            result.iconName = icon;
+            result.displayName = named.displayName.isEmpty()
+                ? QFileInfo(appImage).completeBaseName()
+                : named.displayName;
+            result.showFallbackText = false;
+            result.source = QStringLiteral("appimage-icon");
+            return result;
+        }
+    }
+
     QString exeStem = WineExecutableResolver::parseExeStem(proc.cmdline, input.className);
     if (!exeStem.isEmpty()) {
+        // The icon embedded in the running .exe is authoritative; desktop
+        // entries only match by a fuzzy name.
+        const QString hostExe = winePid > 0
+            ? WineExecutableResolver::hostExecutablePath(winePid, m_procRoot)
+            : QString();
+        const QString icon = ExecutableIconCache::iconForExecutable(hostExe);
+        if (!icon.isEmpty()) {
+            result.iconPath = icon;
+            result.iconName = icon;
+            result.displayName = exeStem;
+            result.showFallbackText = false;
+            result.source = QStringLiteral("exe-icon");
+            return result;
+        }
         const auto desktopSnap = m_desktopIndex ? m_desktopIndex->getEntries() : nullptr;
         if (desktopSnap) {
             for (const auto &entry : desktopSnap->entries) {

@@ -88,6 +88,8 @@ include(cmake/AppTiles.cmake)
 add_library(astrea-shared-appidentity STATIC
     apps/appidentity/AppIdentityResolver.cpp
     apps/appidentity/AppIdentityResolver.hpp
+    apps/appidentity/ExecutableIconCache.cpp
+    apps/appidentity/ExecutableIconCache.hpp
     apps/appidentity/IdentityCache.hpp
     apps/appidentity/ProcessInspector.cpp
     apps/appidentity/ProcessInspector.hpp

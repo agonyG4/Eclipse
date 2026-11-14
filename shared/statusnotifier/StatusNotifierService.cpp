@@ -75,7 +75,10 @@ StatusNotifierService::StatusNotifierService(QObject *parent)
     , m_model(std::make_unique<StatusNotifierItemModel>())
 {
     connect(m_watcher.get(), &StatusNotifierWatcherBridge::itemRegistered,
-            this, &StatusNotifierService::onItemRegistered);
+            this, [this](const QString &service, const QString &objectPath,
+                         const QString &uniqueOwner) {
+        onItemRegistered(ItemAddress{service, objectPath, uniqueOwner});
+    });
     connect(m_watcher.get(), &StatusNotifierWatcherBridge::itemUnregistered,
             this, &StatusNotifierService::onItemUnregistered);
     connect(m_watcher.get(), &StatusNotifierWatcherBridge::itemOwnerVanished,
@@ -162,7 +165,7 @@ QAbstractItemModel *StatusNotifierService::itemModel() const
 
 WatcherMode StatusNotifierService::watcherMode() const
 {
-    return m_watcher->mode();
+    return static_cast<WatcherMode>(m_watcher->mode());
 }
 
 QString StatusNotifierService::watcherName() const

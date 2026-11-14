@@ -408,6 +408,17 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     QCOMPARE(projections.constFirst().menuClient->menuPath(), QStringLiteral("/org/test/MenuA"));
     QCOMPARE(menuIdentityChanges.count(), 3);
 
+    QVERIFY2(control.call(QStringLiteral("ReleaseItemServiceName")).arguments().value(0).toBool(),
+             qPrintable(diagnostics(fixture)));
+    QVERIFY2(waitForItemCount(service, 0, 3000), qPrintable(diagnostics(fixture)));
+    QVERIFY2(control.call(QStringLiteral("ReacquireItemServiceName")).arguments().value(0).toBool(),
+             qPrintable(diagnostics(fixture)));
+    QVERIFY2(control.call(QStringLiteral("RegisterServiceOnly")).type()
+                 != QDBusMessage::ErrorMessage,
+             qPrintable(diagnostics(fixture)));
+    QVERIFY2(waitForItemCount(service, 1, 3000), qPrintable(diagnostics(fixture)));
+    key = service.typedItemModel()->keys().constFirst();
+
     disconnect(revisionConnection);
 
     QVERIFY2(control.call(QStringLiteral("UnregisterServiceOnly")).type()
@@ -427,6 +438,15 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     QCOMPARE(snapshot.address.service, snapshot.address.uniqueOwner);
     QCOMPARE(snapshot.address.objectPath, QStringLiteral("/org/test/Tray"));
 
+    QVERIFY2(control.call(QStringLiteral("UnregisterPathOnly")).type()
+                 != QDBusMessage::ErrorMessage,
+             qPrintable(diagnostics(fixture)));
+    QVERIFY2(waitForItemCount(service, 0, 3000), qPrintable(diagnostics(fixture)));
+    QVERIFY2(control.call(QStringLiteral("RegisterPathOnly")).type()
+                 != QDBusMessage::ErrorMessage,
+             qPrintable(diagnostics(fixture)));
+    QVERIFY2(waitForItemCount(service, 1, 3000), qPrintable(diagnostics(fixture)));
+
     QVERIFY2(control.call(QStringLiteral("Exit")).type() != QDBusMessage::ErrorMessage,
              qPrintable(diagnostics(fixture)));
     QVERIFY2(fixture.waitForFinished(3000), qPrintable(diagnostics(fixture)));
@@ -434,6 +454,10 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     service.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!QDBusConnection::sessionBus().interface()->isServiceRegistered(
                                  hostServiceName), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!QDBusConnection::sessionBus().interface()->isServiceRegistered(
+                                 QStringLiteral("org.freedesktop.StatusNotifierWatcher")), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!QDBusConnection::sessionBus().interface()->isServiceRegistered(
+                                 QStringLiteral("org.kde.StatusNotifierWatcher")), 2000);
 }
 
 void StatusNotifierIntegrationTest::watcherAliasesRemainObservedAcrossAuthoritySwitches()

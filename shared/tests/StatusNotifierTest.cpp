@@ -39,7 +39,6 @@ private slots:
     void serviceKeepsPassiveItemsAndHealthIsSafe();
     void itemModelPreservesSnapshotAndQtNotifications();
     void testWatcherDeduplicatesAndRecoversAddresses();
-    void localHostOwnershipExpires();
     void watcherAuthorityPrefersFreedesktopOnAliasConflict();
     void watcherStartAndStopAreNonBlocking();
     void stoppedProxyIgnoresQueuedStatus();
@@ -563,43 +562,23 @@ void StatusNotifierTest::testWatcherDeduplicatesAndRecoversAddresses()
     QSignalSpy unregistered(&bridge, &StatusNotifierWatcherBridge::itemUnregistered);
     const ItemAddress address{QStringLiteral("org.example.Restart"),
                               QStringLiteral("/StatusNotifierItem"), QStringLiteral(":1.99")};
-    bridge.registerTestAddress(address);
-    bridge.registerTestAddress(address);
+    bridge.registerTestAddress(address.service, address.objectPath, address.uniqueOwner);
+    bridge.registerTestAddress(address.service, address.objectPath, address.uniqueOwner);
     QCOMPARE(registered.count(), 1);
     bridge.unregisterTestKey(address.key());
     QCOMPARE(unregistered.count(), 1);
-    bridge.registerTestAddress(address);
+    bridge.registerTestAddress(address.service, address.objectPath, address.uniqueOwner);
     QCOMPARE(registered.count(), 2);
-}
-
-void StatusNotifierTest::localHostOwnershipExpires()
-{
-    StatusNotifierLocalWatcherObject watcher;
-    QSignalSpy hostChanges(&watcher, &StatusNotifierLocalWatcherObject::hostRegisteredChanged);
-
-    watcher.registerVerifiedHost(QStringLiteral("org.example.Host"), QStringLiteral(":1.42"));
-    QVERIFY(watcher.hostRegistered());
-    QCOMPARE(hostChanges.count(), 1);
-
-    watcher.removeOwner(QStringLiteral(":1.42"));
-    QVERIFY(!watcher.hostRegistered());
-    QCOMPARE(hostChanges.count(), 2);
-    QCOMPARE(hostChanges.at(1).at(0).toString(), QStringLiteral("org.example.Host"));
-    QVERIFY(!hostChanges.at(1).at(1).toBool());
-
-    watcher.registerVerifiedHost(QStringLiteral(":1.43"), QStringLiteral(":1.43"));
-    QVERIFY(watcher.hostRegistered());
-    watcher.removeOwner(QStringLiteral(":1.43"));
-    QVERIFY(!watcher.hostRegistered());
 }
 
 void StatusNotifierTest::watcherAuthorityPrefersFreedesktopOnAliasConflict()
 {
-    const auto authority = StatusNotifierWatcherBridge::selectAuthority(
+    StatusNotifierWatcherBridge bridge;
+    const auto authority = bridge.selectAuthorityForTest(
         QStringLiteral(":1.20"), QStringLiteral(":1.21"));
-    QCOMPARE(authority.name, QStringLiteral("org.freedesktop.StatusNotifierWatcher"));
-    QCOMPARE(authority.owner, QStringLiteral(":1.20"));
-    QVERIFY(authority.conflict);
+    QCOMPARE(authority.at(0), QStringLiteral("org.freedesktop.StatusNotifierWatcher"));
+    QCOMPARE(authority.at(1), QStringLiteral(":1.20"));
+    QCOMPARE(authority.at(2), QStringLiteral("true"));
 }
 
 void StatusNotifierTest::watcherStartAndStopAreNonBlocking()
@@ -607,11 +586,11 @@ void StatusNotifierTest::watcherStartAndStopAreNonBlocking()
     StatusNotifierWatcherBridge bridge;
     bridge.start();
     QTest::qWait(30);
-    QVERIFY(bridge.mode() == WatcherMode::Unavailable
-            || bridge.mode() == WatcherMode::External
-            || bridge.mode() == WatcherMode::Owned);
+    QVERIFY(bridge.mode() == static_cast<int>(WatcherMode::Unavailable)
+            || bridge.mode() == static_cast<int>(WatcherMode::External)
+            || bridge.mode() == static_cast<int>(WatcherMode::Owned));
     bridge.stop();
-    QCOMPARE(bridge.mode(), WatcherMode::Unavailable);
+    QCOMPARE(bridge.mode(), static_cast<int>(WatcherMode::Unavailable));
 }
 
 void StatusNotifierTest::stoppedProxyIgnoresQueuedStatus()

@@ -334,6 +334,17 @@ public:
         return m_bus.unregisterService(name);
     }
 
+    bool releaseItemServiceName()
+    {
+        return m_bus.unregisterService(QStringLiteral("org.astrea.tests.StatusNotifierFixtureItem"));
+    }
+
+    bool reacquireItemServiceName()
+    {
+        return m_bus.registerService(QStringLiteral("org.astrea.tests.StatusNotifierFixtureItem"))
+            == QDBusConnectionInterface::ServiceRegistered;
+    }
+
 public slots:
     void RegisterStatusNotifierHost(const QString &)
     {
@@ -448,6 +459,8 @@ public slots:
     bool RegisterPathOnly() { return sendRegistration(QStringLiteral("/org/test/Tray")); }
     bool UnregisterServiceOnly() { return sendUnregistration(QStringLiteral("org.astrea.tests.StatusNotifierFixtureItem")); }
     bool UnregisterPathOnly() { return sendUnregistration(QStringLiteral("/org/test/Tray")); }
+    bool ReleaseItemServiceName() { return m_watcher->releaseItemServiceName(); }
+    bool ReacquireItemServiceName() { return m_watcher->reacquireItemServiceName(); }
     void SetItemIsMenu(bool value) { m_item->itemIsMenuValue = value; }
     void SetTitle(const QString &title)
     {

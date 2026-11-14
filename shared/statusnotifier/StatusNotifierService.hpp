@@ -1,6 +1,7 @@
 #pragma once
 
 #include "statusnotifier/StatusNotifierTypes.hpp"
+#include "statusnotifier/StatusNotifierWatcherBridge.hpp"
 
 #include <QAbstractItemModel>
 #include <QJsonObject>
@@ -15,7 +16,6 @@ class DBusMenuModel;
 class StatusNotifierIconStore;
 class StatusNotifierItemModel;
 class StatusNotifierItemProxy;
-class StatusNotifierWatcherBridge;
 
 class StatusNotifierService final : public QObject {
     Q_OBJECT

@@ -1,9 +1,10 @@
 #pragma once
 
+#include "statusnotifier/StatusNotifierIconStore.hpp"
+
 #include <QQuickImageProvider>
 
 namespace Astrea::StatusNotifier {
-class StatusNotifierIconStore;
 
 class StatusNotifierIconProvider final : public QQuickImageProvider {
 public:

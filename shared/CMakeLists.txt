@@ -59,8 +59,8 @@ astrea_add_cxx_qt_crate(
     EXPORT_DIR "${CMAKE_CURRENT_BINARY_DIR}/cxxqt"
     CRATE_NAME astrea_system_backend
     QMAKE_VARIABLE ASTREA_SYSTEM_QMAKE
-    QT_MODULES Qt6::Core
-    CXXQT_HEADERS src/bluetooth/bridge.cxxqt.h src/statusnotifier.cxxqt.h src/statusnotifier_watcher.cxxqt.h
+    QT_MODULES Qt6::Core Qt6::Gui
+    CXXQT_HEADERS src/bluetooth/bridge.cxxqt.h src/statusnotifier.cxxqt.h src/statusnotifier_icon_store.cxxqt.h src/statusnotifier_watcher.cxxqt.h
 )
 if(NOT TARGET PkgConfig::ASTREA_PIPEWIRE)
     find_package(PkgConfig REQUIRED)
@@ -159,7 +159,6 @@ astrea_shared_enable_sanitizers(astrea-shared-spatial-audio)
 add_library(astrea-shared-statusnotifier STATIC
     statusnotifier/StatusNotifierTypes.cpp
     statusnotifier/StatusNotifierTypes.hpp
-    statusnotifier/StatusNotifierIconStore.cpp
     statusnotifier/StatusNotifierIconStore.hpp
     statusnotifier/StatusNotifierIconProvider.cpp
     statusnotifier/StatusNotifierIconProvider.hpp

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "statusnotifier/StatusNotifierTypes.hpp"
+#include "statusnotifier/StatusNotifierIconStore.hpp"
 #include "statusnotifier/StatusNotifierWatcherBridge.hpp"
 
 #include <astrea_system_backend/src/statusnotifier_item_proxy.cxxqt.h>
@@ -10,12 +11,12 @@
 #include <QObject>
 #include <QHash>
 #include <QSet>
+#include <QFileSystemWatcher>
 #include <memory>
 
 namespace Astrea::StatusNotifier {
 class DBusMenuClient;
 class DBusMenuModel;
-class StatusNotifierIconStore;
 class StatusNotifierItemModel;
 
 class StatusNotifierService final : public QObject {
@@ -127,6 +128,7 @@ private:
     QHash<QString, QHash<QString, int>> m_unreadBySender;
     QHash<QString, uint> m_busProcesses;
     QSet<QString> m_pendingBusProcesses;
+    QFileSystemWatcher m_iconThemeWatcher;
     QString m_lastHealthWarning;
     quint64 m_nextGeneration = 1;
     quint64 m_presentationRevision = 0;

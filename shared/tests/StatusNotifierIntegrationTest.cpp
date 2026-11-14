@@ -178,7 +178,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     QCOMPARE(snapshot.tooltipTitle, QStringLiteral("Exact tooltip title"));
     QCOMPARE(snapshot.tooltipDescription, QStringLiteral("Exact tooltip body"));
     QVERIFY2(!snapshot.menuPath.isEmpty(), qPrintable(snapshot.menuPath));
-    QCOMPARE(service.iconStore()->image(key).pixel(0, 0), qRgba(0x33, 0x66, 0xcc, 0xff));
+    QCOMPARE(service.iconStore()->image(key, QSize(16, 16)).pixel(0, 0), qRgba(0x33, 0x66, 0xcc, 0xff));
 
     QVERIFY(control.call(QStringLiteral("EmitStatusOnly"), QStringLiteral("NeedsAttention")).type()
             != QDBusMessage::ErrorMessage);
@@ -280,7 +280,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     projections.clear();
     QVERIFY(control.call(QStringLiteral("SetIconColor"), 0xaa, 0xbb, 0xcc).type()
                 != QDBusMessage::ErrorMessage);
-    QTRY_COMPARE_WITH_TIMEOUT(service.iconStore()->image(key).pixel(0, 0),
+    QTRY_COMPARE_WITH_TIMEOUT(service.iconStore()->image(key, QSize(16, 16)).pixel(0, 0),
                               qRgba(0xaa, 0xbb, 0xcc, 0xff), 3000);
     QCOMPARE(projections.size(), 1);
     QCOMPARE(projections.constFirst().snapshot.menuPath, QStringLiteral("/org/test/MenuA"));
@@ -304,7 +304,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
                 != QDBusMessage::ErrorMessage);
     QTRY_COMPARE_WITH_TIMEOUT(service.typedItemModel()->item(key).status,
                               ItemStatus::NeedsAttention, 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(service.iconStore()->image(key).pixel(0, 0),
+    QTRY_COMPARE_WITH_TIMEOUT(service.iconStore()->image(key, QSize(16, 16)).pixel(0, 0),
                               qRgba(0x11, 0x22, 0x33, 0xff), 3000);
     QVERIFY(service.iconStore()->revision(key) > normalRevision);
     QVERIFY(service.iconSourceForItem(key) != normalSource);
@@ -315,7 +315,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
                 != QDBusMessage::ErrorMessage);
     QTRY_COMPARE_WITH_TIMEOUT(service.typedItemModel()->item(key).status,
                               ItemStatus::Active, 3000);
-    QTRY_COMPARE_WITH_TIMEOUT(service.iconStore()->image(key).pixel(0, 0),
+    QTRY_COMPARE_WITH_TIMEOUT(service.iconStore()->image(key, QSize(16, 16)).pixel(0, 0),
                               qRgba(0xaa, 0xbb, 0xcc, 0xff), 3000);
     QVERIFY(service.iconStore()->revision(key) > attentionRevision);
     QVERIFY(service.iconSourceForItem(key) != attentionSource);

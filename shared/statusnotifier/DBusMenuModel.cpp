@@ -891,7 +891,7 @@ void DBusMenuClient::updateRemoteIcon(DBusMenuNode &node)
     if (!node.iconData.isEmpty() && isSafeIconData(node.iconData, m_limits, &ignored))
         updateIconSource(m_iconStore, key, node.iconData, m_limits);
     else
-        m_iconStore->updateAuxiliaryNamedImage(key, node.iconName);
+        m_iconStore->updateAuxiliaryNamedImage(key, node.iconName, QString());
     node.iconSource = m_iconStore->hasIcon(key) ? m_iconStore->imageSource(key) : QString();
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "statusnotifier/StatusNotifierTypes.hpp"
+#include "statusnotifier/StatusNotifierIconStore.hpp"
 
 #include <QAbstractListModel>
 #include <QDBusArgument>
@@ -11,7 +12,6 @@
 
 namespace Astrea::StatusNotifier {
 
-class StatusNotifierIconStore;
 
 struct DBusMenuNode {
     int id = 0;

@@ -137,9 +137,10 @@ void StatusNotifierTest::iconSelectionPrefersLargerThenSmaller()
         {24, 24, QByteArray(24 * 24 * 4, '\xff')},
         {32, 32, QByteArray(32 * 32 * 4, '\x03')},
     };
-    store.updateItem(snapshot);
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
     const QImage selected = store.image(snapshot.address.key(), QSize(20, 20));
     QCOMPARE(selected.size(), QSize(20, 20));
+    QCOMPARE(selected.format(), QImage::Format_ARGB32);
     QCOMPARE(selected.pixel(0, 0), qRgba(255, 255, 255, 255));
     QCOMPARE(store.image(snapshot.address.key(), QSize(40, 40)).size(), QSize(40, 40));
 }
@@ -164,7 +165,7 @@ void StatusNotifierTest::iconImageScalesDetailedPixmapsToRequestedSize()
         }
     }
     snapshot.pixmaps = {{64, 32, pixels}};
-    store.updateItem(snapshot);
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
 
     const QImage image = store.image(snapshot.address.key(), QSize(16, 16));
     QCOMPARE(image.size(), QSize(16, 8));
@@ -218,7 +219,7 @@ void StatusNotifierTest::iconSelectionPrefersThemeNamesAndFallsBackPerEntry()
     snapshot.status = ItemStatus::Active;
 
     StatusNotifierIconStore store;
-    store.updateItem(snapshot);
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
     const QString key = snapshot.address.key();
     ItemSnapshot other = snapshot;
     other.address = {QStringLiteral("org.example.IconPriorityOther"),
@@ -227,22 +228,22 @@ void StatusNotifierTest::iconSelectionPrefersThemeNamesAndFallsBackPerEntry()
     other.attentionIconName.clear();
     other.overlayIconName.clear();
     other.overlayPixmaps.clear();
-    store.updateItem(other);
+    store.updateItem(other.address.key(), statusNotifierIconStoreValues(other));
     const quint64 otherRevision = store.revision(other.address.key());
     snapshot.overlayIconName.clear();
     snapshot.overlayPixmaps.clear();
-    store.updateItem(snapshot);
-    QCOMPARE(store.image(key).pixel(0, 0), qRgba(255, 0, 0, 255));
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
+    QCOMPARE(store.image(key, QSize(16, 16)).pixel(0, 0), qRgba(255, 0, 0, 255));
     QCOMPARE(store.revision(other.address.key()), otherRevision);
 
     snapshot.status = ItemStatus::NeedsAttention;
     snapshot.iconName.clear();
-    store.updateItem(snapshot);
-    QCOMPARE(store.image(key).pixel(0, 0), qRgba(0, 255, 0, 255));
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
+    QCOMPARE(store.image(key, QSize(16, 16)).pixel(0, 0), qRgba(0, 255, 0, 255));
 
     snapshot.attentionIconName.clear();
-    store.updateItem(snapshot);
-    QCOMPARE(store.image(key).pixel(0, 0), qRgba(2, 2, 2, 2));
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
+    QCOMPARE(store.image(key, QSize(16, 16)).pixel(0, 0), qRgba(2, 2, 2, 2));
 }
 
 void StatusNotifierTest::iconSelectionFindsItemLocalFiles()
@@ -269,12 +270,12 @@ void StatusNotifierTest::iconSelectionFindsItemLocalFiles()
                         QStringLiteral("/StatusNotifierItem"), QStringLiteral(":1.8")};
     snapshot.iconThemePath = themeDir.path();
     snapshot.iconName = QStringLiteral("direct");
-    store.updateItem(snapshot);
-    QCOMPARE(store.image(snapshot.address.key()).pixel(0, 0), qRgba(0x12, 0x34, 0x56, 0xff));
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
+    QCOMPARE(store.image(snapshot.address.key(), QSize(16, 16)).pixel(0, 0), qRgba(0x12, 0x34, 0x56, 0xff));
 
     snapshot.iconName = QStringLiteral("symbolic");
-    store.updateItem(snapshot);
-    const QImage symbolic = store.image(snapshot.address.key());
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
+    const QImage symbolic = store.image(snapshot.address.key(), QSize(16, 16));
     QVERIFY(!symbolic.isNull());
     QCOMPARE(symbolic.pixel(0, 0), qRgba(0xab, 0xcd, 0xef, 0xff));
 
@@ -282,10 +283,10 @@ void StatusNotifierTest::iconSelectionFindsItemLocalFiles()
     transparent.fill(Qt::transparent);
     QVERIFY(transparent.save(QDir(themeDir.path()).filePath(QStringLiteral("transparent.png"))));
     snapshot.iconName = QStringLiteral("transparent");
-    store.updateItem(snapshot);
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
     QVERIFY(store.hasIcon(snapshot.address.key()));
-    QVERIFY(!store.image(snapshot.address.key()).isNull());
-    QCOMPARE(qAlpha(store.image(snapshot.address.key()).pixel(0, 0)), 0);
+    QVERIFY(!store.image(snapshot.address.key(), QSize(16, 16)).isNull());
+    QCOMPARE(qAlpha(store.image(snapshot.address.key(), QSize(16, 16)).pixel(0, 0)), 0);
 }
 
 void StatusNotifierTest::iconRevisionInvalidatesProviderSource()
@@ -295,13 +296,13 @@ void StatusNotifierTest::iconRevisionInvalidatesProviderSource()
     snapshot.address = {QStringLiteral("org.example.Tray"), QStringLiteral("/StatusNotifierItem"),
                         QStringLiteral(":1.5")};
     snapshot.iconName = QStringLiteral("does-not-exist");
-    store.updateItem(snapshot);
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
     const quint64 first = store.revision(snapshot.address.key());
     const QString source = store.imageSource(snapshot.address.key());
     const QString encodedKey = source.mid(QStringLiteral("image://astrea-tray/").size())
         .section(QLatin1Char('?'), 0, 0);
     QCOMPARE(QUrl::fromPercentEncoding(encodedKey.toUtf8()), snapshot.address.key());
-    store.updateItem(snapshot);
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
     QVERIFY(store.revision(snapshot.address.key()) > first);
     QVERIFY(source != store.imageSource(snapshot.address.key()));
 }
@@ -838,7 +839,7 @@ void StatusNotifierTest::serviceProjectsSnapshotsAtomically()
             Observation observation;
             observation.snapshot = service.typedItemModel()->item(key);
             observation.iconSource = service.iconSourceForItem(key);
-            observation.image = service.iconStore()->image(key);
+            observation.image = service.iconStore()->image(key, QSize(16, 16));
             observation.menuModel = qobject_cast<DBusMenuModel *>(service.menuModelForItem(key));
             observation.menuClient = observation.menuModel
                 ? qobject_cast<DBusMenuClient *>(observation.menuModel->parent()) : nullptr;
@@ -940,7 +941,7 @@ void StatusNotifierTest::metadataSnapshotsDoNotChurnIconProjection()
     QCOMPARE(revisions.count(), 1);
     QVERIFY(service.iconStore()->revision(key) > iconRevision);
     QVERIFY(service.iconSourceForItem(key) != iconSource);
-    QCOMPARE(service.iconStore()->image(key).pixel(0, 0), qRgba(0x33, 0x22, 0x11, 0xff));
+    QCOMPARE(service.iconStore()->image(key, QSize(16, 16)).pixel(0, 0), qRgba(0x33, 0x22, 0x11, 0xff));
 
     revisions.clear();
     service.iconStore()->updateAuxiliaryImage(key, QImage(1, 1, QImage::Format_ARGB32));

@@ -4,6 +4,7 @@
 #include "statusnotifier/StatusNotifierIconStore.hpp"
 #include "statusnotifier/StatusNotifierItemModel.hpp"
 #include "statusnotifier/StatusNotifierWatcherBridge.hpp"
+#include "icons/AstreaIconTheme.hpp"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -148,6 +149,16 @@ StatusNotifierService::StatusNotifierService(QObject *parent)
         bumpPresentationRevision();
         emit itemChanged(key);
     });
+    const QStringList iconThemePaths = AstreaIconTheme::searchPaths();
+    if (!iconThemePaths.isEmpty())
+        m_iconThemeWatcher.addPaths(iconThemePaths);
+    const auto invalidateIconTheme = [this] {
+        m_iconStore->invalidateThemeIcons();
+    };
+    connect(&m_iconThemeWatcher, &QFileSystemWatcher::directoryChanged,
+            this, invalidateIconTheme);
+    connect(&m_iconThemeWatcher, &QFileSystemWatcher::fileChanged,
+            this, invalidateIconTheme);
 }
 
 StatusNotifierService::~StatusNotifierService()
@@ -535,7 +546,7 @@ void StatusNotifierService::applySnapshotProjection(const ItemSnapshot &snapshot
     {
         const ProjectionMutationGuard guard(this);
         if (iconChanged)
-            m_iconStore->updateItem(snapshot);
+            m_iconStore->updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
         const QString source = m_iconStore->hasIcon(key) ? m_iconStore->imageSource(key)
                                                           : QString();
         menuChange = reconcileMenu(snapshot);

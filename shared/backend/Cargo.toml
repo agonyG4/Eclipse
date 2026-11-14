@@ -13,7 +13,7 @@ async-channel = "2"
 async-io = "2"
 cxx = "1.0.95"
 cxx-qt = "0.10.0"
-cxx-qt-lib = "0.10.0"
+cxx-qt-lib = { version = "0.10.0", features = ["qt_gui"] }
 futures = "0.3"
 hound = "3.5"
 rustfft = "6.4"

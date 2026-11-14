@@ -125,6 +125,7 @@ struct AnimationSetArguments {
     enabled: bool,
     animate_maximized_window_open: bool,
     slide_wallpaper: bool,
+    click_wallpaper_reveals_desktop: bool,
     preset: String,
     speed: f64,
     overrides: std::collections::BTreeMap<String, String>,
@@ -148,6 +149,7 @@ pub fn encode_control_request(id: u64, request: ControlRequest) -> Result<Vec<u8
                 enabled: configuration.enabled,
                 animate_maximized_window_open: configuration.animate_maximized_window_open,
                 slide_wallpaper: configuration.slide_wallpaper,
+                click_wallpaper_reveals_desktop: configuration.click_wallpaper_reveals_desktop,
                 preset: configuration.preset,
                 speed: configuration.speed,
                 overrides: configuration.overrides,
@@ -885,6 +887,7 @@ mod tests {
             enabled: false,
             animate_maximized_window_open: false,
             slide_wallpaper: false,
+            click_wallpaper_reveals_desktop: true,
             preset: "macos".to_owned(),
             speed: 1.25,
             overrides: [("window.move".to_owned(), "geometry.macos".to_owned())]

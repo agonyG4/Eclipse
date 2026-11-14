@@ -602,6 +602,30 @@ Item {
             }
         }
 
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.desktop", "DESKTOP")
+            Layout.bottomMargin: 12
+        }
+
+        Form.FormCard {
+            objectName: "desktopRevealCard"
+            Layout.bottomMargin: 24
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.click_wallpaper_reveal", "Click wallpaper to reveal desktop")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.click_wallpaper_reveal", "Clicking an empty spot of the wallpaper moves every window to the screen edges. Super+D always works.")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "clickWallpaperRevealToggle"
+                    accessibleName: I18n.tr("apps.settings.pages.appearance.dock.label.click_wallpaper_reveal", "Click wallpaper to reveal desktop")
+                    enabled: SettingsController.animations.available && !SettingsController.animations.busy
+                    checked: SettingsController.animations.clickWallpaperRevealsDesktop
+                    onToggled: targetChecked => SettingsController.animations.setClickWallpaperRevealsDesktop(targetChecked)
+                }
+            }
+        }
+
         Text {
             visible: root.controller.lastError !== ""
             Layout.fillWidth: true

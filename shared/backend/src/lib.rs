@@ -3,4 +3,5 @@
 pub mod bluetooth;
 pub mod spatial_audio;
 pub mod statusnotifier;
+pub mod statusnotifier_item_proxy;
 pub mod statusnotifier_watcher;

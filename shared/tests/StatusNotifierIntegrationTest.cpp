@@ -180,6 +180,20 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     QVERIFY2(!snapshot.menuPath.isEmpty(), qPrintable(snapshot.menuPath));
     QCOMPARE(service.iconStore()->image(key).pixel(0, 0), qRgba(0x33, 0x66, 0xcc, 0xff));
 
+    QVERIFY(control.call(QStringLiteral("EmitStatusOnly"), QStringLiteral("NeedsAttention")).type()
+            != QDBusMessage::ErrorMessage);
+    QTRY_COMPARE_WITH_TIMEOUT(service.typedItemModel()->item(key).status,
+                              ItemStatus::NeedsAttention, 3000);
+    const ItemSnapshot statusOnlySnapshot = service.typedItemModel()->item(key);
+    QCOMPARE(statusOnlySnapshot.title, QStringLiteral("Integration tray item"));
+    QCOMPARE(statusOnlySnapshot.tooltipTitle, QStringLiteral("Exact tooltip title"));
+    QCOMPARE(statusOnlySnapshot.menuPath, QStringLiteral("/org/test/MenuA"));
+    QCOMPARE(statusOnlySnapshot.attentionPixmaps.size(), 1);
+    QVERIFY(control.call(QStringLiteral("SetStatus"), QStringLiteral("Active")).type()
+            != QDBusMessage::ErrorMessage);
+    QTRY_COMPARE_WITH_TIMEOUT(service.typedItemModel()->item(key).status,
+                              ItemStatus::Active, 3000);
+
     QDBusInterface item(snapshot.address.service, snapshot.address.objectPath,
                         QStringLiteral("org.freedesktop.StatusNotifierItem"),
                         QDBusConnection::sessionBus());
@@ -286,7 +300,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     normalRevision = service.iconStore()->revision(key);
     normalSource = service.iconSourceForItem(key);
 
-    QVERIFY(control.call(QStringLiteral("SetStatus"), QStringLiteral("NeedsAttention")).type()
+    QVERIFY(control.call(QStringLiteral("EmitStatusOnly"), QStringLiteral("NeedsAttention")).type()
                 != QDBusMessage::ErrorMessage);
     QTRY_COMPARE_WITH_TIMEOUT(service.typedItemModel()->item(key).status,
                               ItemStatus::NeedsAttention, 3000);

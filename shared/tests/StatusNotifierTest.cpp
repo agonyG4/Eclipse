@@ -2,7 +2,6 @@
 #include "statusnotifier/StatusNotifierIconStore.hpp"
 #include "statusnotifier/StatusNotifierService.hpp"
 #include "statusnotifier/StatusNotifierItemModel.hpp"
-#include "statusnotifier/StatusNotifierItemProxy.hpp"
 #include "statusnotifier/StatusNotifierTypes.hpp"
 #include "statusnotifier/StatusNotifierWatcherBridge.hpp"
 
@@ -41,7 +40,6 @@ private slots:
     void testWatcherDeduplicatesAndRecoversAddresses();
     void watcherAuthorityPrefersFreedesktopOnAliasConflict();
     void watcherStartAndStopAreNonBlocking();
-    void stoppedProxyIgnoresQueuedStatus();
     void cumulativeNodeLimitRejectsSubtree();
     void cumulativeDepthLimitRejectsSubtree();
     void acceptedSubtreeReplacementUpdatesLiveTree();
@@ -591,17 +589,6 @@ void StatusNotifierTest::watcherStartAndStopAreNonBlocking()
             || bridge.mode() == static_cast<int>(WatcherMode::Owned));
     bridge.stop();
     QCOMPARE(bridge.mode(), static_cast<int>(WatcherMode::Unavailable));
-}
-
-void StatusNotifierTest::stoppedProxyIgnoresQueuedStatus()
-{
-    const ItemAddress address{QStringLiteral("org.example.Stopped"),
-                              QStringLiteral("/StatusNotifierItem"), QStringLiteral(":1.200")};
-    StatusNotifierItemProxy proxy(address, 1);
-    QSignalSpy snapshots(&proxy, &StatusNotifierItemProxy::snapshotChanged);
-    QVERIFY(QMetaObject::invokeMethod(&proxy, "onNewStatus", Qt::DirectConnection,
-                                      Q_ARG(QString, QStringLiteral("Active"))));
-    QCOMPARE(snapshots.count(), 0);
 }
 
 DBusMenuNode menuNode(int id, const QString &label, QList<DBusMenuNode> children = {})

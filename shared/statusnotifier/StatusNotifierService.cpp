@@ -3,7 +3,6 @@
 #include "statusnotifier/DBusMenuModel.hpp"
 #include "statusnotifier/StatusNotifierIconStore.hpp"
 #include "statusnotifier/StatusNotifierItemModel.hpp"
-#include "statusnotifier/StatusNotifierItemProxy.hpp"
 #include "statusnotifier/StatusNotifierWatcherBridge.hpp"
 
 #include <QDBusConnection>
@@ -11,6 +10,8 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QJsonValue>
+#include <QMap>
+#include <QVariant>
 
 #include <algorithm>
 
@@ -40,6 +41,50 @@ bool pixmapListsEqual(const QList<PixmapData> &left, const QList<PixmapData> &ri
             return false;
     }
     return true;
+}
+
+ItemSnapshot snapshotFromRust(const QMap<QString, QVariant> &values)
+{
+    const auto stringValue = [&values](const QString &key) {
+        return values.value(key).toString();
+    };
+    ItemSnapshot snapshot;
+    snapshot.address = {stringValue(QStringLiteral("service")),
+                       stringValue(QStringLiteral("objectPath")),
+                       stringValue(QStringLiteral("uniqueOwner"))};
+    snapshot.id = stringValue(QStringLiteral("id"));
+    snapshot.title = stringValue(QStringLiteral("title"));
+    snapshot.category = stringValue(QStringLiteral("category"));
+    snapshot.status = itemStatusFromString(stringValue(QStringLiteral("status")));
+    snapshot.iconName = stringValue(QStringLiteral("iconName"));
+    snapshot.attentionIconName = stringValue(QStringLiteral("attentionIconName"));
+    snapshot.overlayIconName = stringValue(QStringLiteral("overlayIconName"));
+    snapshot.iconThemePath = stringValue(QStringLiteral("iconThemePath"));
+    snapshot.tooltipTitle = stringValue(QStringLiteral("tooltipTitle"));
+    snapshot.tooltipDescription = stringValue(QStringLiteral("tooltipDescription"));
+    snapshot.menuPath = stringValue(QStringLiteral("menuPath"));
+    snapshot.itemIsMenu = values.value(QStringLiteral("itemIsMenu")).toBool();
+    snapshot.ready = values.value(QStringLiteral("ready")).toBool();
+    snapshot.generation = values.value(QStringLiteral("generation")).toULongLong();
+
+    const auto readPixmaps = [&values](const QString &prefix) {
+        QList<PixmapData> pixmaps;
+        const qsizetype count = values.value(prefix + QStringLiteral("Count")).toInt();
+        pixmaps.reserve(count);
+        for (qsizetype index = 0; index < count; ++index) {
+            const QString suffix = QString::number(index);
+            pixmaps.append({
+                values.value(prefix + QStringLiteral("Width") + suffix).toInt(),
+                values.value(prefix + QStringLiteral("Height") + suffix).toInt(),
+                values.value(prefix + QStringLiteral("Bytes") + suffix).toByteArray(),
+            });
+        }
+        return pixmaps;
+    };
+    snapshot.pixmaps = readPixmaps(QStringLiteral("iconPixmap"));
+    snapshot.attentionPixmaps = readPixmaps(QStringLiteral("attentionIconPixmap"));
+    snapshot.overlayPixmaps = readPixmaps(QStringLiteral("overlayIconPixmap"));
+    return snapshot;
 }
 
 bool iconInputsEqual(const ItemSnapshot &left, const ItemSnapshot &right)
@@ -426,11 +471,6 @@ void StatusNotifierService::onItemOwnerVanished(const QString &key, const QStrin
     removeItem(key);
 }
 
-void StatusNotifierService::onSnapshotChanged(const ItemSnapshot &snapshot)
-{
-    applySnapshotProjection(snapshot);
-}
-
 void StatusNotifierService::onWatcherStateChanged()
 {
     emit stateChanged();
@@ -442,13 +482,15 @@ void StatusNotifierService::ensureProxy(const ItemAddress &address)
         return;
     const QString key = address.key();
     removeItem(key);
-    auto *proxy = new StatusNotifierItemProxy(address, m_nextGeneration++, this);
+    auto *proxy = new RustStatusNotifierItemProxy;
+    proxy->setParent(this);
+    proxy->configure(address.service, address.objectPath, address.uniqueOwner, m_nextGeneration++);
     m_proxies.insert(key, proxy);
-    connect(proxy, &StatusNotifierItemProxy::snapshotChanged, this,
-            &StatusNotifierService::onSnapshotChanged);
-    connect(proxy, &StatusNotifierItemProxy::vanished, this,
-            [this](const QString &vanishedKey, const QString &) { removeItem(vanishedKey); });
-    connect(proxy, &StatusNotifierItemProxy::actionFailed, this,
+    connect(proxy, &RustStatusNotifierItemProxy::snapshotChanged, this,
+            [this](const QMap<QString, QVariant> &values) {
+        applySnapshotProjection(snapshotFromRust(values));
+    });
+    connect(proxy, &RustStatusNotifierItemProxy::actionFailed, this,
             [this](const QString &, const QString &error) { emit healthWarning(error); });
     proxy->start();
 }

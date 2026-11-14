@@ -3,6 +3,8 @@
 #include "statusnotifier/StatusNotifierTypes.hpp"
 #include "statusnotifier/StatusNotifierWatcherBridge.hpp"
 
+#include <astrea_system_backend/src/statusnotifier_item_proxy.cxxqt.h>
+
 #include <QAbstractItemModel>
 #include <QJsonObject>
 #include <QObject>
@@ -15,7 +17,6 @@ class DBusMenuClient;
 class DBusMenuModel;
 class StatusNotifierIconStore;
 class StatusNotifierItemModel;
-class StatusNotifierItemProxy;
 
 class StatusNotifierService final : public QObject {
     Q_OBJECT
@@ -91,7 +92,6 @@ private slots:
     void onItemRegistered(const ItemAddress &address);
     void onItemUnregistered(const QString &key);
     void onItemOwnerVanished(const QString &key, const QString &uniqueOwner);
-    void onSnapshotChanged(const ItemSnapshot &snapshot);
     void onWatcherStateChanged();
 
 private:
@@ -122,7 +122,7 @@ private:
     std::unique_ptr<StatusNotifierWatcherBridge> m_watcher;
     std::unique_ptr<StatusNotifierIconStore> m_iconStore;
     std::unique_ptr<StatusNotifierItemModel> m_model;
-    QHash<QString, StatusNotifierItemProxy *> m_proxies;
+    QHash<QString, RustStatusNotifierItemProxy *> m_proxies;
     QHash<QString, DBusMenuClient *> m_menus;
     QHash<QString, QHash<QString, int>> m_unreadBySender;
     QHash<QString, uint> m_busProcesses;

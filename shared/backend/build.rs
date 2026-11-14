@@ -4,6 +4,7 @@ fn main() {
         .files([
             "src/bluetooth/bridge.rs",
             "src/statusnotifier.rs",
+            "src/statusnotifier_item_proxy.rs",
             "src/statusnotifier_watcher.rs",
         ])
         .build()

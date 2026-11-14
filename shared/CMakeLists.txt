@@ -167,8 +167,6 @@ add_library(astrea-shared-statusnotifier STATIC
     statusnotifier/DBusMenuModel.cpp
     statusnotifier/DBusMenuModel.hpp
     statusnotifier/StatusNotifierWatcherBridge.hpp
-    statusnotifier/StatusNotifierItemProxy.cpp
-    statusnotifier/StatusNotifierItemProxy.hpp
     statusnotifier/StatusNotifierService.cpp
     statusnotifier/StatusNotifierService.hpp
 )

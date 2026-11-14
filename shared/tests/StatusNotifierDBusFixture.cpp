@@ -39,7 +39,7 @@ signals:
     void refreshRequested();
     void iconRefreshRequested();
     void attentionRefreshRequested();
-    void statusRefreshRequested();
+    void statusRefreshRequested(const QString &status);
 };
 
 class FixtureItemAdaptor final : public QDBusAbstractAdaptor {
@@ -75,9 +75,8 @@ public:
         connect(m_item, &FixtureItem::iconRefreshRequested, this, &FixtureItemAdaptor::NewIcon);
         connect(m_item, &FixtureItem::attentionRefreshRequested,
                 this, &FixtureItemAdaptor::NewAttentionIcon);
-        connect(m_item, &FixtureItem::statusRefreshRequested, this, [this] {
-            emit NewStatus(m_item->statusValue);
-        });
+        connect(m_item, &FixtureItem::statusRefreshRequested, this,
+                &FixtureItemAdaptor::NewStatus);
     }
 
     QString category() const { return QStringLiteral("ApplicationStatus"); }
@@ -495,8 +494,9 @@ public slots:
     void SetStatus(const QString &status)
     {
         m_item->statusValue = status;
-        emit m_item->statusRefreshRequested();
+        emit m_item->statusRefreshRequested(status);
     }
+    void EmitStatusOnly(const QString &status) { emit m_item->statusRefreshRequested(status); }
     bool ClaimWatcherAlias(const QString &name) { return m_watcher->claim(name); }
     bool ReleaseWatcherAlias(const QString &name) { return m_watcher->release(name); }
     void SetEmptyMenu(bool value)

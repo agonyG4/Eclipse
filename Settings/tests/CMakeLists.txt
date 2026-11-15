@@ -76,7 +76,7 @@ function(add_settings_qml_integration_test target source)
     qt_import_qml_plugins(${target})
     # Keep QML integration links on the same Rust backend re-export as the app.
     target_link_libraries(${target} PRIVATE
-        "$<LINK_GROUP:RESCAN,astrea-shared-system-qt,${CMAKE_BINARY_DIR}/Settings/libastrea_settings_backend.a>"
+        "$<LINK_GROUP:RESCAN,astrea-shared-system-qt,astrea-shared-statusnotifier,${CMAKE_BINARY_DIR}/Settings/libastrea_settings_backend.a>"
     )
     settings_enable_warnings(${target})
     settings_enable_sanitizers(${target})

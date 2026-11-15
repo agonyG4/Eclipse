@@ -122,6 +122,15 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 52
 
+                        Controls.WindowControls {
+                            objectName: "settingsWindowControls"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            targetWindow: window
+                            focusColor: Theme.accent
+                        }
+
                         Controls.DualButton {
                             id: backForwardControl
                             objectName: "settingsBackForwardControl"

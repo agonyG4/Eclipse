@@ -33,7 +33,7 @@ add_dependencies(astrea-settings astrea-gaming astrea-settings-profile-helper)
 # Settings core link interface. Rescan the existing Settings backend re-export
 # with that bridge instead of linking a second Rust backend/runtime.
 target_link_libraries(astrea-settings PRIVATE
-    "$<LINK_GROUP:RESCAN,astrea-shared-system-qt,${CMAKE_BINARY_DIR}/Settings/libastrea_settings_backend.a>"
+    "$<LINK_GROUP:RESCAN,astrea-shared-system-qt,astrea-shared-statusnotifier,${CMAKE_BINARY_DIR}/Settings/libastrea_settings_backend.a>"
 )
 
 settings_enable_warnings(astrea-settings)

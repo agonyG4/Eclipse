@@ -56,7 +56,7 @@ ApplicationWindow {
     Rectangle {
         anchors.fill: parent
         radius: 0
-        color: Theme.windowBackground
+        color: Theme.themeMode === 1 ? Qt.rgba(0.965, 0.968, 0.98, 1.0) : Qt.rgba(0.11, 0.11, 0.12, 1.0)
         border.width: 1
         border.color: Theme.windowBorder
         clip: false

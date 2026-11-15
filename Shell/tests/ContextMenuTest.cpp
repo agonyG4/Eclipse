@@ -8,18 +8,76 @@
 #include "Dock/core/runtime/DockRuntimeBackend.hpp"
 #include "apps/DesktopEntryCatalog.hpp"
 #include "launch/ApplicationLauncher.hpp"
-#include "statusnotifier/DBusMenuModel.hpp"
+#include <astrea_system_backend/src/statusnotifier/menu_model.cxxqt.h>
 #include "statusnotifier/StatusNotifierService.hpp"
 
 #include <QFont>
 #include <QFontMetrics>
 #include <QSignalSpy>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QtTest/QtTest>
 
 using Astrea::Shell::ContextMenuController;
 using Astrea::Shell::ContextMenuModel;
 using Astrea::Shell::ContextMenuPlacement;
 using Astrea::Shell::ContextMenuTarget;
+
+namespace Astrea::StatusNotifier {
+struct DBusMenuNode {
+    int id = 0;
+    QString label;
+    QString iconName;
+    QString type;
+    QString toggleType;
+    QString childrenDisplay;
+    int state = 0;
+    bool enabled = true;
+    bool visible = true;
+    bool separator = false;
+    QList<DBusMenuNode> children;
+    QByteArray iconData;
+    QString iconSource;
+};
+}
+
+namespace {
+using Astrea::StatusNotifier::DBusMenuNode;
+
+QJsonObject statusNotifierMenuNodeJson(const DBusMenuNode &node)
+{
+    QJsonObject object;
+    object.insert(QStringLiteral("id"), node.id);
+    object.insert(QStringLiteral("label"), node.label);
+    object.insert(QStringLiteral("type"), node.separator ? QStringLiteral("separator") : node.type);
+    object.insert(QStringLiteral("iconName"), node.iconName);
+    object.insert(QStringLiteral("iconData"), QString::fromLatin1(node.iconData.toHex()));
+    object.insert(QStringLiteral("iconSource"), node.iconSource);
+    object.insert(QStringLiteral("toggleType"), node.toggleType);
+    object.insert(QStringLiteral("state"), node.state);
+    object.insert(QStringLiteral("enabled"), node.enabled);
+    object.insert(QStringLiteral("visible"), node.visible);
+    object.insert(QStringLiteral("childrenDisplay"), node.childrenDisplay);
+    QJsonArray children;
+    for (const DBusMenuNode &child : node.children)
+        children.append(statusNotifierMenuNodeJson(child));
+    object.insert(QStringLiteral("children"), children);
+    return object;
+}
+
+void setStatusNotifierMenuNodes(RustDBusMenuModel *model, const QList<DBusMenuNode> &nodes)
+{
+    QJsonArray rows;
+    for (const DBusMenuNode &node : nodes)
+        rows.append(statusNotifierMenuNodeJson(node));
+    model->setNodesFromJson(rows);
+}
+
+QJsonObject statusNotifierMenuNodeById(RustDBusMenuModel *model, int nodeId)
+{
+    return model->nodeByIdJson(nodeId);
+}
+} // namespace
 
 class FakeDockRuntimeBackend final : public Astrea::Dock::DockRuntimeBackend {
 public:
@@ -157,12 +215,12 @@ void ContextMenuTest::controllerDispatchesDynamicTrayAction()
 {
     ContextMenuController controller;
     bool dispatched = false;
-    Astrea::StatusNotifier::DBusMenuModel menu;
+    RustDBusMenuModel menu;
     Astrea::StatusNotifier::DBusMenuNode node;
     node.id = 7;
     node.label = QStringLiteral("Open");
-    menu.setNodes({node});
-    QSignalSpy menuActivations(&menu, &Astrea::StatusNotifier::DBusMenuModel::activateRequested);
+    setStatusNotifierMenuNodes(&menu, {node});
+    QSignalSpy menuActivations(&menu, &RustDBusMenuModel::activateRequested);
     const ContextMenuTarget target{ContextMenuTarget::Kind::TrayItem,
                                    QStringLiteral("tray-item"), QStringLiteral("output-1")};
 
@@ -175,9 +233,12 @@ void ContextMenuTest::controllerDispatchesDynamicTrayAction()
     }, [] { return true; }, [&](const QString &token) {
         if (token != QStringLiteral("tray.node.7"))
             return false;
-        const auto current = menu.nodeById(7);
-        return current.id == 7 && current.visible && current.enabled
-            && !current.separator && current.children.isEmpty();
+        const auto current = statusNotifierMenuNodeById(&menu, 7);
+        return current.value(QStringLiteral("id")).toInt() == 7
+            && current.value(QStringLiteral("visible")).toBool()
+            && current.value(QStringLiteral("enabled")).toBool()
+            && current.value(QStringLiteral("type")).toString() != QStringLiteral("separator")
+            && current.value(QStringLiteral("children")).toArray().isEmpty();
     }));
 
     QVERIFY(controller.activate(controller.presentationGeneration(),
@@ -198,14 +259,14 @@ void ContextMenuTest::trayAdapterRejectsLazySubmenuActions()
     service.upsertTestItem(snapshot);
 
     const QString key = snapshot.address.key();
-    auto *menu = qobject_cast<Astrea::StatusNotifier::DBusMenuModel *>(
+    auto *menu = qobject_cast<RustDBusMenuModel *>(
         service.menuModelForItem(key));
     QVERIFY(menu);
     Astrea::StatusNotifier::DBusMenuNode lazySubmenu;
     lazySubmenu.id = 7;
     lazySubmenu.label = QStringLiteral("Lazy submenu");
     lazySubmenu.childrenDisplay = QStringLiteral("submenu");
-    menu->setNodes({lazySubmenu});
+    setStatusNotifierMenuNodes(menu, {lazySubmenu});
 
     Astrea::Shell::ContextMenuController controller;
     Astrea::Shell::TrayContextMenuAdapter adapter(&service);
@@ -216,7 +277,7 @@ void ContextMenuTest::trayAdapterRejectsLazySubmenuActions()
     QVERIFY(adapter.present(&controller, key, anchor, QStringLiteral("output-1")));
     const quint64 generation = controller.presentationGeneration();
     QCOMPARE(controller.menuPosition(400, 300, 120, 80), QPoint(54, 54));
-    QSignalSpy activationSpy(menu, &Astrea::StatusNotifier::DBusMenuModel::activateRequested);
+    QSignalSpy activationSpy(menu, &RustDBusMenuModel::activateRequested);
 
     QVERIFY(!controller.activate(generation, QStringLiteral("tray.node.7")));
     QCOMPARE(activationSpy.count(), 0);
@@ -226,7 +287,7 @@ void ContextMenuTest::trayAdapterRejectsLazySubmenuActions()
     child.id = 8;
     child.label = QStringLiteral("Child action");
     lazySubmenu.children = {child};
-    menu->setNodes({lazySubmenu});
+    setStatusNotifierMenuNodes(menu, {lazySubmenu});
     QVERIFY(!controller.activate(generation, QStringLiteral("tray.node.7")));
     QCOMPARE(activationSpy.count(), 0);
 
@@ -234,14 +295,14 @@ void ContextMenuTest::trayAdapterRejectsLazySubmenuActions()
     disabledLeaf.id = 9;
     disabledLeaf.label = QStringLiteral("Disabled action");
     disabledLeaf.enabled = false;
-    menu->setNodes({disabledLeaf});
+    setStatusNotifierMenuNodes(menu, {disabledLeaf});
     QVERIFY(!controller.activate(generation, QStringLiteral("tray.node.9")));
     QCOMPARE(activationSpy.count(), 0);
 
     Astrea::StatusNotifier::DBusMenuNode leaf;
     leaf.id = 10;
     leaf.label = QStringLiteral("Leaf action");
-    menu->setNodes({leaf});
+    setStatusNotifierMenuNodes(menu, {leaf});
     QVERIFY(!controller.activate(generation, QStringLiteral("tray.node.7")));
     QCOMPARE(activationSpy.count(), 0);
 

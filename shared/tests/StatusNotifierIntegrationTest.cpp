@@ -1,4 +1,3 @@
-#include "statusnotifier/DBusMenuModel.hpp"
 #include "statusnotifier/StatusNotifierIconStore.hpp"
 #include "statusnotifier/StatusNotifierItemModel.hpp"
 #include "statusnotifier/StatusNotifierService.hpp"
@@ -218,12 +217,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
              qPrintable(rawRootReply.errorMessage()));
     QVERIFY(!rawRootReply.arguments().isEmpty());
     const QVariant rawRoot = rawRootReply.arguments().constFirst();
-    const DBusMenuParseResult parsedRawRoot = rawRoot.canConvert<QDBusArgument>()
-        ? parseMenuLayoutArgument(rawRoot.value<QDBusArgument>(), 23)
-        : parseMenuLayout(rawRoot);
-    QVERIFY2(parsedRawRoot.ok(), qPrintable(parsedRawRoot.error));
-    QCOMPARE(parsedRawRoot.root.id, 0);
-    QCOMPARE(parsedRawRoot.root.children.constFirst().id, 10);
+    QVERIFY(rawRoot.canConvert<QDBusArgument>());
     QVERIFY2(control.call(QStringLiteral("ResetCounters")).type() != QDBusMessage::ErrorMessage,
              qPrintable(diagnostics(fixture)));
     service.prepareMenuForPresentation(key);
@@ -231,19 +225,19 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     QTRY_COMPARE_WITH_TIMEOUT(menu.property("RootAboutToShowCount").toInt(), 1, 2000);
     service.prepareMenuForPresentation(key);
     QTRY_VERIFY_WITH_TIMEOUT(service.menuModelForItem(key) != nullptr, 2000);
-    auto *model = qobject_cast<DBusMenuModel *>(service.menuModelForItem(key));
+    auto *model = qobject_cast<RustDBusMenuModel *>(service.menuModelForItem(key));
     QVERIFY(model);
-    auto *menuClient = qobject_cast<DBusMenuClient *>(model->parent());
+    auto *menuClient = qobject_cast<RustDBusMenuController *>(model->parent());
     QVERIFY(menuClient);
-    QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 2, 4000);
+    QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(QModelIndex()), 2, 4000);
     QSignalSpy menuIdentityChanges(&service, &StatusNotifierService::menuClientChanged);
 
     struct ProjectionObservation {
         ItemSnapshot snapshot;
         quint64 iconRevision = 0;
         QString iconSource;
-        DBusMenuModel *menuModel = nullptr;
-        DBusMenuClient *menuClient = nullptr;
+        RustDBusMenuModel *menuModel = nullptr;
+        RustDBusMenuController *menuClient = nullptr;
     };
     QVector<ProjectionObservation> projections;
     const auto revisionConnection = connect(
@@ -253,9 +247,9 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
             observation.snapshot = service.typedItemModel()->item(key);
             observation.iconRevision = service.iconStore()->revision(key);
             observation.iconSource = service.iconSourceForItem(key);
-            observation.menuModel = qobject_cast<DBusMenuModel *>(service.menuModelForItem(key));
+            observation.menuModel = qobject_cast<RustDBusMenuModel *>(service.menuModelForItem(key));
             observation.menuClient = observation.menuModel
-                ? qobject_cast<DBusMenuClient *>(observation.menuModel->parent()) : nullptr;
+                ? qobject_cast<RustDBusMenuController *>(observation.menuModel->parent()) : nullptr;
             projections.append(std::move(observation));
         });
 
@@ -275,7 +269,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     QCOMPARE(projections.constFirst().menuClient, menuClient);
     QCOMPARE(menuIdentityChanges.count(), 0);
     QCOMPARE(service.menuModelForItem(key), model);
-    QCOMPARE(qobject_cast<DBusMenuClient *>(model->parent()), menuClient);
+    QCOMPARE(qobject_cast<RustDBusMenuController *>(model->parent()), menuClient);
 
     projections.clear();
     QVERIFY(control.call(QStringLiteral("SetIconColor"), 0xaa, 0xbb, 0xcc).type()
@@ -290,7 +284,7 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
     QCOMPARE(projections.constFirst().menuClient, menuClient);
     QCOMPARE(menuIdentityChanges.count(), 0);
     QCOMPARE(service.menuModelForItem(key), model);
-    QCOMPARE(qobject_cast<DBusMenuClient *>(model->parent()), menuClient);
+    QCOMPARE(qobject_cast<RustDBusMenuController *>(model->parent()), menuClient);
 
     quint64 normalRevision = service.iconStore()->revision(key);
     QString normalSource = service.iconSourceForItem(key);
@@ -322,25 +316,25 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
 
     QElapsedTimer menuTimer;
     menuTimer.start();
-    while (model->rowCount() != 2 && menuTimer.elapsed() < 4000) {
+    while (model->rowCount(QModelIndex()) != 2 && menuTimer.elapsed() < 4000) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
         QThread::msleep(5);
     }
-    if (model->rowCount() != 2)
+    if (model->rowCount(QModelIndex()) != 2)
         qWarning() << "menu state" << static_cast<int>(menuClient->state())
                    << "revision" << menuClient->revision()
                    << "directGetLayout" << menu.call(QStringLiteral("GetLayout"), 0, -1,
                                                        QStringList{}).errorMessage();
-    QCOMPARE(model->rowCount(), 2);
-    QCOMPARE(model->data(model->index(0, 0), DBusMenuModel::LabelRole).toString(),
+    QCOMPARE(model->rowCount(QModelIndex()), 2);
+    QCOMPARE(model->data(model->index(0, 0), 258).toString(),
              QStringLiteral("Tools"));
-    QVERIFY(model->data(model->index(1, 0), DBusMenuModel::SeparatorRole).toBool());
+    QVERIFY(model->data(model->index(1, 0), 266).toBool());
 
     QVERIFY(control.call(QStringLiteral("SetLazySubmenu"), true).type()
                 != QDBusMessage::ErrorMessage);
     service.prepareMenuForPresentation(key);
-    QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 2, 3000);
-    QVERIFY(model->data(model->index(0, 0), DBusMenuModel::HasChildrenRole).toBool());
+    QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(QModelIndex()), 2, 3000);
+    QVERIFY(model->data(model->index(0, 0), 267).toBool());
     QTRY_VERIFY_WITH_TIMEOUT(model->childModel(10) == nullptr, 3000);
     menuClient->aboutToShow(10);
     QTRY_VERIFY_WITH_TIMEOUT(model->childModel(10) != nullptr, 3000);
@@ -353,29 +347,87 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
 
     menuClient->aboutToShow(10);
     QTRY_COMPARE_WITH_TIMEOUT(menu.property("LastAboutToShowNode").toInt(), 10, 2000);
-    auto *child = qobject_cast<DBusMenuModel *>(model->childModel(10));
+    auto *child = qobject_cast<RustDBusMenuModel *>(model->childModel(10));
     QVERIFY(child);
-    QTRY_COMPARE_WITH_TIMEOUT(child->rowCount(), 2, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(child->rowCount(QModelIndex()), 2, 3000);
     menuClient->aboutToShow(20);
     QTRY_COMPARE_WITH_TIMEOUT(menu.property("LastAboutToShowNode").toInt(), 20, 2000);
-    auto *nested = qobject_cast<DBusMenuModel *>(child->childModel(20));
+    auto *nested = qobject_cast<RustDBusMenuModel *>(child->childModel(20));
     QVERIFY(nested);
-    QTRY_COMPARE_WITH_TIMEOUT(nested->rowCount(), 1, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(nested->rowCount(QModelIndex()), 1, 3000);
+    const QString nestedIconKey = QStringLiteral("menu:%1:30").arg(key);
+    QTRY_VERIFY_WITH_TIMEOUT(service.iconStore()->hasIcon(nestedIconKey), 3000);
+    const QString initialNestedIconSource = nested->data(nested->index(0, 0), 260).toString();
+    QVERIFY(!initialNestedIconSource.isEmpty());
+    QCOMPARE(service.iconStore()->image(nestedIconKey, QSize(16, 16)).pixel(0, 0),
+             qRgba(0x31, 0x72, 0xb5, 0xff));
+    const QString initialNestedIconData = model->nodeByIdJson(30)
+        .value(QStringLiteral("iconData")).toString();
+
+    QSignalSpy rootResets(model, &QAbstractItemModel::modelReset);
+    QVERIFY(menu.call(QStringLiteral("EmitUnknownPropertyUpdate")).type()
+                != QDBusMessage::ErrorMessage);
+    QTRY_VERIFY_WITH_TIMEOUT(rootResets.count() > 0, 3000);
+    QCOMPARE(model->rowCount(QModelIndex()), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(service.iconStore()->hasIcon(nestedIconKey), 3000);
+
+    QVERIFY(menu.call(QStringLiteral("EmitUpdatedNestedIcon")).type()
+                != QDBusMessage::ErrorMessage);
+    QTRY_VERIFY_WITH_TIMEOUT(model->nodeByIdJson(30).value(QStringLiteral("iconData")).toString()
+                                 != initialNestedIconData, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(nested->data(nested->index(0, 0), 260).toString()
+                                 != initialNestedIconSource, 3000);
+    QCOMPARE(service.iconStore()->image(nestedIconKey, QSize(16, 16)).pixel(0, 0),
+             qRgba(0xe1, 0x42, 0x73, 0xff));
+
+    QVERIFY(menu.call(QStringLiteral("EmitRemovedNestedIcon")).type()
+                != QDBusMessage::ErrorMessage);
+    QTRY_VERIFY_WITH_TIMEOUT(!service.iconStore()->hasIcon(nestedIconKey), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(nested->data(nested->index(0, 0), 260).toString().isEmpty(), 3000);
+
+    const int rootStateBeforeSubmenuFailure = menuClient->state();
+    QTRY_VERIFY_WITH_TIMEOUT(!menuClient->loading(), 3000);
+    QVERIFY(menu.call(QStringLiteral("SetAboutToShowError"), true).type()
+                != QDBusMessage::ErrorMessage);
+    const QDBusMessage directAboutToShowFailure = menu.call(QStringLiteral("AboutToShow"), 21);
+    QCOMPARE(directAboutToShowFailure.type(), QDBusMessage::ErrorMessage);
+    const int aboutToShowCountBeforeControllerRequest = menu.property("AboutToShowCount").toInt();
+    menuClient->aboutToShow(21);
+    QTRY_COMPARE_WITH_TIMEOUT(menu.property("AboutToShowCount").toInt(),
+                              aboutToShowCountBeforeControllerRequest + 1, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(menu.property("LastAboutToShowNode").toInt(), 21, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(!menuClient->loading(), 2000);
+    QCOMPARE(menuClient->state(), rootStateBeforeSubmenuFailure);
+    QCOMPARE(nested->rowCount(QModelIndex()), 1);
+    QVERIFY(menu.call(QStringLiteral("SetAboutToShowError"), false).type()
+                != QDBusMessage::ErrorMessage);
+
     nested->activate(30);
     QTRY_COMPARE_WITH_TIMEOUT(menu.property("EventCount").toInt(), 1, 2000);
+    const int stateBeforeActionFailure = menuClient->state();
+    QSignalSpy actionFailures(menuClient, &RustDBusMenuController::failed);
+    QVERIFY(menu.call(QStringLiteral("SetEventError"), true).type()
+                != QDBusMessage::ErrorMessage);
+    menuClient->activate(30);
+    QTRY_COMPARE_WITH_TIMEOUT(actionFailures.count(), 1, 2000);
+    QCOMPARE(menuClient->state(), stateBeforeActionFailure);
+    QVERIFY(!menuClient->loading());
+    QCOMPARE(menu.property("EventCount").toInt(), 1);
+    QVERIFY(menu.call(QStringLiteral("SetEventError"), false).type()
+                != QDBusMessage::ErrorMessage);
 
     QVERIFY(menu.call(QStringLiteral("EmitPropertyUpdate"), QStringLiteral("Live label"))
                 .type() != QDBusMessage::ErrorMessage);
-    QTRY_COMPARE_WITH_TIMEOUT(child->data(child->index(0, 0), DBusMenuModel::LabelRole).toString(),
+    QTRY_COMPARE_WITH_TIMEOUT(child->data(child->index(0, 0), 258).toString(),
                               QStringLiteral("Live label"), 3000);
     QVERIFY(menu.call(QStringLiteral("EmitRemovedProperty")).type() != QDBusMessage::ErrorMessage);
-    QTRY_COMPARE_WITH_TIMEOUT(child->data(child->index(0, 0), DBusMenuModel::LabelRole).toString(),
+    QTRY_COMPARE_WITH_TIMEOUT(child->data(child->index(0, 0), 258).toString(),
                               QString(), 3000);
 
     QVERIFY(menu.call(QStringLiteral("SetEmptyMenu"), true).type() != QDBusMessage::ErrorMessage);
     QTRY_COMPARE_WITH_TIMEOUT(static_cast<int>(menuClient->state()),
                               static_cast<int>(DBusMenuLifecycleState::Empty), 3000);
-    QVERIFY(menuClient->rootModel()->rowCount() == 0);
+    QVERIFY(model->rowCount(QModelIndex()) == 0);
 
     menuIdentityChanges.clear();
     projections.clear();

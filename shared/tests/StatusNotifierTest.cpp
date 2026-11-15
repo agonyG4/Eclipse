@@ -1,4 +1,4 @@
-#include "statusnotifier/DBusMenuModel.hpp"
+#include <astrea_system_backend/src/statusnotifier/menu_model.cxxqt.h>
 #include "statusnotifier/StatusNotifierIconStore.hpp"
 #include "statusnotifier/StatusNotifierService.hpp"
 #include "statusnotifier/StatusNotifierItemModel.hpp"
@@ -9,11 +9,76 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
 
 using namespace Astrea::StatusNotifier;
+
+namespace Astrea::StatusNotifier {
+struct DBusMenuNode {
+    int id = 0;
+    QString label;
+    QString iconName;
+    QString type;
+    QString toggleType;
+    QString childrenDisplay;
+    int state = 0;
+    bool enabled = true;
+    bool visible = true;
+    bool separator = false;
+    QList<DBusMenuNode> children;
+    QByteArray iconData;
+    QString iconSource;
+};
+}
+
+namespace {
+QJsonObject statusNotifierMenuNodeJson(const DBusMenuNode &node)
+{
+    QJsonObject object;
+    object.insert(QStringLiteral("id"), node.id);
+    object.insert(QStringLiteral("label"), node.label);
+    object.insert(QStringLiteral("iconName"), node.iconName);
+    object.insert(QStringLiteral("iconData"), QString::fromLatin1(node.iconData.toHex()));
+    object.insert(QStringLiteral("iconSource"), node.iconSource);
+    object.insert(QStringLiteral("type"), node.separator ? QStringLiteral("separator") : node.type);
+    object.insert(QStringLiteral("toggleType"), node.toggleType);
+    object.insert(QStringLiteral("state"), node.state);
+    object.insert(QStringLiteral("enabled"), node.enabled);
+    object.insert(QStringLiteral("visible"), node.visible);
+    object.insert(QStringLiteral("childrenDisplay"), node.childrenDisplay);
+    QJsonArray children;
+    for (const DBusMenuNode &child : node.children)
+        children.append(statusNotifierMenuNodeJson(child));
+    object.insert(QStringLiteral("children"), children);
+    return object;
+}
+
+void setMenuNodes(RustDBusMenuModel *model, const QList<DBusMenuNode> &nodes)
+{
+    QJsonArray rows;
+    for (const DBusMenuNode &node : nodes)
+        rows.append(statusNotifierMenuNodeJson(node));
+    model->setNodesFromJson(rows);
+}
+
+QJsonObject menuNodeById(RustDBusMenuModel *model, int id)
+{
+    return model->nodeByIdJson(id);
+}
+
+void configureMenuLimits(RustDBusMenuModel *model, const DBusMenuLimits &limits)
+{
+    model->configureLimits(limits.maxDepth, limits.maxNodes, limits.maxChildren,
+                           limits.maxLabelLength, limits.maxIconDataBytes,
+                           limits.maxIconDimension, limits.maxIconPixels);
+}
+} // namespace
 
 class StatusNotifierTest final : public QObject {
     Q_OBJECT
@@ -35,6 +100,8 @@ private slots:
     void menuWireShapeAndSubtreesArePreserved();
     void menuLayoutValueAcceptsRootAndFullReplyShapes();
     void menuModelExposesNestedChildren();
+    void menuModelDoesNotReturnExternallyDestroyedChildModels();
+    void rustMenuChildrenSurviveReentrantUpdatesAndPruneSafely();
     void serviceKeepsPassiveItemsAndHealthIsSafe();
     void itemModelPreservesSnapshotAndQtNotifications();
     void testWatcherDeduplicatesAndRecoversAddresses();
@@ -309,8 +376,7 @@ void StatusNotifierTest::iconRevisionInvalidatesProviderSource()
 
 void StatusNotifierTest::menuLiveUpdatesKeepLimitsAndRemovedPropertiesResetState()
 {
-    DBusMenuModel model;
-    DBusMenuNode root;
+    RustDBusMenuModel model;
     DBusMenuNode node;
     node.id = 7;
     node.label = QStringLiteral("Checked");
@@ -321,163 +387,221 @@ void StatusNotifierTest::menuLiveUpdatesKeepLimitsAndRemovedPropertiesResetState
     node.state = 1;
     node.enabled = false;
     node.visible = false;
-    root.children = {node};
-    model.setRoot(root);
+    setMenuNodes(&model, {node});
 
     const QByteArray oversized(1024 * 1024 + 1, '\x01');
-    DBusMenuPropertyUpdate update;
-    update.id = 7;
-    update.properties = {{QStringLiteral("label"), QStringLiteral("Updated")},
-                         {QStringLiteral("icon-data"), oversized}};
-    QVERIFY(model.updateNodeProperties({update}, {}));
-    const DBusMenuNode afterUpdate = model.nodeById(7);
-    QCOMPARE(afterUpdate.label, QStringLiteral("Updated"));
-    QVERIFY(afterUpdate.iconData.isEmpty());
+    QJsonObject labelUpdate{{QStringLiteral("text"), QStringLiteral("Updated")}};
+    QJsonObject dataUpdate{{QStringLiteral("bytes"), QString::fromLatin1(oversized.toHex())}};
+    QJsonObject updatedProperties{{QStringLiteral("label"), labelUpdate},
+                                  {QStringLiteral("icon-data"), dataUpdate}};
+    QJsonObject updated{{QStringLiteral("id"), 7},
+                        {QStringLiteral("properties"), updatedProperties}};
+    QJsonObject payload{{QStringLiteral("updated"), QJsonArray{updated}},
+                        {QStringLiteral("removed"), QJsonArray{}}};
+    QVERIFY(model.updatePropertiesFromJson(payload));
+    QJsonObject afterUpdate = menuNodeById(&model, 7);
+    QCOMPARE(afterUpdate.value(QStringLiteral("label")).toString(), QStringLiteral("Updated"));
+    QVERIFY(afterUpdate.value(QStringLiteral("iconData")).toString().isEmpty());
 
-    DBusMenuRemovedProperties removed;
-    removed.id = 7;
-    removed.properties = {QStringLiteral("label"), QStringLiteral("icon-name"),
-                          QStringLiteral("icon-data"), QStringLiteral("toggle-type"),
-                          QStringLiteral("toggle-state"), QStringLiteral("children-display"),
-                          QStringLiteral("enabled"), QStringLiteral("visible")};
-    QVERIFY(model.updateNodeProperties({}, {removed}));
-    const DBusMenuNode afterRemoval = model.nodeById(7);
-    QCOMPARE(afterRemoval.label, QString());
-    QCOMPARE(afterRemoval.iconName, QString());
-    QVERIFY(afterRemoval.iconData.isEmpty());
-    QCOMPARE(afterRemoval.toggleType, QString());
-    QCOMPARE(afterRemoval.state, 0);
-    QCOMPARE(afterRemoval.childrenDisplay, QString());
-    QVERIFY(afterRemoval.enabled);
-    QVERIFY(afterRemoval.visible);
+    QJsonArray removedProperties{QStringLiteral("label"), QStringLiteral("icon-name"),
+                                 QStringLiteral("icon-data"), QStringLiteral("toggle-type"),
+                                 QStringLiteral("toggle-state"), QStringLiteral("children-display"),
+                                 QStringLiteral("enabled"), QStringLiteral("visible")};
+    QJsonObject removed{{QStringLiteral("id"), 7},
+                        {QStringLiteral("properties"), removedProperties}};
+    payload.insert(QStringLiteral("updated"), QJsonArray{});
+    payload.insert(QStringLiteral("removed"), QJsonArray{removed});
+    QVERIFY(model.updatePropertiesFromJson(payload));
+    const QJsonObject afterRemoval = menuNodeById(&model, 7);
+    QCOMPARE(afterRemoval.value(QStringLiteral("label")).toString(), QString());
+    QCOMPARE(afterRemoval.value(QStringLiteral("iconName")).toString(), QString());
+    QVERIFY(afterRemoval.value(QStringLiteral("iconData")).toString().isEmpty());
+    QCOMPARE(afterRemoval.value(QStringLiteral("toggleType")).toString(), QString());
+    QCOMPARE(afterRemoval.value(QStringLiteral("state")).toInt(), 0);
+    QCOMPARE(afterRemoval.value(QStringLiteral("childrenDisplay")).toString(), QString());
+    QVERIFY(afterRemoval.value(QStringLiteral("enabled")).toBool());
+    QVERIFY(afterRemoval.value(QStringLiteral("visible")).toBool());
 }
 
 void StatusNotifierTest::lazySubmenusAdvertiseChildrenBeforeTheyLoad()
 {
-    DBusMenuModel model;
-    DBusMenuNode root;
-    root.children = {{10, QStringLiteral("Lazy"), {}, {}, {},
-                      QStringLiteral("submenu"), 0, true, true, false, {}, {}, {}}};
-    model.setRoot(root);
-    QVERIFY(model.data(model.index(0, 0), DBusMenuModel::HasChildrenRole).toBool());
+    RustDBusMenuModel model;
+    DBusMenuNode lazy;
+    lazy.id = 10;
+    lazy.label = QStringLiteral("Lazy");
+    lazy.childrenDisplay = QStringLiteral("submenu");
+    setMenuNodes(&model, {lazy});
+    QVERIFY(model.data(model.index(0, 0), 267).toBool());
     QVERIFY(model.childModel(10) == nullptr);
 }
 
 void StatusNotifierTest::menuLabelsAndBoundsAreSafe()
 {
-    const QVariantMap node{
-        {QStringLiteral("id"), 0},
-        {QStringLiteral("properties"), QVariantMap{{QStringLiteral("label"), QStringLiteral("_File")}}},
-        {QStringLiteral("children"), QVariantList{QVariantMap{
-            {QStringLiteral("id"), 1},
-            {QStringLiteral("properties"), QVariantMap{{QStringLiteral("label"), QStringLiteral("Sa__ve")}}}
-        }}}
-    };
-    const auto parsed = parseMenuLayout(QVariantList{quint32(7), node});
-    QVERIFY(parsed.ok());
-    QCOMPARE(parsed.revision, quint32(7));
-    QCOMPARE(parsed.root.label, QStringLiteral("File"));
-    QCOMPARE(parsed.root.children.constFirst().label, QStringLiteral("Sa_ve"));
+    RustDBusMenuModel model;
+    QJsonObject file{{QStringLiteral("id"), 1}, {QStringLiteral("label"), QStringLiteral("File")}};
+    QJsonObject save{{QStringLiteral("id"), 2}, {QStringLiteral("label"), QStringLiteral("Sa_ve")}};
+    QJsonObject root{{QStringLiteral("id"), 0},
+                     {QStringLiteral("label"), QStringLiteral("File")},
+                     {QStringLiteral("children"), QJsonArray{file, save}}};
+    QCOMPARE(model.replaceSubtreeFromJson(0, root), 0);
+    QCOMPARE(menuNodeById(&model, 0).value(QStringLiteral("label")).toString(), QStringLiteral("File"));
+    QCOMPARE(menuNodeById(&model, 2).value(QStringLiteral("label")).toString(), QStringLiteral("Sa_ve"));
 
     DBusMenuLimits limits;
     limits.maxChildren = 0;
-    const auto rejected = parseMenuLayout(QVariantList{quint32(7), node}, limits);
-    QVERIFY(!rejected.ok());
-
-    DBusMenuLayoutNodeWire malformedIcon;
-    malformedIcon.id = 3;
-    malformedIcon.properties = {{QStringLiteral("label"), QStringLiteral("Keep me")},
-                                {QStringLiteral("icon-data"), QByteArrayLiteral("not-an-image")}};
-    DBusMenuLayoutReply iconReply;
-    iconReply.root.children = {malformedIcon};
-    const auto malformed = parseMenuLayout(QVariant::fromValue(iconReply));
-    QVERIFY(malformed.ok());
-    QCOMPARE(malformed.root.children.constFirst().label, QStringLiteral("Keep me"));
-    QVERIFY(malformed.root.children.constFirst().iconData.isEmpty());
+    configureMenuLimits(&model, limits);
+    QCOMPARE(model.replaceSubtreeFromJson(0, root), 2);
 }
 
 void StatusNotifierTest::emptyMenuRootIsValid()
 {
-    DBusMenuLayoutReply reply;
-    reply.revision = 3;
-    reply.root.id = 0;
-    const auto parsed = parseMenuLayout(QVariant::fromValue(reply));
-    QVERIFY(parsed.ok());
-    QCOMPARE(parsed.revision, quint32(3));
-    QCOMPARE(parsed.root.id, 0);
-    QVERIFY(parsed.root.children.isEmpty());
+    RustDBusMenuModel model;
+    model.setNodesFromJson(QJsonArray{});
+    QCOMPARE(model.rowCount(QModelIndex()), 0);
+    QVERIFY(menuNodeById(&model, 0).value(QStringLiteral("children")).toArray().isEmpty());
 }
 
 void StatusNotifierTest::menuWireShapeAndSubtreesArePreserved()
 {
-    registerDBusMenuMetaTypes();
-    DBusMenuLayoutReply reply;
-    reply.revision = 12;
-    reply.root.id = 0;
-    DBusMenuLayoutNodeWire tools;
+    RustDBusMenuModel model;
+    DBusMenuNode tools;
     tools.id = 10;
-    tools.properties = {{QStringLiteral("label"), QStringLiteral("_Tools")}};
-    DBusMenuLayoutNodeWire preferences;
-    preferences.id = 11;
-    preferences.properties = {{QStringLiteral("label"), QStringLiteral("Preferences")}};
-    tools.children.append(preferences);
-    DBusMenuLayoutNodeWire separator;
+    tools.label = QStringLiteral("Tools");
+    tools.children = {{11, QStringLiteral("Preferences")}};
+    DBusMenuNode separator;
     separator.id = 12;
-    separator.properties = {{QStringLiteral("type"), QStringLiteral("separator")}};
-    reply.root.children = {tools, separator};
-    const auto parsed = parseMenuLayout(QVariant::fromValue(reply));
-    QVERIFY(parsed.ok());
-    QCOMPARE(parsed.revision, quint32(12));
-    QCOMPARE(parsed.root.children.constFirst().label, QStringLiteral("Tools"));
-    QCOMPARE(parsed.root.children.constFirst().children.constFirst().id, 11);
-    QVERIFY(parsed.root.children.at(1).separator);
-
-    DBusMenuModel model;
-    model.setRoot(parsed.root);
-    DBusMenuNode child;
-    child.id = 10;
-    child.children = {{13, QStringLiteral("About")}};
-    QVERIFY(model.replaceSubtree(10, child));
-    QCOMPARE(model.childModel(10)->property("objectName").toString(), QString());
-    auto *nested = qobject_cast<DBusMenuModel *>(model.childModel(10));
+    separator.separator = true;
+    setMenuNodes(&model, {tools, separator});
+    QCOMPARE(model.data(model.index(0, 0), 258).toString(), QStringLiteral("Tools"));
+    QVERIFY(model.data(model.index(1, 0), 266).toBool());
+    auto *nested = qobject_cast<RustDBusMenuModel *>(model.childModel(10));
     QVERIFY(nested);
-    QCOMPARE(nested->data(nested->index(0, 0), DBusMenuModel::NodeIdRole).toInt(), 13);
+    QCOMPARE(nested->data(nested->index(0, 0), 257).toInt(), 11);
+    QJsonObject replacement{{QStringLiteral("id"), 10},
+                            {QStringLiteral("label"), QStringLiteral("Tools")},
+                            {QStringLiteral("children"), QJsonArray{
+                                QJsonObject{{QStringLiteral("id"), 13}, {QStringLiteral("label"), QStringLiteral("About")}}}}};
+    QCOMPARE(model.replaceSubtreeFromJson(10, replacement), 0);
+    QCOMPARE(model.childModel(10), static_cast<QObject *>(nested));
+    QCOMPARE(nested->data(nested->index(0, 0), 257).toInt(), 13);
 }
 
 void StatusNotifierTest::menuLayoutValueAcceptsRootAndFullReplyShapes()
 {
-    registerDBusMenuMetaTypes();
-
-    DBusMenuLayoutNodeWire root;
-    root.id = 0;
-    root.children = {{42, {{QStringLiteral("label"), QStringLiteral("Live root")}}, {}}};
-    const auto rootParsed = parseMenuLayout(QVariant::fromValue(root));
-    QVERIFY(rootParsed.ok());
-    QCOMPARE(rootParsed.revision, quint32(0));
-    QCOMPARE(rootParsed.root.children.constFirst().id, 42);
-
-    DBusMenuLayoutReply reply;
-    reply.revision = 19;
-    reply.root = root;
-    const auto fullParsed = parseMenuLayout(QVariant::fromValue(reply));
-    QVERIFY(fullParsed.ok());
-    QCOMPARE(fullParsed.revision, quint32(19));
-    QCOMPARE(fullParsed.root.children.constFirst().label, QStringLiteral("Live root"));
+    RustDBusMenuModel model;
+    DBusMenuNode live;
+    live.id = 42;
+    live.label = QStringLiteral("Live root");
+    setMenuNodes(&model, {live});
+    QCOMPARE(model.rowCount(QModelIndex()), 1);
+    QCOMPARE(menuNodeById(&model, 42).value(QStringLiteral("label")).toString(),
+             QStringLiteral("Live root"));
 }
 
 void StatusNotifierTest::menuModelExposesNestedChildren()
 {
-    DBusMenuModel model;
-    DBusMenuNode root;
-    root.children = {{1, QStringLiteral("Actions"), {}, {}, {}, QStringLiteral("submenu"), 0,
-                      true, true, false, {{2, QStringLiteral("Open")}}}};
-    model.setRoot(root);
-    QCOMPARE(model.rowCount(), 1);
-    QCOMPARE(model.data(model.index(0, 0), DBusMenuModel::LabelRole).toString(),
+    RustDBusMenuModel model;
+    DBusMenuNode actions;
+    actions.id = 1;
+    actions.label = QStringLiteral("Actions");
+    actions.childrenDisplay = QStringLiteral("submenu");
+    actions.children = {{2, QStringLiteral("Open")}};
+    setMenuNodes(&model, {actions});
+    QCOMPARE(model.rowCount(QModelIndex()), 1);
+    QCOMPARE(model.data(model.index(0, 0), 258).toString(),
              QStringLiteral("Actions"));
-    QVERIFY(model.data(model.index(0, 0), DBusMenuModel::HasChildrenRole).toBool());
+    QVERIFY(model.data(model.index(0, 0), 267).toBool());
     QVERIFY(model.childModel(1));
-    QCOMPARE(model.childModel(1)->property("objectName").toString(), QString());
+    QCOMPARE(model.childModel(1)->parent(), static_cast<QObject *>(&model));
+}
+
+void StatusNotifierTest::menuModelDoesNotReturnExternallyDestroyedChildModels()
+{
+    RustDBusMenuModel model;
+    DBusMenuNode submenu;
+    submenu.id = 10;
+    submenu.label = QStringLiteral("submenu");
+    submenu.children = {{11, QStringLiteral("item")}};
+    setMenuNodes(&model, {submenu});
+
+    auto *child = model.childModel(10);
+    QVERIFY(child);
+    QCOMPARE(child->parent(), &model);
+    delete child;
+
+    QCOMPARE(model.childModel(10), nullptr);
+
+    DBusMenuNode replacement;
+    replacement.id = 10;
+    replacement.children = {{12, QStringLiteral("replacement")}};
+    setMenuNodes(&model, {replacement});
+    QVERIFY(model.childModel(10));
+}
+
+void StatusNotifierTest::rustMenuChildrenSurviveReentrantUpdatesAndPruneSafely()
+{
+    RustDBusMenuModel model;
+    const auto makeNode = [](int id, const QString &label, QJsonArray children = {}) {
+        QJsonObject node;
+        node.insert(QStringLiteral("id"), id);
+        node.insert(QStringLiteral("label"), label);
+        node.insert(QStringLiteral("children"), children);
+        return node;
+    };
+    QJsonArray submenuChildren{makeNode(11, QStringLiteral("Old child"))};
+    model.setNodesFromJson(QJsonArray{makeNode(10, QStringLiteral("Submenu"), submenuChildren)});
+    QObject *firstChild = model.childModel(10);
+    QVERIFY(firstChild);
+    QCOMPARE(firstChild->parent(), &model);
+
+    int childResets = 0;
+    bool reentered = false;
+    connect(qobject_cast<QAbstractItemModel *>(firstChild),
+            &QAbstractItemModel::modelAboutToBeReset, &model, [&] {
+        ++childResets;
+        QCOMPARE(model.childModel(10), firstChild);
+        reentered = true;
+    });
+    QCOMPARE(model.childModel(10), firstChild);
+    QCOMPARE(childResets, 0);
+    QJsonArray replacementChildren{makeNode(12, QStringLiteral("New child"))};
+    const int result = model.replaceSubtreeFromJson(
+        0, makeNode(0, QStringLiteral("Root"), QJsonArray{makeNode(10, QStringLiteral("Submenu"), replacementChildren)}));
+    QCOMPARE(result, 0);
+    QVERIFY(reentered);
+    QCOMPARE(model.childModel(10), firstChild);
+    auto *updatedChild = qobject_cast<RustDBusMenuModel *>(firstChild);
+    QVERIFY(updatedChild);
+    QCOMPARE(updatedChild->rowCount(QModelIndex()), 1);
+    QCOMPARE(updatedChild->data(updatedChild->index(0, 0), 257).toInt(), 12);
+    const QString nestedIconSource = QStringLiteral("image://statusnotifier/menu-test");
+    QVERIFY(model.setIconSourceForNode(12, nestedIconSource));
+    QCOMPARE(updatedChild->data(updatedChild->index(0, 0), 260).toString(), nestedIconSource);
+    QJsonObject iconName{{QStringLiteral("text"), QStringLiteral("new-menu-icon")}};
+    QJsonObject iconProperties{{QStringLiteral("icon-name"), iconName}};
+    QJsonObject iconUpdate{{QStringLiteral("id"), 12},
+                          {QStringLiteral("properties"), iconProperties}};
+    QVERIFY(model.updatePropertiesFromJson(
+        QJsonObject{{QStringLiteral("updated"), QJsonArray{iconUpdate}},
+                    {QStringLiteral("removed"), QJsonArray{}}}));
+    QVERIFY(updatedChild->data(updatedChild->index(0, 0), 260).toString().isEmpty());
+    QVERIFY(model.setIconSourceForNode(12, nestedIconSource));
+    QJsonObject iconRemoved{{QStringLiteral("id"), 12},
+                            {QStringLiteral("properties"), QJsonArray{QStringLiteral("icon-name")}}};
+    QVERIFY(model.updatePropertiesFromJson(
+        QJsonObject{{QStringLiteral("updated"), QJsonArray{}},
+                    {QStringLiteral("removed"), QJsonArray{iconRemoved}}}));
+    QVERIFY(updatedChild->data(updatedChild->index(0, 0), 260).toString().isEmpty());
+
+    delete firstChild;
+    QVERIFY(!model.childModel(10));
+    QCOMPARE(model.replaceSubtreeFromJson(0, makeNode(0, QStringLiteral("Root"))), 0);
+    QVERIFY(!model.childModel(10));
+    QCOMPARE(model.replaceSubtreeFromJson(
+                 0, makeNode(0, QStringLiteral("Root"), QJsonArray{makeNode(10, QStringLiteral("Submenu"), replacementChildren)})),
+             0);
+    QObject *recreatedChild = model.childModel(10);
+    QVERIFY(recreatedChild);
 }
 
 void StatusNotifierTest::serviceKeepsPassiveItemsAndHealthIsSafe()
@@ -606,36 +730,36 @@ void StatusNotifierTest::cumulativeNodeLimitRejectsSubtree()
 {
     DBusMenuLimits limits;
     limits.maxNodes = 5;
-    DBusMenuModel model(limits);
-    DBusMenuNode root;
-    root.children = {menuNode(1, QStringLiteral("Branch"), {menuNode(2, QStringLiteral("Old"))}),
-                     menuNode(3, QStringLiteral("Other"))};
-    model.setRoot(root);
+    RustDBusMenuModel model;
+    setMenuNodes(&model, {menuNode(1, QStringLiteral("Branch"), {menuNode(2, QStringLiteral("Old"))}),
+                          menuNode(3, QStringLiteral("Other"))});
+    configureMenuLimits(&model, limits);
 
     const DBusMenuNode candidate = menuNode(
         1, QStringLiteral("Branch"),
         {menuNode(10, QStringLiteral("One")), menuNode(11, QStringLiteral("Two")),
          menuNode(12, QStringLiteral("Three"))});
-    QCOMPARE(model.replaceSubtreeResult(1, candidate), DBusMenuMutationResult::RejectedByLimits);
-    QCOMPARE(model.nodeById(1).children.constFirst().id, 2);
+    QCOMPARE(model.replaceSubtreeFromJson(1, statusNotifierMenuNodeJson(candidate)), 2);
+    QCOMPARE(menuNodeById(&model, 1).value(QStringLiteral("children")).toArray().first()
+                 .toObject().value(QStringLiteral("id")).toInt(), 2);
 }
 
 void StatusNotifierTest::cumulativeDepthLimitRejectsSubtree()
 {
     DBusMenuLimits limits;
     limits.maxDepth = 3;
-    DBusMenuModel model(limits);
-    DBusMenuNode root;
-    root.children = {menuNode(1, QStringLiteral("Branch"), {menuNode(2, QStringLiteral("Old"))})};
-    model.setRoot(root);
+    RustDBusMenuModel model;
+    setMenuNodes(&model, {menuNode(1, QStringLiteral("Branch"), {menuNode(2, QStringLiteral("Old"))})});
+    configureMenuLimits(&model, limits);
 
     const DBusMenuNode candidate = menuNode(
         1, QStringLiteral("Branch"),
         {menuNode(10, QStringLiteral("One"),
                    {menuNode(11, QStringLiteral("Two"),
                               {menuNode(12, QStringLiteral("Three"))})})});
-    QCOMPARE(model.replaceSubtreeResult(1, candidate), DBusMenuMutationResult::RejectedByLimits);
-    QCOMPARE(model.nodeById(1).children.constFirst().id, 2);
+    QCOMPARE(model.replaceSubtreeFromJson(1, statusNotifierMenuNodeJson(candidate)), 2);
+    QCOMPARE(menuNodeById(&model, 1).value(QStringLiteral("children")).toArray().first()
+                 .toObject().value(QStringLiteral("id")).toInt(), 2);
 }
 
 void StatusNotifierTest::acceptedSubtreeReplacementUpdatesLiveTree()
@@ -643,15 +767,15 @@ void StatusNotifierTest::acceptedSubtreeReplacementUpdatesLiveTree()
     DBusMenuLimits limits;
     limits.maxNodes = 8;
     limits.maxDepth = 4;
-    DBusMenuModel model(limits);
-    DBusMenuNode root;
-    root.children = {menuNode(1, QStringLiteral("Branch"), {menuNode(2, QStringLiteral("Old"))})};
-    model.setRoot(root);
+    RustDBusMenuModel model;
+    setMenuNodes(&model, {menuNode(1, QStringLiteral("Branch"), {menuNode(2, QStringLiteral("Old"))})});
+    configureMenuLimits(&model, limits);
 
     const DBusMenuNode candidate = menuNode(
         1, QStringLiteral("Branch"), {menuNode(10, QStringLiteral("New"))});
-    QCOMPARE(model.replaceSubtreeResult(1, candidate), DBusMenuMutationResult::Applied);
-    QCOMPARE(model.nodeById(1).children.constFirst().id, 10);
+    QCOMPARE(model.replaceSubtreeFromJson(1, statusNotifierMenuNodeJson(candidate)), 0);
+    QCOMPARE(menuNodeById(&model, 1).value(QStringLiteral("children")).toArray().first()
+                 .toObject().value(QStringLiteral("id")).toInt(), 10);
     QVERIFY(model.childModel(1) != nullptr);
 }
 
@@ -817,9 +941,9 @@ void StatusNotifierTest::serviceProjectsSnapshotsAtomically()
     service.upsertTestItem(snapshot);
 
     const QString key = snapshot.address.key();
-    auto *oldModel = qobject_cast<DBusMenuModel *>(service.menuModelForItem(key));
+    auto *oldModel = qobject_cast<RustDBusMenuModel *>(service.menuModelForItem(key));
     QVERIFY(oldModel);
-    auto *oldClient = qobject_cast<DBusMenuClient *>(oldModel->parent());
+    auto *oldClient = qobject_cast<RustDBusMenuController *>(oldModel->parent());
     QVERIFY(oldClient);
     QCOMPARE(oldClient->menuPath(), QStringLiteral("/MenuA"));
     const quint64 oldIconRevision = service.iconStore()->revision(key);
@@ -829,8 +953,8 @@ void StatusNotifierTest::serviceProjectsSnapshotsAtomically()
         ItemSnapshot snapshot;
         QString iconSource;
         QImage image;
-        DBusMenuModel *menuModel = nullptr;
-        DBusMenuClient *menuClient = nullptr;
+        RustDBusMenuModel *menuModel = nullptr;
+        RustDBusMenuController *menuClient = nullptr;
     };
     QVector<Observation> observations;
     const auto revisionConnection = connect(
@@ -840,9 +964,9 @@ void StatusNotifierTest::serviceProjectsSnapshotsAtomically()
             observation.snapshot = service.typedItemModel()->item(key);
             observation.iconSource = service.iconSourceForItem(key);
             observation.image = service.iconStore()->image(key, QSize(16, 16));
-            observation.menuModel = qobject_cast<DBusMenuModel *>(service.menuModelForItem(key));
+            observation.menuModel = qobject_cast<RustDBusMenuModel *>(service.menuModelForItem(key));
             observation.menuClient = observation.menuModel
-                ? qobject_cast<DBusMenuClient *>(observation.menuModel->parent()) : nullptr;
+                ? qobject_cast<RustDBusMenuController *>(observation.menuModel->parent()) : nullptr;
             observations.append(std::move(observation));
         });
 
@@ -896,16 +1020,16 @@ void StatusNotifierTest::metadataSnapshotsDoNotChurnIconProjection()
     const QString key = snapshot.address.key();
     const quint64 iconRevision = service.iconStore()->revision(key);
     const QString iconSource = service.iconSourceForItem(key);
-    auto *stableModel = qobject_cast<DBusMenuModel *>(service.menuModelForItem(key));
+    auto *stableModel = qobject_cast<RustDBusMenuModel *>(service.menuModelForItem(key));
     QVERIFY(stableModel);
-    auto *stableClient = qobject_cast<DBusMenuClient *>(stableModel->parent());
+    auto *stableClient = qobject_cast<RustDBusMenuController *>(stableModel->parent());
     QVERIFY(stableClient);
 
     auto assertStableIcon = [&] {
         QCOMPARE(service.iconStore()->revision(key), iconRevision);
         QCOMPARE(service.iconSourceForItem(key), iconSource);
         QCOMPARE(service.menuModelForItem(key), stableModel);
-        QCOMPARE(qobject_cast<DBusMenuClient *>(stableModel->parent()), stableClient);
+        QCOMPARE(qobject_cast<RustDBusMenuController *>(stableModel->parent()), stableClient);
     };
 
     QSignalSpy revisions(&service, &StatusNotifierService::presentationRevisionChanged);

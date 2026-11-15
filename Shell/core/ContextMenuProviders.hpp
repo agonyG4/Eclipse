@@ -13,7 +13,6 @@ class DesktopEntryCatalog;
 class DockController;
 namespace Astrea::StatusNotifier {
 class StatusNotifierService;
-class DBusMenuModel;
 }
 
 namespace Astrea::Shell {

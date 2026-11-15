@@ -1,6 +1,6 @@
 #include "statusnotifier/StatusNotifierService.hpp"
+#include "astrea_system_backend/menu_model_factory.h"
 
-#include "statusnotifier/DBusMenuModel.hpp"
 #include "statusnotifier/StatusNotifierIconStore.hpp"
 #include "statusnotifier/StatusNotifierItemModel.hpp"
 #include "statusnotifier/StatusNotifierWatcherBridge.hpp"
@@ -10,6 +10,10 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QMap>
 #include <QVariant>
@@ -17,6 +21,52 @@
 #include <algorithm>
 
 namespace Astrea::StatusNotifier {
+
+QObject *createRustMenuChildModel(QAbstractListModel *parent, int nodeId)
+{
+    auto *child = new RustDBusMenuModel(parent);
+    if (auto *parentModel = qobject_cast<RustDBusMenuModel *>(parent)) {
+        QObject::connect(child, &RustDBusMenuModel::activateRequested, parentModel,
+                         [parentModel](int nodeId) { parentModel->activate(nodeId); });
+        QObject::connect(child, &QObject::destroyed, parentModel,
+                         [parentModel, nodeId](QObject *destroyed) {
+            parentModel->forgetChildModel(nodeId, destroyed);
+        });
+    }
+    return child;
+}
+
+void setRustMenuChildRows(QObject *child, const QJsonArray &rows)
+{
+    if (auto *model = qobject_cast<RustDBusMenuModel *>(child))
+        model->setNodesFromJson(rows);
+}
+
+void deleteRustMenuChildModel(QObject *child)
+{
+    if (child)
+        child->deleteLater();
+}
+
+QString updateRustMenuIcon(QObject *store, const QString &key,
+                           const QByteArray &imageData, const QString &iconName)
+{
+    auto *iconStore = qobject_cast<RustStatusNotifierIconStore *>(store);
+    if (!iconStore)
+        return {};
+    const QImage image = imageData.isEmpty() ? QImage{} : QImage::fromData(imageData);
+    if (!image.isNull())
+        iconStore->updateAuxiliaryImage(key, image);
+    else
+        iconStore->updateAuxiliaryNamedImage(key, iconName, QString());
+    return iconStore->hasIcon(key) ? iconStore->imageSource(key) : QString();
+}
+
+void clearRustMenuIcon(QObject *store, const QString &key)
+{
+    if (auto *iconStore = qobject_cast<RustStatusNotifierIconStore *>(store))
+        iconStore->updateAuxiliaryImage(key, QImage{});
+}
 namespace {
 
 QString watcherModeName(WatcherMode mode)
@@ -205,6 +255,7 @@ void StatusNotifierService::stop()
                 menu->deleteLater();
         }
         m_menus.clear();
+        m_menuModels.clear();
         m_iconStore->clear();
         m_model->clear();
         m_watcher->stop();
@@ -283,21 +334,20 @@ bool StatusNotifierService::hasUsableMenuForItem(const QString &itemKey) const
     const auto *menu = m_menus.value(itemKey);
     if (!menu)
         return false;
-    return menu->state() != DBusMenuLifecycleState::Unavailable
-        && menu->state() != DBusMenuLifecycleState::Error
-        && menu->state() != DBusMenuLifecycleState::Stopped;
+    return menu->state() != static_cast<int>(DBusMenuLifecycleState::Unavailable)
+        && menu->state() != static_cast<int>(DBusMenuLifecycleState::Error)
+        && menu->state() != static_cast<int>(DBusMenuLifecycleState::Stopped);
 }
 
 QObject *StatusNotifierService::menuModelForItem(const QString &itemKey) const
 {
-    const auto *menu = m_menus.value(itemKey);
-    return menu ? menu->rootModel() : nullptr;
+    return m_menuModels.value(itemKey);
 }
 
 int StatusNotifierService::menuStateForItem(const QString &itemKey) const
 {
     const auto *menu = m_menus.value(itemKey);
-    return menu ? static_cast<int>(menu->state())
+    return menu ? menu->state()
                 : static_cast<int>(DBusMenuLifecycleState::Unavailable);
 }
 
@@ -524,6 +574,7 @@ void StatusNotifierService::removeItem(const QString &key)
             menu->stop();
             menu->deleteLater();
         }
+        m_menuModels.remove(key);
         m_iconStore->clearItem(key);
         modelRemoved = m_model->removeKey(key);
     }
@@ -578,6 +629,7 @@ StatusNotifierService::reconcileMenu(const ItemSnapshot &snapshot)
         if (auto *menu = m_menus.take(key)) {
             menu->stop();
             menu->deleteLater();
+            m_menuModels.remove(key);
             return MenuIdentityChange::Changed;
         }
         return MenuIdentityChange::Unchanged;
@@ -585,18 +637,59 @@ StatusNotifierService::reconcileMenu(const ItemSnapshot &snapshot)
     if (auto *old = m_menus.take(key)) {
         old->stop();
         old->deleteLater();
+        m_menuModels.remove(key);
     }
-    auto *menu = new DBusMenuClient(snapshot.address, snapshot.menuPath, m_iconStore.get(),
-                                    snapshot.generation, this);
+    auto *menu = new RustDBusMenuController(this);
+    const QString destination = snapshot.address.service;
+    menu->configure(destination, snapshot.menuPath, snapshot.generation);
+    auto *model = new RustDBusMenuModel(menu);
+    model->configureIconStore(m_iconStore.get(), key);
     m_menus.insert(key, menu);
-    connect(menu, &DBusMenuClient::changed, this,
+    m_menuModels.insert(key, model);
+    connect(model, &RustDBusMenuModel::activateRequested, menu,
+            [menu](int nodeId) { menu->activate(nodeId); });
+    connect(menu, &RustDBusMenuController::layoutReady, this,
+            [this, key, menu, model](quint32 revision, int parentId, const QVariant &root) {
+        if (m_menus.value(key) != menu || m_menuModels.value(key) != model)
+            return;
+        Q_UNUSED(revision)
+        const QJsonDocument document = QJsonDocument::fromJson(root.toString().toUtf8());
+        if (!document.isObject()) {
+            emit healthWarning(QStringLiteral("Rust DBusMenu controller returned an invalid layout"));
+            return;
+        }
+        if (model->replaceSubtreeFromJson(parentId, document.object()) != 0)
+            emit healthWarning(QStringLiteral("Rust DBusMenu model rejected a layout subtree"));
+    });
+    connect(menu, &RustDBusMenuController::propertiesReady, this,
+            [this, key, menu, model](const QVariant &payload) {
+        if (m_menus.value(key) != menu || m_menuModels.value(key) != model)
+            return;
+        const QJsonDocument document = QJsonDocument::fromJson(payload.toString().toUtf8());
+        if (!document.isObject()) {
+            emit healthWarning(QStringLiteral("Rust DBusMenu controller returned invalid property updates"));
+            return;
+        }
+        const QJsonObject updatesDocument = document.object();
+        if (!model->updatePropertiesFromJson(updatesDocument)) {
+            menu->requestLayout(0);
+            return;
+        }
+
+    });
+    connect(menu, &RustDBusMenuController::menuContentChanged, this,
             [this, key, menu] {
                 if (m_stopping || m_projectionMutationDepth > 0 || m_menus.value(key) != menu)
                     return;
                 bumpPresentationRevision();
                 emit menuContentChanged(key);
             });
-    connect(menu, &DBusMenuClient::failed, this,
+    connect(menu, &RustDBusMenuController::changed, this,
+            [this, key, menu] {
+        if (!m_stopping && m_menus.value(key) == menu)
+            emit stateChanged();
+    });
+    connect(menu, &RustDBusMenuController::failed, this,
             [this](const QString &error) { emit healthWarning(error); });
     return MenuIdentityChange::Changed;
 }

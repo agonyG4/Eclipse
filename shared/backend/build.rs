@@ -6,6 +6,8 @@ fn main() {
         .files([
             "src/bluetooth/bridge.rs",
             "src/statusnotifier.rs",
+            "src/statusnotifier/menu_model.rs",
+            "src/statusnotifier/menu_controller.rs",
             "src/statusnotifier_icon_store.rs",
             "src/statusnotifier_item_proxy.rs",
             "src/statusnotifier_watcher.rs",

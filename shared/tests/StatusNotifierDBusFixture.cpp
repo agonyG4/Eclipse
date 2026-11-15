@@ -1,18 +1,85 @@
-#include "statusnotifier/DBusMenuModel.hpp"
 #include "statusnotifier/StatusNotifierTypes.hpp"
 
 #include <QCoreApplication>
 #include <QDBusAbstractAdaptor>
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDBusContext>
+#include <QDBusError>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusObjectPath>
 #include <QDBusVariant>
+#include <QBuffer>
+#include <QImage>
 #include <QSet>
 #include <QTimer>
 
 using namespace Astrea::StatusNotifier;
+
+namespace Astrea::StatusNotifier {
+struct FixtureMenuLayoutNodeWire {
+    int id = 0;
+    QVariantMap properties;
+    QList<FixtureMenuLayoutNodeWire> children;
+};
+
+struct FixtureMenuLayoutReply {
+    quint32 revision = 0;
+    FixtureMenuLayoutNodeWire root;
+};
+}
+
+Q_DECLARE_METATYPE(Astrea::StatusNotifier::FixtureMenuLayoutNodeWire)
+Q_DECLARE_METATYPE(Astrea::StatusNotifier::FixtureMenuLayoutReply)
+
+QDBusArgument &operator<<(QDBusArgument &argument,
+                          const Astrea::StatusNotifier::FixtureMenuLayoutNodeWire &node)
+{
+    argument.beginStructure();
+    argument << node.id << node.properties;
+    QVariantList children;
+    for (const auto &child : node.children)
+        children.append(QVariant::fromValue(child));
+    argument << children;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument,
+                                Astrea::StatusNotifier::FixtureMenuLayoutNodeWire &node)
+{
+    argument.beginStructure();
+    QVariantList children;
+    argument >> node.id >> node.properties >> children;
+    argument.endStructure();
+    node.children.clear();
+    for (const QVariant &value : children) {
+        if (value.canConvert<Astrea::StatusNotifier::FixtureMenuLayoutNodeWire>())
+            node.children.append(value.value<Astrea::StatusNotifier::FixtureMenuLayoutNodeWire>());
+    }
+    return argument;
+}
+
+QDBusArgument &operator<<(QDBusArgument &argument,
+                          const Astrea::StatusNotifier::FixtureMenuLayoutReply &reply)
+{
+    argument.beginStructure();
+    argument << reply.revision << reply.root;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument,
+                                Astrea::StatusNotifier::FixtureMenuLayoutReply &reply)
+{
+    argument.beginStructure();
+    argument >> reply.revision >> reply.root;
+    argument.endStructure();
+    return argument;
+}
 
 namespace {
 
@@ -134,7 +201,7 @@ private:
     FixtureItem *m_item = nullptr;
 };
 
-class FixtureMenu final : public QObject {
+class FixtureMenu final : public QObject, public QDBusContext {
     Q_OBJECT
 
 public:
@@ -142,24 +209,26 @@ public:
     bool submenuUpdated = false;
     bool emptyMenu = false;
     bool lazySubmenu = false;
+    bool failAboutToShow = false;
+    bool failEvent = false;
     int eventCount = 0;
     int aboutToShowCount = 0;
     int rootAboutToShowCount = 0;
     int lastAboutToShowNode = -1;
 
-    DBusMenuLayoutNodeWire root() const
+    FixtureMenuLayoutNodeWire root() const
     {
-        DBusMenuLayoutNodeWire root;
+        FixtureMenuLayoutNodeWire root;
         root.id = 0;
         if (emptyMenu)
             return root;
-        DBusMenuLayoutNodeWire tools;
+        FixtureMenuLayoutNodeWire tools;
         tools.id = 10;
         tools.properties = {{QStringLiteral("label"), submenuUpdated
                                   ? QStringLiteral("_Tools updated")
                                   : QStringLiteral("_Tools")},
                              {QStringLiteral("children-display"), QStringLiteral("submenu")}};
-        DBusMenuLayoutNodeWire open;
+        FixtureMenuLayoutNodeWire open;
         open.id = 11;
         open.properties = {{QStringLiteral("label"), submenuUpdated
                                 ? QStringLiteral("Open updated")
@@ -167,20 +236,27 @@ public:
                            {QStringLiteral("enabled"), true},
                            {QStringLiteral("toggle-type"), QStringLiteral("checkmark")},
                            {QStringLiteral("toggle-state"), 1}};
-        DBusMenuLayoutNodeWire nested;
+        FixtureMenuLayoutNodeWire nested;
         nested.id = 20;
         nested.properties = {{QStringLiteral("label"), submenuUpdated
                                   ? QStringLiteral("More updated")
                                   : QStringLiteral("More")},
                              {QStringLiteral("children-display"), QStringLiteral("submenu")}};
-        DBusMenuLayoutNodeWire leaf;
+        FixtureMenuLayoutNodeWire leaf;
         leaf.id = 30;
+        QImage iconImage(1, 1, QImage::Format_ARGB32);
+        iconImage.fill(qRgba(0x31, 0x72, 0xb5, 0xff));
+        QByteArray iconData;
+        QBuffer iconBuffer(&iconData);
+        iconBuffer.open(QIODevice::WriteOnly);
+        iconImage.save(&iconBuffer, "PNG");
         leaf.properties = {{QStringLiteral("label"), QStringLiteral("Leaf")},
-                           {QStringLiteral("enabled"), true}};
+                           {QStringLiteral("enabled"), true},
+                           {QStringLiteral("icon-data"), iconData}};
         nested.children = {leaf};
-        tools.children = lazySubmenu ? QList<DBusMenuLayoutNodeWire>{}
-                                     : QList<DBusMenuLayoutNodeWire>{open, nested};
-        DBusMenuLayoutNodeWire separator;
+        tools.children = lazySubmenu ? QList<FixtureMenuLayoutNodeWire>{}
+                                     : QList<FixtureMenuLayoutNodeWire>{open, nested};
+        FixtureMenuLayoutNodeWire separator;
         separator.id = 12;
         separator.properties = {{QStringLiteral("type"), QStringLiteral("separator")}};
         root.children = {tools, separator};
@@ -216,9 +292,9 @@ public:
     int lastAboutToShowNode() const { return m_menu->lastAboutToShowNode; }
 
 public slots:
-    DBusMenuLayoutReply GetLayout(int parentId, int, const QStringList &)
+    FixtureMenuLayoutReply GetLayout(int parentId, int, const QStringList &)
     {
-        const DBusMenuLayoutNodeWire fullRoot = m_menu->root();
+        const FixtureMenuLayoutNodeWire fullRoot = m_menu->root();
         if (parentId == 0)
             return {m_menu->revision, fullRoot};
         if (parentId == 10) {
@@ -235,13 +311,13 @@ public slots:
                 }
             }
         }
-        DBusMenuLayoutNodeWire unknown;
+        FixtureMenuLayoutNodeWire unknown;
         unknown.id = parentId;
         return {m_menu->revision, unknown};
     }
-    DBusMenuLayoutNodeWire GetLayoutRoot(int parentId, int, const QStringList &)
+    FixtureMenuLayoutNodeWire GetLayoutRoot(int parentId, int, const QStringList &)
     {
-        const DBusMenuLayoutNodeWire fullRoot = m_menu->root();
+        const FixtureMenuLayoutNodeWire fullRoot = m_menu->root();
         if (parentId == 0)
             return fullRoot;
         for (const auto &node : fullRoot.children) {
@@ -252,7 +328,7 @@ public slots:
                     return child;
             }
         }
-        DBusMenuLayoutNodeWire unknown;
+        FixtureMenuLayoutNodeWire unknown;
         unknown.id = parentId;
         return unknown;
     }
@@ -260,6 +336,10 @@ public slots:
     {
         ++m_menu->aboutToShowCount;
         m_menu->lastAboutToShowNode = nodeId;
+        if (m_menu->failAboutToShow && nodeId != 0) {
+            m_menu->sendErrorReply(QDBusError::Failed, QStringLiteral("fixture AboutToShow failure"));
+            return false;
+        }
         if (nodeId == 0)
             ++m_menu->rootAboutToShowCount;
         if (nodeId == 10) {
@@ -273,7 +353,14 @@ public slots:
         }
         return nodeId == 10 || nodeId == 20;
     }
-    void Event(int, const QString &, const QDBusVariant &, quint32) { ++m_menu->eventCount; }
+    void Event(int, const QString &, const QDBusVariant &, quint32)
+    {
+        if (m_menu->failEvent) {
+            m_menu->sendErrorReply(QDBusError::Failed, QStringLiteral("fixture Event failure"));
+            return;
+        }
+        ++m_menu->eventCount;
+    }
     void SetSubmenuUpdated(bool updated)
     {
         m_menu->submenuUpdated = updated;
@@ -300,6 +387,46 @@ public slots:
         removed.id = 11;
         removed.properties = {QStringLiteral("label")};
         emit m_menu->itemsPropertiesUpdated({}, {removed});
+    }
+
+    void EmitRemovedNestedIcon()
+    {
+        DBusMenuRemovedProperties removed;
+        removed.id = 30;
+        removed.properties = {QStringLiteral("icon-data")};
+        emit m_menu->itemsPropertiesUpdated({}, {removed});
+    }
+
+    void EmitUpdatedNestedIcon()
+    {
+        QImage image(1, 1, QImage::Format_ARGB32);
+        image.fill(qRgba(0xe1, 0x42, 0x73, 0xff));
+        QByteArray iconData;
+        QBuffer buffer(&iconData);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "PNG");
+        DBusMenuPropertyUpdate update;
+        update.id = 30;
+        update.properties = {{QStringLiteral("icon-data"), iconData}};
+        emit m_menu->itemsPropertiesUpdated({update}, {});
+    }
+
+    void EmitUnknownPropertyUpdate()
+    {
+        DBusMenuPropertyUpdate update;
+        update.id = 999;
+        update.properties = {{QStringLiteral("label"), QStringLiteral("Unknown node")}};
+        emit m_menu->itemsPropertiesUpdated({update}, {});
+    }
+
+    void SetAboutToShowError(bool fail)
+    {
+        m_menu->failAboutToShow = fail;
+    }
+
+    void SetEventError(bool fail)
+    {
+        m_menu->failEvent = fail;
     }
 
 signals:
@@ -582,7 +709,8 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     registerStatusNotifierDBusMetaTypes();
-    registerDBusMenuMetaTypes();
+    qDBusRegisterMetaType<FixtureMenuLayoutNodeWire>();
+    qDBusRegisterMetaType<FixtureMenuLayoutReply>();
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (bus.registerService(QStringLiteral("org.astrea.tests.StatusNotifierFixture"))
             != QDBusConnectionInterface::ServiceRegistered

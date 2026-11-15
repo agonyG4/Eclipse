@@ -60,7 +60,7 @@ astrea_add_cxx_qt_crate(
     CRATE_NAME astrea_system_backend
     QMAKE_VARIABLE ASTREA_SYSTEM_QMAKE
     QT_MODULES Qt6::Core Qt6::Gui
-    CXXQT_HEADERS src/bluetooth/bridge.cxxqt.h src/statusnotifier.cxxqt.h src/statusnotifier_icon_store.cxxqt.h src/statusnotifier_watcher.cxxqt.h
+    CXXQT_HEADERS src/bluetooth/bridge.cxxqt.h src/statusnotifier.cxxqt.h src/statusnotifier_icon_store.cxxqt.h src/statusnotifier_watcher.cxxqt.h src/statusnotifier/menu_controller.cxxqt.h
 )
 if(NOT TARGET PkgConfig::ASTREA_PIPEWIRE)
     find_package(PkgConfig REQUIRED)
@@ -163,8 +163,6 @@ add_library(astrea-shared-statusnotifier STATIC
     statusnotifier/StatusNotifierIconProvider.cpp
     statusnotifier/StatusNotifierIconProvider.hpp
     statusnotifier/StatusNotifierItemModel.hpp
-    statusnotifier/DBusMenuModel.cpp
-    statusnotifier/DBusMenuModel.hpp
     statusnotifier/StatusNotifierWatcherBridge.hpp
     statusnotifier/StatusNotifierService.cpp
     statusnotifier/StatusNotifierService.hpp

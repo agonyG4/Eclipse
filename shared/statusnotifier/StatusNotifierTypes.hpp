@@ -125,6 +125,16 @@ struct DBusMenuLimits {
     qint64 maxIconPixels = 16 * 1024 * 1024;
 };
 
+enum class DBusMenuLifecycleState {
+    Unavailable,
+    Unloaded,
+    Loading,
+    Ready,
+    Empty,
+    Error,
+    Stopped,
+};
+
 PixmapDecodeResult decodeArgb32NetworkPixmap(const PixmapData &pixmap,
                                              int maxDimension = 512,
                                              qsizetype maxBytes = 4 * 1024 * 1024);

@@ -3,10 +3,11 @@
 #include "apps/DesktopEntryCatalog.hpp"
 #include "core/DockController.hpp"
 #include "launch/ApplicationLauncher.hpp"
-#include "statusnotifier/DBusMenuModel.hpp"
+#include <astrea_system_backend/src/statusnotifier/menu_model.cxxqt.h>
 #include "statusnotifier/StatusNotifierService.hpp"
 
 #include <QDir>
+#include <QJsonObject>
 #include <QLocale>
 #include <QSet>
 
@@ -305,14 +306,18 @@ bool TrayContextMenuAdapter::present(ContextMenuController *controller, const QS
         const int nodeId = token.mid(QStringLiteral("tray.node.").size()).toInt(&ok);
         if (!ok || nodeId <= 0)
             return false;
-        auto *model = qobject_cast<Astrea::StatusNotifier::DBusMenuModel *>(
+        auto *model = qobject_cast<RustDBusMenuModel *>(
             m_service->menuModelForItem(itemKey));
         if (!model)
             return false;
-        const auto node = model->nodeById(nodeId);
-        if (node.id != nodeId || !node.visible || !node.enabled || node.separator
-            || !node.children.isEmpty()
-            || node.childrenDisplay == QStringLiteral("submenu"))
+        const QJsonObject node = model->nodeByIdJson(nodeId);
+        const auto children = node.value(QStringLiteral("children")).toArray();
+        if (node.value(QStringLiteral("id")).toInt(-1) != nodeId
+            || !node.value(QStringLiteral("visible")).toBool(true)
+            || !node.value(QStringLiteral("enabled")).toBool(true)
+            || node.value(QStringLiteral("type")).toString() == QStringLiteral("separator")
+            || !children.isEmpty()
+            || node.value(QStringLiteral("childrenDisplay")).toString() == QStringLiteral("submenu"))
             return false;
         model->activate(nodeId);
         return true;
@@ -326,14 +331,17 @@ bool TrayContextMenuAdapter::present(ContextMenuController *controller, const QS
         const int nodeId = token.mid(QStringLiteral("tray.node.").size()).toInt(&ok);
         if (!ok || nodeId <= 0)
             return false;
-        auto *model = qobject_cast<Astrea::StatusNotifier::DBusMenuModel *>(
+        auto *model = qobject_cast<RustDBusMenuModel *>(
             m_service->menuModelForItem(itemKey));
         if (!model)
             return false;
-        const auto node = model->nodeById(nodeId);
-        return node.id == nodeId && node.visible && node.enabled && !node.separator
-            && node.children.isEmpty()
-            && node.childrenDisplay != QStringLiteral("submenu");
+        const QJsonObject node = model->nodeByIdJson(nodeId);
+        return node.value(QStringLiteral("id")).toInt(-1) == nodeId
+            && node.value(QStringLiteral("visible")).toBool(true)
+            && node.value(QStringLiteral("enabled")).toBool(true)
+            && node.value(QStringLiteral("type")).toString() != QStringLiteral("separator")
+            && node.value(QStringLiteral("children")).toArray().isEmpty()
+            && node.value(QStringLiteral("childrenDisplay")).toString() != QStringLiteral("submenu");
     });
 }
 

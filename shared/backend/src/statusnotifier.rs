@@ -1,3 +1,8 @@
+pub mod menu;
+pub mod menu_client;
+pub mod menu_controller;
+pub mod menu_model;
+
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{
     QByteArray, QHash, QHashPair_i32_QByteArray, QMap, QMapPair_QString_QVariant, QModelIndex,

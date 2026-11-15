@@ -5,6 +5,8 @@
 #include "statusnotifier/StatusNotifierWatcherBridge.hpp"
 
 #include <astrea_system_backend/src/statusnotifier_item_proxy.cxxqt.h>
+#include <astrea_system_backend/src/statusnotifier/menu_controller.cxxqt.h>
+#include <astrea_system_backend/src/statusnotifier/menu_model.cxxqt.h>
 
 #include <QAbstractItemModel>
 #include <QJsonObject>
@@ -15,8 +17,6 @@
 #include <memory>
 
 namespace Astrea::StatusNotifier {
-class DBusMenuClient;
-class DBusMenuModel;
 class StatusNotifierItemModel;
 
 class StatusNotifierService final : public QObject {
@@ -124,7 +124,8 @@ private:
     std::unique_ptr<StatusNotifierIconStore> m_iconStore;
     std::unique_ptr<StatusNotifierItemModel> m_model;
     QHash<QString, RustStatusNotifierItemProxy *> m_proxies;
-    QHash<QString, DBusMenuClient *> m_menus;
+    QHash<QString, RustDBusMenuController *> m_menus;
+    QHash<QString, RustDBusMenuModel *> m_menuModels;
     QHash<QString, QHash<QString, int>> m_unreadBySender;
     QHash<QString, uint> m_busProcesses;
     QSet<QString> m_pendingBusProcesses;

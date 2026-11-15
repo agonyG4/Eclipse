@@ -1,6 +1,6 @@
 #include "core/ContextMenuController.hpp"
 #include "core/ContextMenuModel.hpp"
-#include "statusnotifier/DBusMenuModel.hpp"
+#include <astrea_system_backend/src/statusnotifier/menu_model.cxxqt.h>
 
 #include <QAbstractListModel>
 #include <QQuickItem>
@@ -9,6 +9,8 @@
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
 #include <QSignalSpy>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QTest>
 
 Q_IMPORT_QML_PLUGIN(Astrea_EffectsPlugin)
@@ -18,6 +20,63 @@ Q_IMPORT_QML_PLUGIN(Astrea_EffectsPlugin)
 using Astrea::Shell::ContextMenuController;
 using Astrea::Shell::ContextMenuModel;
 using Astrea::Shell::ContextMenuTarget;
+
+namespace Astrea::StatusNotifier {
+struct DBusMenuNode {
+    int id = 0;
+    QString label;
+    QString iconName;
+    QString type;
+    QString toggleType;
+    QString childrenDisplay;
+    int state = 0;
+    bool enabled = true;
+    bool visible = true;
+    bool separator = false;
+    QList<DBusMenuNode> children;
+    QByteArray iconData;
+    QString iconSource;
+};
+}
+
+namespace {
+using Astrea::StatusNotifier::DBusMenuNode;
+
+QJsonObject menuNodeJson(const DBusMenuNode &node)
+{
+    QJsonObject object;
+    object.insert(QStringLiteral("id"), node.id);
+    object.insert(QStringLiteral("label"), node.label);
+    object.insert(QStringLiteral("iconName"), node.iconName);
+    object.insert(QStringLiteral("iconData"), QString::fromLatin1(node.iconData.toHex()));
+    object.insert(QStringLiteral("iconSource"), node.iconSource);
+    object.insert(QStringLiteral("type"), node.separator ? QStringLiteral("separator") : node.type);
+    object.insert(QStringLiteral("toggleType"), node.toggleType);
+    object.insert(QStringLiteral("state"), node.state);
+    object.insert(QStringLiteral("childrenDisplay"), node.childrenDisplay);
+    object.insert(QStringLiteral("enabled"), node.enabled);
+    object.insert(QStringLiteral("visible"), node.visible);
+    object.insert(QStringLiteral("separator"), node.separator);
+    QJsonArray children;
+    for (const DBusMenuNode &child : node.children)
+        children.append(menuNodeJson(child));
+    object.insert(QStringLiteral("children"), children);
+    return object;
+}
+
+void setMenuNodes(RustDBusMenuModel *model, const QList<DBusMenuNode> &nodes)
+{
+    QJsonArray rows;
+    for (const DBusMenuNode &node : nodes)
+        rows.append(menuNodeJson(node));
+    model->setNodesFromJson(rows);
+}
+
+QJsonObject menuNodeById(RustDBusMenuModel *model, int id)
+{
+    return model->nodeByIdJson(id);
+}
+} // namespace
 
 class FakeTrayItemModel final : public QAbstractListModel {
     Q_OBJECT
@@ -107,8 +166,8 @@ public:
         });
     }
 
-    Astrea::StatusNotifier::DBusMenuModel *model() { return &m_model; }
-    Astrea::StatusNotifier::DBusMenuModel *modelForKey(const QString &key)
+    RustDBusMenuModel *model() { return &m_model; }
+    RustDBusMenuModel *modelForKey(const QString &key)
     {
         if (key == QStringLiteral("tray-a"))
             return &m_modelA;
@@ -199,9 +258,9 @@ signals:
     void aboutToShowRequested(int nodeId);
 
 private:
-    Astrea::StatusNotifier::DBusMenuModel m_model;
-    Astrea::StatusNotifier::DBusMenuModel m_modelA;
-    Astrea::StatusNotifier::DBusMenuModel m_modelB;
+    RustDBusMenuModel m_model;
+    RustDBusMenuModel m_modelA;
+    RustDBusMenuModel m_modelB;
     FakeTrayItemModel m_itemModel;
     quint64 m_revision = 0;
     int m_prepareCount = 0;
@@ -514,12 +573,12 @@ void ContextMenuQmlInteractionTest::globalOverlayKeepsTrayMenuLiveAndDispatchabl
          .children = {{.id = 9, .label = QStringLiteral("Nested submenu"),
                        .children = {{.id = 10, .label = QStringLiteral("Deep action")}}}}},
     };
-    service.model()->setRoot(root);
+    setMenuNodes(service.model(), root.children);
 
     ContextMenuController controller;
     controller.setTrayService(&service);
     QSignalSpy activationSpy(service.model(),
-                             &Astrea::StatusNotifier::DBusMenuModel::activateRequested);
+                             &RustDBusMenuModel::activateRequested);
     const ContextMenuTarget target{ContextMenuTarget::Kind::TrayItem,
                                    QStringLiteral("tray-test"), QStringLiteral("test-output")};
     QVERIFY(controller.present(target, {}, [&](const QString &token) {
@@ -532,9 +591,13 @@ void ContextMenuQmlInteractionTest::globalOverlayKeepsTrayMenuLiveAndDispatchabl
     }, [] { return true; }, [&](const QString &token) {
         bool ok = false;
         const int nodeId = token.mid(QStringLiteral("tray.node.").size()).toInt(&ok);
-        const auto node = service.model()->nodeById(nodeId);
-        return token.startsWith(QStringLiteral("tray.node.")) && ok && node.id == nodeId
-            && node.visible && node.enabled && !node.separator && node.children.isEmpty();
+        const auto node = menuNodeById(service.model(), nodeId);
+        return token.startsWith(QStringLiteral("tray.node.")) && ok
+            && node.value(QStringLiteral("id")).toInt() == nodeId
+            && node.value(QStringLiteral("visible")).toBool()
+            && node.value(QStringLiteral("enabled")).toBool()
+            && node.value(QStringLiteral("type")).toString() != QStringLiteral("separator")
+            && node.value(QStringLiteral("children")).toArray().isEmpty();
     }));
 
     QQmlEngine engine;
@@ -598,7 +661,7 @@ void ContextMenuQmlInteractionTest::trayPlacementUsesResolvedRenderedWidth()
     Astrea::StatusNotifier::DBusMenuNode action;
     action.id = 7;
     action.label = QStringLiteral("Remote action");
-    service.model()->setNodes({action});
+    setMenuNodes(service.model(), {action});
 
     ContextMenuController controller;
     const ContextMenuTarget target{ContextMenuTarget::Kind::TrayItem,
@@ -645,19 +708,19 @@ void ContextMenuQmlInteractionTest::trayPlacementUsesResolvedRenderedWidth()
 void ContextMenuQmlInteractionTest::trayPresentationUpdatesReusedRenderer()
 {
     FakeTrayMenuService service;
-    service.modelForKey(QStringLiteral("tray-a"))->setNodes({
+    setMenuNodes(service.modelForKey(QStringLiteral("tray-a")), {
         {.id = 11, .label = QStringLiteral("Action A")},
     });
-    service.modelForKey(QStringLiteral("tray-b"))->setNodes({
+    setMenuNodes(service.modelForKey(QStringLiteral("tray-b")), {
         {.id = 22, .label = QStringLiteral("Action B")},
     });
 
     ContextMenuController controller;
     controller.setTrayService(&service);
     QSignalSpy aActivations(service.modelForKey(QStringLiteral("tray-a")),
-                             &Astrea::StatusNotifier::DBusMenuModel::activateRequested);
+                             &RustDBusMenuModel::activateRequested);
     QSignalSpy bActivations(service.modelForKey(QStringLiteral("tray-b")),
-                             &Astrea::StatusNotifier::DBusMenuModel::activateRequested);
+                             &RustDBusMenuModel::activateRequested);
     const auto present = [&](const QString &key) {
         const ContextMenuTarget target{ContextMenuTarget::Kind::TrayItem, key,
                                        QStringLiteral("test-output")};
@@ -673,9 +736,13 @@ void ContextMenuQmlInteractionTest::trayPresentationUpdatesReusedRenderer()
         }, [&, key](const QString &token) {
             bool ok = false;
             const int nodeId = token.mid(QStringLiteral("tray.node.").size()).toInt(&ok);
-            const auto node = service.modelForKey(key)->nodeById(nodeId);
-            return token.startsWith(QStringLiteral("tray.node.")) && ok && node.id == nodeId
-                && node.visible && node.enabled && !node.separator && node.children.isEmpty();
+            const auto node = menuNodeById(service.modelForKey(key), nodeId);
+            return token.startsWith(QStringLiteral("tray.node.")) && ok
+                && node.value(QStringLiteral("id")).toInt() == nodeId
+                && node.value(QStringLiteral("visible")).toBool()
+                && node.value(QStringLiteral("enabled")).toBool()
+                && node.value(QStringLiteral("type")).toString() != QStringLiteral("separator")
+                && node.value(QStringLiteral("children")).toArray().isEmpty();
         });
     };
 
@@ -749,7 +816,7 @@ void ContextMenuQmlInteractionTest::trayPresentationUpdatesReusedRenderer()
 void ContextMenuQmlInteractionTest::trayRightArrowOnlyOpensSubmenus()
 {
     FakeTrayMenuService service;
-    service.model()->setNodes({
+    setMenuNodes(service.model(), {
         {.id = 7, .label = QStringLiteral("Leaf")},
         {.id = 8, .label = QStringLiteral("Submenu"),
          .children = {{.id = 9, .label = QStringLiteral("Nested leaf")}}},
@@ -771,9 +838,13 @@ void ContextMenuQmlInteractionTest::trayRightArrowOnlyOpensSubmenus()
     }, [] { return true; }, [&](const QString &token) {
         bool ok = false;
         const int nodeId = token.mid(QStringLiteral("tray.node.").size()).toInt(&ok);
-        const auto node = service.model()->nodeById(nodeId);
-        return token.startsWith(QStringLiteral("tray.node.")) && ok && node.id == nodeId
-            && node.visible && node.enabled && !node.separator && node.children.isEmpty();
+        const auto node = menuNodeById(service.model(), nodeId);
+        return token.startsWith(QStringLiteral("tray.node.")) && ok
+            && node.value(QStringLiteral("id")).toInt() == nodeId
+            && node.value(QStringLiteral("visible")).toBool()
+            && node.value(QStringLiteral("enabled")).toBool()
+            && node.value(QStringLiteral("type")).toString() != QStringLiteral("separator")
+            && node.value(QStringLiteral("children")).toArray().isEmpty();
     }));
 
     QQmlEngine engine;

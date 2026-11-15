@@ -10,7 +10,7 @@ astrea_add_cxx_qt_crate(
     EXPORT_DIR "${CMAKE_CURRENT_BINARY_DIR}/cxxqt"
     CRATE_NAME astrea_settings_backend
     QMAKE_VARIABLE ASTREA_SETTINGS_QMAKE
-    QT_MODULES Qt6::Core Qt6::Network
+    QT_MODULES Qt6::Core Qt6::Gui Qt6::Network
     CXXQT_HEADERS
         src/animation/qobject.cxxqt.h
         src/appearance/qobject.cxxqt.h

@@ -1,12 +1,12 @@
 #pragma once
 
 #include <QByteArray>
-#include <QDBusArgument>
-#include <QImage>
 #include <QList>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+
+#include <astrea_system_backend/src/statusnotifier_types.cxx.h>
 
 #include <cstdint>
 
@@ -33,65 +33,16 @@ struct ItemAddress {
     QString objectPath;
     QString uniqueOwner;
 
-    bool isValid() const;
-    QString key() const;
-    bool operator==(const ItemAddress &other) const;
+    bool isValid() const { return rustStatusAddressValid(service, objectPath); }
+    QString key() const { return service + QLatin1Char('|') + objectPath; }
+    bool operator==(const ItemAddress &other) const
+    { return service == other.service && objectPath == other.objectPath && uniqueOwner == other.uniqueOwner; }
 };
-
-bool isValidDBusServiceName(const QString &name);
-bool isValidDBusObjectPath(const QString &path);
 
 struct PixmapData {
     int width = 0;
     int height = 0;
     QByteArray argb32Network;
-};
-
-struct StatusNotifierPixmap {
-    int width = 0;
-    int height = 0;
-    QByteArray bytes;
-
-    bool operator==(const StatusNotifierPixmap &other) const
-    {
-        return width == other.width && height == other.height && bytes == other.bytes;
-    }
-};
-
-using StatusNotifierPixmapList = QList<StatusNotifierPixmap>;
-
-struct StatusNotifierToolTip {
-    QString iconName;
-    StatusNotifierPixmapList iconPixmaps;
-    QString title;
-    QString description;
-};
-
-struct DBusMenuPropertyUpdate {
-    int id = 0;
-    QVariantMap properties;
-
-    bool operator==(const DBusMenuPropertyUpdate &other) const
-    {
-        return id == other.id && properties == other.properties;
-    }
-};
-
-struct DBusMenuRemovedProperties {
-    int id = 0;
-    QStringList properties;
-
-    bool operator==(const DBusMenuRemovedProperties &other) const
-    {
-        return id == other.id && properties == other.properties;
-    }
-};
-
-struct PixmapDecodeResult {
-    QImage image;
-    QString error;
-
-    bool ok() const { return !image.isNull() && error.isEmpty(); }
 };
 
 struct ItemSnapshot {
@@ -135,45 +86,14 @@ enum class DBusMenuLifecycleState {
     Stopped,
 };
 
-PixmapDecodeResult decodeArgb32NetworkPixmap(const PixmapData &pixmap,
-                                             int maxDimension = 512,
-                                             qsizetype maxBytes = 4 * 1024 * 1024);
+inline QString itemStatusName(ItemStatus status)
+{ return rustStatusName(static_cast<int>(status)); }
 
-void registerStatusNotifierDBusMetaTypes();
-
-ItemAddress normalizeRegistration(const QString &registration,
-                                  const QString &senderUniqueOwner = QString(),
-                                  QString *errorOut = nullptr);
-
-QString itemStatusName(ItemStatus status);
-ItemStatus itemStatusFromString(const QString &status);
+inline ItemStatus itemStatusFromString(const QString &status)
+{ return static_cast<ItemStatus>(rustStatusFromString(status)); }
 
 } // namespace Astrea::StatusNotifier
 
 Q_DECLARE_METATYPE(Astrea::StatusNotifier::ItemAddress)
 Q_DECLARE_METATYPE(Astrea::StatusNotifier::PixmapData)
-Q_DECLARE_METATYPE(Astrea::StatusNotifier::StatusNotifierPixmap)
-Q_DECLARE_METATYPE(Astrea::StatusNotifier::StatusNotifierPixmapList)
-Q_DECLARE_METATYPE(Astrea::StatusNotifier::StatusNotifierToolTip)
-Q_DECLARE_METATYPE(Astrea::StatusNotifier::DBusMenuPropertyUpdate)
-Q_DECLARE_METATYPE(QList<Astrea::StatusNotifier::DBusMenuPropertyUpdate>)
-Q_DECLARE_METATYPE(Astrea::StatusNotifier::DBusMenuRemovedProperties)
-Q_DECLARE_METATYPE(QList<Astrea::StatusNotifier::DBusMenuRemovedProperties>)
 Q_DECLARE_METATYPE(Astrea::StatusNotifier::ItemSnapshot)
-
-QDBusArgument &operator<<(QDBusArgument &argument,
-                          const Astrea::StatusNotifier::StatusNotifierPixmap &pixmap);
-const QDBusArgument &operator>>(const QDBusArgument &argument,
-                                Astrea::StatusNotifier::StatusNotifierPixmap &pixmap);
-QDBusArgument &operator<<(QDBusArgument &argument,
-                          const Astrea::StatusNotifier::StatusNotifierToolTip &tooltip);
-const QDBusArgument &operator>>(const QDBusArgument &argument,
-                                Astrea::StatusNotifier::StatusNotifierToolTip &tooltip);
-QDBusArgument &operator<<(QDBusArgument &argument,
-                          const Astrea::StatusNotifier::DBusMenuPropertyUpdate &update);
-const QDBusArgument &operator>>(const QDBusArgument &argument,
-                                Astrea::StatusNotifier::DBusMenuPropertyUpdate &update);
-QDBusArgument &operator<<(QDBusArgument &argument,
-                          const Astrea::StatusNotifier::DBusMenuRemovedProperties &removed);
-const QDBusArgument &operator>>(const QDBusArgument &argument,
-                                Astrea::StatusNotifier::DBusMenuRemovedProperties &removed);

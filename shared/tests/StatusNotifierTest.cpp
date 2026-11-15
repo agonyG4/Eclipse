@@ -11,8 +11,6 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QJsonArray>
-#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
@@ -84,9 +82,6 @@ class StatusNotifierTest final : public QObject {
     Q_OBJECT
 
 private slots:
-    void registrationFormsNormalize();
-    void dbusServiceNamesUseProtocolSyntax();
-    void malformedRegistrationsAreRejected();
     void argb32NetworkPixelsDecodeExactly();
     void iconSelectionPrefersLargerThenSmaller();
     void iconImageScalesDetailedPixmapsToRequestedSize();
@@ -118,79 +113,17 @@ private slots:
     void removalPublishesOneEmptyProjection();
 };
 
-void StatusNotifierTest::registrationFormsNormalize()
-{
-    const auto serviceOnly = normalizeRegistration(QStringLiteral("org.example.Tray"));
-    QCOMPARE(serviceOnly.service, QStringLiteral("org.example.Tray"));
-    QCOMPARE(serviceOnly.objectPath, QStringLiteral("/StatusNotifierItem"));
-
-    const auto pathOnly = normalizeRegistration(QStringLiteral("/org/example/Tray"),
-                                                 QStringLiteral(":1.42"));
-    QCOMPARE(pathOnly.service, QStringLiteral(":1.42"));
-    QCOMPARE(pathOnly.objectPath, QStringLiteral("/org/example/Tray"));
-    QCOMPARE(pathOnly.uniqueOwner, QStringLiteral(":1.42"));
-
-    const auto combined = normalizeRegistration(
-        QStringLiteral("com.canonical.AppIndicator/foo/bar"));
-    QCOMPARE(combined.service, QStringLiteral("com.canonical.AppIndicator"));
-    QCOMPARE(combined.objectPath, QStringLiteral("/foo/bar"));
-}
-
-void StatusNotifierTest::dbusServiceNamesUseProtocolSyntax()
-{
-    QVERIFY(isValidDBusServiceName(QStringLiteral("org.example.Application")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral("org.kde.SomeService")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral("org.example-legacy.Application")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral("org._7_zip.Archiver")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral(":1.42")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral(":1.105")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral(":abc.1")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral(":1.application")));
-    QVERIFY(isValidDBusServiceName(QStringLiteral(":foo-bar._7")));
-    QVERIFY(!isValidDBusServiceName(QStringLiteral(":1")));
-    QVERIFY(!isValidDBusServiceName(QStringLiteral("org..example")));
-    QVERIFY(!isValidDBusServiceName(QStringLiteral(".example")));
-    QVERIFY(!isValidDBusServiceName(QStringLiteral("org.example.")));
-    QVERIFY(!isValidDBusServiceName(QStringLiteral("7.example.Application")));
-    QVERIFY(!isValidDBusServiceName(QStringLiteral("org.$example.Application")));
-    QVERIFY(!isValidDBusServiceName(QStringLiteral("org.example")
-                                    + QString(250, QLatin1Char('x'))));
-
-    QVERIFY(isValidDBusObjectPath(QStringLiteral("/")));
-    QVERIFY(isValidDBusObjectPath(QStringLiteral("/org/example")
-                                  + QString(180, QLatin1Char('x'))));
-    QVERIFY(!isValidDBusObjectPath(QStringLiteral("/org//example")));
-    QVERIFY(!isValidDBusObjectPath(QStringLiteral("/org/example/")));
-    QVERIFY(!isValidDBusObjectPath(QStringLiteral("relative/path")));
-
-    const auto pathOnly = normalizeRegistration(QStringLiteral("/org/example/Tray"),
-                                                 QStringLiteral(":1.42"));
-    QVERIFY(pathOnly.isValid());
-    QCOMPARE(pathOnly.service, QStringLiteral(":1.42"));
-    QCOMPARE(pathOnly.objectPath, QStringLiteral("/org/example/Tray"));
-}
-
-void StatusNotifierTest::malformedRegistrationsAreRejected()
-{
-    QString error;
-    QVERIFY(!normalizeRegistration({}, {}, &error).isValid());
-    QVERIFY(!error.isEmpty());
-    error.clear();
-    QVERIFY(!normalizeRegistration(QStringLiteral("not a service"), {}, &error).isValid());
-    QVERIFY(!error.isEmpty());
-    error.clear();
-    QVERIFY(!normalizeRegistration(QStringLiteral("org.example.Service/"), {}, &error)
-                .isValid());
-    QVERIFY(!error.isEmpty());
-}
-
 void StatusNotifierTest::argb32NetworkPixelsDecodeExactly()
 {
-    PixmapData data{2, 1, QByteArray::fromHex("80ff0000ff00ff00")};
-    const auto result = decodeArgb32NetworkPixmap(data);
-    QVERIFY(result.ok());
-    QCOMPARE(result.image.pixel(0, 0), qRgba(255, 0, 0, 128));
-    QCOMPARE(result.image.pixel(1, 0), qRgba(0, 255, 0, 255));
+    StatusNotifierIconStore store;
+    ItemSnapshot snapshot;
+    snapshot.address = {QStringLiteral("org.example.Pixels"), QStringLiteral("/StatusNotifierItem"), QStringLiteral(":1.1")};
+    snapshot.pixmaps = {{2, 1, QByteArray::fromHex("80ff0000ff00ff00")}};
+    store.updateItem(snapshot.address.key(), statusNotifierIconStoreValues(snapshot));
+    const QImage image = store.image(snapshot.address.key(), QSize(2, 1));
+    QVERIFY(!image.isNull());
+    QCOMPARE(image.pixel(0, 0), qRgba(255, 0, 0, 128));
+    QCOMPARE(image.pixel(1, 0), qRgba(0, 255, 0, 255));
 }
 
 void StatusNotifierTest::iconSelectionPrefersLargerThenSmaller()

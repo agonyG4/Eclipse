@@ -6,3 +6,4 @@ pub mod statusnotifier;
 pub mod statusnotifier_icon_store;
 pub mod statusnotifier_item_proxy;
 pub mod statusnotifier_watcher;
+pub mod statusnotifier_types;

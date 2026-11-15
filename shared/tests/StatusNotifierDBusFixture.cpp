@@ -20,6 +20,147 @@
 using namespace Astrea::StatusNotifier;
 
 namespace Astrea::StatusNotifier {
+struct StatusNotifierPixmap {
+    int width = 0;
+    int height = 0;
+    QByteArray bytes;
+
+    bool operator==(const StatusNotifierPixmap &other) const
+    {
+        return width == other.width && height == other.height && bytes == other.bytes;
+    }
+};
+
+using StatusNotifierPixmapList = QList<StatusNotifierPixmap>;
+
+struct StatusNotifierToolTip {
+    QString iconName;
+    StatusNotifierPixmapList iconPixmaps;
+    QString title;
+    QString description;
+};
+
+struct DBusMenuPropertyUpdate {
+    int id = 0;
+    QVariantMap properties;
+
+    bool operator==(const DBusMenuPropertyUpdate &other) const
+    {
+        return id == other.id && properties == other.properties;
+    }
+};
+
+struct DBusMenuRemovedProperties {
+    int id = 0;
+    QStringList properties;
+
+    bool operator==(const DBusMenuRemovedProperties &other) const
+    {
+        return id == other.id && properties == other.properties;
+    }
+};
+
+}
+
+Q_DECLARE_METATYPE(Astrea::StatusNotifier::StatusNotifierPixmap)
+Q_DECLARE_METATYPE(Astrea::StatusNotifier::StatusNotifierPixmapList)
+Q_DECLARE_METATYPE(Astrea::StatusNotifier::StatusNotifierToolTip)
+Q_DECLARE_METATYPE(Astrea::StatusNotifier::DBusMenuPropertyUpdate)
+Q_DECLARE_METATYPE(QList<Astrea::StatusNotifier::DBusMenuPropertyUpdate>)
+Q_DECLARE_METATYPE(Astrea::StatusNotifier::DBusMenuRemovedProperties)
+Q_DECLARE_METATYPE(QList<Astrea::StatusNotifier::DBusMenuRemovedProperties>)
+
+QDBusArgument &operator<<(QDBusArgument &argument,
+                          const Astrea::StatusNotifier::StatusNotifierPixmap &pixmap)
+{
+    argument.beginStructure();
+    argument << pixmap.width << pixmap.height << pixmap.bytes;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument,
+                                Astrea::StatusNotifier::StatusNotifierPixmap &pixmap)
+{
+    argument.beginStructure();
+    argument >> pixmap.width >> pixmap.height >> pixmap.bytes;
+    argument.endStructure();
+    return argument;
+}
+
+QDBusArgument &operator<<(QDBusArgument &argument,
+                          const Astrea::StatusNotifier::StatusNotifierToolTip &tooltip)
+{
+    argument.beginStructure();
+    argument << tooltip.iconName << tooltip.iconPixmaps << tooltip.title << tooltip.description;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument,
+                                Astrea::StatusNotifier::StatusNotifierToolTip &tooltip)
+{
+    argument.beginStructure();
+    argument >> tooltip.iconName >> tooltip.iconPixmaps >> tooltip.title >> tooltip.description;
+    argument.endStructure();
+    return argument;
+}
+
+QDBusArgument &operator<<(QDBusArgument &argument,
+                          const Astrea::StatusNotifier::DBusMenuPropertyUpdate &update)
+{
+    argument.beginStructure();
+    argument << update.id << update.properties;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument,
+                                Astrea::StatusNotifier::DBusMenuPropertyUpdate &update)
+{
+    argument.beginStructure();
+    argument >> update.id >> update.properties;
+    argument.endStructure();
+    return argument;
+}
+
+QDBusArgument &operator<<(QDBusArgument &argument,
+                          const Astrea::StatusNotifier::DBusMenuRemovedProperties &removed)
+{
+    argument.beginStructure();
+    argument << removed.id << removed.properties;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument,
+                                Astrea::StatusNotifier::DBusMenuRemovedProperties &removed)
+{
+    argument.beginStructure();
+    argument >> removed.id >> removed.properties;
+    argument.endStructure();
+    return argument;
+}
+
+namespace Astrea::StatusNotifier {
+void registerStatusNotifierDBusMetaTypes()
+{
+    static const bool registered = [] {
+        qDBusRegisterMetaType<StatusNotifierPixmap>();
+        qDBusRegisterMetaType<StatusNotifierPixmapList>();
+        qDBusRegisterMetaType<StatusNotifierToolTip>();
+        qDBusRegisterMetaType<DBusMenuPropertyUpdate>();
+        qDBusRegisterMetaType<QList<DBusMenuPropertyUpdate>>();
+        qDBusRegisterMetaType<DBusMenuRemovedProperties>();
+        qDBusRegisterMetaType<QList<DBusMenuRemovedProperties>>();
+        return true;
+    }();
+    Q_UNUSED(registered)
+}
+
+}
+
+namespace Astrea::StatusNotifier {
 struct FixtureMenuLayoutNodeWire {
     int id = 0;
     QVariantMap properties;

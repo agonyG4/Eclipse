@@ -11,6 +11,7 @@ fn main() {
             "src/statusnotifier_icon_store.rs",
             "src/statusnotifier_item_proxy.rs",
             "src/statusnotifier_watcher.rs",
+            "src/statusnotifier_types.rs",
         ])
         .build()
         .export();

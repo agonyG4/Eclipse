@@ -409,7 +409,7 @@ fn normalize_registration(registration: &str, sender: &str) -> Result<ItemAddres
     })
 }
 
-fn valid_service_name(name: &str) -> bool {
+pub(crate) fn valid_service_name(name: &str) -> bool {
     if name.is_empty() || name.len() > 255 {
         return false;
     }
@@ -429,7 +429,7 @@ fn valid_service_name(name: &str) -> bool {
         })
 }
 
-fn valid_object_path(path: &str) -> bool {
+pub(crate) fn valid_object_path(path: &str) -> bool {
     if path == "/" {
         return true;
     }
@@ -987,6 +987,62 @@ mod tests {
         matching_unregistration_keys, normalize_registration, select_authority,
         should_observe_owner_change,
     };
+
+    #[test]
+    fn validates_service_and_object_path_protocol_syntax() {
+        for value in [
+            "org.example.Application",
+            "org.kde.SomeService",
+            "org.example-legacy.Application",
+            "org._7_zip.Archiver",
+            ":1.42",
+            ":1.105",
+            ":abc.1",
+            ":1.application",
+            ":foo-bar._7",
+        ] {
+            assert!(super::valid_service_name(value), "{value}");
+        }
+        for value in [
+            ":1",
+            "org..example",
+            ".example",
+            "org.example.",
+            "7.example.Application",
+            "org.$example.Application",
+        ] {
+            assert!(!super::valid_service_name(value), "{value}");
+        }
+        assert!(!super::valid_service_name(&format!(
+            "org.example{}",
+            "x".repeat(250)
+        )));
+        assert!(super::valid_object_path("/"));
+        assert!(super::valid_object_path(&format!(
+            "/org/example{}",
+            "x".repeat(180)
+        )));
+        for value in ["/org//example", "/org/example/", "relative/path"] {
+            assert!(!super::valid_object_path(value), "{value}");
+        }
+    }
+
+    #[test]
+    fn normalizes_registration_forms_and_rejects_malformed_values() {
+        let service = normalize_registration("org.example.Tray", "").unwrap();
+        assert_eq!(
+            (service.service.as_str(), service.object_path.as_str()),
+            ("org.example.Tray", "/StatusNotifierItem")
+        );
+        let combined = normalize_registration("com.canonical.AppIndicator/foo/bar", "").unwrap();
+        assert_eq!(
+            (combined.service.as_str(), combined.object_path.as_str()),
+            ("com.canonical.AppIndicator", "/foo/bar")
+        );
+        for value in ["", "not a service", "org.example.Service/"] {
+            assert!(normalize_registration(value, "").is_err());
+        }
+    }
 
     #[test]
     fn freedesktop_is_preferred_for_external_alias_conflicts() {

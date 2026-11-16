@@ -12,6 +12,7 @@ class TestAppIdentityResolver : public QObject {
     Q_OBJECT
 
 private slots:
+    void gamescopeWindowPixelsAreFallbackWhileResolvingExecutable();
     void testWindowIconOverridesClassFallback();
     void testWindowIconChangesInvalidateCache();
     void testSoberAlias();
@@ -32,6 +33,20 @@ private slots:
     void testWineProcessFoundBehindProxyPid();
     void testWindowsPathTranslation();
 };
+
+void TestAppIdentityResolver::gamescopeWindowPixelsAreFallbackWhileResolvingExecutable() {
+    AppIdentityResolver resolver;
+    WindowIdentityInput input;
+    input.className = QStringLiteral("gamescope");
+    input.windowIcon = QStringLiteral("data:image/png;base64,window-pixels");
+    const AppIdentity fast = resolver.resolveSync(input);
+    QCOMPARE(fast.iconName, input.windowIcon);
+    QVERIFY(fast.iconPending);
+    // Missing process/extractor must preserve the window's existing artwork.
+    const AppIdentity fallback = resolver.resolveDeep(input);
+    QCOMPARE(fallback.iconName, input.windowIcon);
+    QVERIFY(!fallback.iconPending);
+}
 
 void TestAppIdentityResolver::testWindowIconOverridesClassFallback() {
     AppIdentityResolver resolver;

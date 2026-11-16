@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QFile>
 #include <QRegularExpression>
 #include <QRunnable>
 
@@ -117,6 +118,9 @@ AppIdentity AppIdentityResolver::resolveFast(const WindowIdentityInput &input) {
         result.iconName = input.windowIcon;
         result.displayName = input.title.isEmpty() ? input.className : input.title;
         result.source = QStringLiteral("window-icon");
+        // Gamescope may forward only a damaged 32px X11 icon. Keep it as a
+        // temporary fallback while the worker extracts the original PE icon.
+        result.iconPending = input.className.compare(QStringLiteral("gamescope"), Qt::CaseInsensitive) == 0;
         result.showFallbackText = false;
         return result;
     }
@@ -148,6 +152,7 @@ AppIdentity AppIdentityResolver::resolveFast(const WindowIdentityInput &input) {
     const QString checkText = (input.className + QLatin1Char(' ') + input.initialClass
                                + QLatin1Char(' ') + input.title + QLatin1Char(' ') + input.initialTitle).toLower();
     const bool needsDeep = checkText.contains(QStringLiteral(".exe"))
+                        || checkText.contains(QStringLiteral("gamescope"))
                         || checkText.contains(QStringLiteral("wine"))
                         || checkText.contains(QStringLiteral("proton"))
                         || checkText.contains(QStringLiteral("pressure-vessel"))
@@ -188,6 +193,38 @@ AppIdentity AppIdentityResolver::resolveDeep(const WindowIdentityInput &input) {
     result.steamIndexRevision = input.steamIndexRevision;
     result.showFallbackText = true;
     result.source = QStringLiteral("deep-resolved");
+
+    if (input.className.compare(QStringLiteral("gamescope"), Qt::CaseInsensitive) == 0) {
+        QFile cmdline(m_procRoot + QLatin1Char('/') + QString::number(input.pid)
+                      + QStringLiteral("/cmdline"));
+        if (cmdline.open(QIODevice::ReadOnly)) {
+            // Preserve argv boundaries: Windows executable paths often contain spaces.
+            const auto arguments = cmdline.read(256 * 1024).split('\0');
+            for (const auto &argument : arguments) {
+                const QString path = QString::fromUtf8(argument);
+                const QFileInfo executable(path);
+                if (!path.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)
+                    || !executable.isAbsolute() || !executable.isFile())
+                    continue;
+                const QString icon = ExecutableIconCache::iconForExecutable(executable.canonicalFilePath());
+                if (icon.isEmpty())
+                    continue;
+                result.iconPath = icon;
+                result.iconName = icon;
+                result.displayName = input.title.isEmpty() ? executable.completeBaseName() : input.title;
+                result.showFallbackText = false;
+                result.source = QStringLiteral("gamescope-exe-icon");
+                return result;
+            }
+        }
+        if (!input.windowIcon.isEmpty()) {
+            result.iconName = input.windowIcon;
+            result.displayName = input.title;
+            result.showFallbackText = false;
+            result.source = QStringLiteral("window-icon");
+            return result;
+        }
+    }
 
     ProcessInspector::ProcInfo proc = ProcessInspector::inspectProcess(input.pid, m_procRoot);
     QVector<qint64> ancestors = ProcessInspector::getAncestors(input.pid, 5, m_procRoot);

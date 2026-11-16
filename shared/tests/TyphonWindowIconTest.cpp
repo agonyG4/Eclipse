@@ -11,10 +11,16 @@
 class TyphonWindowIconTest final : public QObject {
     Q_OBJECT
 private slots:
+    void emptyThemeNameDoesNotSuppressWindowPixels();
     void decodesPixelsFromOffsetZeroAndClosesFd();
     void rejectsOversizedAndTruncatedPayloads();
     void rejectsPipesWithoutWaitingForData();
 };
+
+void TyphonWindowIconTest::emptyThemeNameDoesNotSuppressWindowPixels()
+{
+    QVERIFY(!Astrea::Typhon::windowIconHasThemeName(QString()));
+}
 
 void TyphonWindowIconTest::decodesPixelsFromOffsetZeroAndClosesFd()
 {
@@ -55,5 +61,5 @@ void TyphonWindowIconTest::rejectsPipesWithoutWaitingForData()
     ::close(fds[1]);
 }
 
-QTEST_GUILESS_MAIN(TyphonWindowIconTest)
+QTEST_MAIN(TyphonWindowIconTest)
 #include "TyphonWindowIconTest.moc"

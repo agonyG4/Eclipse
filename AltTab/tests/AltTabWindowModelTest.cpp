@@ -20,6 +20,7 @@ class TestAltTabWindowModel : public QObject {
     Q_OBJECT
 
 private slots:
+    void windowPixelIconUrlIsPreserved();
     void testRoles();
     void testSetWindows();
     void testUpdateWindow();
@@ -37,6 +38,14 @@ private slots:
     void testReordering();
     void testSelectedRowRemoval();
 };
+
+void TestAltTabWindowModel::windowPixelIconUrlIsPreserved() {
+    AltTabWindowModel model;
+    auto window = makeWindow(QStringLiteral("3"));
+    window.iconName = QStringLiteral("data:image/png;base64,pixels");
+    model.setWindows({window});
+    QCOMPARE(model.data(model.index(0, 0), AltTabWindowModel::IconUrlRole).toString(), window.iconName);
+}
 
 void TestAltTabWindowModel::testRoles() {
     AltTabWindowModel model;

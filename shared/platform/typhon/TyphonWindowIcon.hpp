@@ -2,12 +2,19 @@
 
 #include <QBuffer>
 #include <QImage>
+#include <QIcon>
 #include <QString>
 #include <cerrno>
 #include <sys/stat.h>
 #include <unistd.h>
 
 namespace Astrea::Typhon {
+
+inline bool windowIconHasThemeName(const QString &name)
+{
+    // Qt can report a theme match for the empty name; it is not an icon.
+    return !name.isEmpty() && QIcon::hasThemeIcon(name);
+}
 
 // Takes ownership even when the event is stale or the payload is invalid.
 inline QString windowIconFromPixels(int fd, quint32 size)

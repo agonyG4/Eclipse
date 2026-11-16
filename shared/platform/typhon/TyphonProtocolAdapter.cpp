@@ -390,7 +390,7 @@ private:
             return;
         handle->iconName = QString::fromUtf8(name ? name : "");
         emit handle->owner->iconChanged(handle->token,
-            QIcon::hasThemeIcon(handle->iconName) ? handle->iconName : QString());
+            windowIconHasThemeName(handle->iconName) ? handle->iconName : QString());
     }
 
     static void handleIconPixels(void *data, astrea_toplevel_v1 *, int32_t fd, uint32_t size)
@@ -399,7 +399,7 @@ private:
         auto *handle = static_cast<HandleState *>(data);
         if (!handle->owner->liveHandleEvent(handle))
             return;
-        if (!QIcon::hasThemeIcon(handle->iconName))
+        if (!windowIconHasThemeName(handle->iconName))
             emit handle->owner->iconChanged(handle->token, source);
     }
 

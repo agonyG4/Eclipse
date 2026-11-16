@@ -27,6 +27,8 @@ QVariant AltTabWindowModel::data(const QModelIndex &index, int role) const {
     case IconNameRole: return w.iconName;
     case IconPathRole: return w.iconPath;
     case IconUrlRole: {
+        if (w.iconName.startsWith(QStringLiteral("data:image/")))
+            return w.iconName;
         if (!w.iconPath.isEmpty())
             return QUrl::fromLocalFile(w.iconPath).toString();
         if (!w.iconName.isEmpty())

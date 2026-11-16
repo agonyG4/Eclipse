@@ -30,6 +30,7 @@ private slots:
     void testDeepPendingForProton();
     void testAsyncResolution();
     void testSharedCatalogResolution();
+    void testThemedDesktopIconBeatsWindowIcon();
     void testWineProcessFoundBehindProxyPid();
     void testWindowsPathTranslation();
 };
@@ -230,6 +231,31 @@ void TestAppIdentityResolver::testAsyncResolution() {
     const AppIdentity identity = spy.at(0).at(1).value<AppIdentity>();
     QCOMPARE(address, QStringLiteral("0x9999"));
     QCOMPARE(identity.iconName, QStringLiteral("kitty"));
+}
+
+void TestAppIdentityResolver::testThemedDesktopIconBeatsWindowIcon()
+{
+    QTemporaryDir home;
+    QVERIFY(home.isValid());
+    const QString applications = home.path() + QStringLiteral("/.local/share/applications");
+    QVERIFY(QDir().mkpath(applications));
+    QFile file(applications + QStringLiteral("/themed.desktop"));
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+    file.write("[Desktop Entry]\nType=Application\nName=Themed App\nIcon=themed-icon\n"
+               "Exec=themed-app\nStartupWMClass=com.example.Themed\n");
+    file.close();
+
+    DesktopEntryCatalog catalog;
+    catalog.initialize(home.path());
+    AppIdentityResolver resolver;
+    resolver.initialize(&catalog);
+
+    WindowIdentityInput input;
+    input.className = QStringLiteral("com.example.Themed");
+    input.windowIcon = QStringLiteral("data:image/png;base64,raw-window-icon");
+    const AppIdentity identity = resolver.resolveSync(input);
+    QCOMPARE(identity.iconName, QStringLiteral("themed-icon"));
+    QCOMPARE(identity.source, QStringLiteral("desktop-entry"));
 }
 
 void TestAppIdentityResolver::testSharedCatalogResolution()

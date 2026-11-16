@@ -113,6 +113,19 @@ void AppIdentityResolver::resolveAsync(const WindowIdentityInput &input, quint64
 
 AppIdentity AppIdentityResolver::resolveFast(const WindowIdentityInput &input) {
     AppIdentity result;
+    // An exact .desktop identity beats the icon the window sends through
+    // xdg_toplevel_icon: Electron apps (Claude) pass a raw, unpadded window
+    // icon that differs from their themed one and appears only after the
+    // window is mapped.
+    if (!input.windowIcon.isEmpty()
+        && input.className.compare(QStringLiteral("gamescope"), Qt::CaseInsensitive) != 0) {
+        AppIdentity exact = resolveDesktopEntry(input, 8);
+        if (!exact.iconName.isEmpty()) {
+            exact.stableKey = input.address;
+            exact.source = QStringLiteral("desktop-entry");
+            return exact;
+        }
+    }
     if (!input.windowIcon.isEmpty()) {
         result.stableKey = input.address;
         result.iconName = input.windowIcon;

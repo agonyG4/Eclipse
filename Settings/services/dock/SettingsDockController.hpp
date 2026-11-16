@@ -27,6 +27,9 @@ class SettingsDockController final : public QObject {
     Q_PROPERTY(int pressEffectStrength READ pressEffectStrength WRITE setPressEffectStrength NOTIFY pressEffectStrengthChanged)
     Q_PROPERTY(bool minimizedThumbnailsEnabled READ minimizedThumbnailsEnabled WRITE setMinimizedThumbnailsEnabled NOTIFY minimizedThumbnailsEnabledChanged)
     Q_PROPERTY(bool windowPreviewsEnabled READ windowPreviewsEnabled WRITE setWindowPreviewsEnabled NOTIFY windowPreviewsEnabledChanged)
+    Q_PROPERTY(bool minimizeToApplication READ minimizeToApplication WRITE setMinimizeToApplication NOTIFY minimizeToApplicationChanged)
+    Q_PROPERTY(bool separateUnpinnedApps READ separateUnpinnedApps WRITE setSeparateUnpinnedApps NOTIFY separateUnpinnedAppsChanged)
+    Q_PROPERTY(bool showTrash READ showTrash WRITE setShowTrash NOTIFY showTrashChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled WRITE setAnimationsEnabled NOTIFY animationsEnabledChanged)
     Q_PROPERTY(double animationSpeed READ animationSpeed WRITE setAnimationSpeed NOTIFY animationSpeedChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
@@ -70,6 +73,9 @@ public:
     int pressEffectStrength() const { return m_config.pressEffectStrength; }
     bool minimizedThumbnailsEnabled() const { return m_config.minimizedThumbnailsEnabled; }
     bool windowPreviewsEnabled() const { return m_config.windowPreviewsEnabled; }
+    bool minimizeToApplication() const { return m_config.minimizeToApplication; }
+    bool separateUnpinnedApps() const { return m_config.separateUnpinnedApps; }
+    bool showTrash() const { return m_config.showTrash; }
     bool animationsEnabled() const { return m_config.animationsEnabled; }
     double animationSpeed() const { return m_config.animationSpeed; }
     QString lastError() const { return m_lastError; }
@@ -108,6 +114,9 @@ public slots:
     void setPressEffectStrength(int value);
     void setMinimizedThumbnailsEnabled(bool value);
     void setWindowPreviewsEnabled(bool value);
+    void setMinimizeToApplication(bool value);
+    void setSeparateUnpinnedApps(bool value);
+    void setShowTrash(bool value);
     void setAnimationsEnabled(bool value);
     void setAnimationSpeed(double value);
     void refresh();
@@ -135,6 +144,9 @@ signals:
     void pressEffectStrengthChanged();
     void minimizedThumbnailsEnabledChanged();
     void windowPreviewsEnabledChanged();
+    void minimizeToApplicationChanged();
+    void separateUnpinnedAppsChanged();
+    void showTrashChanged();
     void animationsEnabledChanged();
     void animationSpeedChanged();
     void configChanged();

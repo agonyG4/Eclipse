@@ -83,6 +83,9 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.pressEffectStrength == right.pressEffectStrength
         && left.minimizedThumbnailsEnabled == right.minimizedThumbnailsEnabled
         && left.windowPreviewsEnabled == right.windowPreviewsEnabled
+        && left.minimizeToApplication == right.minimizeToApplication
+        && left.separateUnpinnedApps == right.separateUnpinnedApps
+        && left.showTrash == right.showTrash
         && left.animationsEnabled == right.animationsEnabled
         && equalReal(left.animationSpeed, right.animationSpeed);
 }
@@ -137,6 +140,12 @@ void SettingsDockController::applyLocalConfig(const DockConfig &config)
         emit minimizedThumbnailsEnabledChanged();
     if (previous.windowPreviewsEnabled != m_config.windowPreviewsEnabled)
         emit windowPreviewsEnabledChanged();
+    if (previous.minimizeToApplication != m_config.minimizeToApplication)
+        emit minimizeToApplicationChanged();
+    if (previous.separateUnpinnedApps != m_config.separateUnpinnedApps)
+        emit separateUnpinnedAppsChanged();
+    if (previous.showTrash != m_config.showTrash)
+        emit showTrashChanged();
     if (previous.animationsEnabled != m_config.animationsEnabled)
         emit animationsEnabledChanged();
     if (!equalReal(previous.animationSpeed, m_config.animationSpeed))
@@ -473,5 +482,26 @@ void SettingsDockController::setWindowPreviewsEnabled(bool value)
 {
     DockConfig next = m_config;
     next.windowPreviewsEnabled = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setMinimizeToApplication(bool value)
+{
+    DockConfig next = m_config;
+    next.minimizeToApplication = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setSeparateUnpinnedApps(bool value)
+{
+    DockConfig next = m_config;
+    next.separateUnpinnedApps = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setShowTrash(bool value)
+{
+    DockConfig next = m_config;
+    next.showTrash = value;
     setFieldConfig(next);
 }

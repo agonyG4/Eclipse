@@ -153,3 +153,37 @@ configured indicator presentation; vertical Docks place it on the screen-edge
 side of the icon. `animationsEnabled=false` makes configured Dock transitions
 immediate. With animations enabled, `animationSpeed=1.0` retains current
 timing, higher values are faster, and lower values are slower.
+
+## Minimized windows, app groups and the Trash
+
+Three booleans shape the trailing end of the Dock; invalid values fall back to
+the defaults and are reported like any other field.
+
+- `minimizeToApplication` (default `false`): minimize windows into their
+  application icon instead of into a tile at the end of the Dock. No tile is
+  created, the compositor's Genie anchor is the application icon, and clicking
+  the icon of an application whose windows are all minimized restores the one
+  minimized last. The window preview popover still lists those windows.
+  `minimizedThumbnailsEnabled` still has to be on for the thumbnails the
+  popover shows.
+- `separateUnpinnedApps` (default `true`): a divider between pinned apps and
+  the other running apps. The model always orders pinned apps first; this only
+  decides whether the divider is drawn (it also needs at least one pinned and
+  one unpinned app).
+- `showTrash` (default `true`): the Trash at the very end of the Dock, behind
+  the minimized tiles. Its icon is `user-trash` or `user-trash-full` from the
+  icon theme and follows `~/.local/share/Trash/files`. Click opens
+  `trash:///` through `gio open`; the context menu offers Open and Empty
+  Trash (a two-step confirmation through `gio trash --empty`); files dropped
+  on it (`text/uri-list`) move to the trash.
+
+### Minimize slot timing
+
+A new minimized tile opens its slot while the window is still flowing in:
+the Dock widens by one slot over `220 ms / animationSpeed`, the tile itself is
+invisible until the Genie has landed (`280 ms / animationSpeed`, the length of
+Typhon's minimize animation at speed 1.0) and then fades in over
+`140 ms / animationSpeed`. A restored window's slot closes over
+`200 ms / animationSpeed` after its tile is gone. Keep `animationSpeed` in step
+with `speed` in `~/.config/AstreaOS/typhon/animations.json`.
+

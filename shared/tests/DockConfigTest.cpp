@@ -18,6 +18,7 @@ class DockConfigTest final : public QObject {
 private slots:
     void defaultsMatchThePersonalizationContract();
     void windowPreviewPreferencesRoundTripIndependently();
+    void layoutPreferencesDefaultsAndRoundTrip();
     void parsesNewFieldsAndLegacyEdgeMargin();
     void invalidEnumsFallbackIndependently();
     void nonFiniteNumbersFallbackAndFiniteValuesClamp();
@@ -237,6 +238,29 @@ void DockConfigTest::malformedExistingJsonIsRefusedWithoutReplacement()
 
     QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
     QCOMPARE(file.readAll(), original);
+}
+
+void DockConfigTest::layoutPreferencesDefaultsAndRoundTrip()
+{
+    const auto defaults = DockConfig::defaults();
+    QVERIFY(!defaults.minimizeToApplication);
+    QVERIFY(defaults.separateUnpinnedApps);
+    QVERIFY(defaults.showTrash);
+    const auto saved = DockConfigCodec::patchKnownFields({}, defaults, false);
+    QCOMPARE(saved.value(QStringLiteral("minimizeToApplication")), QJsonValue(false));
+    QCOMPARE(saved.value(QStringLiteral("separateUnpinnedApps")), QJsonValue(true));
+    QCOMPARE(saved.value(QStringLiteral("showTrash")), QJsonValue(true));
+    const QList<QPair<QString, bool>> flips{{QStringLiteral("minimizeToApplication"), true},
+                                            {QStringLiteral("separateUnpinnedApps"), false},
+                                            {QStringLiteral("showTrash"), false}};
+    for (const auto &flip : flips) {
+        const auto parsed = DockConfigCodec::parse(QJsonObject{{flip.first, flip.second}});
+        QCOMPARE(DockConfigCodec::patchKnownFields({}, parsed, false).value(flip.first),
+                 QJsonValue(flip.second));
+        QStringList errors;
+        DockConfigCodec::parse(QJsonObject{{flip.first, "x"}}, &errors);
+        QVERIFY(!errors.isEmpty());
+    }
 }
 
 QTEST_GUILESS_MAIN(DockConfigTest)

@@ -132,6 +132,12 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
         result.minimizedThumbnailsEnabled, diagnostics);
     result.windowPreviewsEnabled = booleanField(object, QStringLiteral("windowPreviewsEnabled"),
         result.windowPreviewsEnabled, diagnostics);
+    result.minimizeToApplication = booleanField(object, QStringLiteral("minimizeToApplication"),
+        result.minimizeToApplication, diagnostics);
+    result.separateUnpinnedApps = booleanField(object, QStringLiteral("separateUnpinnedApps"),
+        result.separateUnpinnedApps, diagnostics);
+    result.showTrash = booleanField(object, QStringLiteral("showTrash"),
+        result.showTrash, diagnostics);
     result.hoverEffect = stringField(
         object, QStringLiteral("hoverEffect"), result.hoverEffect,
         {QLatin1StringView("none"), QLatin1StringView("lift"),
@@ -309,6 +315,9 @@ QJsonObject patchKnownFields(const QJsonObject &source, const DockConfig &config
     object.insert(QStringLiteral("itemSpacing"), config.itemSpacing);
     object.insert(QStringLiteral("minimizedThumbnailsEnabled"), config.minimizedThumbnailsEnabled);
     object.insert(QStringLiteral("windowPreviewsEnabled"), config.windowPreviewsEnabled);
+    object.insert(QStringLiteral("minimizeToApplication"), config.minimizeToApplication);
+    object.insert(QStringLiteral("separateUnpinnedApps"), config.separateUnpinnedApps);
+    object.insert(QStringLiteral("showTrash"), config.showTrash);
     object.insert(QStringLiteral("hoverEffect"), config.hoverEffect);
     object.insert(QStringLiteral("magnificationScale"), config.magnificationScale);
     object.insert(QStringLiteral("magnificationRadius"), config.magnificationRadius);

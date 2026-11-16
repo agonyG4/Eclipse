@@ -17,6 +17,7 @@ class SettingsDockControllerTest final : public QObject {
 private slots:
     void readsDefaultsFromInjectedPath();
     void windowPreviewPreferencesPersistRestoreAndUndo();
+    void layoutPreferencesPersistRestoreAndUndo();
     void defaultPropertiesMatchSharedConfig();
     void isDefaultTracksPersonalizationOnly();
     void typedSettersPersistCanonicalConfig();
@@ -454,6 +455,38 @@ void SettingsDockControllerTest::undoRestoreExpiresOnce()
     QCOMPARE(spy.count(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(!controller.property("canUndoRestore").toBool(), 5200);
     QCOMPARE(spy.count(), 2);
+}
+
+void SettingsDockControllerTest::layoutPreferencesPersistRestoreAndUndo()
+{
+    QTemporaryDir directory;
+    const QString path = configPath(directory);
+    SettingsDockController controller(path);
+    QVERIFY(!controller.property("minimizeToApplication").toBool());
+    QVERIFY(controller.property("separateUnpinnedApps").toBool());
+    QVERIFY(controller.property("showTrash").toBool());
+    QVERIFY(controller.isDefault());
+
+    QVERIFY(controller.setProperty("minimizeToApplication", true));
+    QVERIFY(!controller.isDefault());
+    QVERIFY(controller.property("separateUnpinnedApps").toBool());
+    QVERIFY(controller.setProperty("separateUnpinnedApps", false));
+    QVERIFY(controller.setProperty("showTrash", false));
+    controller.flush();
+    SettingsDockController reloaded(path);
+    QVERIFY(reloaded.property("minimizeToApplication").toBool());
+    QVERIFY(!reloaded.property("separateUnpinnedApps").toBool());
+    QVERIFY(!reloaded.property("showTrash").toBool());
+
+    controller.restoreDefaults();
+    QVERIFY(!controller.property("minimizeToApplication").toBool());
+    QVERIFY(controller.property("separateUnpinnedApps").toBool());
+    QVERIFY(controller.property("showTrash").toBool());
+    QVERIFY(controller.isDefault());
+    controller.undoRestore();
+    QVERIFY(controller.property("minimizeToApplication").toBool());
+    QVERIFY(!controller.property("separateUnpinnedApps").toBool());
+    QVERIFY(!controller.property("showTrash").toBool());
 }
 
 QTEST_GUILESS_MAIN(SettingsDockControllerTest)

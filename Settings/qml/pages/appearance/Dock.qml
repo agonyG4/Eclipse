@@ -325,6 +325,39 @@ Item {
             }
 
             Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.minimize_to_application", "Minimize windows into application icon")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.minimize_to_application", "Windows minimize into their app icon instead of a thumbnail at the end of the Dock")
+
+                Controls.ToggleSwitch {
+                    objectName: "minimizeToApplicationToggle"
+                    checked: root.controller.minimizeToApplication
+                    onToggled: targetChecked => { root.controller.setMinimizeToApplication(targetChecked); root.controller.flush() }
+                }
+            }
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.separate_unpinned_apps", "Separate pinned and recent apps")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.separate_unpinned_apps", "Show a divider between pinned apps and other running apps")
+
+                Controls.ToggleSwitch {
+                    objectName: "separateUnpinnedAppsToggle"
+                    checked: root.controller.separateUnpinnedApps
+                    onToggled: targetChecked => { root.controller.setSeparateUnpinnedApps(targetChecked); root.controller.flush() }
+                }
+            }
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.show_trash", "Show Trash in the Dock")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.show_trash", "Show the Trash at the end of the Dock")
+
+                Controls.ToggleSwitch {
+                    objectName: "showTrashToggle"
+                    checked: root.controller.showTrash
+                    onToggled: targetChecked => { root.controller.setShowTrash(targetChecked); root.controller.flush() }
+                }
+            }
+
+            Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.window_previews", "Window previews on hover")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.window_previews", "Show all windows when hovering over an app with multiple windows")
 

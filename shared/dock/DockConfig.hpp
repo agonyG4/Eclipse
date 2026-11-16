@@ -26,6 +26,9 @@ struct DockConfig {
     int pressEffectStrength = 30;
     bool minimizedThumbnailsEnabled = true;
     bool windowPreviewsEnabled = true;
+    bool minimizeToApplication = false;
+    bool separateUnpinnedApps = true;
+    bool showTrash = true;
     bool animationsEnabled = true;
     double animationSpeed = 1.0;
     QStringList pins;

@@ -2492,13 +2492,21 @@ void SettingsQmlSmokeTest::loadsDockRouteFromHubOffscreen()
     QVERIFY(customizationRow->property("selected").toBool());
     QVERIFY(findVisualItem(sidebar, QStringLiteral("settingsSidebarRow-dock")) == nullptr);
     QVERIFY(page->findChild<QObject *>(QStringLiteral("dockPreview")) != nullptr);
-    for (const char *name : {"minimizedThumbnailsToggle", "windowPreviewsToggle"}) {
-        QObject *toggle = page->findChild<QObject *>(QString::fromLatin1(name));
-        QVERIFY2(toggle, name);
-        const char *propertyName = qstrcmp(name, "minimizedThumbnailsToggle") == 0
-            ? "minimizedThumbnailsEnabled" : "windowPreviewsEnabled";
+    const struct ToggleExpectation {
+        const char *objectName;
+        const char *propertyName;
+    } toggles[] = {
+        {"minimizedThumbnailsToggle", "minimizedThumbnailsEnabled"},
+        {"windowPreviewsToggle", "windowPreviewsEnabled"},
+        {"minimizeToApplicationToggle", "minimizeToApplication"},
+        {"separateUnpinnedAppsToggle", "separateUnpinnedApps"},
+        {"showTrashToggle", "showTrash"},
+    };
+    for (const auto &expectation : toggles) {
+        QObject *toggle = page->findChild<QObject *>(QString::fromLatin1(expectation.objectName));
+        QVERIFY2(toggle, expectation.objectName);
         QCOMPARE(toggle->property("checked").toBool(),
-                 settingsController.dock()->property(propertyName).toBool());
+                 settingsController.dock()->property(expectation.propertyName).toBool());
     }
     const struct SliderExpectation {
         const char *objectName;

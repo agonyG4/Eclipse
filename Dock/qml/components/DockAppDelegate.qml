@@ -44,6 +44,9 @@ Item {
     property bool hasLastDragPanelPosition: false
     property real lastDragPanelX: 0
     property real lastDragPanelY: 0
+    // Brief pop when a window minimizes into this icon; multiplies into the
+    // magnification rather than replacing it.
+    property real absorbScale: 1.0
     readonly property real visualScale: root.magnificationScale * root.dragScale
     readonly property rect interactionRegion: Qt.rect(interactionTarget.x,
                                                        interactionTarget.y,
@@ -265,13 +268,47 @@ Item {
 
     SystemPalette { id: systemPalette }
 
+    // The Genie lands on the icon: it absorbs the window with a small pop.
+    function absorbMinimizedWindow(delayMs) {
+        const panel = root.dockPanel
+        if (!panel)
+            return
+        const riseMs = panel.animationDuration(panel.iconAbsorbRiseBaseMs)
+        const settleMs = panel.animationDuration(panel.iconAbsorbSettleBaseMs)
+        if (riseMs + settleMs <= 0)
+            return
+        absorbPause.duration = Math.max(0, delayMs)
+        absorbRise.duration = Math.max(1, riseMs)
+        absorbSettle.duration = Math.max(1, settleMs)
+        root.absorbScale = panel.iconAbsorbStartScale
+        absorbAnimation.restart()
+    }
+    SequentialAnimation {
+        id: absorbAnimation
+        PauseAnimation { id: absorbPause }
+        NumberAnimation {
+            id: absorbRise
+            target: root
+            property: "absorbScale"
+            to: root.dockPanel ? root.dockPanel.iconAbsorbOvershootScale : 1
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            id: absorbSettle
+            target: root
+            property: "absorbScale"
+            to: 1
+            easing.type: Easing.InOutQuad
+        }
+    }
+
     Shared.AstreaAppIcon {
         id: appIcon
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         width: root.iconSize
         height: root.iconSize
-        scale: root.magnificationScale * root.dragScale * root.pressScale
+        scale: root.magnificationScale * root.dragScale * root.pressScale * root.absorbScale
         transformOrigin: !root.dockPanel || !root.dockPanel.vertical ? Item.Bottom
                          : DockController.position === "left" ? Item.Left : Item.Right
         iconName: root.iconName

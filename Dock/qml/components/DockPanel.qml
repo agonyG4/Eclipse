@@ -56,12 +56,12 @@ Item {
                                                  : DockController.delegateWidth
 
     // Minimize slot timing. Typhon plays the minimize "lamp" (Genie) over
-    // 280 ms at animation speed 1.0 and divides that by its animation speed;
+    // 400 ms at animation speed 1.0 and divides that by its animation speed;
     // the Dock follows its own animationSpeed, which is kept in step with it.
     // The slot for a newly minimized window opens while the Genie is in
     // flight, but the tile stays invisible until the Genie has landed in it
     // and then fades in quickly.
-    readonly property int genieDurationMs: 280
+    readonly property int genieDurationMs: 400
     readonly property int genieLandingMs: DockController.animationsEnabled
         ? Math.round(genieDurationMs / root.animationSpeed) : 0
     readonly property int slotOpenBaseMs: 220

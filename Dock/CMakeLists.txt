@@ -35,6 +35,8 @@ add_library(astrea-dock-runtime STATIC
     platform/unity/UnityLauncherEntryService.hpp
     core/DockMetrics.hpp
     core/DockSurfaceGeometry.cpp
+    core/DockTrash.cpp
+    core/DockTrash.hpp
     core/DockSurfaceGeometry.hpp
     services/DockConfigPersistence.cpp
     services/DockConfigPersistence.hpp

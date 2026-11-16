@@ -4,6 +4,7 @@
 #include "core/DockMetrics.hpp"
 #include "core/DockPinStore.hpp"
 #include "core/DockSurfaceGeometry.hpp"
+#include "core/DockTrash.hpp"
 #include "core/runtime/DockRuntimeBackend.hpp"
 #include "core/runtime/DockRuntimeTaskIdentityTracker.hpp"
 #include "apps/DesktopEntryCatalog.hpp"
@@ -51,6 +52,11 @@ class DockController final : public QObject {
     Q_PROPERTY(int pressEffectStrength READ pressEffectStrength NOTIFY configChanged)
     Q_PROPERTY(bool minimizedThumbnailsEnabled READ minimizedThumbnailsEnabled NOTIFY configChanged)
     Q_PROPERTY(bool windowPreviewsEnabled READ windowPreviewsEnabled NOTIFY configChanged)
+    Q_PROPERTY(bool minimizeToApplication READ minimizeToApplication NOTIFY configChanged)
+    Q_PROPERTY(bool separateUnpinnedApps READ separateUnpinnedApps NOTIFY configChanged)
+    Q_PROPERTY(bool showTrash READ showTrash NOTIFY configChanged)
+    Q_PROPERTY(bool usesMinimizedTiles READ usesMinimizedTiles NOTIFY configChanged)
+    Q_PROPERTY(bool trashEmpty READ trashEmpty NOTIFY trashChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY configChanged)
     Q_PROPERTY(double animationSpeed READ animationSpeed NOTIFY configChanged)
     Q_PROPERTY(int chromeBottomMargin READ chromeBottomMargin CONSTANT)
@@ -120,7 +126,16 @@ public:
     int pressEffectStrength() const { return m_config.pressEffectStrength; }
     bool minimizedThumbnailsEnabled() const { return m_config.minimizedThumbnailsEnabled; }
     bool windowPreviewsEnabled() const { return m_config.windowPreviewsEnabled; }
+    // Minimized windows get their own tile (and exact Genie anchor) unless
+    // they are configured to minimize into the application icon instead.
+    bool usesMinimizedTiles() const
+    { return m_config.minimizedThumbnailsEnabled && !m_config.minimizeToApplication; }
+    bool minimizeToApplication() const { return m_config.minimizeToApplication; }
+    bool separateUnpinnedApps() const { return m_config.separateUnpinnedApps; }
+    bool showTrash() const { return m_config.showTrash; }
     bool animationsEnabled() const { return m_config.animationsEnabled; }
+    bool trashEmpty() const { return m_trash.isEmpty(); }
+    DockTrash *trash() { return &m_trash; }
     double animationSpeed() const { return m_config.animationSpeed; }
     int chromeBottomMargin() const { return DockMetrics::chromeBottomMargin; }
     int iconRestingTop() const { return DockMetrics::iconRestingTop(m_config.iconSize); }
@@ -176,6 +191,11 @@ public:
                                               const QString &windowId,
                                               const QRect &rect);
     Q_INVOKABLE void clearMinimizeAnchor(const QString &taskKey);
+    // The Trash tile: opens the trash in the file manager, empties it (the
+    // caller confirms first), and takes files dropped on it as file URLs.
+    Q_INVOKABLE bool openTrash();
+    Q_INVOKABLE bool emptyTrash();
+    Q_INVOKABLE int moveUrlsToTrash(const QStringList &urls);
     Q_INVOKABLE void show();
     Q_INVOKABLE void hide();
 
@@ -186,6 +206,7 @@ signals:
     void visibleChanged();
     void modelChanged();
     void configChanged();
+    void trashChanged();
     void reservationChanged();
     void surfacePlacementChanged();
     void revealedChanged();
@@ -242,6 +263,7 @@ private:
                                 MinimizeAnchorDiagnosticReason reason,
                                 const QString &taskKey,
                                 const QString &windowId);
+    QString activationTargetWindowId(const QVector<QString> &windowIds) const;
     void reconcileRuntimeActionFailure(Astrea::Dock::DockRuntimeActionError error);
     void resolveTaskIdentities();
     void launchItem(const DockAppInfo &item, bool activateRunning = true);
@@ -249,6 +271,7 @@ private:
                                   Astrea::Dock::DockRuntimeAction action);
 
     DockAppModel m_model;
+    DockTrash m_trash;
     DockConfig m_config;
     ApplicationLauncher *m_launcher = nullptr;
     DockPinStore *m_pinStore = nullptr;

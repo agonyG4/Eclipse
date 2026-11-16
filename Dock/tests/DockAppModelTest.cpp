@@ -37,6 +37,7 @@ private slots:
     void configuredPinUsesLiveStableRuntimeKey();
     void livePinnedRuntimeFallsBackToDesktopKeyAfterLastWindow();
     void unpinnedStableRuntimeDisappearsAfterLastWindow();
+    void pinnedRowCountSeparatesPinnedFromUnpinnedRows();
 };
 
 static Astrea::Dock::DockApplicationRuntimeState runtimeState(
@@ -346,6 +347,49 @@ void DockAppModelTest::newlyObservedRuntimeApplicationAppends()
     QCOMPARE(model.desktopFileNameAt(1), QStringLiteral("two.desktop"));
     QCOMPARE(model.desktopFileNameAt(2), QStringLiteral("three.desktop"));
     QCOMPARE(model.desktopFileNameAt(3), QStringLiteral("four.desktop"));
+}
+
+void DockAppModelTest::pinnedRowCountSeparatesPinnedFromUnpinnedRows()
+{
+    DockAppModel model;
+    QSignalSpy spy(&model, &DockAppModel::pinnedRowCountChanged);
+    QCOMPARE(model.pinnedRowCount(), 0);
+
+    model.setCatalogSnapshot(makeSnapshot({QStringLiteral("one.desktop"),
+                                           QStringLiteral("two.desktop"),
+                                           QStringLiteral("three.desktop")}));
+    model.setPins({QStringLiteral("one.desktop"), QStringLiteral("two.desktop")});
+    QCOMPARE(model.pinnedRowCount(), 2);
+    QCOMPARE(spy.count(), 1);
+
+    // Running apps that are not pinned always land after every pinned row, in
+    // the order they were first seen, however the pins are reordered.
+    model.applyRuntimeProjection(runtimeProjection(
+        {runtimeState(QStringLiteral("three.desktop")), runtimeState(QStringLiteral("two.desktop"))},
+        {QStringLiteral("three.desktop"), QStringLiteral("two.desktop")}));
+    QCOMPARE(model.rowCount(), 3);
+    QCOMPARE(model.pinnedRowCount(), 2);
+    QCOMPARE(model.desktopFileNameAt(2), QStringLiteral("three.desktop"));
+    for (int row = 0; row < model.pinnedRowCount(); ++row)
+        QVERIFY(model.index(row, 0).data(DockAppModel::PinnedRole).toBool());
+    QVERIFY(!model.index(2, 0).data(DockAppModel::PinnedRole).toBool());
+
+    model.setPins({QStringLiteral("two.desktop"), QStringLiteral("one.desktop")});
+    QCOMPARE(model.pinnedRowCount(), 2);
+    QCOMPARE(model.desktopFileNameAt(0), QStringLiteral("two.desktop"));
+    QCOMPARE(model.desktopFileNameAt(2), QStringLiteral("three.desktop"));
+
+    // Pinning a running app moves it into the pinned group; unpinning moves it out.
+    model.setPins({QStringLiteral("two.desktop"), QStringLiteral("one.desktop"),
+                   QStringLiteral("three.desktop")});
+    QCOMPARE(model.pinnedRowCount(), 3);
+    model.setPins({QStringLiteral("two.desktop")});
+    QCOMPARE(model.pinnedRowCount(), 1);
+    QCOMPARE(model.desktopFileNameAt(0), QStringLiteral("two.desktop"));
+    QVERIFY(!model.index(1, 0).data(DockAppModel::PinnedRole).toBool());
+
+    model.setPins({});
+    QCOMPARE(model.pinnedRowCount(), 0);
 }
 
 void DockAppModelTest::runtimeOnlyApplicationBecomesPinnedWithoutDuplication()

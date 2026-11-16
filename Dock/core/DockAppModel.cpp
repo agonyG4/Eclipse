@@ -257,6 +257,18 @@ void DockAppModel::reconcileRows()
         const DockAppInfo next = makeItem(m_items.at(row).taskKey, &m_items.at(row));
         updateItem(row, next);
     }
+    updatePinnedRowCount();
+}
+
+void DockAppModel::updatePinnedRowCount()
+{
+    int count = 0;
+    while (count < m_items.size() && m_items.at(count).pinned)
+        ++count;
+    if (count == m_pinnedRowCount)
+        return;
+    m_pinnedRowCount = count;
+    emit pinnedRowCountChanged();
 }
 
 DockAppInfo DockAppModel::makeItem(const QString &taskKey, const DockAppInfo *previous) const
@@ -338,6 +350,8 @@ void DockAppModel::updateItem(int row, const DockAppInfo &next)
     m_items[row] = next;
     const QModelIndex modelIndex = index(row, 0);
     emit dataChanged(modelIndex, modelIndex, roles);
+    if (roles.contains(PinnedRole))
+        updatePinnedRowCount();
 }
 
 QList<int> DockAppModel::changedRoles(const DockAppInfo &before, const DockAppInfo &after)

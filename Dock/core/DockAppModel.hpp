@@ -11,6 +11,9 @@
 
 class DockAppModel final : public QAbstractListModel {
     Q_OBJECT
+    // Rows [0, pinnedRowCount) are pinned apps; every later row is a running
+    // application that is not pinned. The model always keeps them in that order.
+    Q_PROPERTY(int pinnedRowCount READ pinnedRowCount NOTIFY pinnedRowCountChanged)
 
 public:
     enum Role {
@@ -39,6 +42,7 @@ public:
     explicit DockAppModel(QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
+    int pinnedRowCount() const { return m_pinnedRowCount; }
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     QHash<int, QByteArray> roleNames() const override;
 
@@ -61,10 +65,14 @@ public:
     bool applyIdentityEnrichment(const QString &taskKey, const AppIdentity &identity);
     void applyUnreadCount(const QString &desktopFileName, int count, bool visible);
 
+signals:
+    void pinnedRowCountChanged();
+
 private:
     DockAppInfo makeItem(const QString &taskKey, const DockAppInfo *previous = nullptr) const;
     void updateItem(int row, const DockAppInfo &next);
     void reconcileRows();
+    void updatePinnedRowCount();
     static QList<int> changedRoles(const DockAppInfo &before, const DockAppInfo &after);
     static QString desktopTaskKey(const QString &desktopFileName);
     static QString desktopFileNameForTaskKey(const QString &taskKey);
@@ -79,5 +87,6 @@ private:
     QStringList m_dynamicOrder;
     QStringList m_runtimeEncounterOrder;
     bool m_runtimeAuthoritative = false;
+    int m_pinnedRowCount = 0;
     std::shared_ptr<const DesktopEntrySnapshot> m_catalog;
 };

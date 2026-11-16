@@ -11,9 +11,12 @@
 #include <astrea_system_backend/src/statusnotifier/menu_model.cxxqt.h>
 #include "statusnotifier/StatusNotifierService.hpp"
 
+#include <QDir>
+#include <QFile>
 #include <QFont>
 #include <QFontMetrics>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QtTest/QtTest>
@@ -133,6 +136,7 @@ private slots:
     void controllerClosesWhenTargetValidatorRejects();
     void controllerSettlesWhenOutputIsRemoved();
     void dockMinimizedWindowMenuActsOnExactWindow();
+    void dockTrashMenuOpensAndEmptiesOnlyAfterConfirmation();
     void overlayMappingIsOutputScoped();
     void controllerShutdownCleansUpActivePresentation();
     void dockRuntimeOnlyMenuIsCapabilityBased();
@@ -542,6 +546,79 @@ void ContextMenuTest::dockMinimizedWindowMenuActsOnExactWindow()
     QVERIFY(!menu.presentDockWindow(QStringLiteral("app:other"), QStringLiteral("9"), 10, 20,
                                     48, 48, QStringLiteral("output-1")));
     QVERIFY(!menu.hasActivePresentation());
+}
+
+void ContextMenuTest::dockTrashMenuOpensAndEmptiesOnlyAfterConfirmation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString files = directory.filePath(QStringLiteral("files"));
+    QVERIFY(QDir().mkpath(files));
+
+    DockController dock;
+    QList<QStringList> commands;
+    dock.trash()->setCommandRunner([&commands](const QString &program, const QStringList &arguments) {
+        commands.append(QStringList{program} + arguments);
+        return true;
+    });
+    dock.trash()->setFilesDirectory(files);
+    DesktopEntryCatalog catalog;
+    ApplicationLauncher launcher(QStringLiteral("/nonexistent/astrea-launch"));
+    Astrea::Shell::DockContextMenuProvider provider(&dock, &catalog, &launcher);
+    provider.setTranslator([](const QString &key, const QString &fallback) {
+        return key == QStringLiteral("shell.dock.trash_menu.open")
+            ? QStringLiteral("Abrir") : fallback;
+    });
+    ContextMenuController menu;
+    menu.setDockProvider(&provider);
+
+    // Empty trash: Open works, Empty Trash is there but disabled.
+    QVERIFY(menu.presentDockTrash(10, 20, 48, 48, QStringLiteral("output-1")));
+    QCOMPARE(menu.targetKind(), static_cast<int>(ContextMenuTarget::Kind::DockTrash));
+    QCOMPARE(menu.outputKey(), QStringLiteral("output-1"));
+    QCOMPARE(menu.model()->rowCount(), 3);
+    const QModelIndex open = menu.model()->index(0, 0);
+    QCOMPARE(open.data(ContextMenuModel::TokenRole).toString(), QStringLiteral("dock.trash.open"));
+    QCOMPARE(open.data(ContextMenuModel::LabelRole).toString(), QStringLiteral("Abrir"));
+    const QModelIndex disabledEmpty = menu.model()->index(2, 0);
+    QCOMPARE(disabledEmpty.data(ContextMenuModel::LabelRole).toString(),
+             QStringLiteral("Empty Trash"));
+    QVERIFY(!disabledEmpty.data(ContextMenuModel::EnabledRole).toBool());
+    QVERIFY(menu.activate(menu.presentationGeneration(), QStringLiteral("dock.trash.open")));
+    QCOMPARE(commands.size(), 1);
+    QCOMPARE(commands.constFirst(), QStringList({QStringLiteral("gio"), QStringLiteral("open"),
+                                                 QStringLiteral("trash:///")}));
+    menu.completeClose();
+
+    // A trash with items offers emptying only through a confirmation submenu,
+    // and the top-level entry itself never empties anything.
+    QFile item(files + QStringLiteral("/note.txt"));
+    QVERIFY(item.open(QIODevice::WriteOnly));
+    item.close();
+    dock.trash()->refresh();
+    QVERIFY(!dock.trashEmpty());
+    QVERIFY(menu.presentDockTrash(10, 20, 48, 48, QStringLiteral("output-1")));
+    const QModelIndex emptyEntry = menu.model()->index(2, 0);
+    QVERIFY(emptyEntry.data(ContextMenuModel::HasChildrenRole).toBool());
+    QCOMPARE(menu.model()->rowCount(emptyEntry), 2);
+    const QModelIndex note = menu.model()->index(0, 0, emptyEntry);
+    QVERIFY(!note.data(ContextMenuModel::EnabledRole).toBool());
+    const QModelIndex confirm = menu.model()->index(1, 0, emptyEntry);
+    QCOMPARE(confirm.data(ContextMenuModel::TokenRole).toString(),
+             QStringLiteral("dock.trash.empty"));
+    QVERIFY(confirm.data(ContextMenuModel::DestructiveRole).toBool());
+    QCOMPARE(commands.size(), 1);
+    QVERIFY(menu.activate(menu.presentationGeneration(), QStringLiteral("dock.trash.empty")));
+    QCOMPARE(commands.size(), 2);
+    QCOMPARE(commands.constLast(), QStringList({QStringLiteral("gio"), QStringLiteral("trash"),
+                                                QStringLiteral("--empty")}));
+    menu.completeClose();
+
+    // With the tile hidden there is no menu.
+    DockConfig hidden = DockConfig::defaults();
+    hidden.showTrash = false;
+    dock.applyConfig(hidden);
+    QVERIFY(!menu.presentDockTrash(10, 20, 48, 48, QStringLiteral("output-1")));
 }
 
 void ContextMenuTest::modelNormalizesSeparatorsAndExposesRoles()

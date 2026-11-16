@@ -148,6 +148,21 @@ bool ContextMenuController::presentDockWindow(const QString &taskKey, const QStr
                                          outputKey);
 }
 
+bool ContextMenuController::presentDockTrash(int x, int y, int width, int height,
+                                             const QString &outputKey)
+{
+    logContextMenuDebug(QStringLiteral("dock-trash-anchor-input"), {
+        {QStringLiteral("outputKey"), outputKey},
+        {QStringLiteral("anchorX"), x},
+        {QStringLiteral("anchorY"), y},
+        {QStringLiteral("anchorWidth"), width},
+        {QStringLiteral("anchorHeight"), height},
+    });
+    if (!m_dockProvider)
+        return false;
+    return m_dockProvider->presentTrash(this, QRect(x, y, width, height), outputKey);
+}
+
 bool ContextMenuController::presentTray(const QString &itemKey, int x, int y, int width,
                                         int height, int preferredTop, const QString &outputKey)
 {
@@ -168,7 +183,8 @@ QPoint ContextMenuController::menuPosition(int outputWidth, int outputHeight,
     request.output = QRect(0, 0, qMax(1, outputWidth), qMax(1, outputHeight));
     request.menuSize = QSize(menuWidth, menuHeight);
     const bool dockTarget = m_target.kind == ContextMenuTarget::Kind::DockApplication
-        || m_target.kind == ContextMenuTarget::Kind::DockWindow;
+        || m_target.kind == ContextMenuTarget::Kind::DockWindow
+        || m_target.kind == ContextMenuTarget::Kind::DockTrash;
     request.kind = m_anchor.kind == ContextMenuAnchor::Kind::Rectangle
         ? (dockTarget ? ContextMenuPlacement::Kind::Dock : ContextMenuPlacement::Kind::Rectangle)
         : ContextMenuPlacement::Kind::Point;

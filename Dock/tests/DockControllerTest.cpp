@@ -168,6 +168,10 @@ private slots:
     void minimizedWindowEntriesAppendInMinimizeOrder();
     void moveMinimizedWindowReordersClampsAndRejectsUnknownIds();
     void windowMinimizeAnchorsOverrideOnlyTheirWindow();
+    void minimizeToApplicationAnchorsTheApplicationIcon();
+    void activatingAnApplicationRestoresItsLastMinimizedWindow();
+    void layoutPreferencesReachTheControllerAndSeparatorFollowsPins();
+    void trashStateFollowsTheDirectoryAndActionsGoThroughGio();
     void runtimeBackendActionsAndReadinessRemainSynchronous();
     void firstRuntimeReadySnapshotIsAppliedOnce();
     void newWindowLaunchBypassesRunningActivation();
@@ -670,6 +674,185 @@ void DockControllerTest::windowMinimizeAnchorsOverrideOnlyTheirWindow()
 
     QCOMPARE(runtimeBackend.publishedAnchors.value(first.id), minimizedSlotAnchor);
     QCOMPARE(runtimeBackend.publishedAnchors.value(second.id), appIconAnchor);
+}
+
+void DockControllerTest::minimizeToApplicationAnchorsTheApplicationIcon()
+{
+    FakeDockRuntimeBackend runtimeBackend;
+    DockController controller;
+    controller.attachRuntimeBackend(&runtimeBackend);
+    controller.setCatalogSnapshot(makeCatalog());
+    controller.applyConfig(configWithPins({QStringLiteral("one.desktop")}));
+    Astrea::Dock::DockRuntimeWindow first;
+    first.id = QStringLiteral("window-a");
+    first.appId = QStringLiteral("one");
+    Astrea::Dock::DockRuntimeWindow second = first;
+    second.id = QStringLiteral("window-b");
+    runtimeBackend.publishSnapshot(runtimeSnapshot(5, {first, second}));
+    runtimeBackend.setActionReady(true);
+
+    const QString taskKey = controller.appModel()->taskKeyAt(0);
+    const QRect appIconAnchor(10, 20, 48, 48);
+    const QRect tileAnchor(200, 20, 48, 48);
+    QVERIFY(controller.usesMinimizedTiles());
+    QVERIFY(controller.setMinimizeAnchor(taskKey, appIconAnchor));
+    QVERIFY(controller.setWindowMinimizeAnchor(taskKey, first.id, tileAnchor));
+    QCOMPARE(runtimeBackend.publishedAnchors.value(first.id), tileAnchor);
+    QCOMPARE(runtimeBackend.publishedAnchors.value(second.id), appIconAnchor);
+
+    // Minimizing into the application icon drops the exact tile anchors: every
+    // window of the app, the first one included, now funnels into its icon.
+    DockConfig intoIcon = configWithPins({QStringLiteral("one.desktop")});
+    intoIcon.minimizeToApplication = true;
+    controller.applyConfig(intoIcon);
+    QVERIFY(controller.minimizeToApplication());
+    QVERIFY(!controller.usesMinimizedTiles());
+    QCOMPARE(runtimeBackend.publishedAnchors.value(first.id), appIconAnchor);
+    QCOMPARE(runtimeBackend.publishedAnchors.value(second.id), appIconAnchor);
+    QVERIFY(!controller.setWindowMinimizeAnchor(taskKey, first.id, tileAnchor));
+    QCOMPARE(runtimeBackend.publishedAnchors.value(first.id), appIconAnchor);
+
+    // Back to tiles: the panel republishes, and the exact anchor wins again.
+    controller.applyConfig(configWithPins({QStringLiteral("one.desktop")}));
+    QVERIFY(controller.usesMinimizedTiles());
+    QVERIFY(controller.setWindowMinimizeAnchor(taskKey, first.id, tileAnchor));
+    QCOMPARE(runtimeBackend.publishedAnchors.value(first.id), tileAnchor);
+    QCOMPARE(runtimeBackend.publishedAnchors.value(second.id), appIconAnchor);
+
+    // Thumbnails off means no tile anchors either, whatever the icon setting.
+    DockConfig noThumbnails = configWithPins({QStringLiteral("one.desktop")});
+    noThumbnails.minimizedThumbnailsEnabled = false;
+    controller.applyConfig(noThumbnails);
+    QVERIFY(!controller.usesMinimizedTiles());
+    QCOMPARE(runtimeBackend.publishedAnchors.value(first.id), appIconAnchor);
+}
+
+void DockControllerTest::activatingAnApplicationRestoresItsLastMinimizedWindow()
+{
+    FakeDockRuntimeBackend runtimeBackend;
+    DockController controller;
+    controller.attachRuntimeBackend(&runtimeBackend);
+    controller.setCatalogSnapshot(makeCatalog());
+    controller.applyConfig(configWithPins({QStringLiteral("one.desktop")}));
+    runtimeBackend.setActionReady(true);
+    Astrea::Dock::DockRuntimeWindow first;
+    first.id = QStringLiteral("window-a");
+    first.appId = QStringLiteral("one");
+    Astrea::Dock::DockRuntimeWindow second = first;
+    second.id = QStringLiteral("window-b");
+
+    // Some windows still showing: the first window gets focus, as before.
+    second.minimized = true;
+    runtimeBackend.publishSnapshot(runtimeSnapshot(6, {first, second}));
+    const QString taskKey = controller.appModel()->taskKeyAt(0);
+    controller.activateOrLaunchTask(taskKey);
+    QCOMPARE(runtimeBackend.actionRequests.size(), 1);
+    QCOMPARE(runtimeBackend.actionRequests.last().windowId, first.id);
+
+    // Every window minimized: the one minimized last comes back, like macOS.
+    first.minimized = true;
+    runtimeBackend.publishSnapshot(runtimeSnapshot(6, {first, second}));
+    controller.activateOrLaunchTask(taskKey);
+    QCOMPARE(runtimeBackend.actionRequests.size(), 2);
+    QCOMPARE(runtimeBackend.actionRequests.last().windowId, first.id);
+    QCOMPARE(runtimeBackend.actionRequests.last().action,
+             Astrea::Dock::DockRuntimeAction::Activate);
+
+    second.minimized = false;
+    runtimeBackend.publishSnapshot(runtimeSnapshot(6, {first, second}));
+    second.minimized = true;
+    runtimeBackend.publishSnapshot(runtimeSnapshot(6, {first, second}));
+    controller.activateOrLaunchTask(taskKey);
+    QCOMPARE(runtimeBackend.actionRequests.last().windowId, second.id);
+}
+
+void DockControllerTest::layoutPreferencesReachTheControllerAndSeparatorFollowsPins()
+{
+    DockController controller;
+    QVERIFY(!controller.minimizeToApplication());
+    QVERIFY(controller.separateUnpinnedApps());
+    QVERIFY(controller.showTrash());
+    QSignalSpy configSpy(&controller, &DockController::configChanged);
+    DockConfig config = DockConfig::defaults();
+    config.separateUnpinnedApps = false;
+    config.showTrash = false;
+    config.minimizeToApplication = true;
+    controller.applyConfig(config);
+    QCOMPARE(configSpy.count(), 1);
+    QVERIFY(controller.minimizeToApplication());
+    QVERIFY(!controller.separateUnpinnedApps());
+    QVERIFY(!controller.showTrash());
+    for (const char *name : {"minimizeToApplication", "separateUnpinnedApps", "showTrash"})
+        QVERIFY2(controller.property(name).isValid(), name);
+}
+
+void DockControllerTest::trashStateFollowsTheDirectoryAndActionsGoThroughGio()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString files = directory.filePath(QStringLiteral("Trash/files"));
+
+    DockController controller;
+    DockTrash *trash = controller.trash();
+    QList<QPair<QString, QStringList>> commands;
+    trash->setCommandRunner([&commands](const QString &program, const QStringList &arguments) {
+        commands.append({program, arguments});
+        return true;
+    });
+    trash->setFilesDirectory(files);
+    QVERIFY(controller.trashEmpty());
+
+    // Nothing to empty yet.
+    QVERIFY(!controller.emptyTrash());
+    QVERIFY(commands.isEmpty());
+
+    QSignalSpy spy(&controller, &DockController::trashChanged);
+    QVERIFY(QDir().mkpath(files));
+    QFile item(files + QStringLiteral("/note.txt"));
+    QVERIFY(item.open(QIODevice::WriteOnly));
+    item.close();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.trashEmpty(), 3000);
+    QCOMPARE(spy.count(), 1);
+
+    QVERIFY(controller.openTrash());
+    QCOMPARE(commands.size(), 1);
+    QCOMPARE(commands.constFirst().first, QStringLiteral("gio"));
+    QCOMPARE(commands.constFirst().second, QStringList({QStringLiteral("open"), QStringLiteral("trash:///")}));
+
+    // Emptying goes through gio, never through deleting files directly.
+    QVERIFY(controller.emptyTrash());
+    QCOMPARE(commands.size(), 2);
+    QCOMPARE(commands.constLast().second, QStringList({QStringLiteral("trash"), QStringLiteral("--empty")}));
+    QVERIFY(QFile::exists(item.fileName()));
+    QVERIFY(QFile::remove(item.fileName()));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.trashEmpty(), 3000);
+    QCOMPARE(spy.count(), 2);
+
+    // A missing gio falls back to xdg-open.
+    trash->setCommandRunner([&commands](const QString &program, const QStringList &arguments) {
+        commands.append({program, arguments});
+        return program != QStringLiteral("gio");
+    });
+    commands.clear();
+    QVERIFY(controller.openTrash());
+    QCOMPARE(commands.size(), 2);
+    QCOMPARE(commands.constLast().first, QStringLiteral("xdg-open"));
+
+    // Dropped entries reduce to absolute local paths; missing ones are skipped.
+    QCOMPARE(DockTrash::localPathsFromUrls({QStringLiteral("file:///tmp/a%20b.txt"),
+                                            QStringLiteral("/tmp/c.txt"),
+                                            QStringLiteral("# comment"),
+                                            QStringLiteral("https://example.com/x"),
+                                            QStringLiteral("relative.txt"),
+                                            QStringLiteral("file:///tmp/a%20b.txt")}),
+             QStringList({QStringLiteral("/tmp/a b.txt"), QStringLiteral("/tmp/c.txt")}));
+    QCOMPARE(controller.moveUrlsToTrash({QStringLiteral("file:///nonexistent/astrea-test-file")}), 0);
+    QVERIFY(!controller.lastError().isEmpty());
+
+    DockConfig hidden = DockConfig::defaults();
+    hidden.showTrash = false;
+    controller.applyConfig(hidden);
+    QCOMPARE(controller.moveUrlsToTrash({QStringLiteral("/tmp/anything")}), 0);
 }
 
 void DockControllerTest::runtimeBackendActionsAndReadinessRemainSynchronous()

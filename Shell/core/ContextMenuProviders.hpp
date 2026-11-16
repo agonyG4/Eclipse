@@ -56,6 +56,11 @@ public:
                        const QString &windowId, const QRect &itemRectangle,
                        const QString &outputKey) const;
 
+    // Open / Empty Trash for the Trash tile. Emptying takes a second, explicit
+    // step: the menu offers it as a submenu holding only the destructive action.
+    bool presentTrash(ContextMenuController *controller, const QRect &itemRectangle,
+                      const QString &outputKey) const;
+
 private:
     QString translate(const QString &key, const QString &fallback) const;
 

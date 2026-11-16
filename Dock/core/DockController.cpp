@@ -32,6 +32,9 @@ bool sameConfig(const DockConfig &left, const DockConfig &right)
         && left.pressEffectStrength == right.pressEffectStrength
         && left.minimizedThumbnailsEnabled == right.minimizedThumbnailsEnabled
         && left.windowPreviewsEnabled == right.windowPreviewsEnabled
+        && left.minimizeToApplication == right.minimizeToApplication
+        && left.separateUnpinnedApps == right.separateUnpinnedApps
+        && left.showTrash == right.showTrash
         && left.animationsEnabled == right.animationsEnabled
         && qFuzzyCompare(left.animationSpeed, right.animationSpeed)
         && left.pins == right.pins;
@@ -68,6 +71,8 @@ DockController::DockController(ApplicationLauncher *launcher, DesktopEntryCatalo
     m_identityResolver->initialize(m_catalog);
     connect(m_identityResolver, &AppIdentityResolver::identityResolved,
             this, &DockController::onIdentityResolved);
+
+    connect(&m_trash, &DockTrash::emptyChanged, this, &DockController::trashChanged);
 
     m_autoHideTimer.setSingleShot(true);
     m_autoHideTimer.setInterval(180);
@@ -202,7 +207,10 @@ void DockController::applyConfig(const DockConfig &config)
 
     const bool pinsChanged = m_config.pins != next.pins;
     m_config = next;
-    if (!m_config.minimizedThumbnailsEnabled) {
+    // Without per-window tiles the Genie targets the application icon: the
+    // task anchors take over once the exact window anchors are dropped. The
+    // panel republishes the window anchors when tiles come back.
+    if (!usesMinimizedTiles()) {
         m_windowMinimizeAnchors.clear();
         publishAllMinimizeAnchors();
     }
@@ -398,7 +406,7 @@ bool DockController::setWindowMinimizeAnchor(const QString &taskKey,
                                               const QString &windowId,
                                               const QRect &rect)
 {
-    if (!m_config.minimizedThumbnailsEnabled || taskKey.isEmpty() || windowId.isEmpty()
+    if (!usesMinimizedTiles() || taskKey.isEmpty() || windowId.isEmpty()
         || rect.width() <= 0 || rect.height() <= 0)
         return false;
     const auto state = m_runtimeStates.constFind(taskKey);
@@ -750,6 +758,62 @@ bool DockController::moveMinimizedWindow(const QString &windowId, int toIndex)
     return true;
 }
 
+QString DockController::activationTargetWindowId(const QVector<QString> &windowIds) const
+{
+    // Clicking an application whose windows are all minimized restores the one
+    // minimized last, like macOS. Otherwise the first live window keeps focus
+    // semantics unchanged.
+    if (windowIds.isEmpty() || !m_runtimeSnapshot.has_value())
+        return windowIds.isEmpty() ? QString() : windowIds.constFirst();
+    const auto isMinimized = [this](const QString &windowId) {
+        const auto window = std::find_if(m_runtimeSnapshot->windows.cbegin(),
+                                         m_runtimeSnapshot->windows.cend(),
+                                         [&windowId](const auto &candidate) {
+            return candidate.id == windowId;
+        });
+        return window != m_runtimeSnapshot->windows.cend() && window->minimized;
+    };
+    if (!std::all_of(windowIds.cbegin(), windowIds.cend(), isMinimized))
+        return windowIds.constFirst();
+    QString target = windowIds.constFirst();
+    int targetRank = -1;
+    for (const QString &windowId : windowIds) {
+        const int rank = static_cast<int>(m_minimizedOrder.indexOf(windowId));
+        if (rank > targetRank) {
+            targetRank = rank;
+            target = windowId;
+        }
+    }
+    return target;
+}
+
+bool DockController::openTrash()
+{
+    if (!m_enabled)
+        return false;
+    if (m_trash.open())
+        return true;
+    setLastError(QStringLiteral("Could not open the Trash"));
+    return false;
+}
+
+bool DockController::emptyTrash()
+{
+    if (!m_enabled || m_trash.isEmpty())
+        return false;
+    return m_trash.emptyTrash();
+}
+
+int DockController::moveUrlsToTrash(const QStringList &urls)
+{
+    if (!m_enabled || !m_config.showTrash)
+        return 0;
+    const int moved = m_trash.moveToTrash(DockTrash::localPathsFromUrls(urls));
+    if (moved == 0 && !urls.isEmpty())
+        setLastError(QStringLiteral("Could not move the dropped items to the Trash"));
+    return moved;
+}
+
 void DockController::launchItem(const DockAppInfo &item, bool activateRunning)
 {
     if (!m_enabled)
@@ -770,7 +834,7 @@ void DockController::launchItem(const DockAppInfo &item, bool activateRunning)
         }
 
         const quint64 activationToken = ++m_nextActivationToken;
-        const QString targetWindowId = state->windowIds.constFirst();
+        const QString targetWindowId = activationTargetWindowId(state->windowIds);
         m_pendingActivations.insert(activationToken, taskKey);
         const auto error = m_runtimeBackend->requestAction(
             targetWindowId, Astrea::Dock::DockRuntimeAction::Activate, activationToken);

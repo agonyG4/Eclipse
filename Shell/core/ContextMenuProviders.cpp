@@ -282,6 +282,67 @@ bool DockContextMenuProvider::presentWindow(ContextMenuController *controller,
     }, validator);
 }
 
+bool DockContextMenuProvider::presentTrash(ContextMenuController *controller,
+                                           const QRect &itemRectangle,
+                                           const QString &outputKey) const
+{
+    if (!controller || !m_dock || !m_dock->showTrash())
+        return false;
+
+    const QString emptyLabel = translate(QStringLiteral("shell.dock.trash_menu.empty"),
+                                         QStringLiteral("Empty Trash"));
+    QVector<ContextMenuModel::NodeSpec> nodes;
+    nodes.append(ContextMenuModel::NodeSpec{
+        .token = QStringLiteral("dock.trash.open"),
+        .label = translate(QStringLiteral("shell.dock.trash_menu.open"), QStringLiteral("Open")),
+        .icon = QStringLiteral("folder-open")
+    });
+    nodes.append(ContextMenuModel::NodeSpec{.kind = ContextMenuModel::NodeKind::Separator});
+    if (m_dock->trashEmpty()) {
+        nodes.append(ContextMenuModel::NodeSpec{
+            .token = QStringLiteral("dock.trash.empty-disabled"),
+            .label = emptyLabel,
+            .icon = QStringLiteral("edit-clear"),
+            .enabled = false
+        });
+    } else {
+        ContextMenuModel::NodeSpec confirmation;
+        confirmation.kind = ContextMenuModel::NodeKind::Submenu;
+        confirmation.label = emptyLabel + QStringLiteral("\u2026");
+        confirmation.icon = QStringLiteral("edit-clear");
+        confirmation.children.append(ContextMenuModel::NodeSpec{
+            .token = QStringLiteral("dock.trash.confirm-note"),
+            .label = translate(QStringLiteral("shell.dock.trash.confirm_title"),
+                               QStringLiteral("Empty the Trash?")),
+            .enabled = false
+        });
+        confirmation.children.append(ContextMenuModel::NodeSpec{
+            .token = QStringLiteral("dock.trash.empty"),
+            .label = translate(QStringLiteral("shell.dock.trash.confirm_empty"), emptyLabel),
+            .icon = QStringLiteral("user-trash"),
+            .destructive = true
+        });
+        nodes.append(std::move(confirmation));
+    }
+
+    const ContextMenuTarget target{ContextMenuTarget::Kind::DockTrash,
+                                   QStringLiteral("trash"), outputKey};
+    return controller->present(target, rectangleAnchor(itemRectangle), nodes,
+                               [this, controller](const QString &token) {
+        if (!m_dock)
+            return false;
+        if (token == QStringLiteral("dock.trash.open"))
+            return m_dock->openTrash();
+        if (token == QStringLiteral("dock.trash.empty")) {
+            const bool accepted = m_dock->emptyTrash();
+            if (!accepted)
+                controller->invalidateTarget();
+            return accepted;
+        }
+        return false;
+    }, [this] { return m_dock && m_dock->showTrash(); });
+}
+
 QString DockContextMenuProvider::translate(const QString &key, const QString &fallback) const
 {
     return m_translate ? m_translate(key, fallback) : fallback;

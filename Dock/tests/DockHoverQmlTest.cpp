@@ -647,6 +647,7 @@ private slots:
     void magnificationChromeFitsSurfaceEnvelopeForRepresentativeConfigurations();
     void hoverModesAndTransitions();
     void reorderPreviewWorksForEveryHoverMode();
+    void dragAcrossDividerPinsAndUnpins();
     void pointerHandlersActivateAndReorderExactlyOnce();
     void pointerHandlerCancellationRestoresWithoutReorder();
     void pointerHandlerGrabTransitionsFinalizeExactlyOnce();
@@ -4491,6 +4492,140 @@ void DockHoverQmlTest::reorderPreviewWorksForEveryHoverMode()
         QCOMPARE(reorderSpy.at(0).at(0).toString(), QStringLiteral("one.desktop"));
         QCOMPARE(reorderSpy.at(0).at(1).toInt(), 2);
         QCOMPARE(activationSpy.count(), 0);
+        delete panel;
+    }
+}
+
+void DockHoverQmlTest::dragAcrossDividerPinsAndUnpins()
+{
+    const auto runtimeState = [](const QString &key, const QString &desktopFileName) {
+        Astrea::Dock::DockApplicationRuntimeState state;
+        state.taskKey = key;
+        state.appId = key;
+        state.desktopFileName = desktopFileName;
+        state.displayName = key;
+        state.running = true;
+        state.windowCount = 1;
+        state.windowIds.append(QStringLiteral("w-") + key);
+        state.focusSerials.append(1);
+        return state;
+    };
+    for (const QString &position : {QStringLiteral("bottom"), QStringLiteral("left"),
+                                    QStringLiteral("right")}) {
+        DockController controller;
+        controller.setCatalogSnapshot(oneDesktopCatalog());
+        DockConfig config = configFor(QStringLiteral("none"),
+            {QStringLiteral("one.desktop"), QStringLiteral("two.desktop")});
+        config.position = position;
+        controller.applyConfig(config);
+
+        QQmlEngine engine;
+        engine.addImportPath(QStringLiteral(DOCK_BUILD_DIR));
+        engine.rootContext()->setContextProperty(QStringLiteral("DockController"), &controller);
+        QQmlComponent component(&engine, QUrl::fromLocalFile(kDockPanelPath));
+        QVERIFY2(component.status() == QQmlComponent::Ready,
+                 qPrintable(component.errorString()));
+        auto *panel = qobject_cast<QQuickItem *>(component.create());
+        QVERIFY2(panel, qPrintable(component.errorString()));
+        QQuickWindow window;
+        panel->setParentItem(window.contentItem());
+        QCoreApplication::processEvents();
+
+        Astrea::Dock::DockApplicationRuntimeProjection projection;
+        const QString pinnableKey = QStringLiteral("runtime-a.desktop");
+        const QString anonymousKey = QStringLiteral("app:anonymous");
+        projection.states.insert(pinnableKey, runtimeState(pinnableKey, pinnableKey));
+        projection.states.insert(anonymousKey, runtimeState(anonymousKey, QString()));
+        projection.encounterOrder.append(pinnableKey);
+        projection.encounterOrder.append(anonymousKey);
+        controller.appModel()->applyRuntimeProjection(projection);
+        QTRY_COMPARE_WITH_TIMEOUT(panel->property("unpinnedSeparatorIndex").toInt(), 2, 1000);
+        QQuickItem *divider = childWithObjectName(panel, QStringLiteral("pinnedAppsDivider"));
+        QVERIFY(divider);
+
+        QSignalSpy reorderSpy(panel, SIGNAL(reorderRequested(QString,int)));
+        QSignalSpy pinSpy(panel, SIGNAL(pinRequested(QString,int)));
+        QSignalSpy unpinSpy(panel, SIGNAL(unpinRequested(QString)));
+        QVERIFY(reorderSpy.isValid() && pinSpy.isValid() && unpinSpy.isValid());
+        const qreal pitch = panel->property("slotPitch").toReal();
+        const qreal gap = panel->property("groupGap").toReal() - controller.itemSpacing();
+        const auto finish = [panel](const QString &key) {
+            return QMetaObject::invokeMethod(panel, "finishReorder",
+                                             Q_ARG(QVariant, QVariant(key)));
+        };
+        const auto drag = [panel](const QString &key, qreal translation) {
+            return QMetaObject::invokeMethod(panel, "beginReorder",
+                                             Q_ARG(QVariant, QVariant(key)))
+                && QMetaObject::invokeMethod(panel, "updateReorder",
+                                             Q_ARG(QVariant, QVariant(key)),
+                                             Q_ARG(QVariant, QVariant(translation)),
+                                             Q_ARG(QVariant, QVariant(0.0)),
+                                             Q_ARG(QVariant, QVariant(0.0)));
+        };
+        const auto pinnedCount = [panel]() {
+            QVariant result;
+            QMetaObject::invokeMethod(panel, "dragPinnedCount",
+                                      Q_RETURN_ARG(QVariant, result));
+            return result.toInt();
+        };
+
+        // A running app dragged into the pinned group opens a gap there, the
+        // divider moves with the boundary and release pins it at that slot.
+        const qreal restingDivider = propertyReal(divider, "visualOffset");
+        QVERIFY(drag(pinnableKey, -(pitch + gap)));
+        QCOMPARE(panel->property("dragTargetIndex").toInt(), 1);
+        QCOMPARE(pinnedCount(), 3);
+        QTRY_COMPARE_WITH_TIMEOUT(propertyReal(divider, "visualOffset") - restingDivider,
+                                  pitch, 1000);
+        QQuickItem *displaced = delegate(panel, QStringLiteral("two.desktop"));
+        QVERIFY(displaced);
+        QTRY_COMPARE_WITH_TIMEOUT(
+            propertyReal(displaced, position == QStringLiteral("bottom")
+                                        ? "visualOffsetX" : "visualOffsetY"),
+            pitch, 1000);
+        QVERIFY(finish(pinnableKey));
+        QCOMPARE(pinSpy.count(), 1);
+        QCOMPARE(pinSpy.at(0).at(0).toString(), pinnableKey);
+        QCOMPARE(pinSpy.at(0).at(1).toInt(), 1);
+        QCOMPARE(reorderSpy.count(), 0);
+        QCOMPARE(unpinSpy.count(), 0);
+
+        // Dragging inside the unpinned group changes nothing.
+        QVERIFY(drag(pinnableKey, pitch));
+        QCOMPARE(panel->property("dragTargetIndex").toInt(),
+                 panel->property("draggedSourceIndex").toInt());
+        QVERIFY(finish(pinnableKey));
+        QCOMPARE(pinSpy.count(), 1);
+        QCOMPARE(reorderSpy.count(), 0);
+
+        // Without a .desktop identity the app can never enter the pinned group.
+        QVERIFY(drag(anonymousKey, -(2 * pitch + gap)));
+        QCOMPARE(panel->property("dragTargetIndex").toInt(),
+                 panel->property("draggedSourceIndex").toInt());
+        QVERIFY(finish(anonymousKey));
+        QCOMPARE(pinSpy.count(), 1);
+
+        // A pinned app dragged past the divider is unpinned, not reordered.
+        // Let the previous preview's neighbour offsets settle first.
+        const QString offsetProperty = position == QStringLiteral("bottom")
+            ? "visualOffsetX" : "visualOffsetY";
+        QTRY_COMPARE_WITH_TIMEOUT(propertyReal(displaced, offsetProperty.toUtf8().constData()),
+                                  0.0, 1000);
+        QVERIFY(drag(QStringLiteral("two.desktop"), pitch + gap));
+        QCOMPARE(panel->property("dragTargetIndex").toInt(), 2);
+        QCOMPARE(pinnedCount(), 1);
+        QVERIFY(finish(QStringLiteral("two.desktop")));
+        QCOMPARE(unpinSpy.count(), 1);
+        QCOMPARE(unpinSpy.at(0).at(0).toString(), QStringLiteral("two.desktop"));
+        QCOMPARE(reorderSpy.count(), 0);
+
+        // Reordering inside the pinned group still works.
+        QVERIFY(drag(QStringLiteral("one.desktop"), pitch));
+        QVERIFY(finish(QStringLiteral("one.desktop")));
+        QCOMPARE(reorderSpy.count(), 1);
+        QCOMPARE(reorderSpy.at(0).at(1).toInt(), 1);
+        QCOMPARE(pinSpy.count(), 1);
+        QCOMPARE(unpinSpy.count(), 1);
         delete panel;
     }
 }

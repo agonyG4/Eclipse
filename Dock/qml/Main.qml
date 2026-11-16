@@ -42,6 +42,12 @@ Window {
         onReorderRequested: function(desktopFileName, targetPinIndex) {
             DockController.movePinned(desktopFileName, targetPinIndex)
         }
+        onPinRequested: function(desktopFileName, targetPinIndex) {
+            DockController.pinAt(desktopFileName, targetPinIndex)
+        }
+        onUnpinRequested: function(desktopFileName) {
+            DockController.setPinned(desktopFileName, false)
+        }
     }
 
     DockTooltipSurface {

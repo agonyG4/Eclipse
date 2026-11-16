@@ -179,6 +179,8 @@ private slots:
     void pinCountersExcludeRuntimeOnlyRows();
     void movingFirstPinToEndPersistsAndPreservesState();
     void movingRuntimePinnedItemsPreservesRuntimeState();
+    void pinAtInsertsRunningAppWithOneWrite();
+    void unpinPersistsAndFailureLeavesPinsUnchanged();
     void movingLastPinToBeginningPersists();
     void movingToSameIndexIsNoOp();
     void invalidOrRuntimeOnlySourceIsRejected();
@@ -1116,6 +1118,60 @@ void DockControllerTest::persistenceFailureLeavesOrderUnchanged()
     QCOMPARE(controller.appModel()->desktopFileNameAt(0), QStringLiteral("one.desktop"));
     QCOMPARE(controller.appModel()->desktopFileNameAt(1), QStringLiteral("two.desktop"));
     QVERIFY(controller.lastError().size() <= 512);
+    QVERIFY(!controller.lastError().isEmpty());
+}
+
+void DockControllerTest::pinAtInsertsRunningAppWithOneWrite()
+{
+    CountingPinStore persistence;
+    DockController controller(nullptr, nullptr, &persistence);
+    controller.applyConfig(configWithPins({QStringLiteral("one.desktop"),
+                                           QStringLiteral("two.desktop")}));
+    Astrea::Dock::DockApplicationRuntimeProjection projection;
+    Astrea::Dock::DockApplicationRuntimeState state;
+    state.desktopFileName = QStringLiteral("runtime-a.desktop");
+    state.running = true;
+    state.windowCount = 1;
+    projection.states.insert(state.desktopFileName, state);
+    projection.encounterOrder.append(state.desktopFileName);
+    controller.appModel()->applyRuntimeProjection(projection);
+    QCOMPARE(controller.appModel()->pinnedRowCount(), 2);
+
+    QVERIFY(controller.pinAt(QStringLiteral("runtime-a.desktop"), 1));
+
+    QCOMPARE(persistence.calls, 1);
+    QCOMPARE(persistence.lastPins, QStringList({QStringLiteral("one.desktop"),
+                                                 QStringLiteral("runtime-a.desktop"),
+                                                 QStringLiteral("two.desktop")}));
+    QCOMPARE(controller.appModel()->pinnedRowCount(), 3);
+    QCOMPARE(controller.appModel()->desktopFileNameAt(1), QStringLiteral("runtime-a.desktop"));
+    QVERIFY(controller.appModel()->index(1, 0).data(DockAppModel::PinnedRole).toBool());
+
+    // An already pinned app is moved, an out-of-range index is bounded.
+    QVERIFY(controller.pinAt(QStringLiteral("runtime-a.desktop"), 99));
+    QCOMPARE(persistence.calls, 2);
+    QCOMPARE(persistence.lastPins.last(), QStringLiteral("runtime-a.desktop"));
+    // No change, no write.
+    QVERIFY(controller.pinAt(QStringLiteral("runtime-a.desktop"), 99));
+    QCOMPARE(persistence.calls, 2);
+    QVERIFY(!controller.pinAt(QString(), 0));
+    QCOMPARE(persistence.calls, 2);
+}
+
+void DockControllerTest::unpinPersistsAndFailureLeavesPinsUnchanged()
+{
+    CountingPinStore persistence;
+    DockController controller(nullptr, nullptr, &persistence);
+    controller.applyConfig(configWithPins({QStringLiteral("one.desktop"),
+                                           QStringLiteral("two.desktop")}));
+    QVERIFY(controller.setPinned(QStringLiteral("one.desktop"), false));
+    QCOMPARE(persistence.lastPins, QStringList{QStringLiteral("two.desktop")});
+    QCOMPARE(controller.appModel()->rowCount(), 1);
+    QCOMPARE(controller.appModel()->desktopFileNameAt(0), QStringLiteral("two.desktop"));
+
+    persistence.succeed = false;
+    QVERIFY(!controller.pinAt(QStringLiteral("one.desktop"), 0));
+    QCOMPARE(controller.appModel()->rowCount(), 1);
     QVERIFY(!controller.lastError().isEmpty());
 }
 

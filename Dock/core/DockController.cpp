@@ -708,6 +708,37 @@ bool DockController::setPinned(const QString &desktopFileName, bool pinned)
     return true;
 }
 
+bool DockController::pinAt(const QString &desktopFileName, int targetPinIndex)
+{
+    if (!DockConfigCodec::validDesktopFileName(desktopFileName)) {
+        setLastError(QStringLiteral("Invalid Dock desktop filename"));
+        return false;
+    }
+    if (!m_pinStore) {
+        setLastError(QStringLiteral("Dock pin persistence is unavailable"));
+        return false;
+    }
+
+    QStringList pins = m_config.pins;
+    pins.removeAll(desktopFileName);
+    pins.insert(qBound(0, targetPinIndex, static_cast<int>(pins.size())), desktopFileName);
+    if (pins == m_config.pins)
+        return true;
+
+    QString error;
+    if (!m_pinStore->writePins(pins, &error)) {
+        setLastError(error.left(512).isEmpty()
+                         ? QStringLiteral("Could not persist Dock pins") : error.left(512));
+        return false;
+    }
+    m_config.pins = pins;
+    m_model.setPins(m_config.pins);
+    emit configChanged();
+    emit modelChanged();
+    updateVisibility();
+    return true;
+}
+
 bool DockController::movePinned(const QString &desktopFileName, int targetPinIndex)
 {
     const int sourcePinIndex = m_config.pins.indexOf(desktopFileName);

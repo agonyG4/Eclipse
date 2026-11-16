@@ -181,6 +181,8 @@ public:
     Q_INVOKABLE void activateOrLaunchTask(const QString &taskKey);
     Q_INVOKABLE bool setPinned(const QString &desktopFileName, bool pinned);
     Q_INVOKABLE bool movePinned(const QString &desktopFileName, int targetPinIndex);
+    // Pins an app at a position in one config write (drag from the unpinned group).
+    Q_INVOKABLE bool pinAt(const QString &desktopFileName, int targetPinIndex);
     // Moves a minimized window tile to a new slot, clamped to the minimized
     // range. Returns true only when the order changed.
     Q_INVOKABLE bool moveMinimizedWindow(const QString &windowId, int toIndex);

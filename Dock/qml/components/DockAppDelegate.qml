@@ -18,6 +18,8 @@ Item {
     required property bool resolved
     required property bool launching
     required property bool pinned
+    // Identity of the drag: apps without a .desktop file fall back to the task key.
+    readonly property string dragKey: desktopFileName.length > 0 ? desktopFileName : taskKey
     required property bool runtimeKnown
     required property bool running
     required property bool active
@@ -87,17 +89,17 @@ Item {
                 return
             root.dragLifecycle = 1
             root.dragWasActive = true
-            root.dragStarted(root.desktopFileName)
+            root.dragStarted(root.dragKey)
         } else if (transition === PointerDevice.UngrabExclusive) {
             if (root.dragLifecycle !== 1)
                 return
             root.dragLifecycle = 0
-            root.dragFinished(root.desktopFileName)
+            root.dragFinished(root.dragKey)
         } else if (transition === PointerDevice.CancelGrabExclusive) {
             if (root.dragLifecycle !== 1)
                 return
             root.dragLifecycle = 0
-            root.dragCanceled(root.desktopFileName)
+            root.dragCanceled(root.dragKey)
         }
     }
 
@@ -423,8 +425,8 @@ Item {
 
         DragHandler {
             id: dragHandler
-            enabled: root.pinned && (!root.dockPanel || root.dockPanel.draggedDesktopFileName === ""
-                                      || root.dockPanel.draggedDesktopFileName === root.desktopFileName)
+            enabled: !root.dockPanel || root.dockPanel.draggedDesktopFileName === ""
+                     || root.dockPanel.draggedDesktopFileName === root.dragKey
             target: null
             dragThreshold: 8
             onGrabChanged: function(transition) {
@@ -446,7 +448,7 @@ Item {
                     return
                 const scenePosition = centroid.scenePosition
                 root.recordDragPointer(scenePosition.x, scenePosition.y)
-                root.dragMoved(root.desktopFileName,
+                root.dragMoved(root.dragKey,
                                root.dockPanel && root.dockPanel.vertical
                                    ? activeTranslation.y : activeTranslation.x,
                                scenePosition.x, scenePosition.y)

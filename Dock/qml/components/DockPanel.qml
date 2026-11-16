@@ -203,6 +203,8 @@ Item {
     property string draggedDesktopFileName: ""
     property int draggedSourceIndex: -1
     property int dragTargetIndex: -1
+    // False for apps without a .desktop identity: they can never be pinned.
+    property bool draggedPinnable: true
     // Minimized tile reorder. Only the primary-axis component of the pointer
     // reorders; the panel-space pointer is kept for the cross-axis drag that
     // will place a window back on the desktop.
@@ -240,6 +242,8 @@ Item {
     property var inputInteractionRects: []
 
     signal reorderRequested(string desktopFileName, int targetPinIndex)
+    signal pinRequested(string desktopFileName, int targetPinIndex)
+    signal unpinRequested(string desktopFileName)
 
     function isTooltipEligible() {
         return pointerInside && pointerTargetTaskKey.length > 0
@@ -495,6 +499,11 @@ Item {
             y: root.vertical ? appRow.y + dividerStart
                              : appRow.y + (appRow.implicitHeight - height) / 2
             visible: root.unpinnedSeparatorIndex >= 0
+            // A group that a drag would empty has no divider.
+            opacity: root.isReordering() && root.dragPinnedCount() <= 0 ? 0 : 1
+            Behavior on opacity {
+                NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
+            }
         }
 
         Rectangle {
@@ -1731,8 +1740,10 @@ Item {
             + (computedExtras[count - 1] || 0) : 0
         minimizedDivider.visualOffset = appExtra - totalExtra / 2 + dropGapOffset(count)
         const separator = root.unpinnedSeparatorIndex
+        // The divider follows the group boundary the drag would produce.
         pinnedDivider.visualOffset = separator >= 0
-            ? (computedPrefixes[separator] || 0) - totalExtra / 2 + dropGapOffset(separator) : 0
+            ? (computedPrefixes[separator] || 0) - totalExtra / 2 + dropGapOffset(separator)
+              + (dragPinnedCount() - pinnedRowCount) * slotPitch : 0
         const minimizedDragging = minimizedDragWindowId.length > 0
         for (var m = 0; m < minimizedRepeater.count; ++m) {
             const tile = minimizedRepeater.itemAt(m)
@@ -1779,14 +1790,41 @@ Item {
         }
     }
 
+    // Pinned groups the drag would leave behind: crossing the divider moves
+    // the boundary by one slot.
+    function dragPinnedCount() {
+        const pinned = pinnedRowCount
+        if (draggedDesktopFileName.length === 0)
+            return pinned
+        if (draggedSourceIndex < pinned && dragTargetIndex >= pinned)
+            return pinned - 1
+        if (draggedSourceIndex >= pinned && dragTargetIndex < pinned)
+            return pinned + 1
+        return pinned
+    }
+
+    // Slot under a drag distance measured from the first slot's centre. The
+    // divider gap sits between the groups and is not part of the slot pitch.
+    function slotIndexForDistance(distance) {
+        const pitch = Math.max(1, root.slotPitch)
+        var adjusted = distance
+        const separator = root.unpinnedSeparatorIndex
+        if (separator >= 0) {
+            const gap = appRow.separatorGap
+            if (adjusted > (separator - 1) * pitch + (pitch + gap) / 2)
+                adjusted -= gap
+        }
+        return Math.max(0, Math.min(appRepeater.count - 1, Math.round(adjusted / pitch)))
+    }
+
     function beginReorder(key) {
         if (isReordering())
             return
 
         var source = -1
-        for (var i = 0; i < Math.min(DockController.pinCount, appRepeater.count); ++i) {
+        for (var i = 0; i < appRepeater.count; ++i) {
             const item = appRepeater.itemAt(i)
-            if (item && item.desktopFileName === key) {
+            if (item && item.dragKey === key) {
                 source = i
                 break
             }
@@ -1797,6 +1835,7 @@ Item {
         const sourceItem = appRepeater.itemAt(source)
         const visualCenter = sourceItem.mapToItem(root, sourceItem.width / 2,
                                                   sourceItem.height / 2)
+        draggedPinnable = sourceItem.desktopFileName.length > 0
         draggedDesktopFileName = key
         draggedSourceIndex = source
         dragTargetIndex = source
@@ -1815,9 +1854,16 @@ Item {
         if (!firstItem)
             return
         const firstCenterRelative = delegateRestingCenterInPanel(firstItem) - primaryExtent() / 2
-        dragTargetIndex = Math.max(0, Math.min(DockController.pinCount - 1,
-                                               Math.round((dragCenterRelativeX
-                                                           - firstCenterRelative) / Math.max(1, root.slotPitch))))
+        const slot = slotIndexForDistance(dragCenterRelativeX - firstCenterRelative)
+        const pinned = pinnedRowCount
+        if (draggedSourceIndex < pinned) {
+            // Pinned apps reorder, or cross the divider to be unpinned.
+            dragTargetIndex = slot
+        } else {
+            // The order of unpinned apps is runtime-defined: only entering the
+            // pinned group opens a gap, and only for apps that can be pinned.
+            dragTargetIndex = slot < pinned && draggedPinnable ? slot : draggedSourceIndex
+        }
         updateHoverEffect()
     }
 
@@ -1826,15 +1872,26 @@ Item {
             return
         const target = dragTargetIndex
         const source = draggedSourceIndex
+        const pinned = pinnedRowCount
+        const pinnable = draggedPinnable
         draggedDesktopFileName = ""
         draggedSourceIndex = -1
         dragTargetIndex = -1
+        draggedPinnable = true
         dragOriginCenterRelativeX = 0
         dragCenterRelativeX = 0
         pointerTargetTaskKey = ""
         updateHoverEffect()
-        if (source >= 0 && target >= 0 && source !== target)
-            reorderRequested(key, target)
+        if (source < 0 || target < 0)
+            return
+        if (source < pinned) {
+            if (target >= pinned)
+                unpinRequested(key)
+            else if (source !== target)
+                reorderRequested(key, target)
+        } else if (target < pinned && pinnable) {
+            pinRequested(key, target)
+        }
     }
 
     function cancelReorder(key) {
@@ -1843,6 +1900,7 @@ Item {
         draggedDesktopFileName = ""
         draggedSourceIndex = -1
         dragTargetIndex = -1
+        draggedPinnable = true
         dragOriginCenterRelativeX = 0
         dragCenterRelativeX = 0
         updateHoverEffect()

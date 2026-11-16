@@ -84,6 +84,17 @@ public:
         return true;
     }
 
+    Q_INVOKABLE bool presentDockTrash(int x, int y, int width, int height,
+                                      const QString &outputKey)
+    {
+        ++trashPresentCount;
+        m_hasActivePresentation = true;
+        emit presentationChanged();
+        lastTrashRectangle = QRect(x, y, width, height);
+        lastTrashOutputKey = outputKey;
+        return true;
+    }
+
     Q_INVOKABLE void clearPresentation()
     {
         if (!m_hasActivePresentation)
@@ -101,6 +112,9 @@ public:
     QString lastWindowId;
     QRect lastWindowRectangle;
     QString lastWindowOutputKey;
+    int trashPresentCount = 0;
+    QRect lastTrashRectangle;
+    QString lastTrashOutputKey;
 
 signals:
     void presentationChanged();
@@ -542,6 +556,9 @@ DockConfig configFor(const QString &hoverEffect, const QStringList &pins)
     DockConfig config = DockConfig::defaults();
     config.hoverEffect = hoverEffect;
     config.pins = pins;
+    // The geometry tests predate the Trash tile and assume a Dock of apps and
+    // minimized windows only; the Trash has tests of its own.
+    config.showTrash = false;
     return config;
 }
 
@@ -662,6 +679,10 @@ private slots:
     void minimizedTileTornOutGrowsAndRestoresWhereDropped();
     void minimizedTileDragStaysInsideTheDockAndReturnsSmoothly();
     void windowGhostSettlesThenDissolves();
+    void trashTileEndsTheDockAndFollowsTheTrashState();
+    void pinnedAndUnpinnedAppsAreSeparatedByADivider();
+    void minimizeSlotOpensBeforeTheTileIsRevealed();
+    void minimizeToApplicationHasNoTileAndTargetsTheIcon();
 };
 
 void DockHoverQmlTest::initTestCase()
@@ -1109,6 +1130,8 @@ void DockHoverQmlTest::minimizeAnchorPredictsGlobalThumbnailOnEveryDockEdge()
         DockController controller;
         controller.setCatalogSnapshot(catalog);
         DockConfig config = configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")});
+        // The prediction has to hold with the Trash tile sharing the group.
+        config.showTrash = true;
         config.position = testCase.position;
         controller.applyConfig(config);
         controller.attachRuntimeBackend(&runtimeBackend);
@@ -5384,4 +5407,391 @@ void DockHoverQmlTest::windowGhostSettlesThenDissolves()
     QTRY_VERIFY_WITH_TIMEOUT(!surface->property("ghostVisible").toBool(), 1000);
     QTRY_VERIFY_WITH_TIMEOUT(!surface->isVisible(), 1000);
     QVERIFY(previewService.detailWindowId.isEmpty());
+}
+
+void DockHoverQmlTest::trashTileEndsTheDockAndFollowsTheTrashState()
+{
+    QTemporaryDir trashRoot;
+    QVERIFY(trashRoot.isValid());
+    const QString files = trashRoot.filePath(QStringLiteral("Trash/files"));
+    QVERIFY(QDir().mkpath(files));
+
+    DockController controller;
+    QList<QStringList> commands;
+    controller.trash()->setCommandRunner([&commands](const QString &program,
+                                                      const QStringList &arguments) {
+        commands.append(QStringList{program} + arguments);
+        return true;
+    });
+    controller.trash()->setFilesDirectory(files);
+    controller.setCatalogSnapshot(oneDesktopCatalog());
+    DockConfig config = configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")});
+    config.showTrash = true;
+    controller.applyConfig(config);
+
+    FakeContextMenuController contextMenuController;
+    FakeInputRegionBridge inputRegion;
+    DockSurfaceGeometry surfaceGeometry;
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(DOCK_BUILD_DIR));
+    engine.addImageProvider(QStringLiteral("astrea-icon"), new AstreaIconProvider);
+    engine.rootContext()->setContextProperty(QStringLiteral("DockController"), &controller);
+    QQmlComponent component(&engine, QUrl::fromLocalFile(kDockPanelPath));
+    QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(component.create());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setProperty("contextMenuController", QVariant::fromValue(
+                                                    static_cast<QObject *>(&contextMenuController)));
+    panel->setProperty("dockSurfaceGeometry", QVariant::fromValue(
+                                                  static_cast<QObject *>(&surfaceGeometry)));
+    panel->setProperty("inputRegionBridge", QVariant::fromValue(
+                                                static_cast<QObject *>(&inputRegion)));
+    panel->setProperty("outputKey", QStringLiteral("output-1"));
+    panel->setProperty("outputWidth", 600);
+    panel->setProperty("outputHeight", 400);
+
+    QQuickWindow window;
+    window.resize(600, 400);
+    panel->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    QQuickItem *appDelegate = nullptr;
+    QQuickItem *trash = nullptr;
+    QQuickItem *card = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((appDelegate = delegate(panel, QStringLiteral("one.desktop"))) != nullptr,
+                             1000);
+    QTRY_VERIFY_WITH_TIMEOUT((trash = childWithObjectName(panel, QStringLiteral("dock-trash")))
+                                 != nullptr && trash->isVisible(), 1000);
+    QVERIFY((card = childWithObjectName(panel, QStringLiteral("dock-trash-card"))) != nullptr);
+    QQuickItem *icon = childWithObjectName(panel, QStringLiteral("dock-trash-icon"));
+    QQuickItem *divider = childWithObjectName(panel, QStringLiteral("minimizedWindowDivider"));
+    QVERIFY(icon && divider);
+    QTRY_VERIFY_WITH_TIMEOUT(trash->opacity() > 0.999, 1000);
+
+    // Last of the Dock: behind the apps and behind the trailing divider, at an
+    // app tile's size and pitch, with the divider shown for it alone.
+    const QPointF appCenter = visualCenter(window, appDelegate);
+    const QPointF trashCenter = visualCenter(window, card);
+    QVERIFY(trashCenter.x() > appCenter.x() + panel->property("slotPitch").toDouble() - 1);
+    QVERIFY(divider->isVisible());
+    QVERIFY(divider->x() > appDelegate->x() + appDelegate->width());
+    QVERIFY(divider->x() < trashCenter.x());
+    QCOMPARE(card->width(), static_cast<qreal>(controller.iconSize()));
+    QCOMPARE(card->height(), static_cast<qreal>(controller.iconSize()));
+    QCOMPARE(panel->property("minimizedCount").toInt(), 0);
+
+    // The icon follows the trash: empty, then full once a file lands in it.
+    QCOMPARE(icon->property("iconName").toString(), QStringLiteral("user-trash"));
+    QFile item(files + QStringLiteral("/note.txt"));
+    QVERIFY(item.open(QIODevice::WriteOnly));
+    item.close();
+    QTRY_COMPARE_WITH_TIMEOUT(icon->property("iconName").toString(),
+                              QStringLiteral("user-trash-full"), 3000);
+
+    // The tile is inside the input region and is the hover/tooltip target.
+    QTRY_VERIFY_WITH_TIMEOUT(inputRegion.updateCount > 0, 1000);
+    const QRectF cardRect = card->mapRectToItem(window.contentItem(),
+                                                QRectF(0, 0, card->width(), card->height()));
+    bool covered = false;
+    for (const QVariant &rect : inputRegion.lastInteractionRects)
+        covered = covered || rect.toRectF().contains(cardRect.center());
+    QVERIFY(covered);
+    QVERIFY(QMetaObject::invokeMethod(panel, "setPointerInside", Q_ARG(QVariant, QVariant(true))));
+    QVERIFY(QMetaObject::invokeMethod(panel, "updatePointerAtPoint",
+                                      Q_ARG(QVariant, QVariant(trashCenter.x())),
+                                      Q_ARG(QVariant, QVariant(trashCenter.y()))));
+    QCOMPARE(panel->property("pointerTargetTaskKey").toString(), QStringLiteral("trash"));
+    QCOMPARE(panel->property("trashLabel").toString(), QStringLiteral("Trash"));
+
+    // A click opens the trash; a right click asks for the Trash menu, once,
+    // anchored on the tile.
+    const QPoint center = itemCenter(window, card);
+    QTest::mouseMove(&window, center);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
+    QTRY_COMPARE_WITH_TIMEOUT(commands.size(), 1, 1000);
+    QCOMPARE(commands.constFirst(), QStringList({QStringLiteral("gio"), QStringLiteral("open"),
+                                                 QStringLiteral("trash:///")}));
+    QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, center);
+    QTRY_COMPARE_WITH_TIMEOUT(contextMenuController.trashPresentCount, 1, 1000);
+    QCOMPARE(contextMenuController.lastTrashOutputKey, QStringLiteral("output-1"));
+    QVERIFY(contextMenuController.lastTrashRectangle.width() > 0);
+    QCOMPARE(contextMenuController.presentCount, 0);
+
+    // Magnified like its neighbours.
+    DockConfig magnified = config;
+    magnified.hoverEffect = QStringLiteral("magnification");
+    magnified.magnificationScale = 2.0;
+    controller.applyConfig(magnified);
+    QVERIFY(QMetaObject::invokeMethod(panel, "updatePointerAtPoint",
+                                      Q_ARG(QVariant, QVariant(trashCenter.x())),
+                                      Q_ARG(QVariant, QVariant(trashCenter.y()))));
+    QTRY_VERIFY_WITH_TIMEOUT(card->scale() > 1.5, 1500);
+
+    // Hiding it takes the tile and the divider away.
+    controller.applyConfig(configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")}));
+    QTRY_VERIFY_WITH_TIMEOUT(!trash->isVisible() && !divider->isVisible(), 1500);
+
+    delete panel;
+}
+
+void DockHoverQmlTest::pinnedAndUnpinnedAppsAreSeparatedByADivider()
+{
+    DockController controller;
+    controller.setCatalogSnapshot(oneDesktopCatalog());
+    controller.applyConfig(configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")}));
+    const QString otherKey = QStringLiteral("app:other");
+
+    DockSurfaceGeometry surfaceGeometry;
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(DOCK_BUILD_DIR));
+    engine.addImageProvider(QStringLiteral("astrea-icon"), new AstreaIconProvider);
+    engine.rootContext()->setContextProperty(QStringLiteral("DockController"), &controller);
+    QQmlComponent component(&engine, QUrl::fromLocalFile(kDockPanelPath));
+    QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(component.create());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    panel->setProperty("dockSurfaceGeometry", QVariant::fromValue(
+                                                  static_cast<QObject *>(&surfaceGeometry)));
+    panel->setProperty("outputKey", QStringLiteral("output-1"));
+    panel->setProperty("outputWidth", 600);
+    panel->setProperty("outputHeight", 400);
+    QQuickWindow window;
+    window.resize(600, 400);
+    panel->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    QQuickItem *pinnedDivider = childWithObjectName(panel, QStringLiteral("pinnedAppsDivider"));
+    QVERIFY(pinnedDivider);
+    QQuickItem *pinned = delegate(panel, QStringLiteral("one.desktop"));
+    QVERIFY(pinned);
+    // Only pinned apps: no divider and nothing to separate.
+    QVERIFY(!pinnedDivider->isVisible());
+    QCOMPARE(panel->property("unpinnedSeparatorIndex").toInt(), -1);
+    const qreal pinnedOnlyWidth = panel->property("restingWidth").toDouble();
+
+    Astrea::Dock::DockApplicationRuntimeProjection projection;
+    Astrea::Dock::DockApplicationRuntimeState state;
+    state.taskKey = otherKey;
+    state.appId = QStringLiteral("other");
+    state.displayName = QStringLiteral("Other");
+    state.running = true;
+    state.windowCount = 1;
+    state.windowIds.append(QStringLiteral("w-other"));
+    state.focusSerials.append(1);
+    projection.states.insert(otherKey, state);
+    projection.encounterOrder.append(otherKey);
+    controller.appModel()->applyRuntimeProjection(projection);
+
+    QQuickItem *unpinned = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((unpinned = delegate(panel, otherKey)) != nullptr, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(pinnedDivider->isVisible(), 1000);
+    QCOMPARE(panel->property("unpinnedSeparatorIndex").toInt(), 1);
+    // Pinned apps first, then the divider, then the unpinned ones, with the
+    // gap between the groups where the divider sits.
+    const auto rectOf = [&window](QQuickItem *item) {
+        return item->mapRectToItem(window.contentItem(),
+                                   QRectF(0, 0, item->width(), item->height()));
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(rectOf(unpinned).left() - rectOf(pinned).right()
+                                 >= panel->property("groupGap").toDouble() - 1, 1000);
+    const QPointF dividerPoint = pinnedDivider->mapToItem(window.contentItem(), QPointF(0, 0));
+    QVERIFY(dividerPoint.x() > rectOf(pinned).right());
+    QVERIFY(dividerPoint.x() < rectOf(unpinned).left());
+    QTRY_VERIFY_WITH_TIMEOUT(panel->property("restingWidth").toDouble() > pinnedOnlyWidth, 1000);
+    QVERIFY(controller.appModel()->index(0, 0).data(DockAppModel::PinnedRole).toBool());
+    QVERIFY(!controller.appModel()->index(1, 0).data(DockAppModel::PinnedRole).toBool());
+
+    // The preference turns the divider off without reordering anything.
+    DockConfig joined = configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")});
+    joined.separateUnpinnedApps = false;
+    controller.applyConfig(joined);
+    QTRY_VERIFY_WITH_TIMEOUT(!pinnedDivider->isVisible(), 1000);
+    QCOMPARE(controller.appModel()->desktopFileNameAt(0), QStringLiteral("one.desktop"));
+    QTRY_VERIFY_WITH_TIMEOUT(rectOf(unpinned).left() - rectOf(pinned).right()
+                                 <= controller.itemSpacing() + 1, 1000);
+
+    delete panel;
+}
+
+void DockHoverQmlTest::minimizeSlotOpensBeforeTheTileIsRevealed()
+{
+    FakeWindowPreviewRuntimeBackend runtimeBackend;
+    Astrea::Dock::DockRuntimeWindow runtimeWindow;
+    runtimeWindow.id = QStringLiteral("window-one");
+    runtimeWindow.appId = QStringLiteral("one");
+    runtimeWindow.title = QStringLiteral("One window");
+    Astrea::Dock::DockRuntimeSnapshot snapshot;
+    snapshot.authoritative = true;
+    snapshot.generation = 3;
+    snapshot.windows.append(runtimeWindow);
+    snapshot.total = 1;
+    runtimeBackend.currentSnapshot = snapshot;
+
+    DockController controller;
+    controller.setCatalogSnapshot(oneDesktopCatalog());
+    DockConfig config = configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")});
+    config.showTrash = true;
+    controller.applyConfig(config);
+    controller.attachRuntimeBackend(&runtimeBackend);
+
+    DockSurfaceGeometry surfaceGeometry;
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(DOCK_BUILD_DIR));
+    engine.addImageProvider(QStringLiteral("astrea-icon"), new AstreaIconProvider);
+    engine.rootContext()->setContextProperty(QStringLiteral("DockController"), &controller);
+    QQmlComponent component(&engine, QUrl::fromLocalFile(kDockPanelPath));
+    QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(component.create());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(1200, 820);
+    panel->setParentItem(window.contentItem());
+    panel->setProperty("dockSurfaceGeometry",
+                       QVariant::fromValue(static_cast<QObject *>(&surfaceGeometry)));
+    panel->setProperty("outputKey", QStringLiteral("output-slot-test"));
+    panel->setProperty("outputWidth", 1200);
+    panel->setProperty("outputHeight", 820);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    QTRY_VERIFY_WITH_TIMEOUT(runtimeBackend.publishedAnchors.contains(runtimeWindow.id), 1000);
+    const QRect finalAnchor = runtimeBackend.publishedAnchors.value(runtimeWindow.id);
+    QQuickItem *chrome = childWithObjectName(panel, QStringLiteral("dockChrome"));
+    QVERIFY(chrome);
+    // Let the Dock settle at its resting width before measuring the growth.
+    QTest::qWait(400);
+    const qreal restingChromeWidth = chrome->width();
+
+    // New arrivals animate once the Dock has been up for a while; this one is.
+    panel->setProperty("arrivalsArmed", true);
+    runtimeWindow.minimized = true;
+    snapshot.windows[0] = runtimeWindow;
+    runtimeBackend.publishSnapshot(snapshot);
+
+    QQuickItem *tile = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT(
+        (tile = childWithObjectName(panel, QStringLiteral("minimized-window-window-one")))
+            != nullptr, 1000);
+    // First frames: the slot is still opening, the tile is invisible, and the
+    // Genie already aims at the final slot.
+    const qreal early = panel->property("slotGrowth").toMap()
+                            .value(QStringLiteral("window-one")).toReal();
+    QVERIFY2(early < 0.999, qPrintable(QString::number(early)));
+    QVERIFY(tile->opacity() < 0.05);
+    QCOMPARE(runtimeBackend.publishedAnchors.value(runtimeWindow.id), finalAnchor);
+
+    // Then the slot is open, the tile is revealed, and the Genie never moved.
+    QTRY_COMPARE_WITH_TIMEOUT(panel->property("slotGrowth").toMap()
+                                  .value(QStringLiteral("window-one")).toReal(), 1.0, 1500);
+    QTRY_COMPARE_WITH_TIMEOUT(tile->opacity(), 1.0, 2000);
+    QCOMPARE(runtimeBackend.publishedAnchors.value(runtimeWindow.id), finalAnchor);
+    QTRY_VERIFY_WITH_TIMEOUT(chrome->width() > restingChromeWidth + 40, 1500);
+    QQuickItem *card = childWithObjectName(panel,
+                                           QStringLiteral("minimized-window-card-window-one"));
+    QVERIFY(card);
+    const QRectF cardRect = card->mapRectToItem(window.contentItem(),
+        QRectF(0, 0, card->width(), card->height()));
+    const QRect expected = surfaceGeometry.outputLocalDelegateRect(
+        1200, 820, panel->property("surfaceWidth").toInt(),
+        panel->property("surfaceHeight").toInt(), QStringLiteral("bottom"),
+        controller.layerShellEdgeMargin(), cardRect);
+    QCOMPARE(finalAnchor, expected);
+
+    // Restoring: the tile is gone at once, the slot closes afterwards.
+    runtimeWindow.minimized = false;
+    snapshot.windows[0] = runtimeWindow;
+    runtimeBackend.publishSnapshot(snapshot);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->property("minimizedCount").toInt(), 0, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(panel->property("slotOrder").toList().size(), 0, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(qAbs(chrome->width() - restingChromeWidth) < 1.5, 1500);
+
+    delete panel;
+}
+
+void DockHoverQmlTest::minimizeToApplicationHasNoTileAndTargetsTheIcon()
+{
+    FakeWindowPreviewRuntimeBackend runtimeBackend;
+    Astrea::Dock::DockRuntimeWindow runtimeWindow;
+    runtimeWindow.id = QStringLiteral("window-one");
+    runtimeWindow.appId = QStringLiteral("one");
+    runtimeWindow.title = QStringLiteral("One window");
+    Astrea::Dock::DockRuntimeSnapshot snapshot;
+    snapshot.authoritative = true;
+    snapshot.generation = 3;
+    snapshot.windows.append(runtimeWindow);
+    snapshot.total = 1;
+    runtimeBackend.currentSnapshot = snapshot;
+
+    DockController controller;
+    controller.setCatalogSnapshot(oneDesktopCatalog());
+    DockConfig config = configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")});
+    config.minimizeToApplication = true;
+    controller.applyConfig(config);
+    controller.attachRuntimeBackend(&runtimeBackend);
+
+    DockSurfaceGeometry surfaceGeometry;
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(DOCK_BUILD_DIR));
+    engine.addImageProvider(QStringLiteral("astrea-icon"), new AstreaIconProvider);
+    engine.rootContext()->setContextProperty(QStringLiteral("DockController"), &controller);
+    QQmlComponent component(&engine, QUrl::fromLocalFile(kDockPanelPath));
+    QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(component.create());
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(1200, 820);
+    panel->setParentItem(window.contentItem());
+    panel->setProperty("dockSurfaceGeometry",
+                       QVariant::fromValue(static_cast<QObject *>(&surfaceGeometry)));
+    panel->setProperty("outputKey", QStringLiteral("output-icon-test"));
+    panel->setProperty("outputWidth", 1200);
+    panel->setProperty("outputHeight", 820);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    QQuickItem *appDelegate = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((appDelegate = delegate(panel, QStringLiteral("one.desktop"))) != nullptr,
+                             1000);
+    QTRY_VERIFY_WITH_TIMEOUT(runtimeBackend.publishedAnchors.contains(runtimeWindow.id), 1000);
+    QQuickItem *icon = iconItem(appDelegate);
+    QVERIFY(icon);
+    const auto iconAnchor = [&] {
+        const QRectF iconRect = icon->mapRectToItem(window.contentItem(),
+            QRectF(0, 0, icon->width(), icon->height()));
+        return surfaceGeometry.outputLocalDelegateRect(
+            1200, 820, panel->property("surfaceWidth").toInt(),
+            panel->property("surfaceHeight").toInt(), QStringLiteral("bottom"),
+            controller.layerShellEdgeMargin(), iconRect);
+    };
+    const auto near = [](const QRect &actual, const QRect &expected) {
+        return qAbs(actual.x() - expected.x()) <= 1 && qAbs(actual.y() - expected.y()) <= 1
+            && qAbs(actual.width() - expected.width()) <= 1
+            && qAbs(actual.height() - expected.height()) <= 1;
+    };
+    QVERIFY(near(runtimeBackend.publishedAnchors.value(runtimeWindow.id), iconAnchor()));
+
+    // Minimized: no tile of any kind, the Genie keeps funnelling into the icon,
+    // and the window is still known to the preview popover.
+    runtimeWindow.minimized = true;
+    snapshot.windows[0] = runtimeWindow;
+    runtimeBackend.publishSnapshot(snapshot);
+    QTest::qWait(150);
+    QCOMPARE(panel->property("minimizedCount").toInt(), 0);
+    QVERIFY(childWithObjectName(panel, QStringLiteral("minimized-window-card-window-one")) == nullptr);
+    QVERIFY(near(runtimeBackend.publishedAnchors.value(runtimeWindow.id), iconAnchor()));
+    const QVariantList entries = controller.windowPreviewEntries(controller.appModel()->taskKeyAt(0));
+    QCOMPARE(entries.size(), 1);
+    QVERIFY(entries.constFirst().toMap().value(QStringLiteral("minimized")).toBool());
+
+    // Turning tiles back on brings the tile and its own anchor back.
+    controller.applyConfig(configFor(QStringLiteral("none"), {QStringLiteral("one.desktop")}));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        childWithObjectName(panel, QStringLiteral("minimized-window-card-window-one")) != nullptr,
+        1500);
+    QTRY_VERIFY_WITH_TIMEOUT(!near(runtimeBackend.publishedAnchors.value(runtimeWindow.id),
+                                   iconAnchor()), 1500);
+
+    delete panel;
 }

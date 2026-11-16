@@ -53,34 +53,4 @@ QMap<QString, QVariant> statusNotifierIconStoreValues(const ItemSnapshot &snapsh
     return values;
 }
 
-QImage loadStatusNotifierThemeIcon(const QString &name, int size)
-{
-    const QIcon icon = QIcon::fromTheme(name);
-    return icon.isNull() ? QImage() : icon.pixmap(size, size).toImage();
-}
-
-QImage composeStatusNotifierImages(const QImage &base, const QImage &overlay)
-{
-    if (base.isNull())
-        return overlay;
-    if (overlay.isNull())
-        return base;
-    QImage result = base.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    QPainter painter(&result);
-    const QSize size = overlay.size().scaled(result.size(), Qt::KeepAspectRatio);
-    painter.drawImage(QRect(result.width() - size.width(), result.height() - size.height(),
-                            size.width(), size.height()), overlay);
-    return result;
-}
-
-QImage normalizeStatusNotifierArgb32Image(const QImage &image)
-{
-    return image.convertToFormat(QImage::Format_ARGB32);
-}
-
-void applyStatusNotifierIconTheme()
-{
-    AstreaIconTheme::apply();
-}
-
 } // namespace Astrea::StatusNotifier

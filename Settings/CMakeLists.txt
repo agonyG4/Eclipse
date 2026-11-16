@@ -22,6 +22,11 @@ if(NOT TARGET astrea-shared-core)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../shared ${CMAKE_CURRENT_BINARY_DIR}/shared)
 endif()
 
+# Settings embeds the shared Rust crate in its own aggregate archive.
+target_sources(astrea_settings_backend INTERFACE
+    $<TARGET_OBJECTS:astrea-system-backend-qt-bridge>
+)
+
 add_subdirectory(core)
 add_subdirectory(qml)
 add_subdirectory(app)

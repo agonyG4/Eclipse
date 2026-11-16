@@ -21,7 +21,7 @@ function(astrea_add_theme_consumer_qml_test)
         astrea-shared-wayland-effects astrea-shared-wayland-effectsplugin
         astrea-settings-ui astrea-settings-uiplugin
         astrea-dock-runtime
-        "$<LINK_GROUP:RESCAN,astrea-shared-system-qt,${CMAKE_BINARY_DIR}/shared/libastrea_system_backend.a>"
+        astrea-shared-system-qt astrea_system_backend
         Qt6::Test Qt6::Qml Qt6::Quick)
     astrea_shared_enable_sanitizers(astrea-theme-consumers-qml-test)
     add_test(NAME astrea-theme-consumers-qml-test COMMAND astrea-theme-consumers-qml-test)

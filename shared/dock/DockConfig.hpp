@@ -9,7 +9,7 @@ struct DockConfig {
     // Deprecated source compatibility field. New code uses edgeMargin.
     int bottomMargin = 4;
     int panelPadding = 4;
-    int itemSpacing = 2;
+    int itemSpacing = 0;
     QString hoverEffect = QStringLiteral("magnification");
     double magnificationScale = 1.6;
     double magnificationRadius = 2.5;

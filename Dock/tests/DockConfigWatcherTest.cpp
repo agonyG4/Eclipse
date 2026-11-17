@@ -58,7 +58,7 @@ void DockConfigWatcherTest::missingConfigUsesDefaults()
     QCOMPARE(config.iconSize, 48);
     QCOMPARE(config.bottomMargin, 4);
     QCOMPARE(config.panelPadding, 4);
-    QCOMPARE(config.itemSpacing, 2);
+    QCOMPARE(config.itemSpacing, 0);
     QCOMPARE(config.hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(config.magnificationScale, 1.6);
     QCOMPARE(config.magnificationRadius, 2.5);

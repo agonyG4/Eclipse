@@ -86,7 +86,7 @@ void SettingsDockControllerTest::readsDefaultsFromInjectedPath()
 
     QCOMPARE(controller.iconSize(), 48);
     QCOMPARE(controller.panelPadding(), 4);
-    QCOMPARE(controller.itemSpacing(), 2);
+    QCOMPARE(controller.itemSpacing(), 0);
     QCOMPARE(controller.hoverEffect(), QStringLiteral("magnification"));
     QCOMPARE(controller.edgeMargin(), 4);
     QCOMPARE(controller.position(), QStringLiteral("bottom"));

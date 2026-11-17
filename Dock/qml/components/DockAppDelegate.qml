@@ -542,8 +542,11 @@ Item {
            : DockController.position === "left"
              ? iconEdgePoint().x - width - 2
              : iconEdgePoint().x + 2
+        // Horizontal: centred dotCenterFromChromeEdge above the chrome's edge,
+        // like macOS; the tile's lower margin and the chrome margin lie between.
         y: !root.dockPanel || !root.dockPanel.vertical
-           ? iconEdgePoint().y + 2
+           ? iconEdgePoint().y + (DockController.delegateHeight - DockController.iconSize) / 2
+             + DockController.chromeBottomMargin - 3.5 - height / 2
            : iconEdgePoint().y - height / 2
         width: DockController.indicatorStyle === "dot" ? DockController.indicatorSize
               : (!root.dockPanel || !root.dockPanel.vertical

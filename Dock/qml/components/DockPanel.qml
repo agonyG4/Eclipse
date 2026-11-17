@@ -68,13 +68,15 @@ Item {
     readonly property int slotCloseBaseMs: 200
     readonly property real slotRestoreHoldShare: 0.45
     // The tile stays hidden while the Genie is in flight and appears at once,
-    // at full size, one frame before the Genie lands on exactly the same rect
+    // at full size, shortly before the Genie lands on exactly the same rect
     // with the same image and rounded corners (Typhon draws it opaque through
-    // its last frame). Showing it earlier would put the final tile and the
-    // still-running Genie on screen together. The one-frame lead absorbs the
-    // Dock learning about the minimize a little after the Genie started.
+    // its last frame). Showing it much earlier would put the final tile and
+    // the still-running Genie on screen together. The lead covers the Dock
+    // learning about the minimize after the Genie started (measured ~15 ms
+    // late at 165 Hz) and falls inside the Genie's eased-out tail, where it
+    // already rests on the tile, so the handoff never shows an empty slot.
     readonly property int tileRevealBaseMs: 0
-    readonly property int tileHandoffLeadBaseMs: 16
+    readonly property int tileHandoffLeadBaseMs: 48
     // After the landing the tile gives one soft bounce, starting from the
     // size the Genie left it at: 1.0 -> overshoot -> 1.0.
     readonly property real tilePopStartScale: 1.0

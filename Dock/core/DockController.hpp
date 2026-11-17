@@ -5,6 +5,7 @@
 #include "core/DockPinStore.hpp"
 #include "core/DockSurfaceGeometry.hpp"
 #include "core/DockTrash.hpp"
+#include "core/TyphonAnimationSpeeds.hpp"
 #include "core/runtime/DockRuntimeBackend.hpp"
 #include "core/runtime/DockRuntimeTaskIdentityTracker.hpp"
 #include "apps/DesktopEntryCatalog.hpp"
@@ -59,6 +60,10 @@ class DockController final : public QObject {
     Q_PROPERTY(bool trashEmpty READ trashEmpty NOTIFY trashChanged)
     Q_PROPERTY(bool animationsEnabled READ animationsEnabled NOTIFY configChanged)
     Q_PROPERTY(double animationSpeed READ animationSpeed NOTIFY configChanged)
+    // Typhon's speeds for the Genie it plays into and out of minimized tiles.
+    Q_PROPERTY(bool genieAnimationsEnabled READ genieAnimationsEnabled NOTIFY genieSpeedsChanged)
+    Q_PROPERTY(double genieMinimizeSpeed READ genieMinimizeSpeed NOTIFY genieSpeedsChanged)
+    Q_PROPERTY(double genieRestoreSpeed READ genieRestoreSpeed NOTIFY genieSpeedsChanged)
     Q_PROPERTY(int chromeBottomMargin READ chromeBottomMargin CONSTANT)
     Q_PROPERTY(int iconRestingTop READ iconRestingTop NOTIFY configChanged)
     Q_PROPERTY(int panelPadding READ panelPadding NOTIFY configChanged)
@@ -137,6 +142,9 @@ public:
     bool trashEmpty() const { return m_trash.isEmpty(); }
     DockTrash *trash() { return &m_trash; }
     double animationSpeed() const { return m_config.animationSpeed; }
+    bool genieAnimationsEnabled() const { return m_typhonSpeeds.values().enabled; }
+    double genieMinimizeSpeed() const { return m_typhonSpeeds.values().minimize; }
+    double genieRestoreSpeed() const { return m_typhonSpeeds.values().restore; }
     int chromeBottomMargin() const { return DockMetrics::chromeBottomMargin; }
     int iconRestingTop() const { return DockMetrics::iconRestingTop(m_config.iconSize); }
     int panelPadding() const { return m_config.panelPadding; }
@@ -208,6 +216,7 @@ signals:
     void visibleChanged();
     void modelChanged();
     void configChanged();
+    void genieSpeedsChanged();
     void trashChanged();
     void reservationChanged();
     void surfacePlacementChanged();
@@ -274,6 +283,7 @@ private:
 
     DockAppModel m_model;
     DockTrash m_trash;
+    TyphonAnimationSpeeds m_typhonSpeeds;
     DockConfig m_config;
     ApplicationLauncher *m_launcher = nullptr;
     DockPinStore *m_pinStore = nullptr;

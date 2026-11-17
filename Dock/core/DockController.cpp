@@ -73,6 +73,8 @@ DockController::DockController(ApplicationLauncher *launcher, DesktopEntryCatalo
             this, &DockController::onIdentityResolved);
 
     connect(&m_trash, &DockTrash::emptyChanged, this, &DockController::trashChanged);
+    connect(&m_typhonSpeeds, &TyphonAnimationSpeeds::changed,
+            this, &DockController::genieSpeedsChanged);
 
     m_autoHideTimer.setSingleShot(true);
     m_autoHideTimer.setInterval(180);

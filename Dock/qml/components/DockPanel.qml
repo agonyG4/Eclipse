@@ -56,14 +56,23 @@ Item {
                                                  : DockController.delegateWidth
 
     // Minimize slot timing. Typhon plays the minimize "lamp" (Genie) over
-    // 400 ms at animation speed 1.0 and divides that by its animation speed;
-    // the Dock follows its own animationSpeed, which is kept in step with it.
+    // 400 ms at animation speed 1.0 and divides that by its own minimize
+    // (or restore) speed, which the Dock reads from Typhon's configuration;
+    // the Dock's animationSpeed never times the Genie handoff.
     // The slot for a newly minimized window opens while the Genie is in
     // flight, but the tile stays invisible until the Genie has landed in it
     // and then fades in quickly.
     readonly property int genieDurationMs: 400
-    readonly property int genieLandingMs: DockController.animationsEnabled
-        ? Math.round(genieDurationMs / root.animationSpeed) : 0
+    readonly property bool genieAnimated: DockController.animationsEnabled
+        && DockController.genieAnimationsEnabled
+    readonly property int genieLandingMs: genieAnimated
+        ? Math.round(genieDurationMs / DockController.genieMinimizeSpeed) : 0
+    readonly property int genieRestoreMs: genieAnimated
+        ? Math.round(genieDurationMs / DockController.genieRestoreSpeed) : 0
+    // Genie-relative intervals scale with the Genie, not with the Dock.
+    function genieDuration(base) {
+        return genieAnimated ? Math.round(base / DockController.genieMinimizeSpeed) : 0
+    }
     readonly property int slotOpenBaseMs: 220
     readonly property int slotCloseBaseMs: 200
     readonly property real slotRestoreHoldShare: 0.45
@@ -667,7 +676,7 @@ Item {
                         const elapsed = Math.max(0, Date.now() - arrivedAt)
                         const openMs = root.animationDuration(root.slotOpenBaseMs)
                         const fadeMs = root.animationDuration(root.tileRevealBaseMs)
-                        const leadMs = root.animationDuration(root.tileHandoffLeadBaseMs)
+                        const leadMs = root.genieDuration(root.tileHandoffLeadBaseMs)
                         // Fully visible at landing - lead; the ramp ends there.
                         const revealAtMs = Math.max(0, root.genieLandingMs - leadMs - fadeMs)
                         const riseMs = root.animationDuration(root.tilePopRiseBaseMs)
@@ -2353,7 +2362,7 @@ Item {
             for (var item = 0; item < appRepeater.count; ++item) {
                 const appItem = appRepeater.itemAt(item)
                 if (appItem && appItem.taskKey === entry.taskKey) {
-                    const lead = root.animationDuration(root.tileHandoffLeadBaseMs)
+                    const lead = root.genieDuration(root.tileHandoffLeadBaseMs)
                     appItem.absorbMinimizedWindow(Math.max(0, root.genieLandingMs - lead))
                     break
                 }
@@ -2478,7 +2487,7 @@ Item {
                     return
                 }
                 progress = start
-                collapseHold.duration = Math.round(root.genieLandingMs * root.slotRestoreHoldShare)
+                collapseHold.duration = Math.round(root.genieRestoreMs * root.slotRestoreHoldShare)
                 collapseShrink.duration = Math.max(1, Math.round(duration * start))
                 collapse.start()
             }

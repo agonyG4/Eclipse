@@ -37,6 +37,8 @@ add_library(astrea-dock-runtime STATIC
     core/DockSurfaceGeometry.cpp
     core/DockTrash.cpp
     core/DockTrash.hpp
+    core/TyphonAnimationSpeeds.cpp
+    core/TyphonAnimationSpeeds.hpp
     core/DockSurfaceGeometry.hpp
     services/DockConfigPersistence.cpp
     services/DockConfigPersistence.hpp
@@ -172,6 +174,15 @@ if(BUILD_TESTING AND ASTREA_DOCK_BUILD_TESTS AND ASTREA_BUILD_TESTS)
     target_link_libraries(dock-runtime-paths-test PRIVATE astrea-dock-runtime Qt6::Test)
     dock_enable_sanitizers(dock-runtime-paths-test)
     add_test(NAME dock-runtime-paths-test COMMAND dock-runtime-paths-test)
+
+    add_executable(dock-typhon-animation-speeds-test
+        tests/TyphonAnimationSpeedsTest.cpp
+    )
+    target_link_libraries(dock-typhon-animation-speeds-test PRIVATE
+        astrea-dock-runtime Qt6::Test)
+    dock_enable_sanitizers(dock-typhon-animation-speeds-test)
+    add_test(NAME dock-typhon-animation-speeds-test
+             COMMAND dock-typhon-animation-speeds-test)
 
     add_executable(dock-controller-test
         tests/DockControllerTest.cpp

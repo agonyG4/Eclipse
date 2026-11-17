@@ -32,6 +32,23 @@ Item {
     TopbarPreferences { id: topbarPreferences }
     readonly property bool magnificationSelected: controller.hoverEffect === "magnification"
     readonly property bool taskbarSelected: controller.style === "taskbar"
+    readonly property var alignmentOptions: [
+        I18n.tr("apps.settings.pages.appearance.dock.option.center", "Center"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.left", "Left")
+    ]
+
+    function statusItemLabel(item) {
+        if (item.label === "network")
+            return I18n.tr("apps.settings.pages.appearance.dock.status.network", "Network")
+        if (item.label === "bluetooth")
+            return I18n.tr("apps.settings.pages.appearance.dock.status.bluetooth", "Bluetooth")
+        if (item.label === "volume")
+            return I18n.tr("apps.settings.pages.appearance.dock.status.volume", "Volume")
+        return item.label
+    }
+
+    Component.onCompleted: controller.refreshStatusItems()
+    onTaskbarSelectedChanged: if (taskbarSelected) controller.refreshStatusItems()
     readonly property var wallpaperController: SettingsController.wallpaper
     property bool showAdvanced: false
     readonly property var positionOptions: [
@@ -422,9 +439,45 @@ Item {
             Layout.bottomMargin: 24
 
             Form.SettingRow {
+                objectName: "taskbarIconSizeRow"
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.icon_size", "Icon size")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_icon_size", "The taskbar grows with its icons")
+
+                Controls.Slider {
+                    showEndpointGlyphs: false
+                    showValueLabel: true
+                    showValueTooltip: false
+                    objectName: "taskbarIconSizeSlider"
+                    from: 20
+                    to: 40
+                    stepSize: 1
+                    modelValueEnabled: true
+                    modelValue: root.controller.taskbarIconSize
+                    detentEnabled: true
+                    detentValue: root.controller.defaultTaskbarIconSize
+                    valueText: root.unit(displayedValue)
+                    onValueEdited: editedValue => root.controller.setTaskbarIconSize(Math.round(editedValue))
+                    onPressedChanged: if (!pressed) root.controller.flush()
+                }
+            }
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_alignment", "Alignment")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_alignment", "Where Start and the apps sit on the bar")
+
+                Controls.SelectButton {
+                    objectName: "taskbarAlignmentSelect"
+                    width: 180
+                    label: root.alignmentOptions[root.indexOf(["center", "left"], root.controller.taskbarAlignment)]
+                    options: root.alignmentOptions
+                    selectedIndex: root.indexOf(["center", "left"], root.controller.taskbarAlignment)
+                    onSelected: index => { root.controller.setTaskbarAlignment(["center", "left"][index]); root.controller.flush() }
+                }
+            }
+
+            Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.auto_hide", "Auto-hide")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_auto_hide", "Choose when the taskbar slides off the screen edge")
-                isLast: true
 
                 Controls.SelectButton {
                     width: 180
@@ -432,6 +485,99 @@ Item {
                     options: root.autoHideOptions
                     selectedIndex: root.indexOf(["never", "intelligent", "always"], root.controller.autoHide)
                     onSelected: index => root.controller.setAutoHide(["never", "intelligent", "always"][index])
+                }
+            }
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_previews", "Window thumbnails on hover")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_previews", "Show a running app's windows when the pointer rests on it")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "taskbarPreviewsToggle"
+                    checked: root.controller.windowPreviewsEnabled
+                    onToggled: targetChecked => { root.controller.setWindowPreviewsEnabled(targetChecked); root.controller.flush() }
+                }
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.clock", "CLOCK")
+            Layout.bottomMargin: 12
+            visible: root.taskbarSelected
+        }
+
+        Form.FormCard {
+            objectName: "taskbarClockCard"
+            visible: root.taskbarSelected
+            Layout.bottomMargin: 24
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_clock", "Show clock")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_clock", "Time at the right end of the taskbar")
+                isLast: !root.controller.taskbarShowClock
+
+                Controls.ToggleSwitch {
+                    objectName: "taskbarClockToggle"
+                    checked: root.controller.taskbarShowClock
+                    onToggled: targetChecked => { root.controller.setTaskbarShowClock(targetChecked); root.controller.flush() }
+                }
+            }
+
+            Form.SettingRow {
+                visible: root.controller.taskbarShowClock
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_date", "Show date")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_date", "The date under the time")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "taskbarDateToggle"
+                    checked: root.controller.taskbarShowDate
+                    onToggled: targetChecked => { root.controller.setTaskbarShowDate(targetChecked); root.controller.flush() }
+                }
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.status_icons", "STATUS ICONS")
+            Layout.bottomMargin: 12
+            visible: root.taskbarSelected
+        }
+
+        Form.FormCard {
+            objectName: "taskbarStatusCard"
+            visible: root.taskbarSelected
+            Layout.bottomMargin: 24
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_status", "Status icons in the taskbar")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_status", "Network, Bluetooth, volume and tray apps move from the top bar to the taskbar. Press and hold an icon, then drag it to move it.")
+                isLast: !root.controller.taskbarShowStatus || root.controller.statusItems.length === 0
+
+                Controls.ToggleSwitch {
+                    objectName: "taskbarStatusToggle"
+                    checked: root.controller.taskbarShowStatus
+                    onToggled: targetChecked => { root.controller.setTaskbarShowStatus(targetChecked); root.controller.flush() }
+                }
+            }
+
+            Repeater {
+                model: root.controller.taskbarShowStatus ? root.controller.statusItems : []
+
+                Form.SettingRow {
+                    required property var modelData
+                    required property int index
+                    objectName: "taskbarStatusItem-" + modelData.key
+                    label: root.statusItemLabel(modelData)
+                    sublabel: modelData.builtin
+                        ? I18n.tr("apps.settings.pages.appearance.dock.sublabel.status_builtin", "System icon")
+                        : I18n.tr("apps.settings.pages.appearance.dock.sublabel.status_tray", "Tray app")
+                    isLast: index === root.controller.statusItems.length - 1
+
+                    Controls.ToggleSwitch {
+                        checked: root.controller.taskbarHiddenStatus.indexOf(modelData.key) < 0
+                        onToggled: targetChecked => root.controller.setStatusItemHidden(modelData.key, !targetChecked)
+                    }
                 }
             }
         }

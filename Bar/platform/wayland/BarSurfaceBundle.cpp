@@ -137,7 +137,7 @@ void BarSurfaceBundle::map()
             m_reserveWindow->show();
         if (m_launcherWindow)
             m_launcherWindow->show();
-        if (m_statusWindow)
+        if (m_statusWindow && !m_statusHidden)
             m_statusWindow->show();
     }
     m_mapped = true;
@@ -167,10 +167,26 @@ void BarSurfaceBundle::setBarEnabled(bool enabled)
             m_reserveWindow->show();
         if (m_launcherWindow)
             m_launcherWindow->show();
-        if (m_statusWindow)
+        if (m_statusWindow && !m_statusHidden)
             m_statusWindow->show();
         syncPopupMapping();
         syncTooltipMapping();
+    }
+}
+
+void BarSurfaceBundle::setStatusHidden(bool hidden)
+{
+    if (m_statusHidden == hidden)
+        return;
+    m_statusHidden = hidden;
+    if (!m_statusWindow)
+        return;
+    if (hidden) {
+        if (m_tooltipWindow)
+            m_tooltipWindow->hide();
+        m_statusWindow->hide();
+    } else if (m_mapped && m_barEnabled) {
+        m_statusWindow->show();
     }
 }
 

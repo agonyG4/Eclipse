@@ -4,11 +4,76 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVariant>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QUrl>
+#include <QVariantMap>
 
 #include <QtMath>
 
 namespace {
+
+QString topbarOrderPath(const QString &dockConfigPath)
+{
+    // topbar-order.json lives next to dock.json, under AstreaOS/ui/.
+    return QFileInfo(dockConfigPath).absolutePath() + QStringLiteral("/ui/topbar-order.json");
+}
+
+QString statusItemLabel(const QString &key)
+{
+    if (key == QStringLiteral("builtin:network"))
+        return QStringLiteral("network");
+    if (key == QStringLiteral("builtin:bluetooth"))
+        return QStringLiteral("bluetooth");
+    if (key == QStringLiteral("builtin:volume"))
+        return QStringLiteral("volume");
+    // tray:<percent-encoded id>:<object path>
+    if (key.startsWith(QStringLiteral("tray:"))) {
+        const QString rest = key.mid(5);
+        const QString id = rest.section(QLatin1Char(':'), 0, 0);
+        return QUrl::fromPercentEncoding(id.toUtf8());
+    }
+    return key;
+}
+
+QDBusVariant dbusProperty(const QString &service, const QString &path,
+                          const QString &interface, const QString &name)
+{
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        service, path, QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    call << interface << name;
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, 300);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+        return {};
+    return reply.arguments().constFirst().value<QDBusVariant>();
+}
+
+// The tray apps registered right now, as the Bar's order keys
+// ("tray:<encoded Id>:<object path>"), read from the shell's watcher.
+QStringList liveTrayKeys()
+{
+    const QStringList registered = dbusProperty(
+        QStringLiteral("org.kde.StatusNotifierWatcher"), QStringLiteral("/StatusNotifierWatcher"),
+        QStringLiteral("org.kde.StatusNotifierWatcher"),
+        QStringLiteral("RegisteredStatusNotifierItems")).variant().toStringList();
+    QStringList keys;
+    for (const QString &entry : registered) {
+        const qsizetype slash = entry.indexOf(QLatin1Char('/'));
+        const QString service = slash < 0 ? entry : entry.left(slash);
+        const QString path = slash < 0 ? QStringLiteral("/StatusNotifierItem") : entry.mid(slash);
+        const QString id = dbusProperty(service, path, QStringLiteral("org.kde.StatusNotifierItem"),
+                                        QStringLiteral("Id")).variant().toString().trimmed();
+        if (id.isEmpty())
+            continue;
+        keys.append(QStringLiteral("tray:") + QString::fromLatin1(QUrl::toPercentEncoding(id))
+                    + QLatin1Char(':') + path);
+    }
+    return keys;
+}
 
 QString productionConfigPath()
 {
@@ -87,6 +152,12 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.separateUnpinnedApps == right.separateUnpinnedApps
         && left.showTrash == right.showTrash
         && left.style == right.style
+        && left.taskbarIconSize == right.taskbarIconSize
+        && left.taskbarAlignment == right.taskbarAlignment
+        && left.taskbarShowClock == right.taskbarShowClock
+        && left.taskbarShowDate == right.taskbarShowDate
+        && left.taskbarShowStatus == right.taskbarShowStatus
+        && left.taskbarHiddenStatus == right.taskbarHiddenStatus
         && left.animationsEnabled == right.animationsEnabled
         && equalReal(left.animationSpeed, right.animationSpeed);
 }
@@ -149,6 +220,13 @@ void SettingsDockController::applyLocalConfig(const DockConfig &config)
         emit showTrashChanged();
     if (previous.style != m_config.style)
         emit styleChanged();
+    if (previous.taskbarIconSize != m_config.taskbarIconSize
+        || previous.taskbarAlignment != m_config.taskbarAlignment
+        || previous.taskbarShowClock != m_config.taskbarShowClock
+        || previous.taskbarShowDate != m_config.taskbarShowDate
+        || previous.taskbarShowStatus != m_config.taskbarShowStatus
+        || previous.taskbarHiddenStatus != m_config.taskbarHiddenStatus)
+        emit taskbarChanged();
     if (previous.animationsEnabled != m_config.animationsEnabled)
         emit animationsEnabledChanged();
     if (!equalReal(previous.animationSpeed, m_config.animationSpeed))
@@ -368,6 +446,105 @@ void SettingsDockController::setEdgeMargin(int value)
     next.edgeMargin = DockConfigCodec::parse(QJsonObject{{QStringLiteral("edgeMargin"), value}})
                           .edgeMargin;
     setFieldConfig(next);
+}
+
+QVariantList SettingsDockController::statusItems() const
+{
+    QVariantList items;
+    for (const QString &key : m_statusOrder) {
+        if (key == QStringLiteral("builtin:clock") || key.startsWith(QStringLiteral("tray-fallback:")))
+            continue;
+        items.append(QVariantMap{
+            {QStringLiteral("key"), key},
+            {QStringLiteral("label"), statusItemLabel(key)},
+            {QStringLiteral("builtin"), key.startsWith(QStringLiteral("builtin:"))},
+        });
+    }
+    return items;
+}
+
+void SettingsDockController::refreshStatusItems()
+{
+    QStringList order{QStringLiteral("builtin:network"), QStringLiteral("builtin:bluetooth"),
+                      QStringLiteral("builtin:volume")};
+    const DockConfigCodec::JsonResult json
+        = DockConfigCodec::readJsonObject(topbarOrderPath(m_configPath));
+    const QJsonArray stored = json.object.value(QStringLiteral("items")).toArray();
+    if (!stored.isEmpty()) {
+        order.clear();
+        for (const QJsonValue &value : stored) {
+            const QString key = value.toString();
+            if (!key.isEmpty() && !order.contains(key))
+                order.append(key);
+        }
+    }
+    // Tray apps running now that were never reordered join before the
+    // system icons, where the Bar puts them.
+    for (const QString &key : liveTrayKeys()) {
+        if (order.contains(key))
+            continue;
+        const qsizetype firstBuiltin = order.indexOf(QStringLiteral("builtin:network"));
+        order.insert(firstBuiltin < 0 ? order.size() : firstBuiltin, key);
+    }
+    // Hidden keys stay listed even when their app is gone, so they can be
+    // shown again.
+    for (const QString &key : m_config.taskbarHiddenStatus) {
+        if (!order.contains(key))
+            order.append(key);
+    }
+    if (order == m_statusOrder)
+        return;
+    m_statusOrder = order;
+    emit statusItemsChanged();
+}
+
+void SettingsDockController::setTaskbarIconSize(int value)
+{
+    DockConfig next = m_config;
+    next.taskbarIconSize = DockConfigCodec::parse(
+        QJsonObject{{QStringLiteral("taskbarIconSize"), value}}).taskbarIconSize;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setTaskbarAlignment(const QString &value)
+{
+    DockConfig next = m_config;
+    next.taskbarAlignment = DockConfigCodec::parse(
+        QJsonObject{{QStringLiteral("taskbarAlignment"), value}}).taskbarAlignment;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setTaskbarShowClock(bool value)
+{
+    DockConfig next = m_config;
+    next.taskbarShowClock = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setTaskbarShowDate(bool value)
+{
+    DockConfig next = m_config;
+    next.taskbarShowDate = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setTaskbarShowStatus(bool value)
+{
+    DockConfig next = m_config;
+    next.taskbarShowStatus = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setStatusItemHidden(const QString &key, bool hidden)
+{
+    if (key.isEmpty() || key.size() > 512)
+        return;
+    DockConfig next = m_config;
+    next.taskbarHiddenStatus.removeAll(key);
+    if (hidden && next.taskbarHiddenStatus.size() < DockConfigCodec::kMaximumHiddenStatus)
+        next.taskbarHiddenStatus.append(key);
+    setFieldConfig(next);
+    flush();
 }
 
 void SettingsDockController::setStyle(const QString &value)

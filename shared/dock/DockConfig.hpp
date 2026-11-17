@@ -7,6 +7,15 @@
 struct DockConfig {
     // "dock" (floating macOS-style Dock) or "taskbar" (full-width bar).
     QString style = QStringLiteral("dock");
+    // Taskbar style only.
+    int taskbarIconSize = 28;
+    QString taskbarAlignment = QStringLiteral("center");
+    bool taskbarShowClock = true;
+    bool taskbarShowDate = true;
+    // The top bar's status icons (network, Bluetooth, volume, tray) live in
+    // the taskbar instead of the top bar.
+    bool taskbarShowStatus = true;
+    QStringList taskbarHiddenStatus;
     int iconSize = 56;
     // Deprecated source compatibility field. New code uses edgeMargin.
     int bottomMargin = 6;
@@ -46,6 +55,7 @@ namespace DockConfigCodec {
 inline constexpr qint64 kMaximumConfigBytes = 1024LL * 1024LL;
 inline constexpr int kMaximumPins = 256;
 inline constexpr int kMaximumPinLength = 255;
+inline constexpr int kMaximumHiddenStatus = 128;
 
 struct JsonResult {
     QJsonObject object;

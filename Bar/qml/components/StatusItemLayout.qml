@@ -5,6 +5,9 @@ Item {
     objectName: "statusItemLayout"
 
     property var orderStore: null
+    // Keys kept out of this layout (the taskbar's hidden status icons). Their
+    // items park in an invisible host so they keep their bindings.
+    property var hiddenKeys: []
     property var popupController: null
     property int itemSpacing: 0
     property int holdInterval: 500
@@ -81,8 +84,6 @@ Item {
                 localOrder.push(resolved)
             }
         }
-        if (item.parent !== itemHost)
-            item.parent = itemHost
         rebuild()
         return resolved
     }
@@ -102,9 +103,20 @@ Item {
         rebuild()
     }
 
+    function isHidden(key) {
+        return !!hiddenKeys && hiddenKeys.indexOf(key) >= 0
+    }
+
     function rebuild() {
-        const live = entries.filter(entry => entry.item && entry.item.visible
-            && entry.item.width > 0)
+        for (const entry of entries) {
+            if (!entry.item)
+                continue
+            const host = isHidden(entry.key) ? hiddenHost : itemHost
+            if (entry.item.parent !== host)
+                entry.item.parent = host
+        }
+        const live = entries.filter(entry => entry.item && !isHidden(entry.key)
+            && entry.item.visible && entry.item.width > 0)
         live.sort((a, b) => {
             const ai = keyIndex(a.key)
             const bi = keyIndex(b.key)
@@ -300,9 +312,11 @@ Item {
     }
 
     onOrderStoreChanged: rebuild()
+    onHiddenKeysChanged: rebuild()
     Connections {
         target: layout.orderStore
         function onOrderChanged() { layout.rebuild() }
     }
     Item { id: itemHost; anchors.fill: parent }
+    Item { id: hiddenHost; visible: false }
 }

@@ -8,6 +8,8 @@ IndicatorButton {
     property Item anchorItem: null
     property int anchorOffset: 0
     property string registeredOrderKey: ""
+    // Set by the taskbar: its popups open upward from this inset.
+    property int popupBottomInset: 0
     readonly property bool popupActive: root.popupController
         ? root.popupController.surfaceRequired && root.popupController.kind === root.popupKind
         : false
@@ -46,6 +48,8 @@ IndicatorButton {
         if (!root.popupController || root.popupKind === 0)
             return
         const x = root.resolvedAnchorX()
+        if (root.popupController.setBottomInset)
+            root.popupController.setBottomInset(root.popupBottomInset)
         switch (root.popupKind) {
         case 1: root.popupController.toggleAstreaMenu(x); break
         case 3: root.popupController.toggleNetwork(x); break

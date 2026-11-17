@@ -194,6 +194,34 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
     result.animationSpeed = doubleField(object, QStringLiteral("animationSpeed"),
                                          result.animationSpeed, 0.25, 4.0, diagnostics);
 
+    result.taskbarIconSize = integerField(object, QStringLiteral("taskbarIconSize"),
+                                          result.taskbarIconSize, 20, 40, diagnostics);
+    result.taskbarAlignment = stringField(
+        object, QStringLiteral("taskbarAlignment"), result.taskbarAlignment,
+        {QLatin1StringView("center"), QLatin1StringView("left")}, diagnostics);
+    result.taskbarShowClock = booleanField(object, QStringLiteral("taskbarShowClock"),
+                                           result.taskbarShowClock, diagnostics);
+    result.taskbarShowDate = booleanField(object, QStringLiteral("taskbarShowDate"),
+                                          result.taskbarShowDate, diagnostics);
+    result.taskbarShowStatus = booleanField(object, QStringLiteral("taskbarShowStatus"),
+                                            result.taskbarShowStatus, diagnostics);
+    const QJsonValue hiddenValue = object.value(QStringLiteral("taskbarHiddenStatus"));
+    if (hiddenValue.isArray()) {
+        const QJsonArray hidden = hiddenValue.toArray();
+        for (const QJsonValue &value : hidden) {
+            const QString key = value.toString();
+            if (!value.isString() || key.isEmpty() || key.size() > 512) {
+                diagnostics->append(QStringLiteral("invalid taskbarHiddenStatus entry"));
+                continue;
+            }
+            if (!result.taskbarHiddenStatus.contains(key)
+                && result.taskbarHiddenStatus.size() < kMaximumHiddenStatus)
+                result.taskbarHiddenStatus.append(key);
+        }
+    } else if (!hiddenValue.isUndefined()) {
+        diagnostics->append(QStringLiteral("taskbarHiddenStatus must be an array"));
+    }
+
     if (!object.contains(QStringLiteral("pins")))
         return result;
     const QJsonValue pinsValue = object.value(QStringLiteral("pins"));
@@ -281,6 +309,12 @@ bool validateConfig(const DockConfig &config, QString *errorOut)
         return fail(QStringLiteral("magnificationRadius is outside 1.0..4.0"));
     if (config.edgeMargin < 0 || config.edgeMargin > 48)
         return fail(QStringLiteral("edgeMargin is outside 0..48"));
+    if (config.taskbarIconSize < 20 || config.taskbarIconSize > 40)
+        return fail(QStringLiteral("taskbarIconSize is outside 20..40"));
+    if (!stringIn(config.taskbarAlignment, {QLatin1StringView("center"), QLatin1StringView("left")}))
+        return fail(QStringLiteral("taskbarAlignment is unsupported"));
+    if (config.taskbarHiddenStatus.size() > kMaximumHiddenStatus)
+        return fail(QStringLiteral("taskbarHiddenStatus has too many entries"));
     if (!stringIn(config.style, {QLatin1StringView("dock"), QLatin1StringView("taskbar")}))
         return fail(QStringLiteral("style is unsupported"));
     if (!stringIn(config.position, {QLatin1StringView("bottom"), QLatin1StringView("left"),
@@ -329,6 +363,13 @@ QJsonObject patchKnownFields(const QJsonObject &source, const DockConfig &config
     object.insert(QStringLiteral("edgeMargin"), config.edgeMargin);
     object.remove(QStringLiteral("bottomMargin"));
     object.insert(QStringLiteral("style"), config.style);
+    object.insert(QStringLiteral("taskbarIconSize"), config.taskbarIconSize);
+    object.insert(QStringLiteral("taskbarAlignment"), config.taskbarAlignment);
+    object.insert(QStringLiteral("taskbarShowClock"), config.taskbarShowClock);
+    object.insert(QStringLiteral("taskbarShowDate"), config.taskbarShowDate);
+    object.insert(QStringLiteral("taskbarShowStatus"), config.taskbarShowStatus);
+    object.insert(QStringLiteral("taskbarHiddenStatus"),
+                  QJsonArray::fromStringList(config.taskbarHiddenStatus));
     object.insert(QStringLiteral("position"), config.position);
     object.insert(QStringLiteral("floating"), config.floating);
     object.insert(QStringLiteral("cornerRadius"), config.cornerRadius);

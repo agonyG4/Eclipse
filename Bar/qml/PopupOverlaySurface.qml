@@ -22,7 +22,11 @@ Window {
     // Attached popups hang from the bottom edge of the bar pills.
     property int attachedTop: barGeometry ? barGeometry.topMargin + barGeometry.pillHeight : 41
     property string popupStyle: preferences.popupStyle
-    readonly property bool attachedStyle: popupStyle === "attached"
+    // Opened from the taskbar: the cards rise from above the bottom edge and
+    // always float.
+    readonly property int bottomInset: popupController ? popupController.bottomInset : 0
+    readonly property bool fromBottom: bottomInset > 0
+    readonly property bool attachedStyle: popupStyle === "attached" && !fromBottom
     readonly property real hiddenScale: 0.94
     readonly property int floatingLift: 8
     readonly property int enterDuration: attachedStyle ? 340 : 280
@@ -60,6 +64,9 @@ Window {
 
     function cardY(card) {
         const p = cardProgress(card)
+        if (window.fromBottom)
+            return window.outputHeight - window.bottomInset - window.sidePadding - card.height
+                + (1 - p) * window.floatingLift
         if (window.attachedStyle)
             return -(1 - Math.max(0, Math.min(1, p))) * card.height
         return window.topOffset - (1 - p) * window.floatingLift
@@ -147,7 +154,7 @@ Window {
                 : window.sidePadding
             y: window.cardY(astreaMenu)
             attachedTop: window.attachedStyle
-            transformOrigin: Item.Top
+            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             barController: window.barController
             popupController: window.popupController
             opacity: window.cardOpacity(astreaMenu)
@@ -179,7 +186,7 @@ Window {
                 : window.sidePadding
             y: window.cardY(networkPopup)
             attachedTop: window.attachedStyle
-            transformOrigin: Item.Top
+            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             networkService: window.networkService
             opacity: window.cardOpacity(networkPopup)
             scale: window.cardScale(networkPopup)
@@ -210,7 +217,7 @@ Window {
                 : window.sidePadding
             y: window.cardY(bluetoothPopup)
             attachedTop: window.attachedStyle
-            transformOrigin: Item.Top
+            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             bluetoothService: window.bluetoothService
             opacity: window.cardOpacity(bluetoothPopup)
             scale: window.cardScale(bluetoothPopup)
@@ -241,7 +248,7 @@ Window {
                 : window.sidePadding
             y: window.cardY(volumePopup)
             attachedTop: window.attachedStyle
-            transformOrigin: Item.Top
+            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             audioService: window.audioService
             opacity: window.cardOpacity(volumePopup)
             scale: window.cardScale(volumePopup)

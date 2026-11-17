@@ -26,10 +26,13 @@ Item {
     property int outputHeight: 1
     property int outputOriginX: 0
     property int outputOriginY: 0
+    // The output's top-bar popup controller, for the status icons.
+    property var barPopupController: null
 
     readonly property int barHeight: DockController.taskbarHeight
-    readonly property int buttonSize: 40
-    readonly property int iconSize: 24
+    readonly property int iconSize: DockController.taskbarIconSize
+    readonly property int buttonSize: Math.min(barHeight - 4, iconSize + 16)
+    readonly property bool leftAligned: DockController.taskbarAlignment === "left"
     readonly property int buttonSpacing: 4
     readonly property int surfaceWidth: Math.max(1, outputWidth)
     readonly property int surfaceHeight: barHeight
@@ -192,6 +195,7 @@ Item {
     Component.onDestruction: dismissHover()
 
     function scheduleRefresh() {
+        Qt.callLater(root.syncStatusArea)
         Qt.callLater(root.updateInputRegion)
         Qt.callLater(root.publishMinimizeAnchors)
     }
@@ -270,7 +274,9 @@ Item {
 
         Row {
             id: centerRow
-            anchors.centerIn: parent
+            // Centred like Windows 11, or packed to the left edge.
+            x: root.leftAligned ? 8 : Math.round((parent.width - width) / 2)
+            anchors.verticalCenter: parent.verticalCenter
             spacing: root.buttonSpacing
             onXChanged: root.scheduleRefresh()
             onWidthChanged: root.scheduleRefresh()
@@ -285,13 +291,13 @@ Item {
                 Grid {
                     anchors.centerIn: parent
                     columns: 3
-                    spacing: 3
+                    spacing: Math.round(root.iconSize / 8)
                     Repeater {
                         model: 9
                         Rectangle {
-                            width: 5
-                            height: 5
-                            radius: 2.5
+                            width: Math.round(root.iconSize / 5)
+                            height: width
+                            radius: width / 2
                             color: root.accent
                         }
                     }
@@ -369,7 +375,7 @@ Item {
                         anchors.bottomMargin: 1
                         height: 3
                         radius: 1.5
-                        width: appButton.active ? 16 : 6
+                        width: appButton.active ? Math.round(root.iconSize * 0.6) : 6
                         visible: appButton.running || appButton.launching
                         color: appButton.active ? root.accent : shellMaterial.textSecondary
                         Behavior on width {
@@ -380,44 +386,99 @@ Item {
             }
         }
 
-        // Clock and date on the right.
-        TaskbarButton {
-            id: clockButton
-            objectName: "taskbarClock"
+        // Status icons, then the clock and date, on the right.
+        Row {
+            id: trailingRow
             anchors.right: parent.right
-            anchors.rightMargin: 8
+            anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
-            width: clockColumn.implicitWidth + 20
+            spacing: 2
 
-            property date now: new Date()
-            Timer {
-                interval: 1000
-                running: true
-                repeat: true
-                triggeredOnStart: true
-                onTriggered: clockButton.now = new Date()
+            Loader {
+                id: statusLoader
+                objectName: "taskbarStatusLoader"
+                anchors.verticalCenter: parent.verticalCenter
+                active: DockController.taskbarShowStatus
+                // Loaded by URL: the Bar components only exist in the shell.
+                source: "TaskbarStatusArea.qml"
+                onLoaded: root.syncStatusArea()
+                onXChanged: root.syncStatusArea()
             }
 
-            Column {
-                id: clockColumn
-                anchors.centerIn: parent
-                spacing: 0
-                Text {
-                    anchors.right: parent.right
-                    text: Qt.formatTime(clockButton.now, Qt.locale().timeFormat(Locale.ShortFormat))
-                    color: shellMaterial.textMain
-                    font.family: shellMaterial.fontFamily
-                    font.pixelSize: 12
+            TaskbarButton {
+                id: clockButton
+                objectName: "taskbarClock"
+                visible: DockController.taskbarShowClock
+                anchors.verticalCenter: parent.verticalCenter
+                width: clockColumn.implicitWidth + 20
+                tooltipText: Qt.formatDate(clockButton.now, Qt.locale().dateFormat(Locale.LongFormat))
+
+                property date now: new Date()
+                Timer {
+                    interval: 1000
+                    running: clockButton.visible
+                    repeat: true
+                    triggeredOnStart: true
+                    onTriggered: clockButton.now = new Date()
                 }
-                Text {
-                    anchors.right: parent.right
-                    text: Qt.formatDate(clockButton.now, Qt.locale().dateFormat(Locale.ShortFormat))
-                    color: shellMaterial.textMain
-                    font.family: shellMaterial.fontFamily
-                    font.pixelSize: 12
+
+                Column {
+                    id: clockColumn
+                    anchors.centerIn: parent
+                    spacing: 0
+                    Text {
+                        anchors.right: parent.right
+                        text: Qt.formatTime(clockButton.now, Qt.locale().timeFormat(Locale.ShortFormat))
+                        color: shellMaterial.textMain
+                        font.family: shellMaterial.fontFamily
+                        font.pixelSize: Math.round(12 * root.textScale)
+                    }
+                    Text {
+                        visible: DockController.taskbarShowDate
+                        anchors.right: parent.right
+                        text: Qt.formatDate(clockButton.now, Qt.locale().dateFormat(Locale.ShortFormat))
+                        color: shellMaterial.textMain
+                        font.family: shellMaterial.fontFamily
+                        font.pixelSize: Math.round(12 * root.textScale)
+                    }
                 }
             }
         }
+    }
+
+    // Text and status icons grow a little with the configured icon size.
+    readonly property real textScale: Math.max(1, Math.min(1.25, iconSize / 28))
+
+    function syncStatusArea() {
+        const area = statusLoader.item
+        if (!area)
+            return
+        const origin = area.mapToItem(root, 0, 0)
+        area.popupController = root.barPopupController
+        area.contextMenuController = root.contextMenuController
+        area.outputKey = root.outputKey
+        area.outputWidth = root.outputWidth
+        area.outputHeight = root.outputHeight
+        area.outputOriginX = root.outputOriginX
+        area.outputOriginY = root.outputOriginY
+        area.originX = Math.round(origin.x)
+        area.originY = Math.round(root.outputHeight - root.height + origin.y)
+        area.bottomInset = root.barHeight
+        area.hiddenKeys = DockController.taskbarHiddenStatus
+        area.iconScale = root.textScale
+    }
+
+    onBarPopupControllerChanged: syncStatusArea()
+    onOutputHeightChanged: syncStatusArea()
+    onBarHeightChanged: syncStatusArea()
+    Connections {
+        target: DockController
+        function onConfigChanged() { Qt.callLater(root.syncStatusArea) }
+    }
+    Connections {
+        target: statusLoader.item
+        ignoreUnknownSignals: true
+        function onWidthChanged() { Qt.callLater(root.syncStatusArea) }
     }
 
     component TaskbarButton: Item {

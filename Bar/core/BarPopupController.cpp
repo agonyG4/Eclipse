@@ -1,5 +1,7 @@
 #include "core/BarPopupController.hpp"
 
+#include <QtGlobal>
+
 BarPopupController::BarPopupController(QObject *parent)
     : QObject(parent)
 {
@@ -17,6 +19,15 @@ bool BarPopupController::isSupported(PopupKind kind)
         return false;
     }
     return false;
+}
+
+void BarPopupController::setBottomInset(int inset)
+{
+    const int next = qMax(0, inset);
+    if (m_bottomInset == next)
+        return;
+    m_bottomInset = next;
+    emit changed();
 }
 
 void BarPopupController::open(PopupKind kind, int anchorX)

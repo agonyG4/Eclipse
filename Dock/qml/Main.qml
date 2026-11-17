@@ -14,6 +14,8 @@ Window {
     property int outputHeight: 1
     property int outputOriginX: 0
     property int outputOriginY: 0
+    // Set by the shell: this output's top-bar popup controller.
+    property var barPopupController: null
     readonly property var windowPreviewService:
         typeof DockWindowPreviewService === "undefined" ? null : DockWindowPreviewService
     readonly property var windowPreviewInputRegion:
@@ -65,6 +67,7 @@ Window {
         anchors.fill: parent
         sourceComponent: TaskbarPanel {
             objectName: "taskbarPanel"
+            barPopupController: window.barPopupController
             contextMenuController: ContextMenuController
             dockTooltipSurface: tooltipSurface
             dockWindowPreviewSurface: windowPreviewSurface

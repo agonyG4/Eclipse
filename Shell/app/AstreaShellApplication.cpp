@@ -15,6 +15,7 @@
 #include "Spotlight/services/AstreaI18n.hpp"
 #include "Bar/platform/wayland/BarSurfaceManager.hpp"
 #include "Bar/core/BarController.hpp"
+#include "Bar/core/BarPopupController.hpp"
 #include "Bar/services/BarClockService.hpp"
 #include "Bar/core/WorkspaceModel.hpp"
 #include "core/ContextMenuController.hpp"
@@ -385,6 +386,24 @@ bool AstreaShellApplication::initializeQml()
         if (m_barSurfaceManager)
             m_barSurfaceManager->closePopups();
     });
+    // The taskbar hosts the top bar's status icons: it opens that output's
+    // Bar popups, and the top bar hides its own status pill meanwhile.
+    const auto syncTaskbarStatus = [this] {
+        if (!m_barSurfaceManager || !m_runtime)
+            return;
+        const auto *dock = m_runtime->dockController();
+        m_barSurfaceManager->setStatusHidden(dock->statusInTaskbar());
+        if (m_dockWindow) {
+            QScreen *screen = m_dockWindow->screen() ? m_dockWindow->screen()
+                                                     : QGuiApplication::primaryScreen();
+            m_dockWindow->setProperty("barPopupController", QVariant::fromValue(
+                static_cast<QObject *>(m_barSurfaceManager->popupControllerFor(screen))));
+        }
+    };
+    connect(m_runtime->dockController(), &DockController::configChanged, this, syncTaskbarStatus);
+    connect(m_barSurfaceManager.get(), &BarSurfaceManager::bundleCountChanged,
+            this, syncTaskbarStatus);
+    syncTaskbarStatus();
 
     QString contextMenuError;
     m_contextMenuSurfaceManager = std::make_unique<ContextMenuSurfaceManager>(

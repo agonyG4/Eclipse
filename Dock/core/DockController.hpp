@@ -44,7 +44,13 @@ class DockController final : public QObject {
     Q_PROPERTY(bool vertical READ vertical NOTIFY configChanged)
     Q_PROPERTY(QString style READ style NOTIFY configChanged)
     Q_PROPERTY(bool taskbar READ taskbar NOTIFY configChanged)
-    Q_PROPERTY(int taskbarHeight READ taskbarHeight CONSTANT)
+    Q_PROPERTY(int taskbarHeight READ taskbarHeight NOTIFY configChanged)
+    Q_PROPERTY(int taskbarIconSize READ taskbarIconSize NOTIFY configChanged)
+    Q_PROPERTY(QString taskbarAlignment READ taskbarAlignment NOTIFY configChanged)
+    Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock NOTIFY configChanged)
+    Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate NOTIFY configChanged)
+    Q_PROPERTY(bool taskbarShowStatus READ taskbarShowStatus NOTIFY configChanged)
+    Q_PROPERTY(QStringList taskbarHiddenStatus READ taskbarHiddenStatus NOTIFY configChanged)
     Q_PROPERTY(bool floating READ floating NOTIFY configChanged)
     Q_PROPERTY(int cornerRadius READ cornerRadius NOTIFY configChanged)
     Q_PROPERTY(QString autoHide READ autoHide NOTIFY configChanged)
@@ -124,8 +130,16 @@ public:
     // The taskbar always spans the bottom edge.
     QString style() const { return m_config.style; }
     bool taskbar() const { return m_config.taskbar(); }
-    static constexpr int TaskbarHeight = 48;
-    int taskbarHeight() const { return TaskbarHeight; }
+    int taskbarIconSize() const { return m_config.taskbarIconSize; }
+    // The bar grows with its icons: 28 px icons give the 52 px bar.
+    int taskbarHeight() const { return qBound(40, m_config.taskbarIconSize + 24, 64); }
+    QString taskbarAlignment() const { return m_config.taskbarAlignment; }
+    bool taskbarShowClock() const { return m_config.taskbarShowClock; }
+    bool taskbarShowDate() const { return m_config.taskbarShowDate; }
+    bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }
+    QStringList taskbarHiddenStatus() const { return m_config.taskbarHiddenStatus; }
+    // The top bar hands its status icons to the taskbar.
+    bool statusInTaskbar() const { return taskbar() && m_config.taskbarShowStatus; }
     QString position() const
     { return taskbar() ? QStringLiteral("bottom") : m_config.position; }
     bool vertical() const { return position() != QStringLiteral("bottom"); }
@@ -166,7 +180,7 @@ public:
     double magnificationScale() const { return m_config.magnificationScale; }
     double magnificationRadius() const { return m_config.magnificationRadius; }
     int restingHeight() const
-    { return taskbar() ? TaskbarHeight : DockMetrics::restingHeight(m_config.iconSize); }
+    { return taskbar() ? taskbarHeight() : DockMetrics::restingHeight(m_config.iconSize); }
     int restingCrossThickness() const { return restingHeight(); }
     int exclusiveZone() const;
     DockSurfacePlacement surfacePlacement() const

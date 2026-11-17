@@ -24,6 +24,8 @@ namespace Astrea::StatusNotifier {
 class StatusNotifierService;
 }
 
+class BarPopupController;
+
 class BarSurfaceManager final : public QObject {
     Q_OBJECT
     Q_PROPERTY(int bundleCount READ bundleCount NOTIFY bundleCountChanged)
@@ -47,6 +49,8 @@ public:
     bool initialize(QString *errorOut = nullptr);
     void shutdown();
     void closePopups();
+    void setStatusHidden(bool hidden);
+    BarPopupController *popupControllerFor(QScreen *screen) const;
 
     int bundleCount() const { return m_bundles.size(); }
     bool popupOpen() const;
@@ -75,6 +79,7 @@ private:
     Astrea::StatusNotifier::StatusNotifierService *m_statusNotifier = nullptr;
     QPointer<QObject> m_contextMenuController;
     QHash<QScreen *, BarSurfaceBundle *> m_bundles;
+    bool m_statusHidden = false;
     BundleFactory m_bundleFactory;
     bool m_initialized = false;
     bool m_stopped = false;

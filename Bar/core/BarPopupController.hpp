@@ -10,6 +10,9 @@ class BarPopupController final : public QObject {
     Q_PROPERTY(bool surfaceRequired READ surfaceRequired NOTIFY changed)
     Q_PROPERTY(int anchorX READ anchorX NOTIFY changed)
     Q_PROPERTY(QString contextKey READ contextKey NOTIFY changed)
+    // 0 hangs popups from the top bar. A positive value opens them upward
+    // from that distance above the bottom edge (the taskbar's height).
+    Q_PROPERTY(int bottomInset READ bottomInset NOTIFY changed)
 
 public:
     enum class PopupKind {
@@ -29,6 +32,7 @@ public:
     bool surfaceRequired() const { return m_surfaceRequired; }
     int anchorX() const { return m_anchorX; }
     QString contextKey() const { return m_contextKey; }
+    int bottomInset() const { return m_bottomInset; }
 
     Q_INVOKABLE void open(PopupKind kind, int anchorX);
     Q_INVOKABLE void toggle(PopupKind kind, int anchorX);
@@ -37,6 +41,7 @@ public:
     Q_INVOKABLE void toggleBluetooth(int anchorX);
     Q_INVOKABLE void toggleVolume(int anchorX);
     Q_INVOKABLE void close();
+    Q_INVOKABLE void setBottomInset(int inset);
     Q_INVOKABLE void completeClose();
     Q_INVOKABLE void clearForOutput();
 
@@ -52,4 +57,5 @@ private:
     bool m_surfaceRequired = false;
     int m_anchorX = 0;
     QString m_contextKey;
+    int m_bottomInset = 0;
 };

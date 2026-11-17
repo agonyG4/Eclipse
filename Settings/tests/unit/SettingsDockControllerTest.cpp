@@ -231,7 +231,7 @@ void SettingsDockControllerTest::unchangedValueDoesNotEmitPropertyChange()
     SettingsDockController controller(configPath(directory));
     QSignalSpy spy(&controller, &SettingsDockController::iconSizeChanged);
 
-    controller.setIconSize(48);
+    controller.setIconSize(56);
     QCOMPARE(spy.count(), 0);
 }
 

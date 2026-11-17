@@ -206,9 +206,11 @@ Item {
     readonly property int surfaceWidth: vertical
         ? Math.max(restingWidth + surfaceCrossInset,
                    Math.ceil(restingWidth + surfaceHeadroom + surfaceCrossInset))
-        : Math.max(restingWidth, Math.ceil(restingWidth + maximumMagnificationExtraPrimary))
+        : Math.max(restingWidth + 2 * shadowReach,
+                   Math.ceil(restingWidth + maximumMagnificationExtraPrimary))
     readonly property int surfaceHeight: vertical
-        ? Math.max(restingHeight, Math.ceil(restingHeight + maximumMagnificationExtraPrimary))
+        ? Math.max(restingHeight + 2 * shadowReach,
+                   Math.ceil(restingHeight + maximumMagnificationExtraPrimary))
         : Math.max(restingHeight + surfaceCrossInset,
                    Math.ceil(restingHeight + surfaceHeadroom + surfaceCrossInset))
     // Kept as a read-only compatibility property. The envelope reserves this
@@ -367,6 +369,55 @@ Item {
     readonly property real chromeRestY: vertical
         ? (height - dockChrome.height) / 2
         : height - dockChrome.height - surfaceCrossInset
+
+    // macOS casts a soft shadow around the Dock, only outside the plate
+    // (measured on a Sequoia capture: ~17 % black at the edge, ~4 % 0.4 tile
+    // out, gone by ~1 tile). The glass stays untouched: the shadow is masked
+    // away inside the chrome's rounded rect.
+    readonly property real shadowReach: Math.round(appRow.slotExtent * 0.8)
+    Item {
+        id: dockShadow
+        objectName: "dockShadow"
+        x: dockChrome.x - root.shadowReach
+        y: dockChrome.y - root.shadowReach
+        width: dockChrome.width + 2 * root.shadowReach
+        height: dockChrome.height + 2 * root.shadowReach
+        visible: dockChrome.visible
+        layer.enabled: visible
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskInverted: true
+            maskSource: dockShadowMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+
+        RectangularShadow {
+            x: root.shadowReach
+            y: root.shadowReach
+            width: dockChrome.width
+            height: dockChrome.height
+            radius: dockChrome.radius
+            blur: root.shadowReach * 0.8
+            color: Qt.rgba(0, 0, 0, root.lightMaterial ? 0.3 : 0.38)
+        }
+    }
+    Item {
+        id: dockShadowMask
+        width: dockShadow.width
+        height: dockShadow.height
+        visible: false
+        layer.enabled: dockShadow.visible
+        Rectangle {
+            x: root.shadowReach
+            y: root.shadowReach
+            width: dockChrome.width
+            height: dockChrome.height
+            radius: dockChrome.radius
+            antialiasing: true
+            color: "black"
+        }
+    }
 
     Rectangle {
         id: dockChrome

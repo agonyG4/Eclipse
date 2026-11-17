@@ -37,6 +37,19 @@ Item {
         I18n.tr("apps.settings.pages.appearance.dock.option.left", "Left")
     ]
 
+    readonly property var clickAnimationKeys: ["shrink", "bounce", "none"]
+    readonly property var clickAnimationOptions: [
+        I18n.tr("apps.settings.pages.appearance.dock.option.anim_shrink", "Shrink"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.anim_bounce", "Bounce"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.anim_none", "None")
+    ]
+    readonly property var launchAnimationKeys: ["bounce", "pulse", "none"]
+    readonly property var launchAnimationOptions: [
+        I18n.tr("apps.settings.pages.appearance.dock.option.anim_bounce", "Bounce"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.anim_pulse", "Pulse"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.anim_none", "None")
+    ]
+
     function statusItemLabel(item) {
         if (item.label === "network")
             return I18n.tr("apps.settings.pages.appearance.dock.status.network", "Network")
@@ -439,6 +452,29 @@ Item {
             Layout.bottomMargin: 24
 
             Form.SettingRow {
+                objectName: "taskbarHeightRow"
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_height", "Taskbar height")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_height", "48 px matches Windows 11")
+
+                Controls.Slider {
+                    showEndpointGlyphs: false
+                    showValueLabel: true
+                    showValueTooltip: false
+                    objectName: "taskbarHeightSlider"
+                    from: 32
+                    to: 72
+                    stepSize: 1
+                    modelValueEnabled: true
+                    modelValue: root.controller.taskbarHeight
+                    detentEnabled: true
+                    detentValue: root.controller.defaultTaskbarHeight
+                    valueText: root.unit(displayedValue)
+                    onValueEdited: editedValue => root.controller.setTaskbarHeight(Math.round(editedValue))
+                    onPressedChanged: if (!pressed) root.controller.flush()
+                }
+            }
+
+            Form.SettingRow {
                 objectName: "taskbarIconSizeRow"
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.icon_size", "Icon size")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_icon_size", "The taskbar grows with its icons")
@@ -448,7 +484,7 @@ Item {
                     showValueLabel: true
                     showValueTooltip: false
                     objectName: "taskbarIconSizeSlider"
-                    from: 20
+                    from: 16
                     to: 40
                     stepSize: 1
                     modelValueEnabled: true
@@ -497,6 +533,46 @@ Item {
                     objectName: "taskbarPreviewsToggle"
                     checked: root.controller.windowPreviewsEnabled
                     onToggled: targetChecked => { root.controller.setWindowPreviewsEnabled(targetChecked); root.controller.flush() }
+                }
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.taskbar_animations", "ANIMATIONS")
+            Layout.bottomMargin: 12
+            visible: root.taskbarSelected
+        }
+
+        Form.FormCard {
+            objectName: "taskbarAnimationsCard"
+            visible: root.taskbarSelected
+            Layout.bottomMargin: 24
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_click_animation", "On click")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_click_animation", "How an icon reacts when you click it")
+
+                Controls.SelectButton {
+                    objectName: "taskbarClickAnimationSelect"
+                    width: 180
+                    label: root.clickAnimationOptions[Math.max(0, root.indexOf(root.clickAnimationKeys, root.controller.taskbarClickAnimation))]
+                    options: root.clickAnimationOptions
+                    selectedIndex: root.indexOf(root.clickAnimationKeys, root.controller.taskbarClickAnimation)
+                    onSelected: index => { root.controller.setTaskbarClickAnimation(root.clickAnimationKeys[index]); root.controller.flush() }
+                }
+            }
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_launch_animation", "While an app opens")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_launch_animation", "The icon moves until the app shows its window")
+
+                Controls.SelectButton {
+                    objectName: "taskbarLaunchAnimationSelect"
+                    width: 180
+                    label: root.launchAnimationOptions[Math.max(0, root.indexOf(root.launchAnimationKeys, root.controller.taskbarLaunchAnimation))]
+                    options: root.launchAnimationOptions
+                    selectedIndex: root.indexOf(root.launchAnimationKeys, root.controller.taskbarLaunchAnimation)
+                    onSelected: index => { root.controller.setTaskbarLaunchAnimation(root.launchAnimationKeys[index]); root.controller.flush() }
                 }
             }
         }

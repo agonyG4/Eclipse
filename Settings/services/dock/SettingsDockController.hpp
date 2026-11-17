@@ -10,12 +10,16 @@
 class SettingsDockController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString style READ style WRITE setStyle NOTIFY styleChanged)
+    Q_PROPERTY(int taskbarHeight READ taskbarHeight WRITE setTaskbarHeight NOTIFY taskbarChanged)
     Q_PROPERTY(int taskbarIconSize READ taskbarIconSize WRITE setTaskbarIconSize NOTIFY taskbarChanged)
     Q_PROPERTY(QString taskbarAlignment READ taskbarAlignment WRITE setTaskbarAlignment NOTIFY taskbarChanged)
+    Q_PROPERTY(QString taskbarClickAnimation READ taskbarClickAnimation WRITE setTaskbarClickAnimation NOTIFY taskbarChanged)
+    Q_PROPERTY(QString taskbarLaunchAnimation READ taskbarLaunchAnimation WRITE setTaskbarLaunchAnimation NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock WRITE setTaskbarShowClock NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate WRITE setTaskbarShowDate NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowStatus READ taskbarShowStatus WRITE setTaskbarShowStatus NOTIFY taskbarChanged)
     Q_PROPERTY(QStringList taskbarHiddenStatus READ taskbarHiddenStatus NOTIFY taskbarChanged)
+    Q_PROPERTY(int defaultTaskbarHeight READ defaultTaskbarHeight CONSTANT)
     Q_PROPERTY(int defaultTaskbarIconSize READ defaultTaskbarIconSize CONSTANT)
     // The top bar's status icons, as {key, label}, in their persisted order.
     Q_PROPERTY(QVariantList statusItems READ statusItems NOTIFY statusItemsChanged)
@@ -88,12 +92,16 @@ public:
     bool separateUnpinnedApps() const { return m_config.separateUnpinnedApps; }
     bool showTrash() const { return m_config.showTrash; }
     QString style() const { return m_config.style; }
+    int taskbarHeight() const { return m_config.taskbarHeight; }
     int taskbarIconSize() const { return m_config.taskbarIconSize; }
     QString taskbarAlignment() const { return m_config.taskbarAlignment; }
+    QString taskbarClickAnimation() const { return m_config.taskbarClickAnimation; }
+    QString taskbarLaunchAnimation() const { return m_config.taskbarLaunchAnimation; }
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }
     bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }
     QStringList taskbarHiddenStatus() const { return m_config.taskbarHiddenStatus; }
+    int defaultTaskbarHeight() const { return DockConfig::defaults().taskbarHeight; }
     int defaultTaskbarIconSize() const { return DockConfig::defaults().taskbarIconSize; }
     QVariantList statusItems() const;
     bool animationsEnabled() const { return m_config.animationsEnabled; }
@@ -138,8 +146,11 @@ public slots:
     void setSeparateUnpinnedApps(bool value);
     void setShowTrash(bool value);
     void setStyle(const QString &value);
+    void setTaskbarHeight(int value);
     void setTaskbarIconSize(int value);
     void setTaskbarAlignment(const QString &value);
+    void setTaskbarClickAnimation(const QString &value);
+    void setTaskbarLaunchAnimation(const QString &value);
     void setTaskbarShowClock(bool value);
     void setTaskbarShowDate(bool value);
     void setTaskbarShowStatus(bool value);

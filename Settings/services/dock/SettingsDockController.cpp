@@ -152,8 +152,11 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.separateUnpinnedApps == right.separateUnpinnedApps
         && left.showTrash == right.showTrash
         && left.style == right.style
+        && left.taskbarHeight == right.taskbarHeight
         && left.taskbarIconSize == right.taskbarIconSize
         && left.taskbarAlignment == right.taskbarAlignment
+        && left.taskbarClickAnimation == right.taskbarClickAnimation
+        && left.taskbarLaunchAnimation == right.taskbarLaunchAnimation
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus
@@ -220,8 +223,11 @@ void SettingsDockController::applyLocalConfig(const DockConfig &config)
         emit showTrashChanged();
     if (previous.style != m_config.style)
         emit styleChanged();
-    if (previous.taskbarIconSize != m_config.taskbarIconSize
+    if (previous.taskbarHeight != m_config.taskbarHeight
+        || previous.taskbarIconSize != m_config.taskbarIconSize
         || previous.taskbarAlignment != m_config.taskbarAlignment
+        || previous.taskbarClickAnimation != m_config.taskbarClickAnimation
+        || previous.taskbarLaunchAnimation != m_config.taskbarLaunchAnimation
         || previous.taskbarShowClock != m_config.taskbarShowClock
         || previous.taskbarShowDate != m_config.taskbarShowDate
         || previous.taskbarShowStatus != m_config.taskbarShowStatus
@@ -498,6 +504,14 @@ void SettingsDockController::refreshStatusItems()
     emit statusItemsChanged();
 }
 
+void SettingsDockController::setTaskbarHeight(int value)
+{
+    DockConfig next = m_config;
+    next.taskbarHeight = DockConfigCodec::parse(
+        QJsonObject{{QStringLiteral("taskbarHeight"), value}}).taskbarHeight;
+    setFieldConfig(next);
+}
+
 void SettingsDockController::setTaskbarIconSize(int value)
 {
     DockConfig next = m_config;
@@ -511,6 +525,22 @@ void SettingsDockController::setTaskbarAlignment(const QString &value)
     DockConfig next = m_config;
     next.taskbarAlignment = DockConfigCodec::parse(
         QJsonObject{{QStringLiteral("taskbarAlignment"), value}}).taskbarAlignment;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setTaskbarClickAnimation(const QString &value)
+{
+    DockConfig next = m_config;
+    next.taskbarClickAnimation = DockConfigCodec::parse(
+        QJsonObject{{QStringLiteral("taskbarClickAnimation"), value}}).taskbarClickAnimation;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setTaskbarLaunchAnimation(const QString &value)
+{
+    DockConfig next = m_config;
+    next.taskbarLaunchAnimation = DockConfigCodec::parse(
+        QJsonObject{{QStringLiteral("taskbarLaunchAnimation"), value}}).taskbarLaunchAnimation;
     setFieldConfig(next);
 }
 

@@ -21,8 +21,11 @@ bool sameConfig(const DockConfig &left, const DockConfig &right)
         && qFuzzyCompare(left.magnificationRadius, right.magnificationRadius)
         && left.edgeMargin == right.edgeMargin
         && left.style == right.style
+        && left.taskbarHeight == right.taskbarHeight
         && left.taskbarIconSize == right.taskbarIconSize
         && left.taskbarAlignment == right.taskbarAlignment
+        && left.taskbarClickAnimation == right.taskbarClickAnimation
+        && left.taskbarLaunchAnimation == right.taskbarLaunchAnimation
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus

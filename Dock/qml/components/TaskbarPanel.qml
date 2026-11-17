@@ -30,7 +30,8 @@ Item {
     property var barPopupController: null
 
     readonly property int barHeight: DockController.taskbarHeight
-    readonly property int iconSize: DockController.taskbarIconSize
+    // Icon size and bar height are set apart; an icon never outgrows its bar.
+    readonly property int iconSize: Math.min(DockController.taskbarIconSize, barHeight - 12)
     readonly property int buttonSize: Math.min(barHeight - 4, iconSize + 16)
     readonly property bool leftAligned: DockController.taskbarAlignment === "left"
     readonly property int buttonSpacing: 4
@@ -333,7 +334,20 @@ Item {
                     objectName: "taskbarApp-" + taskKey
                     selected: active
                     tooltipText: displayName
-                    onClicked: DockController.activateOrLaunchTask(taskKey)
+                    // Icon lift for the click and launch animations.
+                    property real hop: 0
+                    readonly property bool animate: DockController.animationsEnabled
+                    readonly property bool launchBounce: animate && launching
+                        && DockController.taskbarLaunchAnimation === "bounce"
+                    readonly property bool launchPulse: animate && launching
+                        && DockController.taskbarLaunchAnimation === "pulse"
+                    onLaunchBounceChanged: if (!launchBounce && !clickHop.running) hop = 0
+                    onClicked: {
+                        if (animate && DockController.taskbarClickAnimation === "bounce"
+                                && !launchBounce)
+                            clickHop.restart()
+                        DockController.activateOrLaunchTask(taskKey)
+                    }
                     onMiddleClicked: if (desktopFileName !== "")
                         DockController.launchNewWindow(desktopFileName)
                     onContextRequested: {
@@ -360,11 +374,55 @@ Item {
                         maximumPresentationScale: 1
                         iconRadius: 4
                         fallbackRadius: 4
-                        scale: appButton.pressed ? 0.86 : 1
-                        opacity: appButton.launching ? 0.6 : 1
+                        transform: Translate { y: -appButton.hop }
+                        scale: !appButton.pressed ? 1
+                            : DockController.taskbarClickAnimation === "shrink" ? 0.86
+                            : DockController.taskbarClickAnimation === "bounce" ? 0.94 : 1
+                        opacity: appButton.launchPulse ? appIcon.pulseOpacity
+                            : appButton.launching && !appButton.launchBounce ? 0.6 : 1
+                        property real pulseOpacity: 1
                         Behavior on scale {
                             NumberAnimation { duration: root.animationDuration(120); easing.type: Easing.OutCubic }
                         }
+
+                        SequentialAnimation on pulseOpacity {
+                            running: appButton.launchPulse
+                            loops: Animation.Infinite
+                            alwaysRunToEnd: true
+                            NumberAnimation { to: 0.35; duration: root.animationDuration(450); easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1; duration: root.animationDuration(450); easing.type: Easing.InOutSine }
+                        }
+                    }
+
+                    // Click: one short hop that settles with a bounce.
+                    SequentialAnimation {
+                        id: clickHop
+                        NumberAnimation {
+                            target: appButton; property: "hop"
+                            to: Math.round(root.iconSize * 0.2)
+                            duration: root.animationDuration(90); easing.type: Easing.OutQuad
+                        }
+                        NumberAnimation {
+                            target: appButton; property: "hop"; to: 0
+                            duration: root.animationDuration(260); easing.type: Easing.OutBounce
+                        }
+                    }
+
+                    // Launch: the icon keeps hopping until the app is up.
+                    SequentialAnimation {
+                        running: appButton.launchBounce
+                        loops: Animation.Infinite
+                        alwaysRunToEnd: true
+                        NumberAnimation {
+                            target: appButton; property: "hop"
+                            to: Math.round(root.iconSize * 0.25)
+                            duration: root.animationDuration(200); easing.type: Easing.OutQuad
+                        }
+                        NumberAnimation {
+                            target: appButton; property: "hop"; to: 0
+                            duration: root.animationDuration(320); easing.type: Easing.OutBounce
+                        }
+                        PauseAnimation { duration: root.animationDuration(180) }
                     }
 
                     // Running pill: short and grey, long and accent-coloured
@@ -447,7 +505,7 @@ Item {
     }
 
     // Text and status icons grow a little with the configured icon size.
-    readonly property real textScale: Math.max(1, Math.min(1.25, iconSize / 28))
+    readonly property real textScale: Math.max(1, Math.min(1.25, barHeight / 48))
 
     function syncStatusArea() {
         const area = statusLoader.item

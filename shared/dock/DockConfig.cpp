@@ -194,11 +194,21 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
     result.animationSpeed = doubleField(object, QStringLiteral("animationSpeed"),
                                          result.animationSpeed, 0.25, 4.0, diagnostics);
 
+    result.taskbarHeight = integerField(object, QStringLiteral("taskbarHeight"),
+                                        result.taskbarHeight, 32, 72, diagnostics);
     result.taskbarIconSize = integerField(object, QStringLiteral("taskbarIconSize"),
-                                          result.taskbarIconSize, 20, 40, diagnostics);
+                                          result.taskbarIconSize, 16, 40, diagnostics);
     result.taskbarAlignment = stringField(
         object, QStringLiteral("taskbarAlignment"), result.taskbarAlignment,
         {QLatin1StringView("center"), QLatin1StringView("left")}, diagnostics);
+    result.taskbarClickAnimation = stringField(
+        object, QStringLiteral("taskbarClickAnimation"), result.taskbarClickAnimation,
+        {QLatin1StringView("shrink"), QLatin1StringView("bounce"), QLatin1StringView("none")},
+        diagnostics);
+    result.taskbarLaunchAnimation = stringField(
+        object, QStringLiteral("taskbarLaunchAnimation"), result.taskbarLaunchAnimation,
+        {QLatin1StringView("bounce"), QLatin1StringView("pulse"), QLatin1StringView("none")},
+        diagnostics);
     result.taskbarShowClock = booleanField(object, QStringLiteral("taskbarShowClock"),
                                            result.taskbarShowClock, diagnostics);
     result.taskbarShowDate = booleanField(object, QStringLiteral("taskbarShowDate"),
@@ -309,10 +319,18 @@ bool validateConfig(const DockConfig &config, QString *errorOut)
         return fail(QStringLiteral("magnificationRadius is outside 1.0..4.0"));
     if (config.edgeMargin < 0 || config.edgeMargin > 48)
         return fail(QStringLiteral("edgeMargin is outside 0..48"));
-    if (config.taskbarIconSize < 20 || config.taskbarIconSize > 40)
-        return fail(QStringLiteral("taskbarIconSize is outside 20..40"));
+    if (config.taskbarHeight < 32 || config.taskbarHeight > 72)
+        return fail(QStringLiteral("taskbarHeight is outside 32..72"));
+    if (config.taskbarIconSize < 16 || config.taskbarIconSize > 40)
+        return fail(QStringLiteral("taskbarIconSize is outside 16..40"));
     if (!stringIn(config.taskbarAlignment, {QLatin1StringView("center"), QLatin1StringView("left")}))
         return fail(QStringLiteral("taskbarAlignment is unsupported"));
+    if (!stringIn(config.taskbarClickAnimation, {QLatin1StringView("shrink"), QLatin1StringView("bounce"),
+                                                 QLatin1StringView("none")}))
+        return fail(QStringLiteral("taskbarClickAnimation is unsupported"));
+    if (!stringIn(config.taskbarLaunchAnimation, {QLatin1StringView("bounce"), QLatin1StringView("pulse"),
+                                                  QLatin1StringView("none")}))
+        return fail(QStringLiteral("taskbarLaunchAnimation is unsupported"));
     if (config.taskbarHiddenStatus.size() > kMaximumHiddenStatus)
         return fail(QStringLiteral("taskbarHiddenStatus has too many entries"));
     if (!stringIn(config.style, {QLatin1StringView("dock"), QLatin1StringView("taskbar")}))
@@ -363,8 +381,11 @@ QJsonObject patchKnownFields(const QJsonObject &source, const DockConfig &config
     object.insert(QStringLiteral("edgeMargin"), config.edgeMargin);
     object.remove(QStringLiteral("bottomMargin"));
     object.insert(QStringLiteral("style"), config.style);
+    object.insert(QStringLiteral("taskbarHeight"), config.taskbarHeight);
     object.insert(QStringLiteral("taskbarIconSize"), config.taskbarIconSize);
     object.insert(QStringLiteral("taskbarAlignment"), config.taskbarAlignment);
+    object.insert(QStringLiteral("taskbarClickAnimation"), config.taskbarClickAnimation);
+    object.insert(QStringLiteral("taskbarLaunchAnimation"), config.taskbarLaunchAnimation);
     object.insert(QStringLiteral("taskbarShowClock"), config.taskbarShowClock);
     object.insert(QStringLiteral("taskbarShowDate"), config.taskbarShowDate);
     object.insert(QStringLiteral("taskbarShowStatus"), config.taskbarShowStatus);

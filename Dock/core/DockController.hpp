@@ -47,6 +47,8 @@ class DockController final : public QObject {
     Q_PROPERTY(int taskbarHeight READ taskbarHeight NOTIFY configChanged)
     Q_PROPERTY(int taskbarIconSize READ taskbarIconSize NOTIFY configChanged)
     Q_PROPERTY(QString taskbarAlignment READ taskbarAlignment NOTIFY configChanged)
+    Q_PROPERTY(QString taskbarClickAnimation READ taskbarClickAnimation NOTIFY configChanged)
+    Q_PROPERTY(QString taskbarLaunchAnimation READ taskbarLaunchAnimation NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowStatus READ taskbarShowStatus NOTIFY configChanged)
@@ -132,8 +134,10 @@ public:
     bool taskbar() const { return m_config.taskbar(); }
     int taskbarIconSize() const { return m_config.taskbarIconSize; }
     // The bar grows with its icons: 28 px icons give the 52 px bar.
-    int taskbarHeight() const { return qBound(40, m_config.taskbarIconSize + 24, 64); }
+    int taskbarHeight() const { return m_config.taskbarHeight; }
     QString taskbarAlignment() const { return m_config.taskbarAlignment; }
+    QString taskbarClickAnimation() const { return m_config.taskbarClickAnimation; }
+    QString taskbarLaunchAnimation() const { return m_config.taskbarLaunchAnimation; }
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }
     bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }

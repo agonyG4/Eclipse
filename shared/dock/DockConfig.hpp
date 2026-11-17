@@ -8,8 +8,13 @@ struct DockConfig {
     // "dock" (floating macOS-style Dock) or "taskbar" (full-width bar).
     QString style = QStringLiteral("dock");
     // Taskbar style only.
+    int taskbarHeight = 48;
     int taskbarIconSize = 28;
     QString taskbarAlignment = QStringLiteral("center");
+    // "shrink", "bounce" or "none".
+    QString taskbarClickAnimation = QStringLiteral("shrink");
+    // "bounce", "pulse" or "none".
+    QString taskbarLaunchAnimation = QStringLiteral("bounce");
     bool taskbarShowClock = true;
     bool taskbarShowDate = true;
     // The top bar's status icons (network, Bluetooth, volume, tray) live in

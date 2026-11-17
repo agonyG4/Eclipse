@@ -9,8 +9,8 @@
 //     below, where the running dot sits ~3.5 px above the chrome's edge.
 namespace DockMetrics {
 
-constexpr int chromeTopMargin = 3;
-constexpr int chromeBottomMargin = 9;
+constexpr int chromeTopMargin = 5;
+constexpr int chromeBottomMargin = 10;
 // Distance from the chrome's bottom edge to the running dot's centre.
 constexpr double dotCenterFromChromeEdge = 3.5;
 

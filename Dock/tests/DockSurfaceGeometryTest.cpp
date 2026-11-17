@@ -142,8 +142,8 @@ void DockSurfaceGeometryTest::restingBottomAnchorUsesUnscaledIconGeometry()
         output, surface, QPoint(0, 0), QStringLiteral("bottom"), 12, 0, 48, 56, 62, 10,
         14, 2, 3);
 
-    QCOMPARE(first, QRect(870, 1004, 48, 48));
-    QCOMPARE(last, QRect(1002, 1004, 48, 48));
+    QCOMPARE(first, QRect(870, 1003, 48, 48));
+    QCOMPARE(last, QRect(1002, 1003, 48, 48));
 }
 
 void DockSurfaceGeometryTest::restingVerticalAnchorsUseGlobalOutputOrigins()

@@ -3,8 +3,8 @@ import QtQuick.Effects
 import Astrea.Shared as Shared
 
 // The visual of a minimized window in the Dock, after macOS: just the
-// window scaled into the icon square with rounded corners, badged with its
-// app icon. No frame or shadow around the window image.
+// window scaled into the icon square, badged with its app icon. No frame,
+// shadow or extra rounding around the window image.
 //
 // It renders through the same AstreaAppIcon path as the Dock's app icons:
 // the source is decoded at the magnified size for the screen's DPR and
@@ -30,7 +30,10 @@ Item {
         ? Math.min(width / sourceSize.width, height / sourceSize.height) : 0
     readonly property real paintedWidth: Math.round(sourceSize.width * fitScale)
     readonly property real paintedHeight: Math.round(sourceSize.height * fitScale)
-    readonly property int cornerRadius: Math.max(3, Math.round(Math.min(width, height) * 0.08))
+    // As on macOS the tile is the window itself shrunk into the slot, so its
+    // corners are the window's own radius at that scale (about a pixel), not
+    // an icon-style rounding; the Genie lands on the same shape.
+    readonly property int cornerRadius: Math.max(1, Math.round(Math.min(paintedWidth, paintedHeight) * 0.02))
 
     Shared.AstreaAppIcon {
         id: windowImage

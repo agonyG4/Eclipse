@@ -15,10 +15,6 @@ Item {
     }
     readonly property real dockRadius: shellMaterial.tokens.value("dockRadius", DockController.cornerRadius)
     readonly property bool lightMaterial: shellMaterial.isLight
-    // The macOS divider is a clearly visible hairline, unlike the faint
-    // shell separator.
-    readonly property color dividerColor: lightMaterial ? Qt.rgba(0, 0, 0, 0.2)
-                                                        : Qt.rgba(1, 1, 1, 0.3)
     // The frosted plate gets its own blur surface when the shell material blurs.
     readonly property bool frostedGlassAvailable: frostedGlassLoader.status === Loader.Ready
     readonly property bool frostedIconPresented: frostedGlassAvailable
@@ -52,9 +48,7 @@ Item {
     //   pinned apps | unpinned running apps | divider | minimized tiles, Trash
     // The two groups are separated by groupGap with a hairline divider centred
     // in it. The pinned/unpinned divider only exists while both groups do.
-    // macOS: across a divider the art of two icons sits ~0.42 tile further
-    // apart than between neighbours.
-    readonly property real groupGap: Math.round(cellExtent * 0.42)
+    readonly property real groupGap: 20
     readonly property int pinnedRowCount: DockController.appModel.pinnedRowCount
     readonly property int unpinnedSeparatorIndex: DockController.separateUnpinnedApps
         && pinnedRowCount > 0 && pinnedRowCount < appRepeater.count ? pinnedRowCount : -1
@@ -190,9 +184,11 @@ Item {
         DockController.iconSize * (reorderScale - 1) + reorderOffsetY - iconRestingTop)
     readonly property real maxMagnificationHeadroom: Math.max(0,
         DockController.iconSize * (Math.max(1, DockController.magnificationScale) - 1))
-    // Launch bounce height matches DockAppDelegate.bounceHeight.
+    // Launch bounce height matches DockAppDelegate.bounceHeight. The pointer
+    // can rest on a bouncing icon, so the hop rides on the magnified icon.
     readonly property real bounceHeadroom: Math.max(0,
-        Math.round(DockController.iconSize * 0.42) - iconRestingTop)
+        DockController.iconSize * (Math.max(1, DockController.magnificationScale) - 1)
+        + Math.round(DockController.iconSize * 0.42) - iconRestingTop)
     readonly property real surfaceHeadroom: Math.max(maxMagnificationHeadroom,
         liftHeadroom, dragHeadroom, bounceHeadroom)
     readonly property int maximumMagnifiedDelegateCount: Math.min(appRepeater.count + minimizedCount
@@ -572,9 +568,9 @@ Item {
         Rectangle {
             id: pinnedDivider
             objectName: "pinnedAppsDivider"
-            color: root.dividerColor
-            width: root.vertical ? Math.round(appRow.slotExtent * 0.91) : 1
-            height: root.vertical ? 1 : Math.round(appRow.slotExtent * 0.91)
+            color: shellMaterial.separator
+            width: root.vertical ? Math.round(DockController.iconSize * 0.75) : 1
+            height: root.vertical ? 1 : Math.round(DockController.iconSize * 0.75)
             property real visualOffset: 0
             transform: Translate {
                 x: root.vertical ? 0 : pinnedDivider.visualOffset
@@ -599,9 +595,9 @@ Item {
         Rectangle {
             id: minimizedDivider
             objectName: "minimizedWindowDivider"
-            color: root.dividerColor
-            width: root.vertical ? Math.round(appRow.slotExtent * 0.91) : 1
-            height: root.vertical ? 1 : Math.round(appRow.slotExtent * 0.91)
+            color: shellMaterial.separator
+            width: root.vertical ? Math.round(DockController.iconSize * 0.75) : 1
+            height: root.vertical ? 1 : Math.round(DockController.iconSize * 0.75)
             property real visualOffset: 0
             transform: Translate {
                 x: root.vertical ? 0 : minimizedDivider.visualOffset

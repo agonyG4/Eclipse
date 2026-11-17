@@ -5,18 +5,18 @@
 #include <QStringList>
 
 struct DockConfig {
-    int iconSize = 48;
+    int iconSize = 56;
     // Deprecated source compatibility field. New code uses edgeMargin.
-    int bottomMargin = 4;
-    int panelPadding = 4;
+    int bottomMargin = 6;
+    int panelPadding = 7;
     int itemSpacing = 0;
     QString hoverEffect = QStringLiteral("magnification");
     double magnificationScale = 1.6;
     double magnificationRadius = 2.5;
-    int edgeMargin = 4;
+    int edgeMargin = 6;
     QString position = QStringLiteral("bottom");
     bool floating = true;
-    int cornerRadius = 18;
+    int cornerRadius = 20;
     QString autoHide = QStringLiteral("never");
     QString indicatorStyle = QStringLiteral("dot");
     int indicatorSize = 4;

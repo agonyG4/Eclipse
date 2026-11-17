@@ -52,16 +52,16 @@ static QJsonObject readObject(const QString &path)
 void DockConfigTest::defaultsMatchThePersonalizationContract()
 {
     const DockConfig config = DockConfig::defaults();
-    QCOMPARE(config.iconSize, 48);
-    QCOMPARE(config.panelPadding, 4);
+    QCOMPARE(config.iconSize, 56);
+    QCOMPARE(config.panelPadding, 7);
     QCOMPARE(config.itemSpacing, 0);
     QCOMPARE(config.hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(config.magnificationScale, 1.6);
     QCOMPARE(config.magnificationRadius, 2.5);
-    QCOMPARE(config.edgeMargin, 4);
+    QCOMPARE(config.edgeMargin, 6);
     QCOMPARE(config.position, QStringLiteral("bottom"));
     QVERIFY(config.floating);
-    QCOMPARE(config.cornerRadius, 18);
+    QCOMPARE(config.cornerRadius, 20);
     QCOMPARE(config.autoHide, QStringLiteral("never"));
     QCOMPARE(config.indicatorStyle, QStringLiteral("dot"));
     QCOMPARE(config.indicatorSize, 4);

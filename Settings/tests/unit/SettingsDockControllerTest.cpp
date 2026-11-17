@@ -84,14 +84,14 @@ void SettingsDockControllerTest::readsDefaultsFromInjectedPath()
     QVERIFY(directory.isValid());
     SettingsDockController controller(configPath(directory));
 
-    QCOMPARE(controller.iconSize(), 48);
-    QCOMPARE(controller.panelPadding(), 4);
+    QCOMPARE(controller.iconSize(), 56);
+    QCOMPARE(controller.panelPadding(), 7);
     QCOMPARE(controller.itemSpacing(), 0);
     QCOMPARE(controller.hoverEffect(), QStringLiteral("magnification"));
-    QCOMPARE(controller.edgeMargin(), 4);
+    QCOMPARE(controller.edgeMargin(), 6);
     QCOMPARE(controller.position(), QStringLiteral("bottom"));
     QVERIFY(controller.floating());
-    QCOMPARE(controller.cornerRadius(), 18);
+    QCOMPARE(controller.cornerRadius(), 20);
     QCOMPARE(controller.autoHide(), QStringLiteral("never"));
     QCOMPARE(controller.indicatorStyle(), QStringLiteral("dot"));
     QCOMPARE(controller.indicatorSize(), 4);
@@ -173,7 +173,7 @@ void SettingsDockControllerTest::typedSettersPersistCanonicalConfig()
     QCOMPARE(object.value(QStringLiteral("iconSize")).toInt(), 60);
     QCOMPARE(object.value(QStringLiteral("position")).toString(), QStringLiteral("left"));
     QCOMPARE(object.value(QStringLiteral("floating")).toBool(), false);
-    QCOMPARE(object.value(QStringLiteral("edgeMargin")).toInt(), 4);
+    QCOMPARE(object.value(QStringLiteral("edgeMargin")).toInt(), 6);
     QVERIFY(!object.contains(QStringLiteral("bottomMargin")));
     QCOMPARE(object.value(QStringLiteral("animationSpeed")).toDouble(), 2.5);
 }
@@ -311,7 +311,7 @@ void SettingsDockControllerTest::failedWriteRestoresPreviousStateAndReportsBound
     controller.setIconSize(60);
     controller.flush();
 
-    QCOMPARE(controller.iconSize(), 48);
+    QCOMPARE(controller.iconSize(), 56);
     QVERIFY(!controller.lastError().isEmpty());
     QVERIFY(controller.lastError().size() <= 512);
 }

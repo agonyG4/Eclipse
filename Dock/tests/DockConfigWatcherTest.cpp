@@ -55,9 +55,9 @@ void DockConfigWatcherTest::missingConfigUsesDefaults()
     QVERIFY(dir.isValid());
     DockConfigWatcher watcher(configPath(dir), componentsPath(dir));
     const DockConfig config = watcher.config();
-    QCOMPARE(config.iconSize, 48);
-    QCOMPARE(config.bottomMargin, 4);
-    QCOMPARE(config.panelPadding, 4);
+    QCOMPARE(config.iconSize, 56);
+    QCOMPARE(config.bottomMargin, 6);
+    QCOMPARE(config.panelPadding, 7);
     QCOMPARE(config.itemSpacing, 0);
     QCOMPARE(config.hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(config.magnificationScale, 1.6);
@@ -117,8 +117,8 @@ void DockConfigWatcherTest::invalidFieldsFallbackIndependently()
     });
     DockConfigWatcher watcher(configPath(dir), componentsPath(dir));
     QCOMPARE(watcher.config().iconSize, 60);
-    QCOMPARE(watcher.config().bottomMargin, 4);
-    QCOMPARE(watcher.config().panelPadding, 4);
+    QCOMPARE(watcher.config().bottomMargin, 6);
+    QCOMPARE(watcher.config().panelPadding, 7);
     QCOMPARE(watcher.config().hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(watcher.config().magnificationScale, 1.6);
     QCOMPARE(watcher.config().magnificationRadius, 2.5);
@@ -233,7 +233,7 @@ void DockConfigWatcherTest::oversizedInputUsesDefaults()
     file.write(QByteArray(2 * 1024 * 1024, 'x'));
     file.close();
     DockConfigWatcher watcher(configPath(dir), componentsPath(dir));
-    QCOMPARE(watcher.config().iconSize, 48);
+    QCOMPARE(watcher.config().iconSize, 56);
     QVERIFY(!watcher.lastError().isEmpty());
 }
 

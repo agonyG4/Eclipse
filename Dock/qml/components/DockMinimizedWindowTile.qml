@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Effects
 import Astrea.Shared as Shared
 
-// The visual of a minimized window in the Dock, after macOS: the window
-// scaled into the icon square with rounded corners, a hairline edge and a
-// soft contact shadow, badged with its app icon.
+// The visual of a minimized window in the Dock, after macOS: just the
+// window scaled into the icon square with rounded corners, badged with its
+// app icon. No frame or shadow around the window image.
 //
 // It renders through the same AstreaAppIcon path as the Dock's app icons:
 // the source is decoded at the magnified size for the screen's DPR and
@@ -21,7 +21,7 @@ Item {
     property string appName: ""
     property real maximumPresentationScale: 1
     property bool pressed: false
-    // The current magnification scale; hairlines stay one device pixel wide.
+    // The current magnification scale (kept for callers).
     property real presentationScale: 1
     // Pop of the app badge when the tile arrives; 1 at rest.
     property real badgePopScale: 1
@@ -31,16 +31,6 @@ Item {
     readonly property real paintedWidth: Math.round(sourceSize.width * fitScale)
     readonly property real paintedHeight: Math.round(sourceSize.height * fitScale)
     readonly property int cornerRadius: Math.max(3, Math.round(Math.min(width, height) * 0.08))
-
-    RectangularShadow {
-        anchors.fill: windowImage
-        visible: windowImage.visible
-        radius: root.cornerRadius
-        blur: 5
-        spread: 0
-        offset.y: 1.5
-        color: Qt.rgba(0, 0, 0, 0.45)
-    }
 
     Shared.AstreaAppIcon {
         id: windowImage
@@ -59,18 +49,6 @@ Item {
         visible: root.imageReady
         opacity: root.pressed ? 0.72 : 1
         Behavior on opacity { NumberAnimation { duration: 90 } }
-    }
-
-    // A light hairline keeps dark and translucent windows legible on the dark
-    // Dock material, like the outline macOS draws around windows.
-    Rectangle {
-        anchors.fill: windowImage
-        visible: windowImage.visible
-        radius: root.cornerRadius
-        color: "transparent"
-        border.width: 1 / Math.max(1, root.presentationScale)
-        border.color: Qt.rgba(1, 1, 1, 0.24)
-        antialiasing: true
     }
 
     Shared.AstreaAppIcon {

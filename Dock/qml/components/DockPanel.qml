@@ -66,6 +66,7 @@ Item {
         ? Math.round(genieDurationMs / root.animationSpeed) : 0
     readonly property int slotOpenBaseMs: 220
     readonly property int slotCloseBaseMs: 200
+    readonly property real slotRestoreHoldShare: 0.45
     // The tile is fully present, at full size, TileHandoffLead before the Genie
     // lands, so it already sits underneath the Genie, which lands on exactly
     // the same rect and then dissolves over it (compositor fade over the last
@@ -2452,12 +2453,19 @@ Item {
             required property string modelData
             property real progress: 1
             onProgressChanged: root.setSlotGrowth(modelData, progress)
-            NumberAnimation {
+            // A restored window leaves through the Genie, which starts in this
+            // very slot: keep the slot open until the window's near edge has
+            // left the Dock (45 % of the Genie), then close it.
+            SequentialAnimation {
                 id: collapse
-                target: collapser
-                property: "progress"
-                to: 0
-                easing.type: Easing.OutCubic
+                PauseAnimation { id: collapseHold }
+                NumberAnimation {
+                    id: collapseShrink
+                    target: collapser
+                    property: "progress"
+                    to: 0
+                    easing.type: Easing.OutCubic
+                }
                 onFinished: root.dropCollapsedSlot(collapser.modelData)
             }
             Component.onCompleted: {
@@ -2468,7 +2476,8 @@ Item {
                     return
                 }
                 progress = start
-                collapse.duration = Math.max(1, Math.round(duration * start))
+                collapseHold.duration = Math.round(root.genieLandingMs * root.slotRestoreHoldShare)
+                collapseShrink.duration = Math.max(1, Math.round(duration * start))
                 collapse.start()
             }
         }

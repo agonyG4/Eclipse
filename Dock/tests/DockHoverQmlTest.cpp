@@ -5838,8 +5838,12 @@ void DockHoverQmlTest::minimizeSlotOpensBeforeTheTileIsRevealed()
     qint64 overshootAt = -1;
     qreal maxPop = 0;
     qreal composedRatio = 0;
+    qreal earlyOpacity = 0;
     while (minimizeClock.elapsed() < landing + 700) {
         const qreal pop = tile->property("popScale").toReal();
+        // Never the final tile and the in-flight Genie together.
+        if (minimizeClock.elapsed() < landing - lead - ramp - 20)
+            earlyOpacity = qMax(earlyOpacity, tile->opacity());
         if (fullyVisibleAt < 0 && tile->opacity() >= 0.999) {
             fullyVisibleAt = minimizeClock.elapsed();
             popAtFullyVisible = pop;
@@ -5860,6 +5864,7 @@ void DockHoverQmlTest::minimizeSlotOpensBeforeTheTileIsRevealed()
              qPrintable(QString::number(fullyVisibleAt)));
     QVERIFY2(fullyVisibleAt >= landing - lead - ramp - 60,
              qPrintable(QString::number(fullyVisibleAt)));
+    QVERIFY2(earlyOpacity < 0.001, qPrintable(QString::number(earlyOpacity)));
     QVERIFY2(minPop >= 0.999, qPrintable(QString::number(minPop)));
     QVERIFY2(qAbs(popAtFullyVisible - 1.0) < 1e-6, qPrintable(QString::number(popAtFullyVisible)));
     QVERIFY2(overshootAt >= landing - 10, qPrintable(QString::number(overshootAt)));

@@ -67,14 +67,14 @@ Item {
     readonly property int slotOpenBaseMs: 220
     readonly property int slotCloseBaseMs: 200
     readonly property real slotRestoreHoldShare: 0.45
-    // The tile is fully present, at full size, TileHandoffLead before the Genie
-    // lands, so it already sits underneath the Genie, which lands on exactly
-    // the same rect and then dissolves over it (compositor fade over the last
-    // tenth): the window turns into the tile as a crossfade of one image.
-    // The lead also absorbs the Dock learning about the minimize a little
-    // after the compositor started the Genie.
-    readonly property int tileRevealBaseMs: 50
-    readonly property int tileHandoffLeadBaseMs: 90
+    // The tile stays hidden while the Genie is in flight and appears at once,
+    // at full size, one frame before the Genie lands on exactly the same rect
+    // with the same image and rounded corners (Typhon draws it opaque through
+    // its last frame). Showing it earlier would put the final tile and the
+    // still-running Genie on screen together. The one-frame lead absorbs the
+    // Dock learning about the minimize a little after the Genie started.
+    readonly property int tileRevealBaseMs: 0
+    readonly property int tileHandoffLeadBaseMs: 16
     // After the landing the tile gives one soft bounce, starting from the
     // size the Genie left it at: 1.0 -> overshoot -> 1.0.
     readonly property real tilePopStartScale: 1.0

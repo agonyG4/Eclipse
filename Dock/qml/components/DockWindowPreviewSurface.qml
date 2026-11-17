@@ -25,6 +25,9 @@ Window {
     property var inputRegionBridge: null
     property int edgeInset: 12
     property int dockGap: 10
+    // The Dock previews apps with two or more windows; the taskbar previews
+    // every running app, like Windows does.
+    property int minimumEntries: 2
 
     // A minimized window dragged out of the Dock, drawn over the desktop in
     // output-local coordinates while the Dock keeps the pointer grab. It grows
@@ -151,7 +154,7 @@ Window {
         outputHeight = Math.max(1, heightIn)
         outputOriginX = originX || 0
         outputOriginY = originY || 0
-        previewVisible = entries.length >= 2
+        previewVisible = entries.length >= minimumEntries
         if (unchanged)
             return
         if (previewVisible) {

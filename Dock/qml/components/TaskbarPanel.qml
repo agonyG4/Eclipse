@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Astrea.Effects
 import Astrea.Shared as Shared
 
 // Full-width bottom taskbar (Dock style "taskbar"): a Start button and the
@@ -17,6 +18,9 @@ Item {
     property var contextMenuController: null
     property var dockSurfaceGeometry: null
     property var inputRegionBridge: null
+    property var dockTooltipSurface: null
+    property var dockWindowPreviewSurface: null
+    property var dockWindowPreviewService: null
     property string outputKey: ""
     property int outputWidth: 1
     property int outputHeight: 1
@@ -39,6 +43,11 @@ Item {
 
     width: surfaceWidth
     height: surfaceHeight
+
+    function translated(key, fallback) {
+        return typeof AstreaI18n !== "undefined" && AstreaI18n && AstreaI18n.tr
+            ? AstreaI18n.tr(key, fallback) : fallback
+    }
 
     function animationDuration(base) {
         if (!DockController.animationsEnabled)
@@ -67,6 +76,120 @@ Item {
                         local.width, local.height))
         }
     }
+
+    // Hover: a running app shows its window thumbnails, anything else a
+    // tooltip with its name. hoveredButton is the button under the pointer.
+    property Item hoveredButton: null
+    property bool previewHovered: false
+    property string previewTaskKey: ""
+
+    function setButtonHovered(button, hovered) {
+        if (hovered) {
+            root.hoveredButton = button
+            previewDismissDelay.stop()
+            // Moving between buttons swaps the popup at once, like Windows.
+            const popupOpen = (root.dockTooltipSurface && root.dockTooltipSurface.tooltipVisible)
+                || (root.dockWindowPreviewSurface && root.dockWindowPreviewSurface.previewVisible)
+            if (popupOpen)
+                root.presentHover()
+            else
+                hoverDelay.restart()
+        } else if (root.hoveredButton === button) {
+            root.hoveredButton = null
+            hoverDelay.stop()
+            if (root.dockTooltipSurface)
+                root.dockTooltipSurface.hideTooltip()
+            previewDismissDelay.restart()
+        }
+    }
+
+    function dismissHover() {
+        hoverDelay.stop()
+        previewDismissDelay.stop()
+        if (root.dockTooltipSurface)
+            root.dockTooltipSurface.hideTooltip()
+        if (root.dockWindowPreviewSurface)
+            root.dockWindowPreviewSurface.hidePreview()
+        root.previewTaskKey = ""
+    }
+
+    function presentHover() {
+        const button = root.hoveredButton
+        if (!button || !DockController.revealed) {
+            root.dismissHover()
+            return
+        }
+        const rect = root.outputRect(button)
+        const windows = button.taskKey ? DockController.windowPreviewEntries(button.taskKey) : []
+        if (DockController.windowPreviewsEnabled && windows.length >= 1
+                && root.dockWindowPreviewSurface) {
+            if (root.dockTooltipSurface)
+                root.dockTooltipSurface.hideTooltip()
+            root.previewTaskKey = button.taskKey
+            root.dockWindowPreviewSurface.showPreview(button.taskKey, windows, rect, "bottom",
+                root.outputWidth, root.outputHeight, root.outputOriginX, root.outputOriginY)
+            return
+        }
+        if (root.dockWindowPreviewSurface)
+            root.dockWindowPreviewSurface.hidePreview()
+        root.previewTaskKey = ""
+        if (root.dockTooltipSurface && button.tooltipText)
+            root.dockTooltipSurface.showTooltip(button.tooltipText, rect, "bottom")
+    }
+
+    // Called by the preview surface while the pointer is over the thumbnails.
+    function setPreviewHovered(hovered) {
+        root.previewHovered = hovered
+        DockController.setPointerInside(barHover.hovered || hovered)
+        if (hovered)
+            previewDismissDelay.stop()
+        else if (!root.hoveredButton)
+            previewDismissDelay.restart()
+    }
+
+    function reconcileWindowPreviewCache() {
+        if (!root.dockWindowPreviewService)
+            return
+        var ids = []
+        for (var row = 0; row < appRepeater.count; ++row) {
+            const item = appRepeater.itemAt(row)
+            if (!item)
+                continue
+            const windows = DockController.windowPreviewEntries(item.taskKey)
+            for (var index = 0; index < windows.length; ++index)
+                ids.push(windows[index].windowId)
+        }
+        root.dockWindowPreviewService.reconcileLiveWindowIds(ids)
+        if (root.previewTaskKey !== "" && root.dockWindowPreviewSurface
+                && root.dockWindowPreviewSurface.previewVisible) {
+            const live = DockController.windowPreviewEntries(root.previewTaskKey)
+            if (!DockController.windowPreviewsEnabled || live.length < 1)
+                root.dismissHover()
+            else
+                root.dockWindowPreviewSurface.showPreview(root.previewTaskKey, live,
+                    root.dockWindowPreviewSurface.anchorRect, "bottom", root.outputWidth,
+                    root.outputHeight, root.outputOriginX, root.outputOriginY)
+        }
+    }
+
+    Timer {
+        id: hoverDelay
+        interval: 400
+        onTriggered: root.presentHover()
+    }
+
+    Timer {
+        id: previewDismissDelay
+        interval: 220
+        onTriggered: {
+            if (root.hoveredButton || root.previewHovered)
+                return
+            root.dismissHover()
+            DockController.setPointerInside(barHover.hovered)
+        }
+    }
+
+    Component.onDestruction: dismissHover()
 
     function scheduleRefresh() {
         Qt.callLater(root.updateInputRegion)
@@ -99,14 +222,32 @@ Item {
     Connections {
         target: DockController
         function onConfigChanged() { root.scheduleRefresh() }
-        function onModelChanged() { root.scheduleRefresh() }
-        function onRevealedChanged() { root.scheduleRefresh() }
+        function onModelChanged() {
+            root.scheduleRefresh()
+            Qt.callLater(root.reconcileWindowPreviewCache)
+        }
+        function onRevealedChanged() {
+            root.scheduleRefresh()
+            if (!DockController.revealed)
+                root.dismissHover()
+        }
         function onSurfacePlacementChanged() { root.scheduleRefresh() }
     }
 
     HoverHandler {
         id: barHover
-        onHoveredChanged: DockController.setPointerInside(hovered)
+        onHoveredChanged: DockController.setPointerInside(hovered || root.previewHovered)
+    }
+
+    BackdropEffectRegions {
+        anchors.fill: parent
+        enabled: shellMaterial.isFrosted
+
+        BackdropRegion {
+            item: bar
+            enabled: DockController.revealed
+            radius: 0
+        }
     }
 
     Rectangle {
@@ -138,6 +279,7 @@ Item {
             TaskbarButton {
                 id: startButton
                 objectName: "taskbarStartButton"
+                tooltipText: root.translated("shell.taskbar.start", "Start")
                 onClicked: DockController.requestLauncher()
 
                 Grid {
@@ -160,7 +302,10 @@ Item {
                 id: appRepeater
                 model: DockController.appModel
                 onCountChanged: root.scheduleRefresh()
+                onItemAdded: Qt.callLater(root.reconcileWindowPreviewCache)
                 onItemRemoved: function(index, item) {
+                    if (root.hoveredButton === item)
+                        root.hoveredButton = null
                     if (item && item.taskKey)
                         DockController.clearMinimizeAnchor(item.taskKey)
                     root.scheduleRefresh()
@@ -181,10 +326,12 @@ Item {
                     readonly property alias iconItem: appIcon
                     objectName: "taskbarApp-" + taskKey
                     selected: active
+                    tooltipText: displayName
                     onClicked: DockController.activateOrLaunchTask(taskKey)
                     onMiddleClicked: if (desktopFileName !== "")
                         DockController.launchNewWindow(desktopFileName)
                     onContextRequested: {
+                        root.dismissHover()
                         if (!root.contextMenuController)
                             return
                         const rect = root.outputRect(appButton)
@@ -276,6 +423,7 @@ Item {
     component TaskbarButton: Item {
         id: button
         property bool selected: false
+        property string tooltipText: ""
         readonly property bool hovered: hover.hovered
         readonly property bool pressed: tap.pressed
         signal clicked()
@@ -297,12 +445,17 @@ Item {
             }
         }
 
-        HoverHandler { id: hover }
+        HoverHandler {
+            id: hover
+            onHoveredChanged: root.setButtonHovered(button, hovered)
+        }
         TapHandler {
             id: tap
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: function(eventPoint, button_) {
+                if (button_ !== Qt.RightButton)
+                    root.dismissHover()
                 if (button_ === Qt.RightButton)
                     button.contextRequested()
                 else if (button_ === Qt.MiddleButton)

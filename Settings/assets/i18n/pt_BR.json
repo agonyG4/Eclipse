@@ -1849,5 +1849,6 @@
     "apps.settings.pages.appearance.dock.action.hide_advanced": "Ocultar opções avançadas",
     "apps.settings.pages.appearance.dock.text.appearance_advanced": "VISUAL",
     "apps.settings.pages.appearance.dock.text.motion": "MOVIMENTO",
-    "apps.settings.pages.appearance.dock.text.menu_bar_desktop": "BARRA DE MENUS E MESA"
+    "apps.settings.pages.appearance.dock.text.menu_bar_desktop": "BARRA DE MENUS E MESA",
+    "shell.taskbar.start": "Iniciar"
 }

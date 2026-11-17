@@ -1881,5 +1881,6 @@
     "apps.settings.pages.appearance.dock.action.hide_advanced": "Hide advanced options",
     "apps.settings.pages.appearance.dock.text.appearance_advanced": "LOOK",
     "apps.settings.pages.appearance.dock.text.motion": "MOTION",
-    "apps.settings.pages.appearance.dock.text.menu_bar_desktop": "MENU BAR & DESKTOP"
+    "apps.settings.pages.appearance.dock.text.menu_bar_desktop": "MENU BAR & DESKTOP",
+    "shell.taskbar.start": "Start"
 }

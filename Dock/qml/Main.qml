@@ -66,6 +66,9 @@ Window {
         sourceComponent: TaskbarPanel {
             objectName: "taskbarPanel"
             contextMenuController: ContextMenuController
+            dockTooltipSurface: tooltipSurface
+            dockWindowPreviewSurface: windowPreviewSurface
+            dockWindowPreviewService: window.windowPreviewService
             dockSurfaceGeometry: DockSurfaceGeometry
             inputRegionBridge: DockInputRegion
             outputKey: window.outputKey
@@ -92,7 +95,8 @@ Window {
         outputHeight: window.outputHeight
         outputOriginX: window.outputOriginX
         outputOriginY: window.outputOriginY
-        dockPanel: dockLoader.item
+        dockPanel: window.panel
+        minimumEntries: window.taskbarStyle ? 1 : 2
         previewService: window.windowPreviewService
         dockSurfaceGeometry: DockSurfaceGeometry
         inputRegionBridge: window.windowPreviewInputRegion

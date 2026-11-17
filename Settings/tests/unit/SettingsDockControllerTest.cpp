@@ -85,16 +85,16 @@ void SettingsDockControllerTest::readsDefaultsFromInjectedPath()
     SettingsDockController controller(configPath(directory));
 
     QCOMPARE(controller.iconSize(), 48);
-    QCOMPARE(controller.panelPadding(), 14);
-    QCOMPARE(controller.itemSpacing(), 10);
+    QCOMPARE(controller.panelPadding(), 4);
+    QCOMPARE(controller.itemSpacing(), 2);
     QCOMPARE(controller.hoverEffect(), QStringLiteral("magnification"));
-    QCOMPARE(controller.edgeMargin(), 12);
+    QCOMPARE(controller.edgeMargin(), 4);
     QCOMPARE(controller.position(), QStringLiteral("bottom"));
     QVERIFY(controller.floating());
-    QCOMPARE(controller.cornerRadius(), 23);
+    QCOMPARE(controller.cornerRadius(), 18);
     QCOMPARE(controller.autoHide(), QStringLiteral("never"));
-    QCOMPARE(controller.indicatorStyle(), QStringLiteral("line"));
-    QCOMPARE(controller.indicatorSize(), 3);
+    QCOMPARE(controller.indicatorStyle(), QStringLiteral("dot"));
+    QCOMPARE(controller.indicatorSize(), 4);
     QVERIFY(controller.animationsEnabled());
     QCOMPARE(controller.animationSpeed(), 1.0);
     QVERIFY(controller.lastError().isEmpty());
@@ -173,7 +173,7 @@ void SettingsDockControllerTest::typedSettersPersistCanonicalConfig()
     QCOMPARE(object.value(QStringLiteral("iconSize")).toInt(), 60);
     QCOMPARE(object.value(QStringLiteral("position")).toString(), QStringLiteral("left"));
     QCOMPARE(object.value(QStringLiteral("floating")).toBool(), false);
-    QCOMPARE(object.value(QStringLiteral("edgeMargin")).toInt(), 12);
+    QCOMPARE(object.value(QStringLiteral("edgeMargin")).toInt(), 4);
     QVERIFY(!object.contains(QStringLiteral("bottomMargin")));
     QCOMPARE(object.value(QStringLiteral("animationSpeed")).toDouble(), 2.5);
 }
@@ -212,7 +212,7 @@ void SettingsDockControllerTest::invalidValuesAreClampedOrRejected()
     controller.setHoverEffect(QStringLiteral("unsupported"));
 
     QCOMPARE(controller.iconSize(), 64);
-    QCOMPARE(controller.panelPadding(), 8);
+    QCOMPARE(controller.panelPadding(), 0);
     QCOMPARE(controller.magnificationScale(), 2.0);
     QCOMPARE(controller.animationSpeed(), 0.25);
     QCOMPARE(controller.position(), QStringLiteral("bottom"));

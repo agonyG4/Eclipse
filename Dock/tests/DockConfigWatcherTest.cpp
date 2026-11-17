@@ -56,9 +56,9 @@ void DockConfigWatcherTest::missingConfigUsesDefaults()
     DockConfigWatcher watcher(configPath(dir), componentsPath(dir));
     const DockConfig config = watcher.config();
     QCOMPARE(config.iconSize, 48);
-    QCOMPARE(config.bottomMargin, 12);
-    QCOMPARE(config.panelPadding, 14);
-    QCOMPARE(config.itemSpacing, 10);
+    QCOMPARE(config.bottomMargin, 4);
+    QCOMPARE(config.panelPadding, 4);
+    QCOMPARE(config.itemSpacing, 2);
     QCOMPARE(config.hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(config.magnificationScale, 1.6);
     QCOMPARE(config.magnificationRadius, 2.5);
@@ -117,8 +117,8 @@ void DockConfigWatcherTest::invalidFieldsFallbackIndependently()
     });
     DockConfigWatcher watcher(configPath(dir), componentsPath(dir));
     QCOMPARE(watcher.config().iconSize, 60);
-    QCOMPARE(watcher.config().bottomMargin, 12);
-    QCOMPARE(watcher.config().panelPadding, 14);
+    QCOMPARE(watcher.config().bottomMargin, 4);
+    QCOMPARE(watcher.config().panelPadding, 4);
     QCOMPARE(watcher.config().hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(watcher.config().magnificationScale, 1.6);
     QCOMPARE(watcher.config().magnificationRadius, 2.5);
@@ -157,7 +157,7 @@ void DockConfigWatcherTest::valuesAreClamped()
         {QStringLiteral("iconSize"), 1000},
         {QStringLiteral("bottomMargin"), -8},
         {QStringLiteral("panelPadding"), 1000},
-        {QStringLiteral("itemSpacing"), 0},
+        {QStringLiteral("itemSpacing"), -3},
         {QStringLiteral("magnificationScale"), 10.0},
         {QStringLiteral("magnificationRadius"), 0.0}
     });
@@ -165,7 +165,7 @@ void DockConfigWatcherTest::valuesAreClamped()
     QCOMPARE(watcher.config().iconSize, 64);
     QCOMPARE(watcher.config().bottomMargin, 0);
     QCOMPARE(watcher.config().panelPadding, 32);
-    QCOMPARE(watcher.config().itemSpacing, 4);
+    QCOMPARE(watcher.config().itemSpacing, 0);
     QCOMPARE(watcher.config().magnificationScale, 2.0);
     QCOMPARE(watcher.config().magnificationRadius, 1.0);
 }

@@ -199,7 +199,7 @@ Item {
                     showValueLabel: true
                     showValueTooltip: false
                     objectName: "itemSpacingSlider"
-                    from: 4
+                    from: 0
                     to: 24
                     stepSize: 1
                     modelValueEnabled: true
@@ -222,7 +222,7 @@ Item {
                     showValueLabel: true
                     showValueTooltip: false
                     objectName: "panelPaddingSlider"
-                    from: 8
+                    from: 0
                     to: 32
                     stepSize: 1
                     modelValueEnabled: true

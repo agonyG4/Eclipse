@@ -552,13 +552,19 @@ Item {
                : (root.dockPanel && root.dockPanel.vertical
                   ? (root.active ? 18 : 8) : DockController.indicatorSize)
         radius: DockController.indicatorStyle === "dot" ? width / 2 : Math.min(width, height) / 2
-        color: systemPalette.highlight
+        // The dot is macOS's: a neutral grey that reads on the glass in both
+        // appearances, the same for active and background apps. The line
+        // keeps the accent colour.
+        color: DockController.indicatorStyle === "dot"
+            ? (root.dockPanel && root.dockPanel.lightMaterial ? Qt.rgba(0, 0, 0, 0.55)
+                                                            : Qt.rgba(1, 1, 1, 0.6))
+            : systemPalette.highlight
         // Fades and grows in when an app starts, stretches when it becomes
         // active, and shrinks away when it quits, instead of toggling.
         readonly property bool shown: root.runtimeKnown && root.running
             && DockController.indicatorStyle !== "none"
         visible: opacity > 0
-        opacity: shown ? (root.active || DockController.indicatorStyle !== "dot" ? 1 : 0.85) : 0
+        opacity: shown ? 1 : 0
         scale: shown ? 1 : 0.2
         readonly property int indicatorDuration: root.dockPanel ? root.dockPanel.animationDuration(220) : 220
         Behavior on opacity { NumberAnimation { duration: runningIndicator.indicatorDuration; easing.type: Easing.OutCubic } }

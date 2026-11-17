@@ -48,7 +48,7 @@ Item {
     //   pinned apps | unpinned running apps | divider | minimized tiles, Trash
     // The two groups are separated by groupGap with a hairline divider centred
     // in it. The pinned/unpinned divider only exists while both groups do.
-    readonly property real groupGap: 20
+    readonly property real groupGap: 12
     readonly property int pinnedRowCount: DockController.appModel.pinnedRowCount
     readonly property int unpinnedSeparatorIndex: DockController.separateUnpinnedApps
         && pinnedRowCount > 0 && pinnedRowCount < appRepeater.count ? pinnedRowCount : -1
@@ -516,8 +516,8 @@ Item {
             id: pinnedDivider
             objectName: "pinnedAppsDivider"
             color: shellMaterial.separator
-            width: root.vertical ? Math.round(DockController.iconSize * 0.75) : 1
-            height: root.vertical ? 1 : Math.round(DockController.iconSize * 0.75)
+            width: root.vertical ? Math.round(DockController.iconSize * 0.84) : 1
+            height: root.vertical ? 1 : Math.round(DockController.iconSize * 0.84)
             property real visualOffset: 0
             transform: Translate {
                 x: root.vertical ? 0 : pinnedDivider.visualOffset
@@ -543,8 +543,8 @@ Item {
             id: minimizedDivider
             objectName: "minimizedWindowDivider"
             color: shellMaterial.separator
-            width: root.vertical ? Math.round(DockController.iconSize * 0.75) : 1
-            height: root.vertical ? 1 : Math.round(DockController.iconSize * 0.75)
+            width: root.vertical ? Math.round(DockController.iconSize * 0.84) : 1
+            height: root.vertical ? 1 : Math.round(DockController.iconSize * 0.84)
             property real visualOffset: 0
             transform: Translate {
                 x: root.vertical ? 0 : minimizedDivider.visualOffset

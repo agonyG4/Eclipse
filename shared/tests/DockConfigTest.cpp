@@ -53,19 +53,19 @@ void DockConfigTest::defaultsMatchThePersonalizationContract()
 {
     const DockConfig config = DockConfig::defaults();
     QCOMPARE(config.iconSize, 48);
-    QCOMPARE(config.panelPadding, 14);
-    QCOMPARE(config.itemSpacing, 10);
+    QCOMPARE(config.panelPadding, 4);
+    QCOMPARE(config.itemSpacing, 2);
     QCOMPARE(config.hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(config.magnificationScale, 1.6);
     QCOMPARE(config.magnificationRadius, 2.5);
-    QCOMPARE(config.edgeMargin, 12);
+    QCOMPARE(config.edgeMargin, 4);
     QCOMPARE(config.position, QStringLiteral("bottom"));
     QVERIFY(config.floating);
-    QCOMPARE(config.cornerRadius, 23);
+    QCOMPARE(config.cornerRadius, 18);
     QCOMPARE(config.autoHide, QStringLiteral("never"));
-    QCOMPARE(config.indicatorStyle, QStringLiteral("line"));
-    QCOMPARE(config.indicatorSize, 3);
-    QCOMPARE(config.hoverIndicator, QStringLiteral("plate"));
+    QCOMPARE(config.indicatorStyle, QStringLiteral("dot"));
+    QCOMPARE(config.indicatorSize, 4);
+    QCOMPARE(config.hoverIndicator, QStringLiteral("none"));
     QCOMPARE(config.hoverIndicatorStrength, 12);
     QCOMPARE(config.pressEffect, QStringLiteral("darken"));
     QCOMPARE(config.pressEffectStrength, 30);
@@ -134,8 +134,8 @@ void DockConfigTest::invalidEnumsFallbackIndependently()
     QCOMPARE(config.hoverEffect, QStringLiteral("magnification"));
     QCOMPARE(config.position, QStringLiteral("bottom"));
     QCOMPARE(config.autoHide, QStringLiteral("never"));
-    QCOMPARE(config.indicatorStyle, QStringLiteral("line"));
-    QCOMPARE(config.hoverIndicator, QStringLiteral("plate"));
+    QCOMPARE(config.indicatorStyle, QStringLiteral("dot"));
+    QCOMPARE(config.hoverIndicator, QStringLiteral("none"));
     QCOMPARE(config.pressEffect, QStringLiteral("darken"));
     QCOMPARE(errors.size(), 6);
 }

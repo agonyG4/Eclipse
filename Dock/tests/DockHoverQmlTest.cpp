@@ -2415,6 +2415,7 @@ void DockHoverQmlTest::iconFeedbackFollowsHoverAndPressOptions()
     DockController controller;
     const QStringList pins{QStringLiteral("one.desktop"), QStringLiteral("two.desktop")};
     DockConfig config = configFor(QStringLiteral("none"), pins);
+    config.hoverIndicator = QStringLiteral("plate");
     controller.applyConfig(config);
 
     QQmlEngine engine;

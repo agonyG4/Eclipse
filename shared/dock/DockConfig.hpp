@@ -7,20 +7,20 @@
 struct DockConfig {
     int iconSize = 48;
     // Deprecated source compatibility field. New code uses edgeMargin.
-    int bottomMargin = 12;
-    int panelPadding = 14;
-    int itemSpacing = 10;
+    int bottomMargin = 4;
+    int panelPadding = 4;
+    int itemSpacing = 2;
     QString hoverEffect = QStringLiteral("magnification");
     double magnificationScale = 1.6;
     double magnificationRadius = 2.5;
-    int edgeMargin = 12;
+    int edgeMargin = 4;
     QString position = QStringLiteral("bottom");
     bool floating = true;
-    int cornerRadius = 23;
+    int cornerRadius = 18;
     QString autoHide = QStringLiteral("never");
-    QString indicatorStyle = QStringLiteral("line");
-    int indicatorSize = 3;
-    QString hoverIndicator = QStringLiteral("plate");
+    QString indicatorStyle = QStringLiteral("dot");
+    int indicatorSize = 4;
+    QString hoverIndicator = QStringLiteral("none");
     int hoverIndicatorStrength = 12;
     QString pressEffect = QStringLiteral("darken");
     int pressEffectStrength = 30;

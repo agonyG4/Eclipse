@@ -125,9 +125,9 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
     result.iconSize = integerField(object, QStringLiteral("iconSize"), result.iconSize,
                                    32, 64, diagnostics);
     result.panelPadding = integerField(object, QStringLiteral("panelPadding"),
-                                       result.panelPadding, 8, 32, diagnostics);
+                                       result.panelPadding, 0, 32, diagnostics);
     result.itemSpacing = integerField(object, QStringLiteral("itemSpacing"),
-                                      result.itemSpacing, 4, 24, diagnostics);
+                                      result.itemSpacing, 0, 24, diagnostics);
     result.minimizedThumbnailsEnabled = booleanField(object, QStringLiteral("minimizedThumbnailsEnabled"),
         result.minimizedThumbnailsEnabled, diagnostics);
     result.windowPreviewsEnabled = booleanField(object, QStringLiteral("windowPreviewsEnabled"),
@@ -263,10 +263,10 @@ bool validateConfig(const DockConfig &config, QString *errorOut)
     };
     if (config.iconSize < 32 || config.iconSize > 64)
         return fail(QStringLiteral("iconSize is outside 32..64"));
-    if (config.panelPadding < 8 || config.panelPadding > 32)
-        return fail(QStringLiteral("panelPadding is outside 8..32"));
-    if (config.itemSpacing < 4 || config.itemSpacing > 24)
-        return fail(QStringLiteral("itemSpacing is outside 4..24"));
+    if (config.panelPadding < 0 || config.panelPadding > 32)
+        return fail(QStringLiteral("panelPadding is outside 0..32"));
+    if (config.itemSpacing < 0 || config.itemSpacing > 24)
+        return fail(QStringLiteral("itemSpacing is outside 0..24"));
     if (!stringIn(config.hoverEffect, {QLatin1StringView("none"), QLatin1StringView("lift"),
                                        QLatin1StringView("magnification")}))
         return fail(QStringLiteral("hoverEffect is unsupported"));

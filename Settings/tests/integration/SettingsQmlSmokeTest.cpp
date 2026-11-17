@@ -2491,7 +2491,7 @@ void SettingsQmlSmokeTest::loadsDockRouteFromHubOffscreen()
     QVERIFY(customizationRow != nullptr);
     QVERIFY(customizationRow->property("selected").toBool());
     QVERIFY(findVisualItem(sidebar, QStringLiteral("settingsSidebarRow-dock")) == nullptr);
-    QVERIFY(page->findChild<QObject *>(QStringLiteral("dockPreview")) != nullptr);
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("dockStyleCard")) != nullptr);
     const struct ToggleExpectation {
         const char *objectName;
         const char *propertyName;

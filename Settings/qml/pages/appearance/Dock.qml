@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Astrea.Shared as Shared
 import Astrea.System
 import "../../components" as Components
 import "../../components/controls" as Controls
@@ -30,6 +31,9 @@ Item {
 
     TopbarPreferences { id: topbarPreferences }
     readonly property bool magnificationSelected: controller.hoverEffect === "magnification"
+    readonly property bool taskbarSelected: controller.style === "taskbar"
+    readonly property var wallpaperController: SettingsController.wallpaper
+    property bool showAdvanced: false
     readonly property var positionOptions: [
         I18n.tr("apps.settings.pages.appearance.dock.option.bottom", "Bottom"),
         I18n.tr("apps.settings.pages.appearance.dock.option.left", "Left"),
@@ -71,6 +75,201 @@ Item {
         return compactNumber(value, 2) + "×"
     }
 
+    component StyleCard: FocusScope {
+        id: styleCard
+
+        property string styleId: "dock"
+        property string label: ""
+        property string description: ""
+        readonly property bool selected: root.controller.style === styleId
+        readonly property bool hovered: styleMouse.containsMouse
+        readonly property bool taskbarShape: styleId === "taskbar"
+
+        activeFocusOnTab: true
+        implicitHeight: 176
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Accessible.role: Accessible.Button
+        Accessible.name: label
+
+        function activate() {
+            styleCard.forceActiveFocus()
+            root.controller.setStyle(styleCard.styleId)
+            root.controller.flush()
+        }
+
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                styleCard.activate()
+                event.accepted = true
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Components.Theme.cardRadius
+            color: styleCard.selected
+                ? Qt.rgba(Components.Theme.accent.r, Components.Theme.accent.g,
+                          Components.Theme.accent.b, 0.06)
+                : styleCard.hovered
+                    ? (Components.Theme.isLight ? Qt.rgba(0, 0, 0, 0.035) : Qt.rgba(1, 1, 1, 0.055))
+                    : "transparent"
+            border.width: styleCard.selected || styleCard.activeFocus ? 2 : 1
+            border.color: styleCard.selected || styleCard.activeFocus
+                ? Components.Theme.accent : Components.Theme.cardBorder
+            scale: styleMouse.pressed ? 0.985 : 1.0
+            Behavior on border.color {
+                ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic }
+            }
+            Behavior on scale {
+                NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic }
+            }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 6
+
+            // A miniature desktop on the current wallpaper.
+            Rectangle {
+                id: miniDesktop
+                Layout.fillWidth: true
+                Layout.preferredHeight: 104
+                radius: Components.Theme.cardRadius - 4
+                color: Components.Theme.isLight ? "#d9dde4" : "#2a2d33"
+                clip: true
+
+                Image {
+                    anchors.fill: parent
+                    source: root.wallpaperController ? root.wallpaperController.effectivePreviewUrl : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    sourceSize.width: 360
+                    smooth: true
+                }
+
+                // Floating Dock.
+                Rectangle {
+                    visible: !styleCard.taskbarShape
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 7
+                    width: dockIcons.implicitWidth + 12
+                    height: 22
+                    radius: 8
+                    color: Components.Theme.isLight ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(0.12, 0.12, 0.14, 0.62)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.22)
+
+                    Row {
+                        id: dockIcons
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Repeater {
+                            model: 6
+                            Rectangle {
+                                required property int index
+                                width: index === 2 ? 17 : 14
+                                height: width
+                                anchors.bottom: parent.bottom
+                                radius: 4
+                                color: index === 2 ? Components.Theme.accent : Qt.rgba(1, 1, 1, 0.78)
+                            }
+                        }
+                    }
+                }
+
+                // Taskbar.
+                Rectangle {
+                    visible: styleCard.taskbarShape
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 18
+                    color: Components.Theme.isLight ? Qt.rgba(0.95, 0.95, 0.96, 0.82) : Qt.rgba(0.11, 0.11, 0.12, 0.82)
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Grid {
+                            anchors.verticalCenter: parent.verticalCenter
+                            columns: 3
+                            spacing: 1
+                            Repeater {
+                                model: 9
+                                Rectangle { width: 2.5; height: 2.5; radius: 1.25; color: Components.Theme.accent }
+                            }
+                        }
+                        Repeater {
+                            model: 5
+                            Item {
+                                required property int index
+                                width: 11
+                                height: 14
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 9
+                                    height: 9
+                                    radius: 2
+                                    color: Components.Theme.isLight ? Qt.rgba(0, 0, 0, 0.55) : Qt.rgba(1, 1, 1, 0.78)
+                                }
+                                Rectangle {
+                                    visible: index < 3
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    width: index === 1 ? 6 : 3
+                                    height: 1.5
+                                    radius: 1
+                                    color: index === 1 ? Components.Theme.accent : Components.Theme.textSecondary
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "12:00"
+                        font.pixelSize: 7
+                        color: Components.Theme.isLight ? "#222" : "#eee"
+                    }
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: styleCard.label
+                color: Components.Theme.textPrimary
+                font.family: Components.Theme.fontFamily
+                font.pixelSize: Components.Theme.fontSizeSmall
+                font.weight: styleCard.selected ? Components.Theme.fontWeightDemiBold
+                                                : Components.Theme.fontWeightMedium
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: styleCard.description
+                color: Components.Theme.textSecondary
+                font.family: Components.Theme.fontFamily
+                font.pixelSize: Components.Theme.fontSizeSmall - 1
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+            }
+        }
+
+        MouseArea {
+            id: styleMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: styleCard.activate()
+        }
+    }
+
     Form.ScrollPage {
         id: scrollPage
         objectName: "dockScrollPage"
@@ -80,91 +279,50 @@ Item {
 
         Form.PageHeader {
             title: I18n.tr("settings.nav.dock", "Dock")
-            subtitle: I18n.tr("apps.settings.pages.appearance.dock.subtitle", "Size, position and behavior of the Dock.")
+            subtitle: I18n.tr("apps.settings.pages.appearance.dock.subtitle_style", "Choose a Dock or a taskbar, then make it yours.")
         }
 
         Form.SectionHeader {
-            text: I18n.tr("apps.settings.pages.appearance.dock.text.preview", "PREVIEW")
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.style", "STYLE")
             Layout.bottomMargin: 12
         }
 
         Form.FormCard {
-            objectName: "dockPreview"
+            objectName: "dockStyleCard"
             Layout.bottomMargin: 24
-            clip: true
+            margins: 8
 
-            Item {
-                id: previewStage
+            GridLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 128
+                columns: 2
+                columnSpacing: 10
 
-                Rectangle {
-                    id: previewDock
-                    readonly property bool vertical: root.controller.position !== "bottom"
-                    readonly property real iconExtent: Math.min(34, root.controller.iconSize * 0.58)
-                    readonly property real contentExtent: iconExtent * 5 + root.controller.itemSpacing * 4
-                        + root.controller.panelPadding * 2
-                    readonly property real crossExtent: iconExtent + root.controller.panelPadding * 2
-                    readonly property real inset: Components.Theme.spacingXLarge
-                    width: vertical ? crossExtent : Math.min(parent.width - inset * 2, contentExtent)
-                    height: vertical ? Math.min(parent.height - inset, contentExtent) : crossExtent
-                    x: vertical && root.controller.position === "right"
-                       ? parent.width - width - inset
-                       : vertical ? inset : (parent.width - width) / 2
-                    y: vertical ? (parent.height - height) / 2 : parent.height - height - inset
-                    radius: Math.min(root.controller.cornerRadius, Math.min(width, height) / 2)
-                    color: Components.Theme.windowBackground
-                    border.width: 1
-                    border.color: Components.Theme.cardBorder
+                StyleCard {
+                    objectName: "dockStyleOption-dock"
+                    styleId: "dock"
+                    label: I18n.tr("apps.settings.pages.appearance.dock.option.style_dock", "Dock")
+                    description: I18n.tr("apps.settings.pages.appearance.dock.option.style_dock_hint", "Floating, with magnification")
+                }
 
-                    Repeater {
-                        model: 5
-
-                        Rectangle {
-                            readonly property real extent: previewDock.iconExtent
-                            width: extent
-                            height: extent
-                            radius: extent * 0.24
-                            x: previewDock.vertical ? (previewDock.width - width) / 2
-                                                      : root.controller.panelPadding + index * (width + root.controller.itemSpacing)
-                            y: previewDock.vertical ? root.controller.panelPadding + index * (height + root.controller.itemSpacing)
-                                                      : (previewDock.height - height) / 2
-                            color: index === 2 ? Components.Theme.accent : Components.Theme.textSecondary
-                            opacity: index === 2 ? 0.95 : 0.52
-                            scale: root.magnificationSelected && index === 2 ? 1.12 : 1.0
-                            Behavior on scale {
-                                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
-                            }
-
-                            Rectangle {
-                                visible: root.controller.indicatorStyle !== "none" && index === 2
-                                width: root.controller.indicatorStyle === "dot"
-                                       ? root.controller.indicatorSize
-                                       : (previewDock.vertical ? root.controller.indicatorSize : Math.min(18, width * 0.7))
-                                height: root.controller.indicatorStyle === "dot"
-                                        ? root.controller.indicatorSize
-                                        : (previewDock.vertical ? Math.min(18, height * 0.7) : root.controller.indicatorSize)
-                                radius: root.controller.indicatorStyle === "dot" ? width / 2 : height / 2
-                                anchors.horizontalCenter: previewDock.vertical ? undefined : parent.horizontalCenter
-                                anchors.verticalCenter: previewDock.vertical ? parent.verticalCenter : undefined
-                                anchors.bottom: previewDock.vertical ? undefined : parent.bottom
-                                anchors.left: previewDock.vertical && root.controller.position === "left" ? parent.left : undefined
-                                anchors.right: previewDock.vertical && root.controller.position === "right" ? parent.right : undefined
-                                color: Components.Theme.accent
-                            }
-                        }
-                    }
+                StyleCard {
+                    objectName: "dockStyleOption-taskbar"
+                    styleId: "taskbar"
+                    label: I18n.tr("apps.settings.pages.appearance.dock.option.style_taskbar", "Taskbar")
+                    description: I18n.tr("apps.settings.pages.appearance.dock.option.style_taskbar_hint", "Full-width bar with Start and clock")
                 }
             }
         }
 
         Form.SectionHeader {
-            text: I18n.tr("apps.settings.pages.appearance.dock.text.layout", "LAYOUT")
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.essentials", "ESSENTIALS")
             Layout.bottomMargin: 12
+            visible: !root.taskbarSelected
         }
 
         Form.FormCard {
+            objectName: "dockEssentialsCard"
             Layout.bottomMargin: 24
+            visible: !root.taskbarSelected
 
             Form.SettingRow {
                 objectName: "iconSizeRow"
@@ -188,6 +346,207 @@ Item {
                     onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.hover_effect", "Hover effect")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.hover_effect", "Choose how icons respond to pointer movement")
+
+                Controls.SelectButton {
+                    width: 180
+                    label: root.hoverOptions[root.indexOf(["none", "lift", "magnification"], root.controller.hoverEffect)]
+                    options: root.hoverOptions
+                    selectedIndex: root.indexOf(["none", "lift", "magnification"], root.controller.hoverEffect)
+                    onSelected: index => root.controller.setHoverEffect(["none", "lift", "magnification"][index])
+                }
+            }
+            Form.SettingRow {
+                objectName: "magnificationScaleRow"
+                visible: root.magnificationSelected
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.magnification_strength", "Magnification strength")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.magnification_strength", "Set how large hovered icons become")
+
+                Controls.Slider {
+                    showEndpointGlyphs: false
+                    showValueLabel: true
+                    showValueTooltip: false
+                    objectName: "magnificationScaleSlider"
+                    enabled: root.magnificationSelected
+                    from: 1.0
+                    to: 2.0
+                    stepSize: 0.05
+                    modelValueEnabled: true
+                    modelValue: root.controller.magnificationScale
+                    detentEnabled: true
+                    detentValue: root.controller.defaultMagnificationScale
+                    valueText: root.scaleUnit(displayedValue)
+                    onValueEdited: editedValue => root.controller.setMagnificationScale(editedValue)
+                    onPressedChanged: if (!pressed) root.controller.flush()
+                }
+            }
+            Form.SettingRow {
+                visible: !root.taskbarSelected
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.position", "Position")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.position", "Choose which screen edge owns the Dock")
+
+                Controls.SelectButton {
+                    width: 180
+                    label: root.positionOptions[root.indexOf(["bottom", "left", "right"], root.controller.position)]
+                    options: root.positionOptions
+                    selectedIndex: root.indexOf(["bottom", "left", "right"], root.controller.position)
+                    onSelected: index => root.controller.setPosition(["bottom", "left", "right"][index])
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.auto_hide", "Auto-hide")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.auto_hide", "Choose when the Dock collapses while staying edge-revealable")
+                isLast: true
+
+                Controls.SelectButton {
+                    width: 180
+                    label: root.autoHideOptions[root.indexOf(["never", "intelligent", "always"], root.controller.autoHide)]
+                    options: root.autoHideOptions
+                    selectedIndex: root.indexOf(["never", "intelligent", "always"], root.controller.autoHide)
+                    onSelected: index => root.controller.setAutoHide(["never", "intelligent", "always"][index])
+                }
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.taskbar", "TASKBAR")
+            Layout.bottomMargin: 12
+            visible: root.taskbarSelected
+        }
+
+        Form.FormCard {
+            objectName: "taskbarEssentialsCard"
+            visible: root.taskbarSelected
+            Layout.bottomMargin: 24
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.auto_hide", "Auto-hide")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_auto_hide", "Choose when the taskbar slides off the screen edge")
+                isLast: true
+
+                Controls.SelectButton {
+                    width: 180
+                    label: root.autoHideOptions[root.indexOf(["never", "intelligent", "always"], root.controller.autoHide)]
+                    options: root.autoHideOptions
+                    selectedIndex: root.indexOf(["never", "intelligent", "always"], root.controller.autoHide)
+                    onSelected: index => root.controller.setAutoHide(["never", "intelligent", "always"][index])
+                }
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.windows", "WINDOWS")
+            Layout.bottomMargin: 12
+            visible: !root.taskbarSelected
+        }
+
+        Form.FormCard {
+            objectName: "dockWindowsCard"
+            Layout.bottomMargin: 24
+            visible: !root.taskbarSelected
+
+            Form.SettingRow {
+                visible: !root.taskbarSelected
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.minimize_to_application", "Minimize windows into application icon")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.minimize_to_application", "Windows minimize into their app icon instead of a thumbnail at the end of the Dock")
+
+                Controls.ToggleSwitch {
+                    objectName: "minimizeToApplicationToggle"
+                    checked: root.controller.minimizeToApplication
+                    onToggled: targetChecked => { root.controller.setMinimizeToApplication(targetChecked); root.controller.flush() }
+                }
+            }
+            Form.SettingRow {
+                visible: !root.taskbarSelected
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.window_previews", "Window previews on hover")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.window_previews", "Show all windows when hovering over an app with multiple windows")
+
+                Controls.ToggleSwitch {
+                    objectName: "windowPreviewsToggle"
+                    checked: root.controller.windowPreviewsEnabled
+                    onToggled: targetChecked => { root.controller.setWindowPreviewsEnabled(targetChecked); root.controller.flush() }
+                }
+            }
+            Form.SettingRow {
+                visible: !root.taskbarSelected
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.separate_unpinned_apps", "Separate pinned and recent apps")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.separate_unpinned_apps", "Show a divider between pinned apps and other running apps")
+
+                Controls.ToggleSwitch {
+                    objectName: "separateUnpinnedAppsToggle"
+                    checked: root.controller.separateUnpinnedApps
+                    onToggled: targetChecked => { root.controller.setSeparateUnpinnedApps(targetChecked); root.controller.flush() }
+                }
+            }
+            Form.SettingRow {
+                visible: !root.taskbarSelected
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.show_trash", "Show Trash in the Dock")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.show_trash", "Show the Trash at the end of the Dock")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "showTrashToggle"
+                    checked: root.controller.showTrash
+                    onToggled: targetChecked => { root.controller.setShowTrash(targetChecked); root.controller.flush() }
+                }
+            }
+        }
+
+        Item {
+            objectName: "dockAdvancedToggle"
+            visible: !root.taskbarSelected
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+            Layout.bottomMargin: root.showAdvanced ? 12 : 24
+
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "\u203A"
+                    rotation: root.showAdvanced ? 90 : 0
+                    color: Components.Theme.accent
+                    font.pixelSize: 18
+                    Behavior on rotation {
+                        NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic }
+                    }
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.showAdvanced
+                        ? I18n.tr("apps.settings.pages.appearance.dock.action.hide_advanced", "Hide advanced options")
+                        : I18n.tr("apps.settings.pages.appearance.dock.action.show_advanced", "Show advanced options")
+                    color: Components.Theme.accent
+                    font.family: Components.Theme.fontFamily
+                    font.pixelSize: Components.Theme.fontSizeSmall
+                    font.weight: Components.Theme.fontWeightMedium
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.showAdvanced = !root.showAdvanced
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.appearance_advanced", "LOOK")
+            Layout.bottomMargin: 12
+            visible: !root.taskbarSelected && root.showAdvanced
+        }
+
+        Form.FormCard {
+            objectName: "dockLookCard"
+            Layout.bottomMargin: 24
+            visible: !root.taskbarSelected && root.showAdvanced
 
             Form.SettingRow {
                 objectName: "itemSpacingRow"
@@ -211,7 +570,6 @@ Item {
                     onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
-
             Form.SettingRow {
                 objectName: "panelPaddingRow"
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.panel_padding", "Panel padding")
@@ -234,20 +592,6 @@ Item {
                     onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.position", "Position")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.position", "Choose which screen edge owns the Dock")
-
-                Controls.SelectButton {
-                    width: 180
-                    label: root.positionOptions[root.indexOf(["bottom", "left", "right"], root.controller.position)]
-                    options: root.positionOptions
-                    selectedIndex: root.indexOf(["bottom", "left", "right"], root.controller.position)
-                    onSelected: index => root.controller.setPosition(["bottom", "left", "right"][index])
-                }
-            }
-
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.floating", "Floating Dock")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.floating", "Keep the configured edge distance when the Dock is floating")
@@ -257,9 +601,9 @@ Item {
                     onToggled: targetChecked => { root.controller.setFloating(targetChecked); root.controller.flush() }
                 }
             }
-
             Form.SettingRow {
                 objectName: "edgeMarginRow"
+                visible: root.controller.floating
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.edge_margin", "Distance from screen edge")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.edge_margin", "Preserved while Floating Dock is disabled")
 
@@ -280,7 +624,6 @@ Item {
                     onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
-
             Form.SettingRow {
                 objectName: "cornerRadiusRow"
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.corner_radius", "Corner radius")
@@ -303,110 +646,9 @@ Item {
                     onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
-        }
-
-        Form.SectionHeader {
-            text: I18n.tr("apps.settings.pages.appearance.dock.text.behavior", "BEHAVIOR")
-            Layout.bottomMargin: 12
-        }
-
-        Form.FormCard {
-            Layout.bottomMargin: 24
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.minimized_thumbnails", "Show minimized windows")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.minimized_thumbnails", "Show minimized windows as thumbnails at the end of the Dock")
-
-                Controls.ToggleSwitch {
-                    objectName: "minimizedThumbnailsToggle"
-                    checked: root.controller.minimizedThumbnailsEnabled
-                    onToggled: targetChecked => { root.controller.setMinimizedThumbnailsEnabled(targetChecked); root.controller.flush() }
-                }
-            }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.minimize_to_application", "Minimize windows into application icon")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.minimize_to_application", "Windows minimize into their app icon instead of a thumbnail at the end of the Dock")
-
-                Controls.ToggleSwitch {
-                    objectName: "minimizeToApplicationToggle"
-                    checked: root.controller.minimizeToApplication
-                    onToggled: targetChecked => { root.controller.setMinimizeToApplication(targetChecked); root.controller.flush() }
-                }
-            }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.separate_unpinned_apps", "Separate pinned and recent apps")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.separate_unpinned_apps", "Show a divider between pinned apps and other running apps")
-
-                Controls.ToggleSwitch {
-                    objectName: "separateUnpinnedAppsToggle"
-                    checked: root.controller.separateUnpinnedApps
-                    onToggled: targetChecked => { root.controller.setSeparateUnpinnedApps(targetChecked); root.controller.flush() }
-                }
-            }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.show_trash", "Show Trash in the Dock")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.show_trash", "Show the Trash at the end of the Dock")
-
-                Controls.ToggleSwitch {
-                    objectName: "showTrashToggle"
-                    checked: root.controller.showTrash
-                    onToggled: targetChecked => { root.controller.setShowTrash(targetChecked); root.controller.flush() }
-                }
-            }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.window_previews", "Window previews on hover")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.window_previews", "Show all windows when hovering over an app with multiple windows")
-
-                Controls.ToggleSwitch {
-                    objectName: "windowPreviewsToggle"
-                    checked: root.controller.windowPreviewsEnabled
-                    onToggled: targetChecked => { root.controller.setWindowPreviewsEnabled(targetChecked); root.controller.flush() }
-                }
-            }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.hover_effect", "Hover effect")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.hover_effect", "Choose how icons respond to pointer movement")
-
-                Controls.SelectButton {
-                    width: 180
-                    label: root.hoverOptions[root.indexOf(["none", "lift", "magnification"], root.controller.hoverEffect)]
-                    options: root.hoverOptions
-                    selectedIndex: root.indexOf(["none", "lift", "magnification"], root.controller.hoverEffect)
-                    onSelected: index => root.controller.setHoverEffect(["none", "lift", "magnification"][index])
-                }
-            }
-
-            Form.SettingRow {
-                objectName: "magnificationScaleRow"
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.magnification_strength", "Magnification strength")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.magnification_strength", "Set how large hovered icons become")
-
-                Controls.Slider {
-                    showEndpointGlyphs: false
-                    showValueLabel: true
-                    showValueTooltip: false
-                    objectName: "magnificationScaleSlider"
-                    enabled: root.magnificationSelected
-                    from: 1.0
-                    to: 2.0
-                    stepSize: 0.05
-                    modelValueEnabled: true
-                    modelValue: root.controller.magnificationScale
-                    detentEnabled: true
-                    detentValue: root.controller.defaultMagnificationScale
-                    valueText: root.scaleUnit(displayedValue)
-                    onValueEdited: editedValue => root.controller.setMagnificationScale(editedValue)
-                    onPressedChanged: if (!pressed) root.controller.flush()
-                }
-            }
-
             Form.SettingRow {
                 objectName: "magnificationRadiusRow"
+                visible: root.magnificationSelected
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.magnification_radius", "Magnification radius")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.magnification_radius", "Set how far magnification reaches along the Dock")
 
@@ -428,63 +670,6 @@ Item {
                     onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.auto_hide", "Auto-hide")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.auto_hide", "Choose when the Dock collapses while staying edge-revealable")
-
-                Controls.SelectButton {
-                    width: 180
-                    label: root.autoHideOptions[root.indexOf(["never", "intelligent", "always"], root.controller.autoHide)]
-                    options: root.autoHideOptions
-                    selectedIndex: root.indexOf(["never", "intelligent", "always"], root.controller.autoHide)
-                    onSelected: index => root.controller.setAutoHide(["never", "intelligent", "always"][index])
-                }
-            }
-
-            Form.SettingRow {
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.animations", "Animations")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animations", "Animate Dock movement and hover transitions")
-
-                Controls.ToggleSwitch {
-                    checked: root.controller.animationsEnabled
-                    onToggled: targetChecked => { root.controller.setAnimationsEnabled(targetChecked); root.controller.flush() }
-                }
-            }
-
-            Form.SettingRow {
-                objectName: "animationSpeedRow"
-                label: I18n.tr("apps.settings.pages.appearance.dock.label.animation_speed", "Animation speed")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animation_speed", "Adjust how quickly Dock transitions complete")
-
-                Controls.Slider {
-                    showEndpointGlyphs: false
-                    showValueLabel: true
-                    showValueTooltip: false
-                    objectName: "animationSpeedSlider"
-                    enabled: root.controller.animationsEnabled
-                    from: 0.25
-                    to: 4.0
-                    stepSize: 0.05
-                    modelValueEnabled: true
-                    modelValue: root.controller.animationSpeed
-                    detentEnabled: true
-                    detentValue: root.controller.defaultAnimationSpeed
-                    valueText: root.scaleUnit(displayedValue)
-                    onValueEdited: editedValue => root.controller.setAnimationSpeed(editedValue)
-                    onPressedChanged: if (!pressed) root.controller.flush()
-                }
-            }
-        }
-
-        Form.SectionHeader {
-            text: I18n.tr("apps.settings.pages.appearance.dock.text.indicators", "INDICATORS")
-            Layout.bottomMargin: 12
-        }
-
-        Form.FormCard {
-            Layout.bottomMargin: 24
-
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.indicator_style", "Indicator style")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.indicator_style", "Show which running applications are active")
@@ -497,9 +682,9 @@ Item {
                     onSelected: index => root.controller.setIndicatorStyle(["line", "dot", "none"][index])
                 }
             }
-
             Form.SettingRow {
                 objectName: "indicatorSizeRow"
+                visible: root.controller.indicatorStyle !== "none"
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.indicator_size", "Indicator size")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.indicator_size", "Set line thickness or dot diameter")
                 isLast: true
@@ -527,11 +712,13 @@ Item {
         Form.SectionHeader {
             text: I18n.tr("apps.settings.pages.appearance.dock.text.icon_feedback", "ICON FEEDBACK")
             Layout.bottomMargin: 12
+            visible: !root.taskbarSelected && root.showAdvanced
         }
 
         Form.FormCard {
             objectName: "iconFeedbackCard"
             Layout.bottomMargin: 24
+            visible: !root.taskbarSelected && root.showAdvanced
 
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.hover_indicator", "Hover indicator")
@@ -546,8 +733,8 @@ Item {
                     onSelected: index => root.controller.setHoverIndicator(root.hoverIndicatorValues[index])
                 }
             }
-
             Form.SettingRow {
+                visible: root.controller.hoverIndicator !== "none"
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.hover_strength", "Hover strength")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.hover_strength", "Set how visible the plate is")
 
@@ -569,7 +756,6 @@ Item {
                     onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
-
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.press_effect", "Press effect")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.press_effect", "Choose what an icon does while you hold it")
@@ -583,8 +769,8 @@ Item {
                     onSelected: index => root.controller.setPressEffect(root.pressEffectValues[index])
                 }
             }
-
             Form.SettingRow {
+                visible: root.controller.pressEffect !== "none"
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.press_strength", "Press strength")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.press_strength", "Set how far the icon darkens or shrinks")
                 isLast: true
@@ -610,7 +796,64 @@ Item {
         }
 
         Form.SectionHeader {
-            text: I18n.tr("apps.settings.pages.appearance.dock.text.menu_bar", "MENU BAR")
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.motion", "MOTION")
+            Layout.bottomMargin: 12
+            visible: !root.taskbarSelected && root.showAdvanced
+        }
+
+        Form.FormCard {
+            objectName: "dockMotionCard"
+            Layout.bottomMargin: 24
+            visible: !root.taskbarSelected && root.showAdvanced
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.animations", "Animations")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animations", "Animate Dock movement and hover transitions")
+
+                Controls.ToggleSwitch {
+                    checked: root.controller.animationsEnabled
+                    onToggled: targetChecked => { root.controller.setAnimationsEnabled(targetChecked); root.controller.flush() }
+                }
+            }
+            Form.SettingRow {
+                objectName: "animationSpeedRow"
+                visible: root.controller.animationsEnabled
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.animation_speed", "Animation speed")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animation_speed", "Adjust how quickly Dock transitions complete")
+
+                Controls.Slider {
+                    showEndpointGlyphs: false
+                    showValueLabel: true
+                    showValueTooltip: false
+                    objectName: "animationSpeedSlider"
+                    enabled: root.controller.animationsEnabled
+                    from: 0.25
+                    to: 4.0
+                    stepSize: 0.05
+                    modelValueEnabled: true
+                    modelValue: root.controller.animationSpeed
+                    detentEnabled: true
+                    detentValue: root.controller.defaultAnimationSpeed
+                    valueText: root.scaleUnit(displayedValue)
+                    onValueEdited: editedValue => root.controller.setAnimationSpeed(editedValue)
+                    onPressedChanged: if (!pressed) root.controller.flush()
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.minimized_thumbnails", "Show minimized windows")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.minimized_thumbnails", "Show minimized windows as thumbnails at the end of the Dock")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "minimizedThumbnailsToggle"
+                    checked: root.controller.minimizedThumbnailsEnabled
+                    onToggled: targetChecked => { root.controller.setMinimizedThumbnailsEnabled(targetChecked); root.controller.flush() }
+                }
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.menu_bar_desktop", "MENU BAR & DESKTOP")
             Layout.bottomMargin: 12
         }
 
@@ -622,7 +865,6 @@ Item {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.popup_style", "Popover style")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.popup_style",
                                   "Float menus below the bar, or slide them out from under it")
-                isLast: true
 
                 Controls.SelectButton {
                     objectName: "popupStyleSelect"
@@ -633,17 +875,6 @@ Item {
                     onSelected: index => topbarPreferences.popupStyle = root.popupStyleValues[index]
                 }
             }
-        }
-
-        Form.SectionHeader {
-            text: I18n.tr("apps.settings.pages.appearance.dock.text.desktop", "DESKTOP")
-            Layout.bottomMargin: 12
-        }
-
-        Form.FormCard {
-            objectName: "desktopRevealCard"
-            Layout.bottomMargin: 24
-
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.click_wallpaper_reveal", "Click wallpaper to reveal desktop")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.click_wallpaper_reveal", "Clicking an empty spot of the wallpaper moves every window to the screen edges. Super+D always works.")

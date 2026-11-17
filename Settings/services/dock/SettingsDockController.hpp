@@ -8,6 +8,7 @@
 
 class SettingsDockController final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString style READ style WRITE setStyle NOTIFY styleChanged)
     Q_PROPERTY(int iconSize READ iconSize WRITE setIconSize NOTIFY iconSizeChanged)
     Q_PROPERTY(int panelPadding READ panelPadding WRITE setPanelPadding NOTIFY panelPaddingChanged)
     Q_PROPERTY(int itemSpacing READ itemSpacing WRITE setItemSpacing NOTIFY itemSpacingChanged)
@@ -76,6 +77,7 @@ public:
     bool minimizeToApplication() const { return m_config.minimizeToApplication; }
     bool separateUnpinnedApps() const { return m_config.separateUnpinnedApps; }
     bool showTrash() const { return m_config.showTrash; }
+    QString style() const { return m_config.style; }
     bool animationsEnabled() const { return m_config.animationsEnabled; }
     double animationSpeed() const { return m_config.animationSpeed; }
     QString lastError() const { return m_lastError; }
@@ -117,6 +119,7 @@ public slots:
     void setMinimizeToApplication(bool value);
     void setSeparateUnpinnedApps(bool value);
     void setShowTrash(bool value);
+    void setStyle(const QString &value);
     void setAnimationsEnabled(bool value);
     void setAnimationSpeed(double value);
     void refresh();
@@ -147,6 +150,7 @@ signals:
     void minimizeToApplicationChanged();
     void separateUnpinnedAppsChanged();
     void showTrashChanged();
+    void styleChanged();
     void animationsEnabledChanged();
     void animationSpeedChanged();
     void configChanged();

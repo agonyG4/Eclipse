@@ -422,6 +422,9 @@ bool AstreaShellApplication::initializeQml()
             this, &AstreaShellApplication::configureDockSurface);
     connect(m_runtime->dockController(), &DockController::reservationChanged,
             this, &AstreaShellApplication::updateDockExclusiveZone);
+    connect(m_runtime->dockController(), &DockController::launcherRequested, this, [this] {
+        m_runtime->spotlightController()->toggle();
+    });
     syncDockVisibility();
     return true;
 }

@@ -5,6 +5,8 @@
 #include <QStringList>
 
 struct DockConfig {
+    // "dock" (floating macOS-style Dock) or "taskbar" (full-width bar).
+    QString style = QStringLiteral("dock");
     int iconSize = 56;
     // Deprecated source compatibility field. New code uses edgeMargin.
     int bottomMargin = 6;
@@ -35,7 +37,8 @@ struct DockConfig {
 
     static DockConfig defaults();
 
-    int effectiveEdgeMargin() const { return floating ? edgeMargin : 0; }
+    bool taskbar() const { return style == QStringLiteral("taskbar"); }
+    int effectiveEdgeMargin() const { return !taskbar() && floating ? edgeMargin : 0; }
 };
 
 namespace DockConfigCodec {

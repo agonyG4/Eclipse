@@ -23,7 +23,8 @@ int clampedPointerCenter(qreal targetCenter, qreal cardOrigin, int edgeLength)
 DockSurfacePlacement DockSurfaceGeometry::placementFor(const DockConfig &config,
                                                        bool autoHideActive)
 {
-    const QString position = config.position == QStringLiteral("left")
+    const QString position = config.taskbar() ? QStringLiteral("bottom")
+        : config.position == QStringLiteral("left")
         ? QStringLiteral("left")
         : config.position == QStringLiteral("right") ? QStringLiteral("right")
                                                        : QStringLiteral("bottom");

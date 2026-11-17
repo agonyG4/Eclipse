@@ -20,6 +20,7 @@ bool sameConfig(const DockConfig &left, const DockConfig &right)
         && qFuzzyCompare(left.magnificationScale, right.magnificationScale)
         && qFuzzyCompare(left.magnificationRadius, right.magnificationRadius)
         && left.edgeMargin == right.edgeMargin
+        && left.style == right.style
         && left.position == right.position
         && left.floating == right.floating
         && left.cornerRadius == right.cornerRadius

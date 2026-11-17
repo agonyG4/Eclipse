@@ -1866,5 +1866,20 @@
     "settings.user_profile.save": "Save",
     "settings.user_profile.sign_in": "SIGN-IN",
     "settings.user_profile.standard_user": "Standard user · ",
-    "settings.compatibility.runner_unavailable": "(unavailable)"
+    "settings.compatibility.runner_unavailable": "(unavailable)",
+    "apps.settings.pages.appearance.dock.subtitle_style": "Choose a Dock or a taskbar, then make it yours.",
+    "apps.settings.pages.appearance.dock.text.style": "STYLE",
+    "apps.settings.pages.appearance.dock.option.style_dock": "Dock",
+    "apps.settings.pages.appearance.dock.option.style_dock_hint": "Floating, with magnification",
+    "apps.settings.pages.appearance.dock.option.style_taskbar": "Taskbar",
+    "apps.settings.pages.appearance.dock.option.style_taskbar_hint": "Full-width bar with Start and clock",
+    "apps.settings.pages.appearance.dock.text.essentials": "ESSENTIALS",
+    "apps.settings.pages.appearance.dock.text.taskbar": "TASKBAR",
+    "apps.settings.pages.appearance.dock.sublabel.taskbar_auto_hide": "Choose when the taskbar slides off the screen edge",
+    "apps.settings.pages.appearance.dock.text.windows": "WINDOWS",
+    "apps.settings.pages.appearance.dock.action.show_advanced": "Show advanced options",
+    "apps.settings.pages.appearance.dock.action.hide_advanced": "Hide advanced options",
+    "apps.settings.pages.appearance.dock.text.appearance_advanced": "LOOK",
+    "apps.settings.pages.appearance.dock.text.motion": "MOTION",
+    "apps.settings.pages.appearance.dock.text.menu_bar_desktop": "MENU BAR & DESKTOP"
 }

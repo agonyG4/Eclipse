@@ -158,6 +158,9 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
         ? QStringLiteral("edgeMargin") : QStringLiteral("bottomMargin");
     result.edgeMargin = integerField(object, edgeKey, result.edgeMargin, 0, 48, diagnostics);
     result.bottomMargin = result.edgeMargin;
+    result.style = stringField(
+        object, QStringLiteral("style"), result.style,
+        {QLatin1StringView("dock"), QLatin1StringView("taskbar")}, diagnostics);
     result.position = stringField(
         object, QStringLiteral("position"), result.position,
         {QLatin1StringView("bottom"), QLatin1StringView("left"), QLatin1StringView("right")},
@@ -278,6 +281,8 @@ bool validateConfig(const DockConfig &config, QString *errorOut)
         return fail(QStringLiteral("magnificationRadius is outside 1.0..4.0"));
     if (config.edgeMargin < 0 || config.edgeMargin > 48)
         return fail(QStringLiteral("edgeMargin is outside 0..48"));
+    if (!stringIn(config.style, {QLatin1StringView("dock"), QLatin1StringView("taskbar")}))
+        return fail(QStringLiteral("style is unsupported"));
     if (!stringIn(config.position, {QLatin1StringView("bottom"), QLatin1StringView("left"),
                                     QLatin1StringView("right")}))
         return fail(QStringLiteral("position is unsupported"));
@@ -323,6 +328,7 @@ QJsonObject patchKnownFields(const QJsonObject &source, const DockConfig &config
     object.insert(QStringLiteral("magnificationRadius"), config.magnificationRadius);
     object.insert(QStringLiteral("edgeMargin"), config.edgeMargin);
     object.remove(QStringLiteral("bottomMargin"));
+    object.insert(QStringLiteral("style"), config.style);
     object.insert(QStringLiteral("position"), config.position);
     object.insert(QStringLiteral("floating"), config.floating);
     object.insert(QStringLiteral("cornerRadius"), config.cornerRadius);

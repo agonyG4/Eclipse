@@ -42,6 +42,9 @@ class DockController final : public QObject {
     Q_PROPERTY(int bottomMargin READ bottomMargin NOTIFY configChanged)
     Q_PROPERTY(QString position READ position NOTIFY configChanged)
     Q_PROPERTY(bool vertical READ vertical NOTIFY configChanged)
+    Q_PROPERTY(QString style READ style NOTIFY configChanged)
+    Q_PROPERTY(bool taskbar READ taskbar NOTIFY configChanged)
+    Q_PROPERTY(int taskbarHeight READ taskbarHeight CONSTANT)
     Q_PROPERTY(bool floating READ floating NOTIFY configChanged)
     Q_PROPERTY(int cornerRadius READ cornerRadius NOTIFY configChanged)
     Q_PROPERTY(QString autoHide READ autoHide NOTIFY configChanged)
@@ -118,8 +121,14 @@ public:
     int edgeMargin() const { return m_config.edgeMargin; }
     int effectiveEdgeMargin() const { return m_config.effectiveEdgeMargin(); }
     int bottomMargin() const { return edgeMargin(); }
-    QString position() const { return m_config.position; }
-    bool vertical() const { return m_config.position != QStringLiteral("bottom"); }
+    // The taskbar always spans the bottom edge.
+    QString style() const { return m_config.style; }
+    bool taskbar() const { return m_config.taskbar(); }
+    static constexpr int TaskbarHeight = 48;
+    int taskbarHeight() const { return TaskbarHeight; }
+    QString position() const
+    { return taskbar() ? QStringLiteral("bottom") : m_config.position; }
+    bool vertical() const { return position() != QStringLiteral("bottom"); }
     bool floating() const { return m_config.floating; }
     int cornerRadius() const { return m_config.cornerRadius; }
     QString autoHide() const { return m_config.autoHide; }
@@ -156,7 +165,8 @@ public:
     { return m_config.hoverEffect == QStringLiteral("magnification"); }
     double magnificationScale() const { return m_config.magnificationScale; }
     double magnificationRadius() const { return m_config.magnificationRadius; }
-    int restingHeight() const { return DockMetrics::restingHeight(m_config.iconSize); }
+    int restingHeight() const
+    { return taskbar() ? TaskbarHeight : DockMetrics::restingHeight(m_config.iconSize); }
     int restingCrossThickness() const { return restingHeight(); }
     int exclusiveZone() const;
     DockSurfacePlacement surfacePlacement() const
@@ -206,10 +216,13 @@ public:
     Q_INVOKABLE bool openTrash();
     Q_INVOKABLE bool emptyTrash();
     Q_INVOKABLE int moveUrlsToTrash(const QStringList &urls);
+    // The taskbar Start button: the Shell opens its app launcher.
+    Q_INVOKABLE void requestLauncher() { emit launcherRequested(); }
     Q_INVOKABLE void show();
     Q_INVOKABLE void hide();
 
 signals:
+    void launcherRequested();
     void externalDragChanged();
     void externalDragMoved(qreal x, qreal y);
     void enabledChanged();

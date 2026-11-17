@@ -1834,5 +1834,20 @@
     "settings.display.logic.not_supported": "Não compatível",
     "settings.display.logic.unavailable": "Indisponível",
     "settings.display.show_less": "Mostrar menos",
-    "settings.display.show_all_resolutions": "Mostrar todas as resoluções"
+    "settings.display.show_all_resolutions": "Mostrar todas as resoluções",
+    "apps.settings.pages.appearance.dock.subtitle_style": "Escolha entre Dock ou barra de tarefas e deixe do seu jeito.",
+    "apps.settings.pages.appearance.dock.text.style": "ESTILO",
+    "apps.settings.pages.appearance.dock.option.style_dock": "Dock",
+    "apps.settings.pages.appearance.dock.option.style_dock_hint": "Flutuante, com ampliação",
+    "apps.settings.pages.appearance.dock.option.style_taskbar": "Barra de tarefas",
+    "apps.settings.pages.appearance.dock.option.style_taskbar_hint": "Barra inteira com Iniciar e relógio",
+    "apps.settings.pages.appearance.dock.text.essentials": "ESSENCIAL",
+    "apps.settings.pages.appearance.dock.text.taskbar": "BARRA DE TAREFAS",
+    "apps.settings.pages.appearance.dock.sublabel.taskbar_auto_hide": "Escolha quando a barra de tarefas se esconde na borda da tela",
+    "apps.settings.pages.appearance.dock.text.windows": "JANELAS",
+    "apps.settings.pages.appearance.dock.action.show_advanced": "Mostrar opções avançadas",
+    "apps.settings.pages.appearance.dock.action.hide_advanced": "Ocultar opções avançadas",
+    "apps.settings.pages.appearance.dock.text.appearance_advanced": "VISUAL",
+    "apps.settings.pages.appearance.dock.text.motion": "MOVIMENTO",
+    "apps.settings.pages.appearance.dock.text.menu_bar_desktop": "BARRA DE MENUS E MESA"
 }

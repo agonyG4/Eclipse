@@ -86,6 +86,7 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.minimizeToApplication == right.minimizeToApplication
         && left.separateUnpinnedApps == right.separateUnpinnedApps
         && left.showTrash == right.showTrash
+        && left.style == right.style
         && left.animationsEnabled == right.animationsEnabled
         && equalReal(left.animationSpeed, right.animationSpeed);
 }
@@ -146,6 +147,8 @@ void SettingsDockController::applyLocalConfig(const DockConfig &config)
         emit separateUnpinnedAppsChanged();
     if (previous.showTrash != m_config.showTrash)
         emit showTrashChanged();
+    if (previous.style != m_config.style)
+        emit styleChanged();
     if (previous.animationsEnabled != m_config.animationsEnabled)
         emit animationsEnabledChanged();
     if (!equalReal(previous.animationSpeed, m_config.animationSpeed))
@@ -364,6 +367,13 @@ void SettingsDockController::setEdgeMargin(int value)
     DockConfig next = m_config;
     next.edgeMargin = DockConfigCodec::parse(QJsonObject{{QStringLiteral("edgeMargin"), value}})
                           .edgeMargin;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setStyle(const QString &value)
+{
+    DockConfig next = m_config;
+    next.style = DockConfigCodec::parse(QJsonObject{{QStringLiteral("style"), value}}).style;
     setFieldConfig(next);
 }
 

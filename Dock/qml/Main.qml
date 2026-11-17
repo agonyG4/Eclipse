@@ -21,32 +21,58 @@ Window {
     visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
-    width: panel.surfaceWidth
-    height: panel.surfaceHeight
+    width: panel ? panel.surfaceWidth : 1
+    height: panel ? panel.surfaceHeight : 1
 
-    DockPanel {
-        id: panel
-        objectName: "dockPanel"
+    // The Dock style picks the panel: the floating Dock or the full-width
+    // taskbar. Each owns the window's input region and minimize anchors
+    // while it is loaded.
+    readonly property bool taskbarStyle: DockController.taskbar
+    readonly property Item panel: window.taskbarStyle ? taskbarLoader.item : dockLoader.item
+
+    Loader {
+        id: dockLoader
+        active: !window.taskbarStyle
         anchors.centerIn: parent
-        contextMenuController: ContextMenuController
-        dockSurfaceGeometry: DockSurfaceGeometry
-        dockTooltipSurface: tooltipSurface
-        dockWindowPreviewSurface: windowPreviewSurface
-        dockWindowPreviewService: window.windowPreviewService
-        inputRegionBridge: DockInputRegion
-        outputKey: window.outputKey
-        outputWidth: window.outputWidth
-        outputHeight: window.outputHeight
-        outputOriginX: window.outputOriginX
-        outputOriginY: window.outputOriginY
-        onReorderRequested: function(desktopFileName, targetPinIndex) {
-            DockController.movePinned(desktopFileName, targetPinIndex)
+        sourceComponent: DockPanel {
+            objectName: "dockPanel"
+            contextMenuController: ContextMenuController
+            dockSurfaceGeometry: DockSurfaceGeometry
+            dockTooltipSurface: tooltipSurface
+            dockWindowPreviewSurface: windowPreviewSurface
+            dockWindowPreviewService: window.windowPreviewService
+            inputRegionBridge: DockInputRegion
+            outputKey: window.outputKey
+            outputWidth: window.outputWidth
+            outputHeight: window.outputHeight
+            outputOriginX: window.outputOriginX
+            outputOriginY: window.outputOriginY
+            onReorderRequested: function(desktopFileName, targetPinIndex) {
+                DockController.movePinned(desktopFileName, targetPinIndex)
+            }
+            onPinRequested: function(desktopFileName, targetPinIndex) {
+                DockController.pinAt(desktopFileName, targetPinIndex)
+            }
+            onUnpinRequested: function(desktopFileName) {
+                DockController.setPinned(desktopFileName, false)
+            }
         }
-        onPinRequested: function(desktopFileName, targetPinIndex) {
-            DockController.pinAt(desktopFileName, targetPinIndex)
-        }
-        onUnpinRequested: function(desktopFileName) {
-            DockController.setPinned(desktopFileName, false)
+    }
+
+    Loader {
+        id: taskbarLoader
+        active: window.taskbarStyle
+        anchors.fill: parent
+        sourceComponent: TaskbarPanel {
+            objectName: "taskbarPanel"
+            contextMenuController: ContextMenuController
+            dockSurfaceGeometry: DockSurfaceGeometry
+            inputRegionBridge: DockInputRegion
+            outputKey: window.outputKey
+            outputWidth: window.outputWidth
+            outputHeight: window.outputHeight
+            outputOriginX: window.outputOriginX
+            outputOriginY: window.outputOriginY
         }
     }
 
@@ -66,7 +92,7 @@ Window {
         outputHeight: window.outputHeight
         outputOriginX: window.outputOriginX
         outputOriginY: window.outputOriginY
-        dockPanel: panel
+        dockPanel: dockLoader.item
         previewService: window.windowPreviewService
         dockSurfaceGeometry: DockSurfaceGeometry
         inputRegionBridge: window.windowPreviewInputRegion

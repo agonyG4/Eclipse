@@ -66,14 +66,18 @@ Item {
         ? Math.round(genieDurationMs / root.animationSpeed) : 0
     readonly property int slotOpenBaseMs: 220
     readonly property int slotCloseBaseMs: 200
-    // The tile is fully present TileHandoffLead before the Genie lands, so it
-    // already sits underneath the opaque Genie when that disappears: the window
-    // turns into the tile with no fade gap. The ramp is very short.
+    // The tile is fully present, at full size, TileHandoffLead before the Genie
+    // lands, so it already sits underneath the Genie, which lands on exactly
+    // the same rect and then dissolves over it (compositor fade over the last
+    // tenth): the window turns into the tile as a crossfade of one image.
+    // The lead also absorbs the Dock learning about the minimize a little
+    // after the compositor started the Genie.
     readonly property int tileRevealBaseMs: 50
-    readonly property int tileHandoffLeadBaseMs: 30
-    // Spring-like pop of the revealed tile: start, overshoot, settle at 1.0.
-    readonly property real tilePopStartScale: 0.86
-    readonly property real tilePopOvershootScale: 1.07
+    readonly property int tileHandoffLeadBaseMs: 90
+    // After the landing the tile gives one soft bounce, starting from the
+    // size the Genie left it at: 1.0 -> overshoot -> 1.0.
+    readonly property real tilePopStartScale: 1.0
+    readonly property real tilePopOvershootScale: 1.06
     readonly property int tilePopRiseBaseMs: 150
     readonly property int tilePopSettleBaseMs: 190
     readonly property int tileBadgePopDelayBaseMs: 60
@@ -682,14 +686,15 @@ Item {
                             revealFade.duration = Math.max(1, fadeMs - intoFade)
                             revealAnimation.start()
                         }
-                        if (riseMs + settleMs > 0 && elapsed < revealAtMs + riseMs + settleMs) {
+                        const landingMs = root.genieLandingMs
+                        if (riseMs + settleMs > 0 && elapsed < landingMs + riseMs + settleMs) {
                             popScale = root.tilePopStartScale
-                            tilePopPause.duration = Math.max(0, revealAtMs - elapsed)
+                            tilePopPause.duration = Math.max(0, landingMs - elapsed)
                             tilePopRise.duration = Math.max(1, riseMs)
                             tilePopSettle.duration = Math.max(1, settleMs)
                             tilePopAnimation.start()
                             badgePopScale = root.tileBadgePopStartScale
-                            badgePopPause.duration = Math.max(0, revealAtMs + badgeDelayMs - elapsed)
+                            badgePopPause.duration = Math.max(0, landingMs + badgeDelayMs - elapsed)
                             badgePopRise.duration = Math.max(1, riseMs)
                             badgePopSettle.duration = Math.max(1, settleMs)
                             badgePopAnimation.start()
@@ -771,9 +776,9 @@ Item {
                                     : minimizedWindowTile.width / 2
                                 origin.y: minimizedWindowTile.height / 2
                             }
-                            // Settles into the slot once the window image lands.
+                            // Full size from the start: the Genie lands on this exact
+                            // rect, so a shrunken placeholder would read as a jump.
                             opacity: imageReady ? 1 : 0.9
-                            scale: imageReady ? 1 : 0.86
                             Behavior on opacity {
                                 NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
                             }

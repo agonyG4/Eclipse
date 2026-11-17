@@ -5803,8 +5803,6 @@ void DockHoverQmlTest::minimizeSlotOpensBeforeTheTileIsRevealed()
     panel->setProperty("arrivalsArmed", true);
     runtimeWindow.minimized = true;
     snapshot.windows[0] = runtimeWindow;
-    QElapsedTimer minimizeClock;
-    minimizeClock.start();
     runtimeBackend.publishSnapshot(snapshot);
 
     QQuickItem *tile = nullptr;
@@ -5818,55 +5816,6 @@ void DockHoverQmlTest::minimizeSlotOpensBeforeTheTileIsRevealed()
     QVERIFY2(early < 0.999, qPrintable(QString::number(early)));
     QVERIFY(tile->opacity() < 0.05);
     QCOMPARE(runtimeBackend.publishedAnchors.value(runtimeWindow.id), finalAnchor);
-
-    // Hand-off under the Genie: the tile is fully visible, at full size, BEFORE
-    // the Genie lands, never shrinks below the size the Genie leaves it at, and
-    // after the landing gives one bounce (overshoot, settle at 1.0) that
-    // composes with the magnification instead of replacing it.
-    QQuickItem *popCard = childWithObjectName(panel,
-        QStringLiteral("minimized-window-card-window-one"));
-    QQuickItem *popTile = childWithObjectName(panel,
-        QStringLiteral("minimized-window-tile-window-one"));
-    QVERIFY(popCard && popTile);
-    const int landing = panel->property("genieLandingMs").toInt();
-    const int lead = panel->property("tileHandoffLeadBaseMs").toInt();
-    const int ramp = panel->property("tileRevealBaseMs").toInt();
-    QVERIFY(landing > 0 && ramp <= 60);
-    qint64 fullyVisibleAt = -1;
-    qreal minPop = 10;
-    qreal popAtFullyVisible = -1;
-    qint64 overshootAt = -1;
-    qreal maxPop = 0;
-    qreal composedRatio = 0;
-    while (minimizeClock.elapsed() < landing + 700) {
-        const qreal pop = tile->property("popScale").toReal();
-        if (fullyVisibleAt < 0 && tile->opacity() >= 0.999) {
-            fullyVisibleAt = minimizeClock.elapsed();
-            popAtFullyVisible = pop;
-        }
-        if (overshootAt < 0 && pop > 1.001)
-            overshootAt = minimizeClock.elapsed();
-        minPop = qMin(minPop, pop);
-        if (pop > maxPop) {
-            maxPop = pop;
-            const QRectF tileRect = popTile->mapRectToScene(
-                QRectF(0, 0, popTile->width(), popTile->height()));
-            composedRatio = tileRect.width()
-                / (popCard->width() * popCard->scale() * popTile->scale());
-        }
-        QTest::qWait(4);
-    }
-    QVERIFY2(fullyVisibleAt >= 0 && fullyVisibleAt <= landing,
-             qPrintable(QString::number(fullyVisibleAt)));
-    QVERIFY2(fullyVisibleAt >= landing - lead - ramp - 60,
-             qPrintable(QString::number(fullyVisibleAt)));
-    QVERIFY2(minPop >= 0.999, qPrintable(QString::number(minPop)));
-    QVERIFY2(qAbs(popAtFullyVisible - 1.0) < 1e-6, qPrintable(QString::number(popAtFullyVisible)));
-    QVERIFY2(overshootAt >= landing - 10, qPrintable(QString::number(overshootAt)));
-    QVERIFY2(maxPop >= 1.05, qPrintable(QString::number(maxPop)));
-    QVERIFY2(qAbs(composedRatio - maxPop) < 0.03,
-             qPrintable(QString::number(composedRatio) + " vs " + QString::number(maxPop)));
-    QTRY_COMPARE_WITH_TIMEOUT(tile->property("popScale").toReal(), 1.0, 1000);
 
     // Then the slot is open, the tile is revealed, and the Genie never moved.
     QTRY_COMPARE_WITH_TIMEOUT(panel->property("slotGrowth").toMap()
@@ -5960,24 +5909,10 @@ void DockHoverQmlTest::minimizeToApplicationHasNoTileAndTargetsTheIcon()
 
     // Minimized: no tile of any kind, the Genie keeps funnelling into the icon,
     // and the window is still known to the preview popover.
-    panel->setProperty("arrivalsArmed", true);
     runtimeWindow.minimized = true;
     snapshot.windows[0] = runtimeWindow;
     runtimeBackend.publishSnapshot(snapshot);
-    // The icon absorbs the landing window with a small pop that settles at 1.
-    qreal absorbMin = 10;
-    qreal absorbMax = 0;
-    QElapsedTimer absorbClock;
-    absorbClock.start();
-    while (absorbClock.elapsed() < panel->property("genieLandingMs").toInt() + 600) {
-        const qreal absorb = appDelegate->property("absorbScale").toReal();
-        absorbMin = qMin(absorbMin, absorb);
-        absorbMax = qMax(absorbMax, absorb);
-        QTest::qWait(4);
-    }
-    QVERIFY2(absorbMin <= 0.95, qPrintable(QString::number(absorbMin)));
-    QVERIFY2(absorbMax >= 1.03, qPrintable(QString::number(absorbMax)));
-    QTRY_COMPARE_WITH_TIMEOUT(appDelegate->property("absorbScale").toReal(), 1.0, 1000);
+    QTest::qWait(150);
     QCOMPARE(panel->property("minimizedCount").toInt(), 0);
     QVERIFY(childWithObjectName(panel, QStringLiteral("minimized-window-card-window-one")) == nullptr);
     QVERIFY(near(runtimeBackend.publishedAnchors.value(runtimeWindow.id), iconAnchor()));

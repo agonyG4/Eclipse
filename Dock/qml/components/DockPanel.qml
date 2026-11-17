@@ -59,35 +59,15 @@ Item {
     // 400 ms at animation speed 1.0 and divides that by its animation speed;
     // the Dock follows its own animationSpeed, which is kept in step with it.
     // The slot for a newly minimized window opens while the Genie is in
-    // flight, but the tile stays invisible until the Genie has landed in it
-    // and then fades in quickly.
+    // flight. The tile shows up, at its final size and without any pop,
+    // just before the Genie lands on exactly the same rect: the mini window
+    // simply sits in the Dock once the Genie is gone (as on macOS).
     readonly property int genieDurationMs: 400
     readonly property int genieLandingMs: DockController.animationsEnabled
         ? Math.round(genieDurationMs / root.animationSpeed) : 0
     readonly property int slotOpenBaseMs: 220
     readonly property int slotCloseBaseMs: 200
-    // The tile is fully present, at full size, TileHandoffLead before the Genie
-    // lands, so it already sits underneath the Genie, which lands on exactly
-    // the same rect and then dissolves over it (compositor fade over the last
-    // tenth): the window turns into the tile as a crossfade of one image.
-    // The lead also absorbs the Dock learning about the minimize a little
-    // after the compositor started the Genie.
-    readonly property int tileRevealBaseMs: 50
-    readonly property int tileHandoffLeadBaseMs: 90
-    // After the landing the tile gives one soft bounce, starting from the
-    // size the Genie left it at: 1.0 -> overshoot -> 1.0.
-    readonly property real tilePopStartScale: 1.0
-    readonly property real tilePopOvershootScale: 1.06
-    readonly property int tilePopRiseBaseMs: 150
-    readonly property int tilePopSettleBaseMs: 190
-    readonly property int tileBadgePopDelayBaseMs: 60
-    readonly property real tileBadgePopStartScale: 0.8
-    readonly property real tileBadgePopOvershootScale: 1.15
-    // The app icon absorbing a window minimized into it (minimize to app).
-    readonly property real iconAbsorbStartScale: 0.92
-    readonly property real iconAbsorbOvershootScale: 1.04
-    readonly property int iconAbsorbRiseBaseMs: 130
-    readonly property int iconAbsorbSettleBaseMs: 190
+    readonly property int tileRevealBaseMs: 30
 
     // Slot growth of every minimized tile, 0 (collapsed) to 1 (open), and the
     // order the slots occupy. A window that leaves keeps a collapsing slot.
@@ -584,9 +564,6 @@ Item {
                     // has landed in it (see root.genieLandingMs).
                     property real reveal: 1
                     property real slotOpen: 1
-                    // Spring pop on reveal; multiplies into the tile, never replaces magnification.
-                    property real popScale: 1
-                    property real badgePopScale: 1
                     property real ghostOpacity: hiddenForWindowGhost ? 0 : 1
                     Behavior on ghostOpacity {
                         NumberAnimation { duration: root.animationDuration(120); easing.type: Easing.OutCubic }
@@ -614,42 +591,6 @@ Item {
                             easing.type: Easing.OutCubic
                         }
                     }
-                    SequentialAnimation {
-                        id: tilePopAnimation
-                        PauseAnimation { id: tilePopPause }
-                        NumberAnimation {
-                            id: tilePopRise
-                            target: minimizedWindowDelegate
-                            property: "popScale"
-                            to: root.tilePopOvershootScale
-                            easing.type: Easing.OutCubic
-                        }
-                        NumberAnimation {
-                            id: tilePopSettle
-                            target: minimizedWindowDelegate
-                            property: "popScale"
-                            to: 1
-                            easing.type: Easing.InOutQuad
-                        }
-                    }
-                    SequentialAnimation {
-                        id: badgePopAnimation
-                        PauseAnimation { id: badgePopPause }
-                        NumberAnimation {
-                            id: badgePopRise
-                            target: minimizedWindowDelegate
-                            property: "badgePopScale"
-                            to: root.tileBadgePopOvershootScale
-                            easing.type: Easing.OutCubic
-                        }
-                        NumberAnimation {
-                            id: badgePopSettle
-                            target: minimizedWindowDelegate
-                            property: "badgePopScale"
-                            to: 1
-                            easing.type: Easing.InOutQuad
-                        }
-                    }
                     // Called once per delegate; a rebuilt delegate resumes where
                     // the arrival time says the slot and the reveal should be.
                     function beginArrival() {
@@ -664,12 +605,7 @@ Item {
                         const elapsed = Math.max(0, Date.now() - arrivedAt)
                         const openMs = root.animationDuration(root.slotOpenBaseMs)
                         const fadeMs = root.animationDuration(root.tileRevealBaseMs)
-                        const leadMs = root.animationDuration(root.tileHandoffLeadBaseMs)
-                        // Fully visible at landing - lead; the ramp ends there.
-                        const revealAtMs = Math.max(0, root.genieLandingMs - leadMs - fadeMs)
-                        const riseMs = root.animationDuration(root.tilePopRiseBaseMs)
-                        const settleMs = root.animationDuration(root.tilePopSettleBaseMs)
-                        const badgeDelayMs = root.animationDuration(root.tileBadgePopDelayBaseMs)
+                        const landedMs = Math.max(0, root.genieLandingMs - fadeMs)
                         slotOpen = root.slotGrowth[windowId] === undefined ? 0 : root.slotGrowth[windowId]
                         if (elapsed >= openMs) {
                             slotOpen = 1
@@ -677,27 +613,14 @@ Item {
                             slotAnimation.duration = openMs - elapsed
                             slotAnimation.start()
                         }
-                        if (elapsed >= revealAtMs + fadeMs) {
+                        if (elapsed >= landedMs + fadeMs) {
                             reveal = 1
                         } else {
-                            const intoFade = Math.max(0, elapsed - revealAtMs)
+                            const intoFade = Math.max(0, elapsed - landedMs)
                             reveal = fadeMs > 0 ? intoFade / fadeMs : 0
-                            revealPause.duration = Math.max(0, revealAtMs - elapsed)
+                            revealPause.duration = Math.max(0, landedMs - elapsed)
                             revealFade.duration = Math.max(1, fadeMs - intoFade)
                             revealAnimation.start()
-                        }
-                        const landingMs = root.genieLandingMs
-                        if (riseMs + settleMs > 0 && elapsed < landingMs + riseMs + settleMs) {
-                            popScale = root.tilePopStartScale
-                            tilePopPause.duration = Math.max(0, landingMs - elapsed)
-                            tilePopRise.duration = Math.max(1, riseMs)
-                            tilePopSettle.duration = Math.max(1, settleMs)
-                            tilePopAnimation.start()
-                            badgePopScale = root.tileBadgePopStartScale
-                            badgePopPause.duration = Math.max(0, landingMs + badgeDelayMs - elapsed)
-                            badgePopRise.duration = Math.max(1, riseMs)
-                            badgePopSettle.duration = Math.max(1, settleMs)
-                            badgePopAnimation.start()
                         }
                     }
                     property real magnificationScale: 1.0
@@ -767,24 +690,6 @@ Item {
                             maximumPresentationScale: Math.max(1, DockController.magnificationScale)
                             presentationScale: minimizedWindowDelegate.magnificationScale
                             pressed: minimizedWindowTap.pressed
-                            badgePopScale: minimizedWindowDelegate.badgePopScale
-                            transform: Scale {
-                                xScale: minimizedWindowDelegate.popScale
-                                yScale: minimizedWindowDelegate.popScale
-                                origin.x: root.vertical
-                                    ? (DockController.position === "left" ? 0 : minimizedWindowTile.width)
-                                    : minimizedWindowTile.width / 2
-                                origin.y: minimizedWindowTile.height / 2
-                            }
-                            // Full size from the start: the Genie lands on this exact
-                            // rect, so a shrunken placeholder would read as a jump.
-                            opacity: imageReady ? 1 : 0.9
-                            Behavior on opacity {
-                                NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
-                            }
-                            Behavior on scale {
-                                NumberAnimation { duration: root.animationDuration(260); easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-                            }
 
                             Connections {
                                 target: root.dockWindowPreviewService
@@ -2333,34 +2238,6 @@ Item {
         onTriggered: root.arrivalsArmed = true
     }
 
-    // Minimize to application: a window newly minimized into an app icon makes
-    // that icon pop once the Genie has landed. Tile mode and windows already
-    // minimized at start (or before the Dock is armed) stay silent.
-    property var absorbSeen: ({})
-    readonly property var allMinimizedEntries: DockController.minimizedWindowEntries
-    function noteAbsorbedWindows() {
-        const entries = root.allMinimizedEntries || []
-        var seen = ({})
-        for (var index = 0; index < entries.length; ++index) {
-            const entry = entries[index]
-            seen[entry.windowId] = true
-            if (root.absorbSeen[entry.windowId] !== undefined || root.tilesEnabled
-                    || !root.arrivalsArmed || !root.animationsOn())
-                continue
-            for (var item = 0; item < appRepeater.count; ++item) {
-                const appItem = appRepeater.itemAt(item)
-                if (appItem && appItem.taskKey === entry.taskKey) {
-                    const lead = root.animationDuration(root.tileHandoffLeadBaseMs)
-                    appItem.absorbMinimizedWindow(Math.max(0, root.genieLandingMs - lead))
-                    break
-                }
-            }
-        }
-        root.absorbSeen = seen
-    }
-    onAllMinimizedEntriesChanged: root.noteAbsorbedWindows()
-    function animationsOn() { return DockController.animationsEnabled }
-
     // The moment a window's slot started opening, or 0 for one that appears
     // in place. Registered once, by whichever of the reconcile or the tile
     // delegate gets there first.
@@ -2484,7 +2361,6 @@ Item {
     }
 
     Component.onCompleted: {
-        root.noteAbsorbedWindows()
         root.reconcileSlots()
         arrivalArmTimer.start()
         Qt.callLater(function() { root.appsPopulated = true })

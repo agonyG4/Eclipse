@@ -23,8 +23,6 @@ Item {
     property bool pressed: false
     // The current magnification scale; hairlines stay one device pixel wide.
     property real presentationScale: 1
-    // Pop of the app badge when the tile arrives; 1 at rest.
-    property real badgePopScale: 1
     readonly property bool imageReady: windowImage.ready
     readonly property real fitScale: sourceSize.width > 0 && sourceSize.height > 0
         ? Math.min(width / sourceSize.width, height / sourceSize.height) : 0
@@ -92,7 +90,6 @@ Item {
         anchors.fill: badge
         visible: badge.visible
         radius: badge.iconRadius
-        scale: root.badgePopScale
         blur: 4
         offset.y: 1
         color: Qt.rgba(0, 0, 0, 0.4)
@@ -113,6 +110,5 @@ Item {
         iconRadius: Math.round(width * 0.225)
         fallbackRadius: Math.round(width * 0.225)
         visible: root.imageReady
-        scale: root.badgePopScale
     }
 }

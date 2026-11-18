@@ -416,13 +416,19 @@ void BarSurfaceBundle::syncPopupMapping()
     }
     // While the menu bar is edited the pills must stay usable: the overlay's
     // click shield leaves the bar band to the surfaces below it.
-    if (m_popupController->kind() == BarPopupController::PopupKind::EditMenuBar) {
+    // The gallery also takes the keyboard so Escape ends the edit session.
+    const bool editGallery =
+        m_popupController->kind() == BarPopupController::PopupKind::EditMenuBar;
+    if (editGallery) {
         const int barBottom = BarLayoutPolicy::kPillTopMargin + BarLayoutPolicy::kPillHeight;
         window->setMask(QRegion(0, barBottom, window->width(),
                                 qMax(1, window->height() - barBottom)));
     } else {
         window->setMask(QRegion());
     }
+    AstreaLayerShellHelper::setKeyboardInteractivity(
+        window, editGallery ? AstreaLayerShellConfig::KeyboardInteractivity::Exclusive
+                            : AstreaLayerShellConfig::KeyboardInteractivity::None);
     window->setVisible(m_mapped && m_barEnabled);
 }
 

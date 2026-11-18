@@ -34,4 +34,9 @@ public:
     // pending layer state, applied with the surface's next buffer commit.
     static bool setMargins(QQuickWindow *window, const QMargins &margins,
                            QString *errorOut = nullptr);
+    // Updates the keyboard interactivity of an already configured layer
+    // surface; applied with the surface's next commit.
+    static bool setKeyboardInteractivity(QQuickWindow *window,
+                                         AstreaLayerShellConfig::KeyboardInteractivity mode,
+                                         QString *errorOut = nullptr);
 };

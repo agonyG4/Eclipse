@@ -8,7 +8,7 @@ PopupCard {
 
     property var barController: null
     property var popupController: null
-    implicitWidth: 200
+    implicitWidth: 170
     cardPadding: 8
     contentSpacing: 4
 

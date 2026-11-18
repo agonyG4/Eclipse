@@ -54,7 +54,7 @@ Item {
         objectName: "editJiggle"
         loops: Animation.Infinite
         running: control.editing && control.reorderable
-        property real amplitude: 1.4
+        property real amplitude: 1.0
         NumberAnimation {
             target: control.reorderItem || control
             property: "rotation"
@@ -81,19 +81,29 @@ Item {
         id: removeBadge
         objectName: "editRemoveBadge"
         z: 5
-        x: 0
-        y: 1
-        width: 14
-        height: 14
-        radius: 7
+        x: 1
+        y: 2
+        width: 12
+        height: 12
+        radius: 6
         visible: control.editing && control.reorderable && control.removable
         color: removeMouse.pressed ? "#b3261e" : "#e5453b"
         border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.55)
+        border.color: Qt.rgba(1, 1, 1, 0.6)
+
+        // Soft ring so the badge reads against any icon beneath it.
+        Rectangle {
+            z: -1
+            anchors.centerIn: parent
+            width: parent.width + 2
+            height: parent.height + 2
+            radius: width / 2
+            color: Qt.rgba(0, 0, 0, 0.28)
+        }
 
         Rectangle {
             anchors.centerIn: parent
-            width: 7
+            width: 6
             height: 1.5
             radius: 1
             color: "white"

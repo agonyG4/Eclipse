@@ -14,14 +14,19 @@ Item {
         || icon.indexOf("file://") === 0
         || icon.indexOf("qrc:/") === 0
         || icon.indexOf("/") === 0
+    // Shown when a tray image fails to load, never an empty plate.
+    property string fallbackGlyph: "\uDB80\uDC3B"
+    readonly property bool imageFailed: iconIsImage
+        && (picture.status === Image.Error || picture.status === Image.Null)
     readonly property bool hasPicture: iconIsImage || glyph !== ""
 
     width: size
     height: size
 
     Image {
+        id: picture
         anchors.fill: parent
-        visible: root.iconIsImage
+        visible: root.iconIsImage && !root.imageFailed
         source: root.iconIsImage ? root.icon : ""
         sourceSize: Qt.size(root.size * 2, root.size * 2)
         fillMode: Image.PreserveAspectFit
@@ -39,9 +44,10 @@ Item {
 
     Text {
         anchors.centerIn: parent
-        visible: !root.iconIsImage && !appleIcon.hasIcon && root.glyph !== ""
-        text: root.glyph
-        color: theme.shellIconMain
+        visible: root.imageFailed || (!root.iconIsImage && !appleIcon.hasIcon && root.glyph !== "")
+        text: root.imageFailed ? root.fallbackGlyph : root.glyph
+        color: theme.isLight ? theme.shellIconMain : "#ffffff"
+        opacity: root.imageFailed ? 0.8 : 1
         font { family: theme.iconFontFamily; pixelSize: root.size }
     }
 }

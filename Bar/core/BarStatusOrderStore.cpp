@@ -89,7 +89,9 @@ void BarStatusOrderStore::load()
 
 bool BarStatusOrderStore::isRemovable(const QString &key)
 {
-    return !key.isEmpty() && key != QStringLiteral("builtin:clock");
+    // Only the shell's own indicators can be hidden; app status icons always
+    // show (they are rearranged, not chosen).
+    return key.startsWith(QStringLiteral("builtin:")) && key != QStringLiteral("builtin:clock");
 }
 
 QVariantList BarStatusOrderStore::hiddenItems() const
@@ -116,14 +118,16 @@ QString BarStatusOrderStore::categoryOf(const QString &key)
 QVariantList BarStatusOrderStore::availableItems() const
 {
     QStringList keys;
+    // The gallery offers the shell's own indicators only, never app icons.
     for (const QString &key : m_order) {
         const auto info = m_items.constFind(key);
-        if (info != m_items.constEnd() && info->refs > 0)
+        if (info != m_items.constEnd() && info->refs > 0 && categoryOf(key) == QStringLiteral("system"))
             keys.append(key);
     }
     QStringList extra;
     for (auto it = m_items.constBegin(); it != m_items.constEnd(); ++it) {
-        if (it->refs > 0 && !keys.contains(it.key()))
+        if (it->refs > 0 && !keys.contains(it.key())
+            && categoryOf(it.key()) == QStringLiteral("system"))
             extra.append(it.key());
     }
     extra.sort();

@@ -279,7 +279,7 @@ private slots:
     void editModeHidesAndRestoresItemsWithoutActivatingThem();
     void editModeDragsAtOnceAndPullingDownRemoves();
     void dismissingTheGalleryEndsEditMode();
-    void galleryListsEveryItemAndFiltersByCategoryAndSearch();
+    void galleryListsOnlyBuiltinsAndFiltersBySearch();
     void galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar();
     void galleryDragIntoTheBarInsertsAtTheDropPosition();
     void galleryRendersToImage();
@@ -678,10 +678,15 @@ void TopbarReorderQmlTest::editModeHidesAndRestoresItemsWithoutActivatingThem()
     QCOMPARE(fixture.store.hiddenItems().first().toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Network"));
 
+    // App status icons are never removable: no badge, and a click on where
+    // it would be neither hides nor activates the item.
     auto *trayBadge = findItem(tray, QStringLiteral("editRemoveBadge"));
-    QVERIFY(trayBadge && trayBadge->isVisible());
-    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, fixture.center(trayBadge));
-    QTRY_COMPARE(fixture.store.hiddenItems().size(), 2);
+    QVERIFY(!trayBadge || !trayBadge->isVisible());
+    QVERIFY(!fixture.store.setHidden(QStringLiteral("tray:org.example.Chat:/StatusNotifierItem"), true));
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
+                      tray->mapToScene(QPointF(2, 6)).toPoint());
+    QCOMPARE(fixture.store.hiddenItems().size(), 1);
+    QCOMPARE(fixture.store.hidden(), QStringList({QStringLiteral("builtin:network")}));
     QCOMPARE(fixture.tray.activations, 0);
 
     QVERIFY(fixture.store.setHidden(QStringLiteral("builtin:network"), false));
@@ -743,7 +748,7 @@ void TopbarReorderQmlTest::dismissingTheGalleryEndsEditMode()
     QVERIFY(!fixture.controller.menuBarEditing());
 }
 
-void TopbarReorderQmlTest::galleryListsEveryItemAndFiltersByCategoryAndSearch()
+void TopbarReorderQmlTest::galleryListsOnlyBuiltinsAndFiltersBySearch()
 {
     ReorderFixture fixture;
     QVERIFY2(fixture.window, qPrintable(fixture.error));
@@ -752,27 +757,14 @@ void TopbarReorderQmlTest::galleryListsEveryItemAndFiltersByCategoryAndSearch()
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
 
-    // Builtins (clock included) and the present tray item, not only hidden ones.
-    QTRY_COMPARE(harness.tiles().size(), 5);
+    // Builtins (clock included), not only hidden ones; the present tray item is never offered.
+    QTRY_COMPARE(harness.tiles().size(), 4);
     QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:clock")));
     QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:network")));
     QVERIFY(harness.item(QStringLiteral("editMenuBarSidebar")));
     QVERIFY(harness.item(QStringLiteral("editMenuBarSearch")));
-    QCOMPARE(findItems(harness.gallery, QStringLiteral("editMenuBarCategory")).size(), 3);
-
-    auto clickCategory = [&](int index) {
-        auto *row = findItems(harness.gallery, QStringLiteral("editMenuBarCategory")).at(index);
-        QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
-                          row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
-    };
-    clickCategory(1);
-    QTRY_COMPARE(harness.tiles().size(), 4);
     QVERIFY(!harness.tileKeys().join(QLatin1Char(',')).contains(QStringLiteral("tray:")));
-    clickCategory(2);
-    QTRY_COMPARE(harness.tiles().size(), 1);
-    QVERIFY(harness.tileKeys().first().startsWith(QStringLiteral("tray:")));
-    clickCategory(0);
-    QTRY_COMPARE(harness.tiles().size(), 5);
+    QCOMPARE(findItems(harness.gallery, QStringLiteral("editMenuBarCategory")).size(), 0);
 
     harness.item(QStringLiteral("editMenuBarSearch"))->setProperty("text", QStringLiteral("BLUE"));
     QTRY_COMPARE(harness.tiles().size(), 1);
@@ -781,7 +773,7 @@ void TopbarReorderQmlTest::galleryListsEveryItemAndFiltersByCategoryAndSearch()
     QTRY_COMPARE(harness.tiles().size(), 0);
     QVERIFY(harness.item(QStringLiteral("editMenuBarEmpty"))->isVisible());
     harness.item(QStringLiteral("editMenuBarSearch"))->setProperty("text", QString());
-    QTRY_COMPARE(harness.tiles().size(), 5);
+    QTRY_COMPARE(harness.tiles().size(), 4);
 }
 
 void TopbarReorderQmlTest::galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar()
@@ -792,7 +784,7 @@ void TopbarReorderQmlTest::galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar(
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 5);
+    QTRY_COMPARE(harness.tiles().size(), 4);
 
     const QString network = QStringLiteral("builtin:network");
     QVERIFY(harness.tile(network)->property("inBar").toBool());
@@ -821,7 +813,7 @@ void TopbarReorderQmlTest::galleryDragIntoTheBarInsertsAtTheDropPosition()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 5);
+    QTRY_COMPARE(harness.tiles().size(), 4);
 
     const QString network = QStringLiteral("builtin:network");
     const QString bluetooth = QStringLiteral("builtin:bluetooth");
@@ -888,7 +880,7 @@ void TopbarReorderQmlTest::galleryRendersToImage()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 5);
+    QTRY_COMPARE(harness.tiles().size(), 4);
     QVERIFY(fixture.store.setHidden(QStringLiteral("builtin:volume"), true));
     QTest::qWait(300);
     const QImage image = harness.window.grabWindow();

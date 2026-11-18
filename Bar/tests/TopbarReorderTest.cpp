@@ -14,11 +14,11 @@ private slots:
     void trayOrderKeysSurviveAddressOwnerChanges();
     void committedVisibleOrderPersistsAndKeepsAbsentItems();
     void failedSaveReportsErrorWithoutChangingOrder();
-    void hiddenItemsPersistAndClockCannotBeHidden();
+    void hiddenItemsPersistAndOnlyBuiltinsCanBeHidden();
     void filesWithoutHiddenListStillLoad();
     void resetToDefaultClearsHiddenAndRestoresBuiltinOrder();
     void hiddenItemsListsOnlyPresentDescribedItems();
-    void availableItemsListEveryPresentItemWithCategoryAndState();
+    void availableItemsListOnlyPresentBuiltinsWithState();
     void showItemAtUnhidesAndReordersInOneWrite();
     void dropTargetFindsTheInsertionSlotInTheBarBand();
 };
@@ -125,7 +125,7 @@ void TopbarReorderTest::failedSaveReportsErrorWithoutChangingOrder()
     QCOMPARE(failures.count(), 2);
 }
 
-void TopbarReorderTest::hiddenItemsPersistAndClockCannotBeHidden()
+void TopbarReorderTest::hiddenItemsPersistAndOnlyBuiltinsCanBeHidden()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -134,15 +134,20 @@ void TopbarReorderTest::hiddenItemsPersistAndClockCannotBeHidden()
     QSignalSpy spy(&store, &BarStatusOrderStore::hiddenChanged);
     QVERIFY(!store.setHidden(QStringLiteral("builtin:clock"), true));
     QVERIFY(store.hidden().isEmpty());
+    // App status icons are never removable.
+    QVERIFY(!store.setHidden(QStringLiteral("tray:chat:/StatusNotifierItem"), true));
+    QVERIFY(!store.setHidden(QStringLiteral("tray-fallback::1.42|/StatusNotifierItem"), true));
+    QVERIFY(store.hidden().isEmpty());
+    QCOMPARE(spy.count(), 0);
     QVERIFY(store.setHidden(QStringLiteral("builtin:bluetooth"), true));
-    QVERIFY(store.setHidden(QStringLiteral("tray:chat:/StatusNotifierItem"), true));
+    QVERIFY(store.setHidden(QStringLiteral("builtin:volume"), true));
     QCOMPARE(spy.count(), 2);
     QCOMPARE(store.hidden(), QStringList({QStringLiteral("builtin:bluetooth"),
-                                          QStringLiteral("tray:chat:/StatusNotifierItem")}));
+                                          QStringLiteral("builtin:volume")}));
     BarStatusOrderStore restored(path);
     QCOMPARE(restored.hidden(), store.hidden());
     QVERIFY(restored.setHidden(QStringLiteral("builtin:bluetooth"), false));
-    QCOMPARE(restored.hidden(), QStringList({QStringLiteral("tray:chat:/StatusNotifierItem")}));
+    QCOMPARE(restored.hidden(), QStringList({QStringLiteral("builtin:volume")}));
     // Unhiding keeps the saved order slot.
     QCOMPARE(restored.order().indexOf(QStringLiteral("builtin:bluetooth")), 1);
 }
@@ -162,10 +167,11 @@ void TopbarReorderTest::filesWithoutHiddenListStillLoad()
     QCOMPARE(store.order().first(), QStringLiteral("builtin:volume"));
 
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    file.write(R"({"version":1,"items":["builtin:network"],"hidden":["builtin:clock","x","x",3]})");
+    file.write(R"({"version":1,"items":["builtin:network"],"hidden":["builtin:clock","builtin:volume","builtin:volume","x","tray:chat:/StatusNotifierItem","tray-fallback::1.42|/x",3]})");
     file.close();
+    // Clock, unknown keys, tray/app keys, duplicates and non-strings are dropped.
     BarStatusOrderStore filtered(path);
-    QCOMPARE(filtered.hidden(), QStringList({QStringLiteral("x")}));
+    QCOMPARE(filtered.hidden(), QStringList({QStringLiteral("builtin:volume")}));
 }
 
 void TopbarReorderTest::resetToDefaultClearsHiddenAndRestoresBuiltinOrder()
@@ -198,21 +204,21 @@ void TopbarReorderTest::hiddenItemsListsOnlyPresentDescribedItems()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     BarStatusOrderStore store(QDir(directory.path()).filePath(QStringLiteral("order.json")));
-    const QString key = QStringLiteral("tray:chat:/StatusNotifierItem");
+    const QString key = QStringLiteral("builtin:volume");
     QVERIFY(store.setHidden(key, true));
     QVERIFY(store.hiddenItems().isEmpty());
-    store.retainItem(key, QStringLiteral("Chat"), QStringLiteral("image://x"), {});
-    store.retainItem(key, QStringLiteral("Chat"), QStringLiteral("image://x"), {});
+    store.retainItem(key, QStringLiteral("Volume"), {}, QStringLiteral("V"));
+    store.retainItem(key, QStringLiteral("Volume"), {}, QStringLiteral("V"));
     QCOMPARE(store.hiddenItems().size(), 1);
     QCOMPARE(store.hiddenItems().first().toMap().value(QStringLiteral("title")).toString(),
-             QStringLiteral("Chat"));
+             QStringLiteral("Volume"));
     store.releaseItem(key);
     QCOMPARE(store.hiddenItems().size(), 1);
     store.releaseItem(key);
     QVERIFY(store.hiddenItems().isEmpty());
 }
 
-void TopbarReorderTest::availableItemsListEveryPresentItemWithCategoryAndState()
+void TopbarReorderTest::availableItemsListOnlyPresentBuiltinsWithState()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -227,26 +233,28 @@ void TopbarReorderTest::availableItemsListEveryPresentItemWithCategoryAndState()
     store.retainItem(tray, QStringLiteral("Chat"), QStringLiteral("image://x"), {});
     QVERIFY(spy.count() >= 3);
     QVERIFY(store.setHidden(QStringLiteral("builtin:network"), true));
+    QVERIFY(!store.setHidden(tray, true));
 
+    // The tray item is present but never offered; builtins keep the saved order.
     const QVariantList items = store.availableItems();
-    QCOMPARE(items.size(), 3);
-    // Saved order: tray first, then builtins.
-    QCOMPARE(items.at(0).toMap().value(QStringLiteral("key")).toString(), tray);
-    QCOMPARE(items.at(0).toMap().value(QStringLiteral("category")).toString(),
-             QStringLiteral("apps"));
-    QVERIFY(items.at(0).toMap().value(QStringLiteral("inBar")).toBool());
-    const QVariantMap network = items.at(1).toMap();
+    QCOMPARE(items.size(), 2);
+    const QVariantMap network = items.at(0).toMap();
     QCOMPARE(network.value(QStringLiteral("key")).toString(), QStringLiteral("builtin:network"));
     QCOMPARE(network.value(QStringLiteral("category")).toString(), QStringLiteral("system"));
     QVERIFY(network.value(QStringLiteral("hidden")).toBool());
     QVERIFY(!network.value(QStringLiteral("inBar")).toBool());
     QVERIFY(network.value(QStringLiteral("removable")).toBool());
-    const QVariantMap clock = items.at(2).toMap();
+    const QVariantMap clock = items.at(1).toMap();
+    QCOMPARE(clock.value(QStringLiteral("key")).toString(), QStringLiteral("builtin:clock"));
     QVERIFY(!clock.value(QStringLiteral("removable")).toBool());
     QVERIFY(clock.value(QStringLiteral("inBar")).toBool());
+    for (const QVariant &item : items)
+        QVERIFY(item.toMap().value(QStringLiteral("key")).toString() != tray);
 
     store.releaseItem(tray);
     QCOMPARE(store.availableItems().size(), 2);
+    store.releaseItem(QStringLiteral("builtin:network"));
+    QCOMPARE(store.availableItems().size(), 1);
 }
 
 void TopbarReorderTest::showItemAtUnhidesAndReordersInOneWrite()

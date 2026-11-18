@@ -141,7 +141,7 @@ Item {
     }
 
     function isRemovable(key) {
-        return !!key && key !== "builtin:clock"
+        return !!key && key.startsWith("builtin:") && key !== "builtin:clock"
     }
 
     function hideItem(key) {

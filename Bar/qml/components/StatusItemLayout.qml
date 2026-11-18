@@ -9,6 +9,11 @@ Item {
     // items park in an invisible host so they keep their bindings.
     property var hiddenKeys: []
     property var popupController: null
+    // Menu bar customization (topbar only): `editing` is shared across
+    // outputs through the bar controller; right-clicks ask the host for a menu.
+    property bool menuBarEditable: false
+    property bool editing: false
+    signal contextMenuRequested(real anchorX)
     property int itemSpacing: 0
     property int holdInterval: 500
     property int dragThreshold: 8
@@ -61,12 +66,15 @@ Item {
         const resolved = resolveKey(item, key, addressKey || "")
         if (entry) {
             if (entry.key !== resolved) {
+                releaseDescription(entry)
                 entry.key = resolved
                 entry.addressKey = addressKey || ""
+                retainDescription(entry)
             }
         } else {
             entry = { item: item, key: resolved, addressKey: addressKey || "" }
             entries = entries.concat([entry])
+            retainDescription(entry)
         }
         if (orderStore && orderStore.registerItem)
             orderStore.registerItem(resolved)
@@ -95,12 +103,49 @@ Item {
             return
         if (draggedItem === entry)
             endDrag(item, entry.key, false)
+        releaseDescription(entry)
         if (entry.slide)
             entry.slide.destroy()
         if (entry.lift)
             entry.lift.destroy()
         entries = entries.filter(candidate => candidate !== entry)
         rebuild()
+    }
+
+    function describedValue(item, name) {
+        return item && item[name] !== undefined ? String(item[name]) : ""
+    }
+
+    // Tells the store what a bar item is called so the edit gallery can list
+    // it while it is hidden.
+    function retainDescription(entry) {
+        if (menuBarEditable && orderStore && orderStore.retainItem)
+            orderStore.retainItem(entry.key, describedValue(entry.item, "editTitle"),
+                                  describedValue(entry.item, "editIcon"),
+                                  describedValue(entry.item, "editGlyph"))
+    }
+
+    function releaseDescription(entry) {
+        if (menuBarEditable && orderStore && orderStore.releaseItem)
+            orderStore.releaseItem(entry.key)
+    }
+
+    function describeItem(item) {
+        const entry = entries.find(candidate => candidate.item === item)
+        if (entry && menuBarEditable && orderStore && orderStore.describeItem)
+            orderStore.describeItem(entry.key, describedValue(item, "editTitle"),
+                                    describedValue(item, "editIcon"),
+                                    describedValue(item, "editGlyph"))
+    }
+
+    function isRemovable(key) {
+        return !!key && key !== "builtin:clock"
+    }
+
+    function hideItem(key) {
+        if (!isRemovable(key) || !orderStore || !orderStore.setHidden)
+            return false
+        return orderStore.setHidden(key, true)
     }
 
     function isHidden(key) {
@@ -207,7 +252,9 @@ Item {
         dragGrabOffset = Math.max(0, Math.min(item.width, dragPointerX - item.x))
         setLifted(entry, true)
         positionEntries()
-        if (popupController && popupController.surfaceRequired)
+        // The edit gallery stays open while items are rearranged.
+        if (popupController && popupController.surfaceRequired
+                && !(editing && popupController.kind === 7))
             popupController.close()
         return true
     }
@@ -311,6 +358,16 @@ Item {
         }
     }
 
+    onEditingChanged: {
+        if (editing) {
+            // Popovers make way for the gallery.
+            if (popupController && popupController.surfaceRequired
+                    && popupController.kind !== 7)
+                popupController.close()
+        } else if (draggedItem) {
+            endDrag(draggedItem.item, draggedItem.key, false)
+        }
+    }
     onOrderStoreChanged: rebuild()
     onHiddenKeysChanged: rebuild()
     Connections {

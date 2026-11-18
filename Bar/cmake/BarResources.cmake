@@ -11,6 +11,8 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/NetworkPopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/BluetoothPopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/VolumePopup.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/BarContextMenu.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/EditMenuBarGallery.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/ShellBarTheme.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarSegment.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/IndicatorButton.qml"
@@ -86,6 +88,12 @@ set_source_files_properties(
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayContextMenu.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/TrayContextMenu.qml")
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/BarContextMenu.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/BarContextMenu.qml")
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/EditMenuBarGallery.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/EditMenuBarGallery.qml")
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayMenuCard.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/TrayMenuCard.qml")

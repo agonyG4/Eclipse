@@ -90,11 +90,23 @@ public:
 class ReorderBarController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QObject *statusOrderStore READ statusOrderStore CONSTANT)
+    Q_PROPERTY(bool menuBarEditing READ menuBarEditing WRITE setMenuBarEditing
+                   NOTIFY menuBarEditingChanged)
 public:
     explicit ReorderBarController(BarStatusOrderStore *store) : m_store(store) {}
     QObject *statusOrderStore() const { return m_store; }
+    bool menuBarEditing() const { return m_editing; }
+    void setMenuBarEditing(bool editing) {
+        if (m_editing == editing)
+            return;
+        m_editing = editing;
+        emit menuBarEditingChanged();
+    }
+signals:
+    void menuBarEditingChanged();
 private:
     BarStatusOrderStore *m_store;
+    bool m_editing = false;
 };
 
 static QQuickItem *findItem(QQuickItem *root, const QString &name)
@@ -127,6 +139,8 @@ struct ReorderFixture {
             error = QStringLiteral("Could not create the isolated test configuration directory");
             return;
         }
+        QObject::connect(&popup, &BarPopupController::editMenuBarDismissed, &controller,
+                         [this] { controller.setMenuBarEditing(false); });
         tray.add();
         clock.start();
         window = createWindow();
@@ -193,6 +207,10 @@ private slots:
     void productionControllerExposesTheSharedStoreToQml();
     void trayWithoutIdentifierRoleStillInstantiatesAndActivates();
     void trayItemShowsItsUnreadCount();
+    void rightClickOnIndicatorsAndEmptySpaceOpensTheBarMenu();
+    void editModeHidesAndRestoresItemsWithoutActivatingThem();
+    void editModeDragsAtOnceAndPullingDownRemoves();
+    void dismissingTheGalleryEndsEditMode();
 };
 
 void TopbarReorderQmlTest::trayAndThemedIndicatorsUseOneImageComponent()
@@ -532,6 +550,125 @@ void TopbarReorderQmlTest::trayItemShowsItsUnreadCount()
 
     fixture.tray.model.setUnreadCount(key, 0);
     QTRY_VERIFY(!badge->isVisible());
+}
+
+void TopbarReorderQmlTest::rightClickOnIndicatorsAndEmptySpaceOpensTheBarMenu()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *network = fixture.item(QStringLiteral("networkIndicator"));
+    auto *clock = fixture.item(QStringLiteral("clock"));
+    QVERIFY(network && clock);
+    QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, fixture.center(network));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::BarContextMenu);
+    fixture.popup.clearForOutput();
+    QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, fixture.center(clock));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::BarContextMenu);
+    fixture.popup.clearForOutput();
+    // The pill's left padding is empty space.
+    QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, QPoint(2, 18));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::BarContextMenu);
+    fixture.popup.clearForOutput();
+    // Tray icons keep their own menu.
+    auto *tray = fixture.item(QStringLiteral("trayItem"));
+    QVERIFY(tray);
+    QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, fixture.center(tray));
+    QCOMPARE(fixture.tray.contextMenus, 1);
+    QVERIFY(!fixture.popup.isOpen());
+}
+
+void TopbarReorderQmlTest::editModeHidesAndRestoresItemsWithoutActivatingThem()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    auto *network = fixture.item(QStringLiteral("networkIndicator"));
+    auto *clock = fixture.item(QStringLiteral("clock"));
+    auto *tray = fixture.item(QStringLiteral("trayItem"));
+    QVERIFY(layout && network && clock && tray);
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    QTRY_VERIFY(layout->property("editing").toBool());
+    const QPoint trayBody = fixture.center(tray) + QPoint(8, 0);
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, trayBody);
+    QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, trayBody);
+    QCOMPARE(fixture.tray.activations, 0);
+    QCOMPARE(fixture.tray.contextMenus, 0);
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
+
+    QVERIFY(!findItem(clock, QStringLiteral("editRemoveBadge"))->isVisible());
+    auto *badge = findItem(network, QStringLiteral("editRemoveBadge"));
+    QVERIFY(badge && badge->isVisible());
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, fixture.center(badge));
+    QTRY_VERIFY(fixture.store.hidden().contains(QStringLiteral("builtin:network")));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
+    QCOMPARE(fixture.store.hiddenItems().size(), 1);
+    QCOMPARE(fixture.store.hiddenItems().first().toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Network"));
+
+    auto *trayBadge = findItem(tray, QStringLiteral("editRemoveBadge"));
+    QVERIFY(trayBadge && trayBadge->isVisible());
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, fixture.center(trayBadge));
+    QTRY_COMPARE(fixture.store.hiddenItems().size(), 2);
+    QCOMPARE(fixture.tray.activations, 0);
+
+    QVERIFY(fixture.store.setHidden(QStringLiteral("builtin:network"), false));
+    QTRY_VERIFY(!fixture.store.hidden().contains(QStringLiteral("builtin:network")));
+    QTRY_VERIFY(layout->property("implicitWidth").toReal() > 0);
+    BarStatusOrderStore restored(fixture.configPath);
+    QCOMPARE(restored.hidden(), fixture.store.hidden());
+
+    fixture.controller.setMenuBarEditing(false);
+    QTRY_VERIFY(!layout->property("editing").toBool());
+}
+
+void TopbarReorderQmlTest::editModeDragsAtOnceAndPullingDownRemoves()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    auto *volume = fixture.item(QStringLiteral("volumeIndicator"));
+    auto *network = fixture.item(QStringLiteral("networkIndicator"));
+    auto *clock = fixture.item(QStringLiteral("clock"));
+    QVERIFY(layout && volume && network && clock);
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    QTRY_VERIFY(layout->property("editing").toBool());
+    layout->setProperty("holdInterval", 100000);
+
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
+                      fixture.center(network) + QPoint(8, 0));
+    QVERIFY(layout->property("dragActive").toBool());
+    QVERIFY(fixture.popup.isOpen());
+    QPoint target = clock->mapToItem(fixture.window->contentItem(),
+                                     QPointF(0, clock->height() / 2)).toPoint();
+    target.rx() -= 2;
+    fixture.drop(target);
+    QTRY_VERIFY(!layout->property("dragActive").toBool());
+    QTRY_VERIFY(fixture.center(network).x() > fixture.center(volume).x());
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
+
+    const QPoint start = fixture.center(volume) + QPoint(8, 0);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, start);
+    QVERIFY(layout->property("dragActive").toBool());
+    fixture.drop(start + QPoint(0, 60));
+    QTRY_VERIFY(fixture.store.hidden().contains(QStringLiteral("builtin:volume")));
+}
+
+void TopbarReorderQmlTest::dismissingTheGalleryEndsEditMode()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    QVERIFY(fixture.controller.menuBarEditing());
+    fixture.popup.close();
+    QVERIFY(!fixture.controller.menuBarEditing());
+    fixture.popup.completeClose();
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    fixture.popup.clearForOutput();
+    QVERIFY(!fixture.controller.menuBarEditing());
 }
 
 int main(int argc, char **argv)

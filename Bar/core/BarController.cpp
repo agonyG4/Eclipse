@@ -87,3 +87,11 @@ bool BarController::launchSettings()
     });
     return true;
 }
+
+void BarController::setMenuBarEditing(bool editing)
+{
+    if (m_menuBarEditing == editing)
+        return;
+    m_menuBarEditing = editing;
+    emit menuBarEditingChanged();
+}

@@ -13,6 +13,14 @@ Item {
     property Item reorderItem: control
     property string mouseAreaObjectName: ""
     property string backgroundObjectName: ""
+    // How the item is named in the menu bar gallery while hidden.
+    property string editTitle: ""
+    property string editIcon: ""
+    property string editGlyph: ""
+    // Right-click asks the layout for the menu bar menu instead of clicking.
+    property bool rightClickOpensBarMenu: true
+    readonly property bool editing: !!statusLayout && statusLayout.editing
+    readonly property bool removable: !!statusLayout && statusLayout.isRemovable(orderKey)
     property int acceptedButtons: Qt.LeftButton | Qt.RightButton
     property int fixedWidth: 0
     property int horizontalPadding: theme.spacingContainer
@@ -33,6 +41,74 @@ Item {
     signal buttonClicked(int button, real anchorX)
     signal wheel(var event)
     signal reorderStarted()
+
+    onEditTitleChanged: if (statusLayout) statusLayout.describeItem(reorderItem || control)
+    onEditIconChanged: if (statusLayout) statusLayout.describeItem(reorderItem || control)
+    onEditGlyphChanged: if (statusLayout) statusLayout.describeItem(reorderItem || control)
+
+    // Edit mode: the item wiggles like on macOS. The animation turns the
+    // reorder item (which may be an ancestor of this button) back to rest
+    // when it stops.
+    SequentialAnimation {
+        id: jiggle
+        objectName: "editJiggle"
+        loops: Animation.Infinite
+        running: control.editing && control.reorderable
+        property real amplitude: 1.4
+        NumberAnimation {
+            target: control.reorderItem || control
+            property: "rotation"
+            to: jiggle.amplitude
+            duration: 95 + (control.orderKey.length % 5) * 7
+            easing.type: Easing.InOutSine
+        }
+        NumberAnimation {
+            target: control.reorderItem || control
+            property: "rotation"
+            to: -jiggle.amplitude
+            duration: 105 + (control.orderKey.length % 3) * 9
+            easing.type: Easing.InOutSine
+        }
+        onRunningChanged: {
+            if (!running) {
+                const item = control.reorderItem || control
+                item.rotation = 0
+            }
+        }
+    }
+
+    Rectangle {
+        id: removeBadge
+        objectName: "editRemoveBadge"
+        z: 5
+        x: 0
+        y: 1
+        width: 14
+        height: 14
+        radius: 7
+        visible: control.editing && control.reorderable && control.removable
+        color: removeMouse.pressed ? "#b3261e" : "#e5453b"
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.55)
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 7
+            height: 1.5
+            radius: 1
+            color: "white"
+        }
+
+        MouseArea {
+            id: removeMouse
+            objectName: "editRemoveBadgeMouse"
+            anchors.fill: parent
+            anchors.margins: -3
+            enabled: parent.visible
+            cursorShape: Qt.PointingHandCursor
+            onClicked: control.statusLayout.hideItem(control.orderKey)
+        }
+    }
 
     width: fixedWidth > 0 ? fixedWidth : contentRow.implicitWidth + horizontalPadding
     height: 34
@@ -67,6 +143,7 @@ Item {
         property bool dragThresholdCrossed: false
         property real pressSceneX: 0
         property real pressSceneY: 0
+        property real lastSceneY: 0
         enabled: control.interactive || control.reorderable
         acceptedButtons: control.acceptedButtons
         hoverEnabled: control.interactive || control.reorderable
@@ -97,8 +174,10 @@ Item {
                 const point = control.mapToItem(null, mouse.x, mouse.y)
                 pressSceneX = point.x
                 pressSceneY = point.y
-                // Super-drag reorders at once, like Command-drag on macOS.
-                if (mouse.modifiers & Qt.MetaModifier) {
+                lastSceneY = point.y
+                // Super-drag (and any drag while editing) reorders at once,
+                // like Command-drag on macOS.
+                if (control.editing || (mouse.modifiers & Qt.MetaModifier)) {
                     holdTimer.stop()
                     holdTimer.triggered()
                 } else {
@@ -111,6 +190,7 @@ Item {
             if (!pressed)
                 return
             const point = control.mapToItem(null, mouse.x, mouse.y)
+            lastSceneY = point.y
             const holdMoveThreshold = control.statusLayout
                 ? control.statusLayout.dragThreshold : 8
             if (holdTimer.running && (Math.abs(point.x - pressSceneX) >= holdMoveThreshold
@@ -131,7 +211,12 @@ Item {
             holdTimer.stop()
             if (dragging) {
                 const item = control.reorderItem || control
-                control.statusLayout.endDrag(item, control.orderKey, true)
+                // Dragging an item down out of the bar removes it while editing.
+                const pulledOut = control.editing && control.removable
+                    && lastSceneY - pressSceneY > 36
+                control.statusLayout.endDrag(item, control.orderKey, !pulledOut)
+                if (pulledOut)
+                    control.statusLayout.hideItem(control.orderKey)
                 dragging = false
                 holdConsumed = true
             }
@@ -150,13 +235,23 @@ Item {
         }
 
         onClicked: mouse => {
-            if (holdConsumed)
+            if (holdConsumed || control.editing)
                 return
             const point = control.mapToItem(null, control.width / 2, control.height / 2)
+            if (mouse.button === Qt.RightButton && control.rightClickOpensBarMenu
+                    && control.statusLayout && control.statusLayout.menuBarEditable) {
+                control.statusLayout.contextMenuRequested(point.x)
+                return
+            }
             control.clicked(point.x)
             control.buttonClicked(mouse.button, point.x)
         }
 
-        onWheel: event => control.wheel(event)
+        onWheel: event => {
+            if (control.editing)
+                event.accepted = true
+            else
+                control.wheel(event)
+        }
     }
 }

@@ -19,6 +19,9 @@ class BarController final : public QObject {
     Q_PROPERTY(bool notificationHistoryAvailable READ notificationHistoryAvailable CONSTANT)
     Q_PROPERTY(WorkspaceModel *workspaceModel READ workspaceModel CONSTANT)
     Q_PROPERTY(BarStatusOrderStore *statusOrderStore READ statusOrderStore CONSTANT)
+    // True while the user customizes the menu bar; shared by every output's bar.
+    Q_PROPERTY(bool menuBarEditing READ menuBarEditing WRITE setMenuBarEditing
+                   NOTIFY menuBarEditingChanged)
     Q_PROPERTY(QObject *workspaceController READ workspaceController WRITE setWorkspaceController
                    NOTIFY workspaceControllerChanged)
 
@@ -39,6 +42,8 @@ public:
     bool notificationHistoryAvailable() const { return false; }
     WorkspaceModel *workspaceModel() const { return m_workspaceModel; }
     BarStatusOrderStore *statusOrderStore() const { return m_statusOrderStore; }
+    bool menuBarEditing() const { return m_menuBarEditing; }
+    void setMenuBarEditing(bool editing);
     QObject *workspaceController() const { return m_workspaceController; }
     void setWorkspaceController(QObject *controller);
 
@@ -50,6 +55,7 @@ signals:
     void capabilitiesChanged();
     void searchRequested();
     void workspaceControllerChanged();
+    void menuBarEditingChanged();
 
 private:
     bool findSettingsEntry() const;
@@ -60,5 +66,6 @@ private:
     BarStatusOrderStore *m_statusOrderStore = nullptr;
     QObject *m_workspaceController = nullptr;
     bool m_enabled = true;
+    bool m_menuBarEditing = false;
     bool m_searchAvailable = false;
 };

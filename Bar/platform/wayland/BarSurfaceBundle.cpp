@@ -1,8 +1,11 @@
 #include "platform/wayland/BarSurfaceBundle.hpp"
 
+#include <QRegion>
+
 #include "services/BarClockService.hpp"
 #include "core/BarController.hpp"
 #include "core/BarLayoutMetrics.hpp"
+#include "core/BarLayoutPolicy.hpp"
 #include "core/BarPopupController.hpp"
 #include "platform/wayland/BarSurfacePolicy.hpp"
 #include "core/WorkspaceModel.hpp"
@@ -63,6 +66,11 @@ BarSurfaceBundle::BarSurfaceBundle(QScreen *screen, QQmlApplicationEngine *engin
             this, &BarSurfaceBundle::popupStateChanged);
     connect(&m_popupSlot, &TransientQmlWindowSlot::residencyChanged,
             this, &BarSurfaceBundle::popupStateChanged);
+    // Edit mode lives and dies with the gallery on the output that opened it.
+    connect(m_popupController, &BarPopupController::editMenuBarDismissed, this, [this] {
+        if (m_barController)
+            m_barController->setMenuBarEditing(false);
+    });
 }
 
 BarSurfaceBundle::~BarSurfaceBundle()
@@ -405,6 +413,15 @@ void BarSurfaceBundle::syncPopupMapping()
     if (!window) {
         qCritical("Astrea Bar popup surface creation failed: %s", qPrintable(error));
         return;
+    }
+    // While the menu bar is edited the pills must stay usable: the overlay's
+    // click shield leaves the bar band to the surfaces below it.
+    if (m_popupController->kind() == BarPopupController::PopupKind::EditMenuBar) {
+        const int barBottom = BarLayoutPolicy::kPillTopMargin + BarLayoutPolicy::kPillHeight;
+        window->setMask(QRegion(0, barBottom, window->width(),
+                                qMax(1, window->height() - barBottom)));
+    } else {
+        window->setMask(QRegion());
     }
     window->setVisible(m_mapped && m_barEnabled);
 }

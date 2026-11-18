@@ -21,6 +21,10 @@ public:
         Network = 3,
         Bluetooth = 4,
         Volume = 5,
+        // Right-click menu of the status pill ("Edit Menu Bar...").
+        BarContextMenu = 6,
+        // Gallery of hidden items shown while the menu bar is edited.
+        EditMenuBar = 7,
     };
     Q_ENUM(PopupKind)
 
@@ -40,6 +44,8 @@ public:
     Q_INVOKABLE void toggleNetwork(int anchorX);
     Q_INVOKABLE void toggleBluetooth(int anchorX);
     Q_INVOKABLE void toggleVolume(int anchorX);
+    Q_INVOKABLE void openBarContextMenu(int anchorX);
+    Q_INVOKABLE void openEditMenuBar(int anchorX);
     Q_INVOKABLE void close();
     Q_INVOKABLE void setBottomInset(int inset);
     Q_INVOKABLE void completeClose();
@@ -47,6 +53,9 @@ public:
 
 signals:
     void changed();
+    // The edit gallery went away (closed, replaced or cleared with its output):
+    // edit mode ends with it.
+    void editMenuBarDismissed();
 
 private:
     static bool isSupported(PopupKind kind);

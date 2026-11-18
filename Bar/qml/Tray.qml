@@ -76,6 +76,10 @@ Item {
                 hoverColor: theme.shellSeparator
                 pressedColor: Qt.rgba(1, 1, 1, 0.2)
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                // Tray icons keep their own application menu on right-click.
+                rightClickOpensBarMenu: false
+                editTitle: title
+                editIcon: iconSource
                 active: false
                 interactive: ready
                 reorderable: ready && !!root.statusLayout

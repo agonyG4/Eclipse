@@ -255,6 +255,70 @@ Window {
         }
     }
 
+    Item {
+        objectName: "barContextMenuFrame"
+        x: 0
+        width: window.width
+        y: window.attachedStyle ? window.attachedTop : 0
+        height: Math.max(0, window.height - y)
+        clip: window.attachedStyle
+        z: 2
+
+        BarContextMenu {
+            id: barContextMenu
+            objectName: "barContextMenu"
+            visible: popupController && popupController.surfaceRequired
+                      && popupController.kind === 6
+            width: window.barGeometry
+                ? window.barGeometry.popupWidth(window.outputWidth, barContextMenu.implicitWidth,
+                                                window.sidePadding)
+                               : barContextMenu.implicitWidth
+            x: window.popupController && window.barGeometry
+                ? window.barGeometry.popupX(window.outputWidth, barContextMenu.width,
+                                            window.popupController.anchorX, window.sidePadding)
+                : window.sidePadding
+            y: window.cardY(barContextMenu)
+            attachedTop: window.attachedStyle
+            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
+            barController: window.barController
+            popupController: window.popupController
+            opacity: window.cardOpacity(barContextMenu)
+            scale: window.cardScale(barContextMenu)
+        }
+    }
+
+    Item {
+        objectName: "editMenuBarGalleryFrame"
+        x: 0
+        width: window.width
+        y: window.attachedStyle ? window.attachedTop : 0
+        height: Math.max(0, window.height - y)
+        clip: window.attachedStyle
+        z: 2
+
+        EditMenuBarGallery {
+            id: editMenuBarGallery
+            objectName: "editMenuBarGallery"
+            visible: popupController && popupController.surfaceRequired
+                      && popupController.kind === 7
+            width: window.barGeometry
+                ? window.barGeometry.popupWidth(window.outputWidth, editMenuBarGallery.implicitWidth,
+                                                window.sidePadding)
+                               : editMenuBarGallery.implicitWidth
+            x: window.popupController && window.barGeometry
+                ? window.barGeometry.popupX(window.outputWidth, editMenuBarGallery.width,
+                                            window.popupController.anchorX, window.sidePadding)
+                : window.sidePadding
+            y: window.cardY(editMenuBarGallery)
+            attachedTop: window.attachedStyle
+            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
+            barController: window.barController
+            popupController: window.popupController
+            opacity: window.cardOpacity(editMenuBarGallery)
+            scale: window.cardScale(editMenuBarGallery)
+        }
+    }
+
     property Item activePopup: null
 
     function popupForKind(kind) {
@@ -263,6 +327,8 @@ Window {
         case 3: return networkPopup
         case 4: return bluetoothPopup
         case 5: return volumePopup
+        case 6: return barContextMenu
+        case 7: return editMenuBarGallery
         default: return null
         }
     }

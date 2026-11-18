@@ -50,6 +50,23 @@ Window {
     width: statusPill.width
     height: barGeometry ? barGeometry.pillHeight : 36
 
+    function openBarMenu(anchorX) {
+        if (!window.popupController || !window.barController
+                || window.barController.menuBarEditing)
+            return
+        window.popupController.openBarContextMenu(window.statusLeft + Math.round(anchorX))
+    }
+
+    // Right-click on the pill's empty space opens the menu bar menu. Items sit
+    // above it and handle their own clicks.
+    MouseArea {
+        objectName: "statusPillContextArea"
+        anchors.fill: statusPill
+        z: -1
+        acceptedButtons: Qt.RightButton
+        onClicked: mouse => window.openBarMenu(mouse.x)
+    }
+
     BarSegment {
         id: statusPill
         objectName: "statusPill"
@@ -65,6 +82,10 @@ Window {
             id: statusItemLayout
             orderStore: window.barController ? window.barController.statusOrderStore : null
             popupController: window.popupController
+            hiddenKeys: orderStore ? orderStore.hidden : []
+            menuBarEditable: !!window.barController && !!orderStore && !!window.popupController
+            editing: !!window.barController && !!window.barController.menuBarEditing
+            onContextMenuRequested: anchorX => window.openBarMenu(anchorX)
 
             NetworkIndicator {
                 networkService: window.networkService
@@ -74,6 +95,8 @@ Window {
                 anchorOffset: window.statusLeft
                 statusLayout: statusItemLayout
                 orderKey: "builtin:network"
+                editTitle: "Network"
+                editGlyph: "󰖩"
                 reorderable: true
             }
             BluetoothIndicator {
@@ -84,6 +107,8 @@ Window {
                 anchorOffset: window.statusLeft
                 statusLayout: statusItemLayout
                 orderKey: "builtin:bluetooth"
+                editTitle: "Bluetooth"
+                editGlyph: "󰂯"
                 reorderable: true
             }
             VolumeIndicator {
@@ -94,6 +119,8 @@ Window {
                 anchorOffset: window.statusLeft
                 statusLayout: statusItemLayout
                 orderKey: "builtin:volume"
+                editTitle: "Volume"
+                editGlyph: "󰕾"
                 reorderable: true
             }
             Clock {

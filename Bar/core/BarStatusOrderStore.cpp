@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QVariantMap>
 
 BarStatusOrderStore::BarStatusOrderStore(QString configFilePath, QObject *parent)
     : QObject(parent)
@@ -65,6 +66,135 @@ void BarStatusOrderStore::load()
             loaded.append(key);
     }
     m_order = loaded;
+
+    QSet<QString> hiddenSeen;
+    const QJsonValue hiddenValue = document.object().value(QStringLiteral("hidden"));
+    if (hiddenValue.isArray()) {
+        for (const QJsonValue &value : hiddenValue.toArray()) {
+            const QString key = value.toString();
+            if (!value.isString() || key.isEmpty() || hiddenSeen.contains(key)
+                || !isRemovable(key))
+                continue;
+            hiddenSeen.insert(key);
+            m_hidden.append(key);
+        }
+    }
+}
+
+bool BarStatusOrderStore::isRemovable(const QString &key)
+{
+    return !key.isEmpty() && key != QStringLiteral("builtin:clock");
+}
+
+QVariantList BarStatusOrderStore::hiddenItems() const
+{
+    QVariantList result;
+    for (const QString &key : m_hidden) {
+        const auto info = m_items.constFind(key);
+        if (info == m_items.constEnd() || info->refs <= 0)
+            continue;
+        result.append(QVariantMap{{QStringLiteral("key"), key},
+                                  {QStringLiteral("title"), info->title},
+                                  {QStringLiteral("icon"), info->icon},
+                                  {QStringLiteral("glyph"), info->glyph}});
+    }
+    return result;
+}
+
+void BarStatusOrderStore::retainItem(const QString &key, const QString &title,
+                                     const QString &icon, const QString &glyph)
+{
+    if (key.isEmpty())
+        return;
+    ItemInfo &info = m_items[key];
+    ++info.refs;
+    info.title = title;
+    info.icon = icon;
+    info.glyph = glyph;
+    emit hiddenItemsChanged();
+}
+
+void BarStatusOrderStore::describeItem(const QString &key, const QString &title,
+                                       const QString &icon, const QString &glyph)
+{
+    const auto it = m_items.find(key);
+    if (it == m_items.end())
+        return;
+    if (it->title == title && it->icon == icon && it->glyph == glyph)
+        return;
+    it->title = title;
+    it->icon = icon;
+    it->glyph = glyph;
+    emit hiddenItemsChanged();
+}
+
+void BarStatusOrderStore::releaseItem(const QString &key)
+{
+    const auto it = m_items.find(key);
+    if (it == m_items.end())
+        return;
+    if (--it->refs <= 0)
+        m_items.erase(it);
+    emit hiddenItemsChanged();
+}
+
+bool BarStatusOrderStore::setHidden(const QString &key, bool hidden)
+{
+    if (hidden && !isRemovable(key))
+        return false;
+    if (m_hidden.contains(key) == hidden)
+        return true;
+    QStringList candidate = m_hidden;
+    if (hidden)
+        candidate.append(key);
+    else
+        candidate.removeAll(key);
+    // An item hidden before it was ever ordered still needs a saved slot.
+    QStringList order = m_order;
+    if (!hidden && !order.contains(key))
+        order.append(key);
+    if (!persist(order, candidate)) {
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    m_hidden = candidate;
+    if (m_order != order) {
+        m_order = order;
+        emit orderChanged();
+    }
+    setLastError({});
+    emit hiddenChanged();
+    emit hiddenItemsChanged();
+    return true;
+}
+
+bool BarStatusOrderStore::resetToDefault()
+{
+    const QStringList builtins = defaultOrder();
+    QStringList order;
+    for (const QString &key : std::as_const(m_order)) {
+        if (!builtins.contains(key))
+            order.append(key);
+    }
+    order.append(builtins);
+    if (order == m_order && m_hidden.isEmpty())
+        return true;
+    if (!persist(order, {})) {
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    const bool orderDiffers = order != m_order;
+    const bool hiddenDiffers = !m_hidden.isEmpty();
+    m_order = order;
+    m_hidden.clear();
+    setLastError({});
+    if (orderDiffers)
+        emit orderChanged();
+    if (hiddenDiffers) {
+        emit hiddenChanged();
+        emit hiddenItemsChanged();
+    }
+    return true;
 }
 
 void BarStatusOrderStore::registerItem(const QString &key)
@@ -144,7 +274,7 @@ bool BarStatusOrderStore::commitVisibleOrder(const QStringList &visibleOrder)
     for (qsizetype i = 0; i < visiblePositions.size(); ++i)
         candidate[visiblePositions.at(i)] = visibleOrder.at(i);
 
-    if (!persist(candidate)) {
+    if (!persist(candidate, m_hidden)) {
         emit persistenceFailed(m_lastError);
         return false;
     }
@@ -156,7 +286,7 @@ bool BarStatusOrderStore::commitVisibleOrder(const QStringList &visibleOrder)
     return true;
 }
 
-bool BarStatusOrderStore::persist(const QStringList &order)
+bool BarStatusOrderStore::persist(const QStringList &order, const QStringList &hidden)
 {
     const QFileInfo info(m_configFilePath);
     if (!QDir().mkpath(info.absolutePath())) {
@@ -167,7 +297,11 @@ bool BarStatusOrderStore::persist(const QStringList &order)
     QJsonArray items;
     for (const QString &key : order)
         items.append(key);
-    const QJsonObject root{{QStringLiteral("version"), 1}, {QStringLiteral("items"), items}};
+    QJsonArray hiddenItems;
+    for (const QString &key : hidden)
+        hiddenItems.append(key);
+    const QJsonObject root{{QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
+                           {QStringLiteral("hidden"), hiddenItems}};
     QSaveFile file(m_configFilePath);
     if (!file.open(QIODevice::WriteOnly)) {
         setLastError(file.errorString());

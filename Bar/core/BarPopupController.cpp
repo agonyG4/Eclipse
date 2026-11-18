@@ -14,6 +14,8 @@ bool BarPopupController::isSupported(PopupKind kind)
     case PopupKind::Network:
     case PopupKind::Bluetooth:
     case PopupKind::Volume:
+    case PopupKind::BarContextMenu:
+    case PopupKind::EditMenuBar:
         return true;
     case PopupKind::None:
         return false;
@@ -47,6 +49,8 @@ void BarPopupController::openWithContext(PopupKind kind, int anchorX,
     if (m_kind == kind && m_anchorX == anchorX && m_contextKey == contextKey
         && m_open && !m_closing)
         return;
+    const bool leavingEditGallery = m_kind == PopupKind::EditMenuBar
+        && kind != PopupKind::EditMenuBar;
     m_kind = kind;
     m_open = true;
     m_closing = false;
@@ -54,6 +58,8 @@ void BarPopupController::openWithContext(PopupKind kind, int anchorX,
     m_anchorX = anchorX;
     m_contextKey = contextKey;
     emit changed();
+    if (leavingEditGallery)
+        emit editMenuBarDismissed();
 }
 
 void BarPopupController::toggle(PopupKind kind, int anchorX)
@@ -85,13 +91,26 @@ void BarPopupController::toggleVolume(int anchorX)
     toggle(PopupKind::Volume, anchorX);
 }
 
+void BarPopupController::openBarContextMenu(int anchorX)
+{
+    open(PopupKind::BarContextMenu, anchorX);
+}
+
+void BarPopupController::openEditMenuBar(int anchorX)
+{
+    open(PopupKind::EditMenuBar, anchorX);
+}
+
 void BarPopupController::close()
 {
     if (!m_surfaceRequired || m_closing)
         return;
+    const bool wasEditGallery = m_kind == PopupKind::EditMenuBar;
     m_open = false;
     m_closing = true;
     emit changed();
+    if (wasEditGallery)
+        emit editMenuBarDismissed();
 }
 
 void BarPopupController::completeClose()
@@ -111,6 +130,7 @@ void BarPopupController::clearForOutput()
 {
     if (!m_surfaceRequired && m_kind == PopupKind::None && m_anchorX == 0)
         return;
+    const bool wasEditGallery = m_kind == PopupKind::EditMenuBar && !m_closing;
     m_open = false;
     m_closing = false;
     m_surfaceRequired = false;
@@ -118,4 +138,6 @@ void BarPopupController::clearForOutput()
     m_anchorX = 0;
     m_contextKey.clear();
     emit changed();
+    if (wasEditGallery)
+        emit editMenuBarDismissed();
 }

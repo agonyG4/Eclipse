@@ -18,6 +18,9 @@ private slots:
     void filesWithoutHiddenListStillLoad();
     void resetToDefaultClearsHiddenAndRestoresBuiltinOrder();
     void hiddenItemsListsOnlyPresentDescribedItems();
+    void availableItemsListEveryPresentItemWithCategoryAndState();
+    void showItemAtUnhidesAndReordersInOneWrite();
+    void dropTargetFindsTheInsertionSlotInTheBarBand();
 };
 
 void TopbarReorderTest::newItemsUseDefaultSlotsWithoutWritingConfiguration()
@@ -207,6 +210,109 @@ void TopbarReorderTest::hiddenItemsListsOnlyPresentDescribedItems()
     QCOMPARE(store.hiddenItems().size(), 1);
     store.releaseItem(key);
     QVERIFY(store.hiddenItems().isEmpty());
+}
+
+void TopbarReorderTest::availableItemsListEveryPresentItemWithCategoryAndState()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    BarStatusOrderStore store(QDir(directory.path()).filePath(QStringLiteral("order.json")));
+    const QString tray = QStringLiteral("tray:chat:/StatusNotifierItem");
+    store.registerItem(tray);
+    QVERIFY(store.availableItems().isEmpty());
+    QSignalSpy spy(&store, &BarStatusOrderStore::availableItemsChanged);
+    store.retainItem(QStringLiteral("builtin:network"), QStringLiteral("Network"), {},
+                     QStringLiteral("N"));
+    store.retainItem(QStringLiteral("builtin:clock"), QStringLiteral("Clock"), {}, {});
+    store.retainItem(tray, QStringLiteral("Chat"), QStringLiteral("image://x"), {});
+    QVERIFY(spy.count() >= 3);
+    QVERIFY(store.setHidden(QStringLiteral("builtin:network"), true));
+
+    const QVariantList items = store.availableItems();
+    QCOMPARE(items.size(), 3);
+    // Saved order: tray first, then builtins.
+    QCOMPARE(items.at(0).toMap().value(QStringLiteral("key")).toString(), tray);
+    QCOMPARE(items.at(0).toMap().value(QStringLiteral("category")).toString(),
+             QStringLiteral("apps"));
+    QVERIFY(items.at(0).toMap().value(QStringLiteral("inBar")).toBool());
+    const QVariantMap network = items.at(1).toMap();
+    QCOMPARE(network.value(QStringLiteral("key")).toString(), QStringLiteral("builtin:network"));
+    QCOMPARE(network.value(QStringLiteral("category")).toString(), QStringLiteral("system"));
+    QVERIFY(network.value(QStringLiteral("hidden")).toBool());
+    QVERIFY(!network.value(QStringLiteral("inBar")).toBool());
+    QVERIFY(network.value(QStringLiteral("removable")).toBool());
+    const QVariantMap clock = items.at(2).toMap();
+    QVERIFY(!clock.value(QStringLiteral("removable")).toBool());
+    QVERIFY(clock.value(QStringLiteral("inBar")).toBool());
+
+    store.releaseItem(tray);
+    QCOMPARE(store.availableItems().size(), 2);
+}
+
+void TopbarReorderTest::showItemAtUnhidesAndReordersInOneWrite()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = QDir(directory.path()).filePath(QStringLiteral("order.json"));
+    BarStatusOrderStore store(path);
+    QVERIFY(store.setHidden(QStringLiteral("builtin:network"), true));
+    QSignalSpy orderSpy(&store, &BarStatusOrderStore::orderChanged);
+    QSignalSpy hiddenSpy(&store, &BarStatusOrderStore::hiddenChanged);
+
+    QVERIFY(store.showItemAt(QStringLiteral("builtin:network"), QStringLiteral("builtin:volume")));
+    QVERIFY(!store.isHidden(QStringLiteral("builtin:network")));
+    QCOMPARE(store.order(), QStringList({QStringLiteral("builtin:bluetooth"),
+                                         QStringLiteral("builtin:network"),
+                                         QStringLiteral("builtin:volume"),
+                                         QStringLiteral("builtin:clock")}));
+    QCOMPARE(orderSpy.count(), 1);
+    QCOMPARE(hiddenSpy.count(), 1);
+    BarStatusOrderStore restored(path);
+    QCOMPARE(restored.order(), store.order());
+    QVERIFY(restored.hidden().isEmpty());
+
+    // An unknown or empty "before" key appends; an unordered key gets a slot.
+    QVERIFY(store.setHidden(QStringLiteral("builtin:bluetooth"), true));
+    QVERIFY(store.showItemAt(QStringLiteral("builtin:bluetooth"), {}));
+    QCOMPARE(store.order().last(), QStringLiteral("builtin:bluetooth"));
+    QVERIFY(store.showItemAt(QStringLiteral("tray:new:/x"), QStringLiteral("builtin:clock")));
+    QCOMPARE(store.order().at(store.order().indexOf(QStringLiteral("builtin:clock")) - 1),
+             QStringLiteral("tray:new:/x"));
+    QVERIFY(!store.showItemAt({}, {}));
+}
+
+void TopbarReorderTest::dropTargetFindsTheInsertionSlotInTheBarBand()
+{
+    BarStatusOrderStore store;
+    store.publishBarLayout(QStringLiteral("DP-1"),
+                           {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")},
+                           {500.0, 540.0, 580.0}, {540.0, 580.0, 620.0}, 490, 630, 41);
+
+    QVariantMap target = store.dropTarget(QStringLiteral("DP-1"), 530, 20);
+    QVERIFY(target.value(QStringLiteral("inside")).toBool());
+    QCOMPARE(target.value(QStringLiteral("before")).toString(), QStringLiteral("b"));
+    QCOMPARE(target.value(QStringLiteral("indicatorX")).toReal(), 540.0);
+    target = store.dropTarget(QStringLiteral("DP-1"), 505, 20);
+    QCOMPARE(target.value(QStringLiteral("before")).toString(), QStringLiteral("a"));
+    target = store.dropTarget(QStringLiteral("DP-1"), 625, 20);
+    QVERIFY(target.value(QStringLiteral("inside")).toBool());
+    QVERIFY(target.value(QStringLiteral("before")).toString().isEmpty());
+    QCOMPARE(target.value(QStringLiteral("indicatorX")).toReal(), 620.0);
+    // Below the pill, left or right of it, or on another output: not a drop.
+    QVERIFY(!store.dropTarget(QStringLiteral("DP-1"), 530, 60).value(QStringLiteral("inside")).toBool());
+    QVERIFY(!store.dropTarget(QStringLiteral("DP-1"), 300, 20).value(QStringLiteral("inside")).toBool());
+    QVERIFY(!store.dropTarget(QStringLiteral("HDMI-1"), 530, 20).value(QStringLiteral("inside")).toBool());
+
+    QSignalSpy spy(&store, &BarStatusOrderStore::dropProbeChanged);
+    store.probeDrop(QStringLiteral("DP-1"), 530, 20);
+    QVERIFY(store.dropActive());
+    QCOMPARE(store.dropOutput(), QStringLiteral("DP-1"));
+    QCOMPARE(store.dropIndicatorX(), 540.0);
+    store.probeDrop(QStringLiteral("DP-1"), 535, 20);
+    QCOMPARE(spy.count(), 1);
+    store.probeDrop(QStringLiteral("DP-1"), 530, 90);
+    QVERIFY(!store.dropActive());
+    store.clearDropProbe();
 }
 
 QTEST_GUILESS_MAIN(TopbarReorderTest)

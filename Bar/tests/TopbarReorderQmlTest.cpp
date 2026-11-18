@@ -189,6 +189,74 @@ struct ReorderFixture {
     }
 };
 
+static QList<QQuickItem *> findItems(QQuickItem *root, const QString &name)
+{
+    QList<QQuickItem *> found;
+    if (root->objectName() == name)
+        found.append(root);
+    for (QQuickItem *child : root->childItems())
+        found.append(findItems(child, name));
+    return found;
+}
+
+// The edit gallery in a plain window, sharing a fixture's store (whose
+// StatusSurface retained the items). Window coordinates stand in for the
+// output's: the gallery sits at (40, 60), the bar band is y < 41.
+struct GalleryHarness {
+    ReorderFixture &fixture;
+    QQmlComponent component;
+    QQuickWindow window;
+    QQuickItem *gallery = nullptr;
+    QString error;
+
+    explicit GalleryHarness(ReorderFixture &f)
+        : fixture(f)
+        , component(&f.engine,
+                    QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/EditMenuBarGallery.qml")))
+    {
+        window.resize(800, 560);
+        window.setColor(QColor(QStringLiteral("#3a4a6a")));
+        auto *object = component.createWithInitialProperties({
+            {QStringLiteral("barController"), QVariant::fromValue(&f.controller)},
+            {QStringLiteral("popupController"), QVariant::fromValue(&f.popup)},
+            {QStringLiteral("outputKey"), QStringLiteral("TEST")},
+        });
+        for (const auto &message : component.errors())
+            error += message.toString() + QLatin1Char('\n');
+        gallery = qobject_cast<QQuickItem *>(object);
+        if (!gallery) {
+            delete object;
+            return;
+        }
+        gallery->setParentItem(window.contentItem());
+        gallery->setPosition(QPointF(40, 60));
+        gallery->setVisible(true);
+        window.show();
+        QCoreApplication::processEvents();
+    }
+
+    QQuickItem *item(const QString &name) const { return findItem(gallery, name); }
+    QList<QQuickItem *> tiles() const {
+        return findItems(gallery, QStringLiteral("editMenuBarTile"));
+    }
+    QStringList tileKeys() const {
+        QStringList keys;
+        for (QQuickItem *tile : tiles())
+            keys.append(tile->property("itemKey").toString());
+        return keys;
+    }
+    QQuickItem *tile(const QString &key) const {
+        for (QQuickItem *tile : tiles()) {
+            if (tile->property("itemKey").toString() == key)
+                return tile;
+        }
+        return nullptr;
+    }
+    QPoint center(QQuickItem *item) const {
+        return item->mapToScene(QPointF(item->width() / 2, 28)).toPoint();
+    }
+};
+
 class TopbarReorderQmlTest final : public QObject {
     Q_OBJECT
 private slots:
@@ -211,6 +279,10 @@ private slots:
     void editModeHidesAndRestoresItemsWithoutActivatingThem();
     void editModeDragsAtOnceAndPullingDownRemoves();
     void dismissingTheGalleryEndsEditMode();
+    void galleryListsEveryItemAndFiltersByCategoryAndSearch();
+    void galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar();
+    void galleryDragIntoTheBarInsertsAtTheDropPosition();
+    void galleryRendersToImage();
 };
 
 void TopbarReorderQmlTest::trayAndThemedIndicatorsUseOneImageComponent()
@@ -669,6 +741,161 @@ void TopbarReorderQmlTest::dismissingTheGalleryEndsEditMode()
     fixture.controller.setMenuBarEditing(true);
     fixture.popup.clearForOutput();
     QVERIFY(!fixture.controller.menuBarEditing());
+}
+
+void TopbarReorderQmlTest::galleryListsEveryItemAndFiltersByCategoryAndSearch()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+
+    // Builtins (clock included) and the present tray item, not only hidden ones.
+    QTRY_COMPARE(harness.tiles().size(), 5);
+    QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:clock")));
+    QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:network")));
+    QVERIFY(harness.item(QStringLiteral("editMenuBarSidebar")));
+    QVERIFY(harness.item(QStringLiteral("editMenuBarSearch")));
+    QCOMPARE(findItems(harness.gallery, QStringLiteral("editMenuBarCategory")).size(), 3);
+
+    auto clickCategory = [&](int index) {
+        auto *row = findItems(harness.gallery, QStringLiteral("editMenuBarCategory")).at(index);
+        QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
+                          row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+    };
+    clickCategory(1);
+    QTRY_COMPARE(harness.tiles().size(), 4);
+    QVERIFY(!harness.tileKeys().join(QLatin1Char(',')).contains(QStringLiteral("tray:")));
+    clickCategory(2);
+    QTRY_COMPARE(harness.tiles().size(), 1);
+    QVERIFY(harness.tileKeys().first().startsWith(QStringLiteral("tray:")));
+    clickCategory(0);
+    QTRY_COMPARE(harness.tiles().size(), 5);
+
+    harness.item(QStringLiteral("editMenuBarSearch"))->setProperty("text", QStringLiteral("BLUE"));
+    QTRY_COMPARE(harness.tiles().size(), 1);
+    QCOMPARE(harness.tileKeys().first(), QStringLiteral("builtin:bluetooth"));
+    harness.item(QStringLiteral("editMenuBarSearch"))->setProperty("text", QStringLiteral("zzz"));
+    QTRY_COMPARE(harness.tiles().size(), 0);
+    QVERIFY(harness.item(QStringLiteral("editMenuBarEmpty"))->isVisible());
+    harness.item(QStringLiteral("editMenuBarSearch"))->setProperty("text", QString());
+    QTRY_COMPARE(harness.tiles().size(), 5);
+}
+
+void TopbarReorderQmlTest::galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+    QTRY_COMPARE(harness.tiles().size(), 5);
+
+    const QString network = QStringLiteral("builtin:network");
+    QVERIFY(harness.tile(network)->property("inBar").toBool());
+    QVERIFY(findItem(harness.tile(network), QStringLiteral("editMenuBarTileCheck"))->isVisible());
+    QVERIFY(fixture.store.setHidden(network, true));
+    QTRY_VERIFY(!harness.tile(network)->property("inBar").toBool());
+    QVERIFY(!findItem(harness.tile(network), QStringLiteral("editMenuBarTileCheck"))->isVisible());
+
+    // Clicking an in-bar tile does nothing.
+    QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
+                      harness.center(harness.tile(QStringLiteral("builtin:volume"))));
+    QVERIFY(!fixture.store.isHidden(QStringLiteral("builtin:volume")));
+
+    QTest::qWait(60);
+    QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
+                      harness.center(harness.tile(network)));
+    QTRY_VERIFY(!fixture.store.isHidden(network));
+    QTRY_VERIFY(harness.tile(network)->property("inBar").toBool());
+}
+
+void TopbarReorderQmlTest::galleryDragIntoTheBarInsertsAtTheDropPosition()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+    QTRY_COMPARE(harness.tiles().size(), 5);
+
+    const QString network = QStringLiteral("builtin:network");
+    const QString bluetooth = QStringLiteral("builtin:bluetooth");
+    const QString volume = QStringLiteral("builtin:volume");
+    // The bar publishes its slots in output space; here the output is the window.
+    QStringList visible = fixture.store.order();
+    visible.removeAll(network);
+    QTRY_VERIFY(fixture.store.hidden().isEmpty());
+    QVERIFY(fixture.store.setHidden(network, true));
+    QTRY_VERIFY(!harness.tile(network)->property("inBar").toBool());
+    QVariantList lefts, rights;
+    QStringList keys;
+    double x = 300;
+    const QStringList live = {fixture.store.order().first(), bluetooth, volume,
+                              QStringLiteral("builtin:clock")};
+    for (const QString &key : live) {
+        keys.append(key);
+        lefts.append(x);
+        rights.append(x + 40);
+        x += 40;
+    }
+    fixture.store.publishBarLayout(QStringLiteral("TEST"), keys, lefts, rights, 290, 470, 41);
+
+    // Drop between the bluetooth and volume slots (x = 380 is bluetooth's right edge).
+    QTest::qWait(60);  // let the Flow lay the recreated tiles out
+    QQuickItem *tile = harness.tile(network);
+    const QPoint start = harness.center(tile);
+    QTest::mousePress(&harness.window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(&harness.window, start + QPoint(0, -30), 20);
+    QTRY_VERIFY(harness.gallery->property("dragActive").toBool());
+    QCOMPARE(harness.gallery->property("dragKey").toString(), network);
+    QTest::mouseMove(&harness.window, QPoint(385, 20), 20);
+    QVERIFY(fixture.store.dropActive());
+    QCOMPARE(fixture.store.dropIndicatorX(), 380.0 + 0);
+    QTest::mouseRelease(&harness.window, Qt::LeftButton, Qt::NoModifier, QPoint(385, 20));
+    QTRY_VERIFY(!fixture.store.isHidden(network));
+    QVERIFY(!fixture.store.dropActive());
+    QVERIFY(fixture.store.order().indexOf(network) < fixture.store.order().indexOf(volume));
+    QCOMPARE(fixture.store.order().at(fixture.store.order().indexOf(volume) - 1), network);
+    QTRY_VERIFY(!harness.gallery->property("dragActive").toBool());
+    QTRY_VERIFY(harness.tile(network)->property("inBar").toBool());
+
+    // Releasing outside the bar cancels.
+    QVERIFY(fixture.store.setHidden(network, true));
+    QTRY_VERIFY(!harness.tile(network)->property("inBar").toBool());
+    QTest::qWait(60);
+    const QStringList before = fixture.store.order();
+    const QPoint again = harness.center(harness.tile(network));
+    QTest::mousePress(&harness.window, Qt::LeftButton, Qt::NoModifier, again);
+    QTest::mouseMove(&harness.window, QPoint(385, 20), 20);
+    QTest::mouseMove(&harness.window, QPoint(385, 300), 20);
+    QVERIFY(!fixture.store.dropActive());
+    QTest::mouseRelease(&harness.window, Qt::LeftButton, Qt::NoModifier, QPoint(385, 300));
+    QVERIFY(fixture.store.isHidden(network));
+    QCOMPARE(fixture.store.order(), before);
+    QTRY_VERIFY(!harness.gallery->property("dragActive").toBool());
+}
+
+void TopbarReorderQmlTest::galleryRendersToImage()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+    QTRY_COMPARE(harness.tiles().size(), 5);
+    QVERIFY(fixture.store.setHidden(QStringLiteral("builtin:volume"), true));
+    QTest::qWait(300);
+    const QImage image = harness.window.grabWindow();
+    QVERIFY(!image.isNull());
+    const QString path = qEnvironmentVariable("TOPBAR_GALLERY_PNG");
+    if (!path.isEmpty())
+        QVERIFY(image.save(path));
 }
 
 int main(int argc, char **argv)

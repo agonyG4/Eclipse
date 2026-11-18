@@ -21,6 +21,12 @@ BarStatusOrderStore::BarStatusOrderStore(QString configFilePath, QObject *parent
     , m_order(defaultOrder())
 {
     load();
+    // The grid lists items in saved order, so any change that can reorder or
+    // re-flag them refreshes it.
+    connect(this, &BarStatusOrderStore::orderChanged, this,
+            &BarStatusOrderStore::availableItemsChanged);
+    connect(this, &BarStatusOrderStore::hiddenItemsChanged, this,
+            &BarStatusOrderStore::availableItemsChanged);
 }
 
 QStringList BarStatusOrderStore::defaultOrder()
@@ -99,6 +105,146 @@ QVariantList BarStatusOrderStore::hiddenItems() const
                                   {QStringLiteral("glyph"), info->glyph}});
     }
     return result;
+}
+
+QString BarStatusOrderStore::categoryOf(const QString &key)
+{
+    return key.startsWith(QStringLiteral("builtin:")) ? QStringLiteral("system")
+                                                      : QStringLiteral("apps");
+}
+
+QVariantList BarStatusOrderStore::availableItems() const
+{
+    QStringList keys;
+    for (const QString &key : m_order) {
+        const auto info = m_items.constFind(key);
+        if (info != m_items.constEnd() && info->refs > 0)
+            keys.append(key);
+    }
+    QStringList extra;
+    for (auto it = m_items.constBegin(); it != m_items.constEnd(); ++it) {
+        if (it->refs > 0 && !keys.contains(it.key()))
+            extra.append(it.key());
+    }
+    extra.sort();
+    keys.append(extra);
+
+    QVariantList result;
+    for (const QString &key : std::as_const(keys)) {
+        const ItemInfo &info = m_items[key];
+        const bool isHiddenItem = m_hidden.contains(key);
+        result.append(QVariantMap{{QStringLiteral("key"), key},
+                                  {QStringLiteral("title"), info.title},
+                                  {QStringLiteral("icon"), info.icon},
+                                  {QStringLiteral("glyph"), info.glyph},
+                                  {QStringLiteral("category"), categoryOf(key)},
+                                  {QStringLiteral("hidden"), isHiddenItem},
+                                  {QStringLiteral("inBar"), !isHiddenItem},
+                                  {QStringLiteral("removable"), isRemovable(key)}});
+    }
+    return result;
+}
+
+bool BarStatusOrderStore::showItemAt(const QString &key, const QString &beforeKey)
+{
+    if (key.isEmpty() || key == beforeKey)
+        return false;
+    QStringList order = m_order;
+    order.removeAll(key);
+    const int position = beforeKey.isEmpty() ? -1 : order.indexOf(beforeKey);
+    if (position < 0)
+        order.append(key);
+    else
+        order.insert(position, key);
+    QStringList hidden = m_hidden;
+    hidden.removeAll(key);
+    if (order == m_order && hidden == m_hidden)
+        return true;
+    if (!persist(order, hidden)) {
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    const bool orderDiffers = order != m_order;
+    const bool hiddenDiffers = hidden != m_hidden;
+    m_order = order;
+    m_hidden = hidden;
+    setLastError({});
+    if (orderDiffers)
+        emit orderChanged();
+    if (hiddenDiffers) {
+        emit hiddenChanged();
+        emit hiddenItemsChanged();
+    }
+    return true;
+}
+
+void BarStatusOrderStore::publishBarLayout(const QString &outputKey, const QStringList &keys,
+                                           const QVariantList &lefts, const QVariantList &rights,
+                                           qreal barLeft, qreal barRight, qreal barBottom)
+{
+    if (keys.isEmpty() && barRight <= barLeft) {
+        m_layouts.remove(outputKey);
+        return;
+    }
+    BarLayout layout;
+    layout.keys = keys;
+    for (const QVariant &value : lefts)
+        layout.lefts.append(value.toReal());
+    for (const QVariant &value : rights)
+        layout.rights.append(value.toReal());
+    if (layout.lefts.size() != keys.size() || layout.rights.size() != keys.size())
+        return;
+    layout.barLeft = barLeft;
+    layout.barRight = barRight;
+    layout.barBottom = barBottom;
+    m_layouts.insert(outputKey, layout);
+}
+
+QVariantMap BarStatusOrderStore::dropTarget(const QString &outputKey, qreal x, qreal y) const
+{
+    QVariantMap result{{QStringLiteral("inside"), false},
+                       {QStringLiteral("before"), QString()},
+                       {QStringLiteral("indicatorX"), 0.0}};
+    const auto found = m_layouts.constFind(outputKey);
+    if (found == m_layouts.constEnd())
+        return result;
+    const BarLayout &layout = *found;
+    if (y < 0 || y >= layout.barBottom || x < layout.barLeft || x > layout.barRight)
+        return result;
+    qsizetype index = 0;
+    while (index < layout.keys.size()
+           && x > (layout.lefts.at(index) + layout.rights.at(index)) / 2)
+        ++index;
+    result[QStringLiteral("inside")] = true;
+    if (index < layout.keys.size()) {
+        result[QStringLiteral("before")] = layout.keys.at(index);
+        result[QStringLiteral("indicatorX")] = layout.lefts.at(index);
+    } else {
+        result[QStringLiteral("indicatorX")] =
+            layout.keys.isEmpty() ? layout.barLeft : layout.rights.last();
+    }
+    return result;
+}
+
+void BarStatusOrderStore::probeDrop(const QString &outputKey, qreal x, qreal y)
+{
+    const QVariantMap target = dropTarget(outputKey, x, y);
+    const bool active = target.value(QStringLiteral("inside")).toBool();
+    const qreal indicatorX = target.value(QStringLiteral("indicatorX")).toReal();
+    if (m_dropActive == active && m_dropOutput == outputKey && m_dropIndicatorX == indicatorX)
+        return;
+    m_dropActive = active;
+    m_dropOutput = outputKey;
+    m_dropIndicatorX = indicatorX;
+    emit dropProbeChanged();
+}
+
+void BarStatusOrderStore::clearDropProbe()
+{
+    if (!m_dropActive)
+        return;
+    m_dropActive = false;
+    emit dropProbeChanged();
 }
 
 void BarStatusOrderStore::retainItem(const QString &key, const QString &title,

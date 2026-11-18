@@ -57,6 +57,23 @@ Window {
         window.popupController.openBarContextMenu(window.statusLeft + Math.round(anchorX))
     }
 
+    // Shares the visible items' output-space slots with the edit gallery, which
+    // lives in another window and needs them to place a dragged-in item.
+    function publishSlots() {
+        const store = window.barController ? window.barController.statusOrderStore : null
+        if (!store || !store.publishBarLayout || !window.barGeometry)
+            return
+        const slots = statusItemLayout.slotGeometry()
+        const origin = statusItemLayout.mapToItem(null, 0, 0).x + window.statusLeft
+        store.publishBarLayout(window.outputKey, slots.keys,
+                               slots.lefts.map(value => value + origin),
+                               slots.rights.map(value => value + origin),
+                               window.statusLeft, window.statusLeft + statusPill.width,
+                               window.barGeometry.topMargin + window.barGeometry.pillHeight)
+    }
+    onStatusLeftChanged: publishSlots()
+    Component.onCompleted: publishSlots()
+
     // Right-click on the pill's empty space opens the menu bar menu. Items sit
     // above it and handle their own clicks.
     MouseArea {
@@ -86,6 +103,7 @@ Window {
             menuBarEditable: !!window.barController && !!orderStore && !!window.popupController
             editing: !!window.barController && !!window.barController.menuBarEditing
             onContextMenuRequested: anchorX => window.openBarMenu(anchorX)
+            onSlotsChanged: window.publishSlots()
 
             NetworkIndicator {
                 networkService: window.networkService
@@ -147,5 +165,18 @@ Window {
             statusTop: window.barGeometry ? window.barGeometry.topMargin : 5
             statusLayout: statusItemLayout
         }
+    }
+    // Insertion marker while an item is dragged in from the gallery.
+    Rectangle {
+        objectName: "statusDropIndicator"
+        readonly property var store: window.barController ? window.barController.statusOrderStore : null
+        visible: !!store && store.dropActive && store.dropOutput === window.outputKey
+        x: (store ? store.dropIndicatorX : 0) - window.statusLeft - width / 2
+        y: 4
+        z: 10
+        width: 3
+        height: window.height - 8
+        radius: 1.5
+        color: theme.shellTextActive
     }
 }

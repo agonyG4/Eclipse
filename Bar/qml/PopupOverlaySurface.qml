@@ -8,6 +8,7 @@ Window {
     id: window
 
     property var barController: null
+    property string outputKey: ""
     property var clockService: null
     property var audioService: null
     property var networkService: null
@@ -305,10 +306,11 @@ Window {
                 ? window.barGeometry.popupWidth(window.outputWidth, editMenuBarGallery.implicitWidth,
                                                 window.sidePadding)
                                : editMenuBarGallery.implicitWidth
-            x: window.popupController && window.barGeometry
-                ? window.barGeometry.popupX(window.outputWidth, editMenuBarGallery.width,
-                                            window.popupController.anchorX, window.sidePadding)
-                : window.sidePadding
+            // Centred under the bar like macOS's Edit Controls panel.
+            x: Math.max(window.sidePadding, Math.round((window.outputWidth - width) / 2))
+            outputKey: window.outputKey
+            ghostHost: dragGhostHost
+            maxHeight: Math.max(280, window.outputHeight - window.topOffset - window.sidePadding)
             y: window.cardY(editMenuBarGallery)
             attachedTop: window.attachedStyle
             transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
@@ -317,6 +319,15 @@ Window {
             opacity: window.cardOpacity(editMenuBarGallery)
             scale: window.cardScale(editMenuBarGallery)
         }
+    }
+
+    // Window-sized layer the edit gallery's drag ghost floats in, above every
+    // card and outside their clipping.
+    Item {
+        id: dragGhostHost
+        objectName: "dragGhostHost"
+        anchors.fill: parent
+        z: 20
     }
 
     property Item activePopup: null

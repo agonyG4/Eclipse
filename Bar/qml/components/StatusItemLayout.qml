@@ -14,6 +14,8 @@ Item {
     property bool menuBarEditable: false
     property bool editing: false
     signal contextMenuRequested(real anchorX)
+    // Emitted whenever the resting slots were recomputed (for geometry sharing).
+    signal slotsChanged()
     property int itemSpacing: 0
     property int holdInterval: 500
     property int dragThreshold: 8
@@ -237,6 +239,22 @@ Item {
         implicitWidth = Math.max(0, x - (items.length ? itemSpacing : 0))
         implicitHeight = items.reduce((h, entry) => Math.max(h, entry.item ? entry.item.height : 0), 0)
         followPointer()
+        slotsChanged()
+    }
+
+    // Resting slots of the visible items, in this layout's coordinates.
+    function slotGeometry() {
+        const keys = []
+        const lefts = []
+        const rights = []
+        for (const entry of orderedEntries) {
+            if (!entry.item || entry.slotX === undefined)
+                continue
+            keys.push(entry.key)
+            lefts.push(entry.slotX)
+            rights.push(entry.slotX + entry.item.width)
+        }
+        return { keys: keys, lefts: lefts, rights: rights }
     }
 
     function beginDrag(item, key, sceneX) {

@@ -7,6 +7,9 @@ Item {
 
     property var clockService: null
     property var statusLayout: null
+    // How the clock is named in the menu bar gallery.
+    property string editTitle: "Clock"
+    property string editGlyph: "󰥔"
     objectName: "clock"
     implicitWidth: clockButton.width
     implicitHeight: 36

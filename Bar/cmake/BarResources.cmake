@@ -26,6 +26,7 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuSeparator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupHeader.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupCard.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/EditItemIcon.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/NetworkIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BluetoothIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeIndicator.qml"
@@ -160,6 +161,9 @@ set_source_files_properties(
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupCard.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/PopupCard.qml")
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/EditItemIcon.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/EditItemIcon.qml")
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/NetworkIndicator.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/NetworkIndicator.qml")

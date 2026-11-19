@@ -294,7 +294,6 @@ private slots:
     void trayItemReordersByDraggingOutsideEditMode();
     void builtinItemsDoNotDragOutsideEditMode();
     void shortClickOnTrayItemDoesNotReorder();
-    void galleryStyleToggleSwitchesAndPersists();
     void dragGhostShrinksToTheBarIconSize();
 };
 
@@ -1069,37 +1068,6 @@ void TopbarReorderQmlTest::shortClickOnTrayItemDoesNotReorder()
     QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, position);
     QCOMPARE(fixture.tray.contextMenus, 1);
     QVERIFY(!QFileInfo::exists(fixture.configPath));
-}
-
-void TopbarReorderQmlTest::galleryStyleToggleSwitchesAndPersists()
-{
-    ReorderFixture fixture;
-    QVERIFY2(fixture.window, qPrintable(fixture.error));
-    fixture.popup.openEditMenuBar(100);
-    fixture.controller.setMenuBarEditing(true);
-    GalleryHarness harness(fixture);
-    QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QCOMPARE(harness.gallery->property("galleryStyle").toString(), QStringLiteral("tinted"));
-    QVERIFY(harness.gallery->property("blurBacked").toBool());
-    auto *dark = harness.item(QStringLiteral("editMenuBarStyle_dark"));
-    auto *glass = harness.item(QStringLiteral("editMenuBarStyle_translucent"));
-    auto *tinted = harness.item(QStringLiteral("editMenuBarStyle_tinted"));
-    QVERIFY(dark && glass && tinted);
-    QVERIFY(tinted->property("selected").toBool());
-
-    QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
-                      dark->mapToScene(QPointF(dark->width() / 2, dark->height() / 2)).toPoint());
-    QTRY_COMPARE(fixture.store.galleryStyle(), QStringLiteral("dark"));
-    QCOMPARE(harness.gallery->property("galleryStyle").toString(), QStringLiteral("dark"));
-    QVERIFY(!harness.gallery->property("blurBacked").toBool());
-    QVERIFY(dark->property("selected").toBool());
-    BarStatusOrderStore restored(fixture.configPath);
-    QCOMPARE(restored.galleryStyle(), QStringLiteral("dark"));
-
-    QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
-                      glass->mapToScene(QPointF(glass->width() / 2, glass->height() / 2)).toPoint());
-    QTRY_COMPARE(fixture.store.galleryStyle(), QStringLiteral("translucent"));
-    QVERIFY(harness.gallery->property("blurBacked").toBool());
 }
 
 void TopbarReorderQmlTest::dragGhostShrinksToTheBarIconSize()

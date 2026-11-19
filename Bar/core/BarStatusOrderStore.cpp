@@ -89,29 +89,6 @@ bool BarStatusOrderStore::setVariant(const QString &key, const QString &variant)
     return true;
 }
 
-namespace {
-bool isGalleryStyle(const QString &style)
-{
-    return style == QStringLiteral("tinted") || style == QStringLiteral("translucent")
-        || style == QStringLiteral("dark");
-}
-}
-
-void BarStatusOrderStore::setGalleryStyle(const QString &style)
-{
-    if (!isGalleryStyle(style) || style == m_galleryStyle)
-        return;
-    const QString previous = m_galleryStyle;
-    m_galleryStyle = style;
-    if (!persist(m_order, m_hidden)) {
-        m_galleryStyle = previous;
-        emit persistenceFailed(m_lastError);
-        return;
-    }
-    setLastError({});
-    emit galleryStyleChanged();
-}
-
 QStringList BarStatusOrderStore::defaultLeftItems()
 {
     return {QStringLiteral("builtin:workspaces")};
@@ -185,10 +162,6 @@ void BarStatusOrderStore::load()
                 m_left.append(key);
         }
     }
-
-    const QString galleryStyle = document.object().value(QStringLiteral("galleryStyle")).toString();
-    if (isGalleryStyle(galleryStyle))
-        m_galleryStyle = galleryStyle;
 
     const QJsonValue variantsValue = document.object().value(QStringLiteral("variants"));
     if (variantsValue.isObject()) {
@@ -727,8 +700,7 @@ bool BarStatusOrderStore::persist(const QStringList &order, const QStringList &h
     const QJsonObject root{{QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
                            {QStringLiteral("hidden"), hiddenItems},
                            {QStringLiteral("left"), leftItems},
-                           {QStringLiteral("variants"), variantsObject},
-                           {QStringLiteral("galleryStyle"), m_galleryStyle}};
+                           {QStringLiteral("variants"), variantsObject}};
     QSaveFile file(m_configFilePath);
     if (!file.open(QIODevice::WriteOnly)) {
         setLastError(file.errorString());

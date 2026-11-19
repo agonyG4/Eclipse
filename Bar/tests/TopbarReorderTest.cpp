@@ -22,7 +22,6 @@ private slots:
     void showItemAtUnhidesAndReordersInOneWrite();
     void dropTargetFindsTheInsertionSlotInTheBarBand();
     void variantsPersistValidateAndResetWithTheLayout();
-    void galleryStyleDefaultsToTintedAndPersists();
     void leftSideItemsPersistAndTakeLeftDrops();
 };
 
@@ -428,33 +427,3 @@ void TopbarReorderTest::variantsPersistValidateAndResetWithTheLayout()
     QCOMPARE(reloaded.variantOf(volume), QStringLiteral("icon"));
 }
 
-void TopbarReorderTest::galleryStyleDefaultsToTintedAndPersists()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const QString path = QDir(directory.path()).filePath(QStringLiteral("order.json"));
-    {
-        BarStatusOrderStore store(path);
-        QCOMPARE(store.galleryStyle(), QStringLiteral("tinted"));
-        QVERIFY(!QFileInfo::exists(path));
-        QSignalSpy changed(&store, &BarStatusOrderStore::galleryStyleChanged);
-        store.setGalleryStyle(QStringLiteral("neon"));
-        store.setGalleryStyle(QStringLiteral("tinted"));
-        QCOMPARE(changed.count(), 0);
-        store.setGalleryStyle(QStringLiteral("dark"));
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(store.galleryStyle(), QStringLiteral("dark"));
-        // Resetting the layout leaves the panel style alone.
-        QVERIFY(store.resetToDefault());
-        QCOMPARE(store.galleryStyle(), QStringLiteral("dark"));
-    }
-    {
-        BarStatusOrderStore store(path);
-        QCOMPARE(store.galleryStyle(), QStringLiteral("dark"));
-        QVERIFY(store.setVariant(QStringLiteral("builtin:clock"), QStringLiteral("time")));
-        store.setGalleryStyle(QStringLiteral("translucent"));
-    }
-    BarStatusOrderStore reloaded(path);
-    QCOMPARE(reloaded.galleryStyle(), QStringLiteral("translucent"));
-    QCOMPARE(reloaded.variantOf(QStringLiteral("builtin:clock")), QStringLiteral("time"));
-}

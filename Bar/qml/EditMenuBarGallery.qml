@@ -31,11 +31,10 @@ PopupCard {
     property var clockService: null
     property int maxHeight: 520
     readonly property var store: barController ? barController.statusOrderStore : null
-    // "tinted" (blur under a tint dense enough to read on any wallpaper),
-    // "translucent" (the shell material over the blur) or "dark" (the opaque
-    // Settings window), kept in the store.
-    readonly property string galleryStyle: store ? store.galleryStyle : "tinted"
-    readonly property bool translucent: galleryStyle !== "dark"
+    // The shell theme picks the panel: the transparent and frosted styles get
+    // the blur under a light tint, the default (opaque) style gets the dark
+    // Settings window.
+    readonly property bool translucent: !barTheme.isDefault
     blurBacked: translucent
     readonly property var allItems: store ? store.availableItems : []
 
@@ -229,12 +228,11 @@ PopupCard {
     // The panel is Settings' window chrome, so the popup's own card surface
     // stays out of the way.
     // The tint is the vibrancy layer: the blur still shows the wallpaper's
-    // colour through it, but text keeps its contrast. Dark matches the
-    // terminal look (kitty's black background at 0.3 opacity).
-    readonly property color tint: root.app.isLight ? Qt.rgba(1, 1, 1, 0.30)
-                                                   : Qt.rgba(0, 0, 0, 0.30)
-    backgroundColor: galleryStyle === "tinted" ? tint
-        : root.translucent ? barTheme.background : "transparent"
+    // colour through it, but text keeps its contrast. Dark uses the
+    // terminal's black.
+    readonly property color tint: root.app.isLight ? Qt.rgba(1, 1, 1, 0.20)
+                                                   : Qt.rgba(0, 0, 0, 0.20)
+    backgroundColor: root.translucent ? tint : "transparent"
     borderColor: "transparent"
 
     Shared.AppWindowFrame {
@@ -703,7 +701,7 @@ PopupCard {
                 objectName: "editMenuBarHint"
                 anchors.left: parent.left
                 anchors.leftMargin: 20
-                anchors.right: styleSwitch.left
+                anchors.right: resetButton.left
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
@@ -720,59 +718,6 @@ PopupCard {
                     PauseAnimation { duration: 700 }
                 }
                 transformOrigin: Item.Left
-            }
-
-            // Panel style: the shell's translucent material or the dark
-            // Settings window.
-            Rectangle {
-                id: styleSwitch
-                objectName: "editMenuBarStyle"
-                anchors.right: resetButton.left
-                anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                width: styleRow.width + 6
-                height: 30
-                radius: height / 2
-                color: root.app.cardBg
-                border.width: 1
-                border.color: root.app.cardBorder
-
-                Row {
-                    id: styleRow
-                    anchors.centerIn: parent
-                    Repeater {
-                        model: [{ "id": "tinted", "label": "Tinted" },
-                                { "id": "translucent", "label": "Glass" },
-                                { "id": "dark", "label": "Dark" }]
-                        delegate: Rectangle {
-                            id: segment
-                            required property var modelData
-                            readonly property bool selected: root.galleryStyle === modelData.id
-                            objectName: "editMenuBarStyle_" + modelData.id
-                            width: 64
-                            height: styleSwitch.height - 6
-                            radius: height / 2
-                            color: selected ? root.accent
-                                 : segmentMouse.containsMouse ? root.app.controlHoverFill : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
-
-                            GalleryText {
-                                anchors.centerIn: parent
-                                typographyRole: "caption"
-                                font.weight: Font.DemiBold
-                                text: segment.modelData.label
-                                color: segment.selected ? root.app.accentForeground : root.textPrimary
-                            }
-                            MouseArea {
-                                id: segmentMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: if (root.store) root.store.galleryStyle = segment.modelData.id
-                            }
-                        }
-                    }
-                }
             }
 
             Shared.AppButton {

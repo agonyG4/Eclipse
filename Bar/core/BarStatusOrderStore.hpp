@@ -22,6 +22,16 @@ class BarStatusOrderStore final : public QObject {
     Q_PROPERTY(bool dropActive READ dropActive NOTIFY dropProbeChanged)
     Q_PROPERTY(QString dropOutput READ dropOutput NOTIFY dropProbeChanged)
     Q_PROPERTY(qreal dropIndicatorX READ dropIndicatorX NOTIFY dropProbeChanged)
+    // Vertical centre of the bar the probe is over (output coordinates).
+    Q_PROPERTY(qreal dropBarCenterY READ dropBarCenterY NOTIFY dropProbeChanged)
+    // A bar item being pulled out of the menu bar while editing (see
+    // updateOutboundDrag): the gallery overlay draws it under the pointer.
+    Q_PROPERTY(QString outboundKey READ outboundKey NOTIFY outboundChanged)
+    Q_PROPERTY(QString outboundOutput READ outboundOutput NOTIFY outboundChanged)
+    Q_PROPERTY(qreal outboundX READ outboundX NOTIFY outboundChanged)
+    Q_PROPERTY(qreal outboundY READ outboundY NOTIFY outboundChanged)
+    // True once the pointer is far enough below the bar for a release to remove.
+    Q_PROPERTY(bool outboundRemoving READ outboundRemoving NOTIFY outboundChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
 
 public:
@@ -35,6 +45,12 @@ public:
     bool dropActive() const { return m_dropActive; }
     QString dropOutput() const { return m_dropOutput; }
     qreal dropIndicatorX() const { return m_dropIndicatorX; }
+    qreal dropBarCenterY() const { return m_dropBarCenterY; }
+    QString outboundKey() const { return m_outboundKey; }
+    QString outboundOutput() const { return m_outboundOutput; }
+    qreal outboundX() const { return m_outboundX; }
+    qreal outboundY() const { return m_outboundY; }
+    bool outboundRemoving() const { return m_outboundRemoving; }
     QString lastError() const { return m_lastError; }
 
     Q_INVOKABLE void registerItem(const QString &key);
@@ -63,13 +79,20 @@ public:
     // the gallery overlay can find the slot under the pointer.
     Q_INVOKABLE void publishBarLayout(const QString &outputKey, const QStringList &keys,
                                       const QVariantList &lefts, const QVariantList &rights,
-                                      qreal barLeft, qreal barRight, qreal barBottom);
+                                      qreal barLeft, qreal barRight, qreal barBottom,
+                                      qreal barTop = -1);
     // Result: {inside, before, indicatorX}. `inside` is true over the status
     // pill's band of that output; `before` is the key to insert in front of
     // (empty = at the end).
     Q_INVOKABLE QVariantMap dropTarget(const QString &outputKey, qreal x, qreal y) const;
     Q_INVOKABLE void probeDrop(const QString &outputKey, qreal x, qreal y);
     Q_INVOKABLE void clearDropProbe();
+    // A bar reports an item pulled out of it, in output coordinates; an empty
+    // key ends the pull. endOutboundDrag says how it ended (removed or put
+    // back) so the overlay can play the matching animation.
+    Q_INVOKABLE void updateOutboundDrag(const QString &outputKey, const QString &key,
+                                        qreal x, qreal y, bool removing);
+    Q_INVOKABLE void endOutboundDrag(bool removed);
     Q_INVOKABLE QString trayKey(const QString &id, const QString &addressKey) const;
 
     static QStringList defaultOrder();
@@ -90,6 +113,9 @@ signals:
     void hiddenItemsChanged();
     void availableItemsChanged();
     void dropProbeChanged();
+    void outboundChanged();
+    void outboundFinished(const QString &outputKey, const QString &key,
+                          qreal x, qreal y, bool removed);
     void lastErrorChanged();
     void persistenceFailed(const QString &error);
 
@@ -116,10 +142,17 @@ private:
         qreal barLeft = 0;
         qreal barRight = 0;
         qreal barBottom = 0;
+        qreal barTop = -1;
     };
     QHash<QString, BarLayout> m_layouts;
     bool m_dropActive = false;
     QString m_dropOutput;
     qreal m_dropIndicatorX = 0;
+    qreal m_dropBarCenterY = 0;
+    QString m_outboundKey;
+    QString m_outboundOutput;
+    qreal m_outboundX = 0;
+    qreal m_outboundY = 0;
+    bool m_outboundRemoving = false;
     QString m_lastError;
 };

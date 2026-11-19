@@ -38,6 +38,14 @@ Item {
     property bool settling: false
     readonly property real liftScale: 1.12
     readonly property real liftOpacity: 0.85
+    // Pulling an item down out of the bar while editing removes it on
+    // release. The overlay draws it under the pointer (see the store's
+    // outbound drag), so here it only fades out of its slot.
+    property string outputKey: ""
+    property real outputOffsetX: 0
+    property real outputOffsetY: 0
+    property int pullDistance: 30
+    property bool pulledOut: false
 
     implicitWidth: orderedEntries.reduce((sum, entry) => sum + entry.item.width, 0)
         + Math.max(0, orderedEntries.length - 1) * itemSpacing
@@ -312,6 +320,41 @@ Item {
         return true
     }
 
+    // Follows a drag's vertical travel; returns whether the item is out.
+    function trackPull(item, key, sceneX, sceneY, pressSceneY) {
+        if (!draggedItem || draggedItem.item !== item || (key && draggedItem.key !== key))
+            return false
+        const out = editing && isRemovable(draggedItem.key)
+            && sceneY - pressSceneY > pullDistance
+        if (out !== pulledOut) {
+            pulledOut = out
+            setPulled(draggedItem, out)
+        }
+        if (orderStore && orderStore.updateOutboundDrag)
+            orderStore.updateOutboundDrag(outputKey, out ? draggedItem.key : "",
+                                          sceneX + outputOffsetX, sceneY + outputOffsetY, out)
+        return out
+    }
+
+    // Ends a pull: `removed` when the release hid the item.
+    function finishPull(removed) {
+        const wasOut = pulledOut
+        pulledOut = false
+        if (orderStore && orderStore.endOutboundDrag)
+            orderStore.endOutboundDrag(removed && wasOut)
+    }
+
+    function setPulled(entry, out) {
+        if (!entry || !entry.item)
+            return
+        if (!entry.lift)
+            entry.lift = liftComponent.createObject(layout, { target: entry.item })
+        entry.lift.stop()
+        entry.lift.scaleTo = out ? 0.6 : liftScale
+        entry.lift.opacityTo = out ? 0 : liftOpacity
+        entry.lift.start()
+    }
+
     function endDrag(item, key, commit) {
         if (!draggedItem || draggedItem.item !== item || (key && draggedItem.key !== key))
             return false
@@ -336,6 +379,8 @@ Item {
             }
         }
         const dropped = draggedItem
+        if (pulledOut)
+            finishPull(false)
         settling = true
         settleTimer.restart()
         draggedItem = null

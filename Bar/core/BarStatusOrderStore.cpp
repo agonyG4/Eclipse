@@ -308,7 +308,8 @@ bool BarStatusOrderStore::showItemAt(const QString &key, const QString &beforeKe
 
 void BarStatusOrderStore::publishBarLayout(const QString &outputKey, const QStringList &keys,
                                            const QVariantList &lefts, const QVariantList &rights,
-                                           qreal barLeft, qreal barRight, qreal barBottom)
+                                           qreal barLeft, qreal barRight, qreal barBottom,
+                                           qreal barTop)
 {
     if (keys.isEmpty() && barRight <= barLeft) {
         m_layouts.remove(outputKey);
@@ -325,6 +326,7 @@ void BarStatusOrderStore::publishBarLayout(const QString &outputKey, const QStri
     layout.barLeft = barLeft;
     layout.barRight = barRight;
     layout.barBottom = barBottom;
+    layout.barTop = barTop;
     m_layouts.insert(outputKey, layout);
 }
 
@@ -337,7 +339,13 @@ QVariantMap BarStatusOrderStore::dropTarget(const QString &outputKey, qreal x, q
     if (found == m_layouts.constEnd())
         return result;
     const BarLayout &layout = *found;
-    if (y < 0 || y >= layout.barBottom || x < layout.barLeft || x > layout.barRight)
+    // The whole bar band counts, as on macOS: left of the status pill
+    // lands in front of its first item. A little slack below the bar keeps a
+    // drop that ends just under it.
+    constexpr qreal kLeadingReach = 240;
+    constexpr qreal kBelowSlack = 10;
+    if (y < 0 || y >= layout.barBottom + kBelowSlack || x < layout.barLeft - kLeadingReach
+        || x > layout.barRight)
         return result;
     qsizetype index = 0;
     while (index < layout.keys.size()
@@ -359,11 +367,18 @@ void BarStatusOrderStore::probeDrop(const QString &outputKey, qreal x, qreal y)
     const QVariantMap target = dropTarget(outputKey, x, y);
     const bool active = target.value(QStringLiteral("inside")).toBool();
     const qreal indicatorX = target.value(QStringLiteral("indicatorX")).toReal();
-    if (m_dropActive == active && m_dropOutput == outputKey && m_dropIndicatorX == indicatorX)
+    qreal centerY = m_dropBarCenterY;
+    const auto layout = m_layouts.constFind(outputKey);
+    if (layout != m_layouts.constEnd())
+        centerY = layout->barTop >= 0 ? (layout->barTop + layout->barBottom) / 2
+                                      : layout->barBottom - 18;
+    if (m_dropActive == active && m_dropOutput == outputKey && m_dropIndicatorX == indicatorX
+        && m_dropBarCenterY == centerY)
         return;
     m_dropActive = active;
     m_dropOutput = outputKey;
     m_dropIndicatorX = indicatorX;
+    m_dropBarCenterY = centerY;
     emit dropProbeChanged();
 }
 
@@ -373,6 +388,34 @@ void BarStatusOrderStore::clearDropProbe()
         return;
     m_dropActive = false;
     emit dropProbeChanged();
+}
+
+void BarStatusOrderStore::updateOutboundDrag(const QString &outputKey, const QString &key,
+                                             qreal x, qreal y, bool removing)
+{
+    if (m_outboundKey == key && m_outboundOutput == outputKey && m_outboundX == x
+        && m_outboundY == y && m_outboundRemoving == removing)
+        return;
+    m_outboundKey = key;
+    m_outboundOutput = outputKey;
+    m_outboundX = x;
+    m_outboundY = y;
+    m_outboundRemoving = !key.isEmpty() && removing;
+    emit outboundChanged();
+}
+
+void BarStatusOrderStore::endOutboundDrag(bool removed)
+{
+    if (m_outboundKey.isEmpty())
+        return;
+    const QString output = m_outboundOutput;
+    const QString key = m_outboundKey;
+    const qreal x = m_outboundX;
+    const qreal y = m_outboundY;
+    m_outboundKey.clear();
+    m_outboundRemoving = false;
+    emit outboundChanged();
+    emit outboundFinished(output, key, x, y, removed);
 }
 
 void BarStatusOrderStore::retainItem(const QString &key, const QString &title,

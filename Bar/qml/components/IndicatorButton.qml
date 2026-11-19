@@ -77,49 +77,6 @@ Item {
         }
     }
 
-    Rectangle {
-        id: removeBadge
-        objectName: "editRemoveBadge"
-        z: 5
-        x: 1
-        y: 2
-        width: 12
-        height: 12
-        radius: 6
-        visible: control.editing && control.reorderable && control.removable
-        color: removeMouse.pressed ? "#b3261e" : "#e5453b"
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.6)
-
-        // Soft ring so the badge reads against any icon beneath it.
-        Rectangle {
-            z: -1
-            anchors.centerIn: parent
-            width: parent.width + 2
-            height: parent.height + 2
-            radius: width / 2
-            color: Qt.rgba(0, 0, 0, 0.28)
-        }
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: 6
-            height: 1.5
-            radius: 1
-            color: "white"
-        }
-
-        MouseArea {
-            id: removeMouse
-            objectName: "editRemoveBadgeMouse"
-            anchors.fill: parent
-            anchors.margins: -3
-            enabled: parent.visible
-            cursorShape: Qt.PointingHandCursor
-            onClicked: control.statusLayout.hideItem(control.orderKey)
-        }
-    }
-
     width: fixedWidth > 0 ? fixedWidth : contentRow.implicitWidth + horizontalPadding
     height: 34
 
@@ -208,13 +165,15 @@ Item {
                 holdTimer.stop()
             if (!dragging)
                 return
+            const item = control.reorderItem || control
+            if (control.statusLayout.trackPull(item, control.orderKey, point.x, point.y,
+                                               pressSceneY))
+                return
             const threshold = control.statusLayout ? control.statusLayout.dragThreshold : 8
             if (!dragThresholdCrossed && Math.abs(point.x - pressSceneX) >= threshold)
                 dragThresholdCrossed = true
-            if (dragThresholdCrossed) {
-                const item = control.reorderItem || control
+            if (dragThresholdCrossed)
                 control.statusLayout.updateDrag(item, control.orderKey, point.x)
-            }
         }
 
         onReleased: {
@@ -222,11 +181,14 @@ Item {
             if (dragging) {
                 const item = control.reorderItem || control
                 // Dragging an item down out of the bar removes it while editing.
-                const pulledOut = control.editing && control.removable
-                    && lastSceneY - pressSceneY > 36
-                control.statusLayout.endDrag(item, control.orderKey, !pulledOut)
-                if (pulledOut)
+                const pulledOut = control.editing && control.statusLayout.pulledOut
+                if (pulledOut) {
+                    control.statusLayout.finishPull(true)
+                    control.statusLayout.endDrag(item, control.orderKey, false)
                     control.statusLayout.hideItem(control.orderKey)
+                } else {
+                    control.statusLayout.endDrag(item, control.orderKey, true)
+                }
                 dragging = false
                 holdConsumed = true
             }

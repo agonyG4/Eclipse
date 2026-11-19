@@ -69,7 +69,8 @@ Window {
                                slots.lefts.map(value => value + origin),
                                slots.rights.map(value => value + origin),
                                window.statusLeft, window.statusLeft + statusPill.width,
-                               window.barGeometry.topMargin + window.barGeometry.pillHeight)
+                               window.barGeometry.topMargin + window.barGeometry.pillHeight,
+                               window.barGeometry.topMargin)
     }
     onStatusLeftChanged: publishSlots()
     Component.onCompleted: publishSlots()
@@ -102,6 +103,9 @@ Window {
             hiddenKeys: orderStore ? orderStore.hidden : []
             menuBarEditable: !!window.barController && !!orderStore && !!window.popupController
             editing: !!window.barController && !!window.barController.menuBarEditing
+            outputKey: window.outputKey
+            outputOffsetX: window.statusLeft
+            outputOffsetY: window.barGeometry ? window.barGeometry.topMargin : 0
             onContextMenuRequested: anchorX => window.openBarMenu(anchorX)
             onSlotsChanged: window.publishSlots()
 
@@ -169,17 +173,39 @@ Window {
             statusLayout: statusItemLayout
         }
     }
-    // Insertion marker while an item is dragged in from the gallery.
+    // Insertion marker while an item is dragged in from the gallery: an
+    // accent capsule that glides between slots and fades in and out.
     Rectangle {
+        id: dropIndicator
         objectName: "statusDropIndicator"
         readonly property var store: window.barController ? window.barController.statusOrderStore : null
-        visible: !!store && store.dropActive && store.dropOutput === window.outputKey
-        x: (store ? store.dropIndicatorX : 0) - window.statusLeft - width / 2
-        y: 4
+        readonly property bool shown: !!store && store.dropActive && store.dropOutput === window.outputKey
+        readonly property real targetX: (store ? store.dropIndicatorX : 0) - window.statusLeft - width / 2
+        visible: shown || opacity > 0.01
+        opacity: shown ? 1 : 0
+        x: targetX
+        y: (window.height - height) / 2
         z: 10
         width: 3
-        height: window.height - 8
+        height: shown ? window.height - 12 : 6
         radius: 1.5
-        color: theme.shellTextActive
+        color: theme.shellIconAccent
+        Behavior on x {
+            enabled: dropIndicator.opacity > 0.01
+            SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.25 }
+        }
+        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
+
+        // Soft glow so the marker reads on any wallpaper.
+        Rectangle {
+            z: -1
+            anchors.centerIn: parent
+            width: parent.width + 6
+            height: parent.height + 6
+            radius: width / 2
+            color: Qt.rgba(theme.shellIconAccent.r, theme.shellIconAccent.g,
+                           theme.shellIconAccent.b, 0.28)
+        }
     }
 }

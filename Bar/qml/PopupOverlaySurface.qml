@@ -310,6 +310,7 @@ Window {
             x: Math.max(window.sidePadding, Math.round((window.outputWidth - width) / 2))
             outputKey: window.outputKey
             ghostHost: dragGhostHost
+            clockService: window.clockService
             maxHeight: Math.max(280, window.outputHeight - window.topOffset - window.sidePadding)
             y: window.cardY(editMenuBarGallery)
             attachedTop: window.attachedStyle

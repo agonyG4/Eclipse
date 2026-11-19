@@ -16,6 +16,7 @@
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QImage>
+#include <QSignalSpy>
 #include <QTest>
 #include <QUrl>
 
@@ -280,7 +281,7 @@ private slots:
     void editModeDragsAtOnceAndPullingDownRemoves();
     void dismissingTheGalleryEndsEditMode();
     void galleryListsOnlyBuiltinsAndFiltersBySearch();
-    void galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar();
+    void galleryTileClickNeverAddsAndFlagsItemsInTheBar();
     void galleryDragIntoTheBarInsertsAtTheDropPosition();
     void galleryRendersToImage();
     void galleryItemPageMovesAndHidesTheItem();
@@ -669,24 +670,48 @@ void TopbarReorderQmlTest::editModeHidesAndRestoresItemsWithoutActivatingThem()
     QCOMPARE(fixture.tray.contextMenus, 0);
     QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
 
-    QVERIFY(!findItem(clock, QStringLiteral("editRemoveBadge"))->isVisible());
-    auto *badge = findItem(network, QStringLiteral("editRemoveBadge"));
-    QVERIFY(badge && badge->isVisible());
-    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, fixture.center(badge));
+    // Removing is a drag out of the bar: no badges on the items.
+    QVERIFY(!findItem(network, QStringLiteral("editRemoveBadge")));
+    layout->setProperty("holdInterval", 100000);
+    const QPoint grab = fixture.center(network) + QPoint(4, 0);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, grab);
+    QTest::mouseMove(fixture.window.get(), grab + QPoint(0, 12), 20);
+    // A short pull is not out yet.
+    QVERIFY(fixture.store.outboundKey().isEmpty());
+    QTest::mouseMove(fixture.window.get(), grab + QPoint(0, 50), 20);
+    QCOMPARE(fixture.store.outboundKey(), QStringLiteral("builtin:network"));
+    QVERIFY(fixture.store.outboundRemoving());
+    QSignalSpy finished(&fixture.store, &BarStatusOrderStore::outboundFinished);
+    fixture.drop(grab + QPoint(0, 50));
     QTRY_VERIFY(fixture.store.hidden().contains(QStringLiteral("builtin:network")));
+    QVERIFY(fixture.store.outboundKey().isEmpty());
+    QCOMPARE(finished.size(), 1);
+    QVERIFY(finished.first().at(4).toBool());
     QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
     QCOMPARE(fixture.store.hiddenItems().size(), 1);
     QCOMPARE(fixture.store.hiddenItems().first().toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Network"));
 
-    // App status icons are never removable: no badge, and a click on where
-    // it would be neither hides nor activates the item.
-    auto *trayBadge = findItem(tray, QStringLiteral("editRemoveBadge"));
-    QVERIFY(!trayBadge || !trayBadge->isVisible());
+    // Pulled out and brought back: nothing is removed.
+    const QPoint volumeGrab = fixture.center(fixture.item(QStringLiteral("volumeIndicator")))
+        + QPoint(4, 0);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, volumeGrab);
+    QTest::mouseMove(fixture.window.get(), volumeGrab + QPoint(0, 50), 20);
+    QVERIFY(fixture.store.outboundRemoving());
+    fixture.drop(volumeGrab);
+    QVERIFY(!fixture.store.isHidden(QStringLiteral("builtin:volume")));
+    QVERIFY(fixture.store.outboundKey().isEmpty());
+
+    // The clock stays: pulling it down never takes it out.
+    const QPoint clockGrab = fixture.center(clock);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, clockGrab);
+    QTest::mouseMove(fixture.window.get(), clockGrab + QPoint(0, 50), 20);
+    QVERIFY(fixture.store.outboundKey().isEmpty());
+    fixture.drop(clockGrab + QPoint(0, 50));
+    QVERIFY(!fixture.store.isHidden(QStringLiteral("builtin:clock")));
+
+    // App status icons are never removable.
     QVERIFY(!fixture.store.setHidden(QStringLiteral("tray:org.example.Chat:/StatusNotifierItem"), true));
-    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
-                      tray->mapToScene(QPointF(2, 6)).toPoint());
-    QCOMPARE(fixture.store.hiddenItems().size(), 1);
     QCOMPARE(fixture.store.hidden(), QStringList({QStringLiteral("builtin:network")}));
     QCOMPARE(fixture.tray.activations, 0);
 
@@ -777,7 +802,7 @@ void TopbarReorderQmlTest::galleryListsOnlyBuiltinsAndFiltersBySearch()
     QTRY_COMPARE(harness.tiles().size(), 7);
 }
 
-void TopbarReorderQmlTest::galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar()
+void TopbarReorderQmlTest::galleryTileClickNeverAddsAndFlagsItemsInTheBar()
 {
     ReorderFixture fixture;
     QVERIFY2(fixture.window, qPrintable(fixture.error));
@@ -799,11 +824,13 @@ void TopbarReorderQmlTest::galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar(
                       harness.center(harness.tile(QStringLiteral("builtin:volume"))));
     QVERIFY(!fixture.store.isHidden(QStringLiteral("builtin:volume")));
 
+    // Adding is a drag into the bar: a click on a hidden item leaves it hidden.
     QTest::qWait(60);
     QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
                       harness.center(harness.tile(network)));
-    QTRY_VERIFY(!fixture.store.isHidden(network));
-    QTRY_VERIFY(harness.tile(network)->property("inBar").toBool());
+    QTest::qWait(60);
+    QVERIFY(fixture.store.isHidden(network));
+    QVERIFY(!harness.tile(network)->property("inBar").toBool());
 }
 
 void TopbarReorderQmlTest::galleryDragIntoTheBarInsertsAtTheDropPosition()

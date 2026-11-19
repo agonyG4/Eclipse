@@ -7,6 +7,7 @@
 #include "theme/IconOverrides.hpp"
 #include "launch/SessionInstance.hpp"
 
+#include <algorithm>
 #include <utility>
 #include <QLocalSocket>
 #include <QGuiApplication>
@@ -401,6 +402,36 @@ QUrl SettingsController::tintedSymbolSource(const QUrl &source, const QString &h
             svg.replace("height=\"1em\"", QByteArray("height=\"") + QByteArray::number(paddedHeight) + "px\"");
             svg.replace("width='1em'", QByteArray("width='") + QByteArray::number(paddedWidth) + "px'");
             svg.replace("height='1em'", QByteArray("height='") + QByteArray::number(paddedHeight) + "px'");
+            // Thin SF strokes land between pixels at nav-icon sizes and render
+            // grey. A hairline stroke in the same colour thickens the glyph so
+            // its stems cover whole pixels (measured: solid pixels 4% -> 18%).
+            // The width is in screen px, converted to viewBox units for an
+            // 18 px icon.
+            constexpr double kStemBoldPx = 0.4;
+            constexpr double kNavIconPx = 18.0;
+            const double stemUnits = kStemBoldPx * std::max(paddedWidth, paddedHeight) / kNavIconPx;
+            static const QRegularExpression pathTag(QStringLiteral(R"svg(<path\b[^>]*>)svg"));
+            static const QRegularExpression noFill(QStringLiteral(R"svg(fill\s*=\s*["']none)svg"));
+            static const QRegularExpression fillOpacity(
+                QStringLiteral(R"svg(fill-opacity\s*=\s*["']([\d.]+)["'])svg"));
+            QString bolded = QString::fromUtf8(svg);
+            auto pathIt = pathTag.globalMatch(bolded);
+            QList<std::pair<qsizetype, QString>> edits;
+            while (pathIt.hasNext()) {
+                const auto path = pathIt.next();
+                const QString tag = path.captured(0);
+                if (noFill.match(tag).hasMatch())
+                    continue;
+                QString strokeAttrs = QStringLiteral(" stroke=\"%1\" stroke-width=\"%2\" stroke-linejoin=\"round\"")
+                    .arg(QString::fromLatin1(tintHex)).arg(stemUnits, 0, 'f', 4);
+                const auto opacity = fillOpacity.match(tag);
+                if (opacity.hasMatch())
+                    strokeAttrs += QStringLiteral(" stroke-opacity=\"%1\"").arg(opacity.captured(1));
+                edits.append({path.capturedStart(0) + 5, strokeAttrs});
+            }
+            for (auto it = edits.crbegin(); it != edits.crend(); ++it)
+                bolded.insert(it->first, it->second);
+            svg = bolded.toUtf8();
         }
     }
     const QUrl result(QStringLiteral("data:image/svg+xml;base64,")

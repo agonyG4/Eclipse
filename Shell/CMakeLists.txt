@@ -125,6 +125,7 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarStatusArea.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipSurface.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipTimer.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTrashTile.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockWindowPreviewSurface.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowTile.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipBubble.qml"
@@ -166,6 +167,8 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipSurface.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipTimer.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipTimer.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTrashTile.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTrashTile.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockWindowPreviewSurface.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockWindowPreviewSurface.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowTile.qml"

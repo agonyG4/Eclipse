@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
-import QtQuick.Window
 import Astrea.Effects
 import Astrea.Shared as Shared
 
@@ -943,27 +942,13 @@ Item {
                 }
             }
 
-            // The Trash, last of all: a regular Dock tile that opens the trash,
-            // takes dropped files and offers Open / Empty Trash.
-            Item {
+            DockTrashTile {
                 id: trashDelegate
-                objectName: "dock-trash"
-                readonly property string hoverKey: "trash"
-                readonly property Item tile: trashCard
-                readonly property bool pointerTarget: root.pointerTargetTaskKey === hoverKey
-                readonly property bool dropHovered: trashDrop.dropAcceptable
-                property real magnificationScale: 1.0
-                property real visualOffsetX: 0
-                property real visualOffsetY: 0
-                property bool dragging: false
-                property real dragScale: 1.0
-                property bool tornOut: false
-                readonly property real pressStrength: DockController.pressEffectStrength / 100
-                property real pressAmount: trashTap.pressed && DockController.pressEffect === "darken" ? 1 : 0
-                property real pressScale: trashTap.pressed && (DockController.pressEffect === "shrink"
-                    || DockController.pressEffect === "frosted") ? 1 - pressStrength / 3 : 1.0
-                property real dropScale: dropHovered ? 1.12 : 1.0
-                readonly property real visualScale: magnificationScale * dropScale
+                controller: DockController
+                label: root.trashLabel
+                lightMaterial: root.lightMaterial
+                animationDuration: root.animationDuration
+                pointerTarget: root.pointerTargetTaskKey === hoverKey
                 visible: root.trashProgress > 0.001
                 opacity: root.trashProgress
                 width: root.vertical ? DockController.delegateWidth
@@ -972,137 +957,25 @@ Item {
                                       : DockController.delegateHeight
                 x: root.vertical ? 0 : (root.trailingNow.starts["trash"] || 0)
                 y: root.vertical ? (root.trailingNow.starts["trash"] || 0) : 0
-                z: magnificationScale
-                transform: Translate { x: trashDelegate.visualOffsetX; y: trashDelegate.visualOffsetY }
-                Behavior on pressAmount {
-                    NumberAnimation { duration: root.animationDuration(trashTap.pressed ? 90 : 200); easing.type: Easing.OutCubic }
-                }
-                Behavior on pressScale {
-                    NumberAnimation { duration: root.animationDuration(trashTap.pressed ? 90 : 200); easing.type: Easing.OutCubic }
-                }
-                Behavior on dropScale {
-                    NumberAnimation { duration: root.animationDuration(140); easing.type: Easing.OutCubic }
-                }
-                Behavior on visualOffsetX {
-                    NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
-                }
-                Behavior on visualOffsetY {
-                    NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
-                }
-                Behavior on magnificationScale {
-                    NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
-                }
+
                 onMagnificationScaleChanged: root.scheduleInputRegionUpdate()
                 onVisualOffsetXChanged: root.scheduleInputRegionUpdate()
                 onVisualOffsetYChanged: root.scheduleInputRegionUpdate()
                 onVisibleChanged: root.scheduleInputRegionUpdate()
-
-                // Hover plate, as behind an app icon.
-                Rectangle {
-                    objectName: "dock-trash-plate"
-                    readonly property real inset: Math.round(DockController.iconSize * 0.08)
-                    readonly property real shade: root.lightMaterial ? 0 : 1
-                    property real alpha: trashDelegate.dropHovered ? 0.28
-                        : (DockController.hoverIndicator === "plate" && trashDelegate.pointerTarget
-                           ? DockController.hoverIndicatorStrength / 100 : 0)
-                    x: trashCard.x - inset
-                    y: trashCard.y - inset
-                    width: trashCard.width + inset * 2
-                    height: trashCard.height + inset * 2
-                    scale: trashCard.scale
-                    transformOrigin: trashCard.transformOrigin
-                    radius: 10 + inset
-                    color: Qt.rgba(shade, shade, shade, alpha)
-                    border.width: 1
-                    border.color: Qt.rgba(shade, shade, shade, alpha * 0.8)
-                    visible: alpha > 0.001
-                    Behavior on alpha {
-                        NumberAnimation { duration: root.animationDuration(120); easing.type: Easing.OutCubic }
-                    }
-                }
-
-                Item {
-                    id: trashCard
-                    objectName: "dock-trash-card"
-                    anchors.centerIn: parent
-                    width: DockController.iconSize
-                    height: DockController.iconSize
-                    scale: trashDelegate.visualScale * trashDelegate.pressScale
-                    transformOrigin: !root.vertical ? Item.Bottom
-                                     : DockController.position === "left" ? Item.Left : Item.Right
-
-                    Shared.AstreaAppIcon {
-                        id: trashIcon
-                        objectName: "dock-trash-icon"
-                        anchors.fill: parent
-                        iconName: DockController.trashEmpty ? "user-trash" : "user-trash-full"
-                        appName: root.trashLabel
-                        retainWhileLoading: true
-                        iconSize: DockController.iconSize
-                        maximumPresentationScale: Math.max(1, DockController.magnificationScale)
-                        iconRadius: 10
-                        fallbackRadius: 10
-                        layer.enabled: trashDelegate.pressAmount > 0.001
-                        layer.textureSize: Qt.size(
-                            Math.ceil(width * Math.max(1, trashCard.scale) * Screen.devicePixelRatio),
-                            Math.ceil(height * Math.max(1, trashCard.scale) * Screen.devicePixelRatio))
-                        layer.smooth: true
-                        layer.effect: MultiEffect {
-                            brightness: -trashDelegate.pressStrength * trashDelegate.pressAmount
-                        }
-                    }
-
-                    TapHandler {
-                        id: trashTap
-                        acceptedButtons: Qt.LeftButton
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: DockController.openTrash()
-                    }
-
-                    TapHandler {
-                        acceptedButtons: Qt.RightButton
-                        gesturePolicy: TapHandler.ReleaseWithinBounds
-                        onTapped: function(eventPoint) {
-                            if (!root.contextMenuController || !root.dockSurfaceGeometry
-                                    || !root.isMinimizedPointerTargetAt(eventPoint,
-                                                                         trashDelegate.hoverKey))
-                                return
-                            const topLeft = trashDelegate.mapToItem(root, 0, 0)
-                            const outputRect = root.dockSurfaceGeometry.outputLocalDelegateRect(
-                                root.outputWidth, root.outputHeight,
-                                Math.round(root.width), Math.round(root.height),
-                                DockController.position, DockController.layerShellEdgeMargin,
-                                Qt.rect(topLeft.x, topLeft.y, trashDelegate.width,
-                                        trashDelegate.height))
-                            root.contextMenuController.presentDockTrash(
-                                outputRect.x, outputRect.y, outputRect.width, outputRect.height,
-                                root.outputKey)
-                        }
-                    }
-
-                    // Files dropped from the file manager or any other app move
-                    // to the trash; the tile lights up while a valid drag is over it.
-                    DropArea {
-                        id: trashDrop
-                        objectName: "dock-trash-drop"
-                        anchors.fill: parent
-                        property bool dropAcceptable: false
-                        onEntered: function(drag) {
-                            dropAcceptable = drag.hasUrls
-                            drag.accepted = drag.hasUrls
-                        }
-                        onExited: dropAcceptable = false
-                        onDropped: function(drop) {
-                            dropAcceptable = false
-                            if (!drop.hasUrls)
-                                return
-                            var urls = []
-                            for (var index = 0; index < drop.urls.length; ++index)
-                                urls.push(String(drop.urls[index]))
-                            drop.accept(Qt.MoveAction)
-                            DockController.moveUrlsToTrash(urls)
-                        }
-                    }
+                onMenuRequested: function(eventPoint) {
+                    if (!root.contextMenuController || !root.dockSurfaceGeometry
+                            || !root.isMinimizedPointerTargetAt(eventPoint, trashDelegate.hoverKey))
+                        return
+                    const topLeft = trashDelegate.mapToItem(root, 0, 0)
+                    const outputRect = root.dockSurfaceGeometry.outputLocalDelegateRect(
+                        root.outputWidth, root.outputHeight,
+                        Math.round(root.width), Math.round(root.height),
+                        DockController.position, DockController.layerShellEdgeMargin,
+                        Qt.rect(topLeft.x, topLeft.y, trashDelegate.width,
+                                trashDelegate.height))
+                    root.contextMenuController.presentDockTrash(
+                        outputRect.x, outputRect.y, outputRect.width, outputRect.height,
+                        root.outputKey)
                 }
             }
         }

@@ -323,10 +323,11 @@ void TopbarReorderQmlTest::trayAndThemedIndicatorsUseOneImageComponent()
     }));
     QVERIFY2(sharedIcon, qPrintable(sharedComponent.errorString()));
     QCOMPARE(sharedIcon->property("width").toInt(), 24);
-    QCOMPARE(sharedIcon->property("sourceSize").toSize(), QSize(24, 24));
+    // Requested at twice the shown size, like the Dock; Screen DPR is 1 here.
+    QCOMPARE(sharedIcon->property("sourceSize").toSize(), QSize(48, 48));
     QCOMPARE(trayIcon->property("iconSize").toInt(), 16);
     QCOMPARE(themedIcon->property("iconSize").toInt(), 16);
-    QCOMPARE(trayIcon->property("sourceSize").toSize(), QSize(16, 16));
+    QCOMPARE(trayIcon->property("sourceSize").toSize(), QSize(32, 32));
     QVERIFY(trayIcon->property("smooth").toBool());
     QVERIFY(themedIcon->property("smooth").toBool());
 }

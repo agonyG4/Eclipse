@@ -9,6 +9,9 @@ Shared.AstreaIcon {
     width: iconSize
     height: iconSize
     iconSize: 16
+    // Like the Dock, which requests its magnified size and shows it smaller:
+    // ask for more pixels than are shown and let the mipmaps downscale.
+    maximumPresentationScale: 2
     // Bar glyphs and tray art keep their own colours: never the Dock's
     // monochrome/clear/tinted presentation, never a rounded mask or a tile.
     appearanceOverride: "default"

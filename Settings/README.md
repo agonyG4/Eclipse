@@ -37,7 +37,7 @@ The native application includes:
 - native theme configuration, translations, icon resolution, and user-profile
   services; Linux libc/NSS administrative-group detection recognizes only
   `wheel` and `sudo`;
-  - nine implemented page routes: the `Compositor` preview, `Bluetooth`,
+- nine implemented page routes: the `Compositor` preview, `Bluetooth`,
   `Display`, and the native `Appearance`, `Visual Effects`, `Icons`,
   `Wallpaper`, `Dock`, and `Animations` routes
   under the `Customization` hub;
@@ -75,7 +75,7 @@ Rust owns migrated animation/Typhon domain, protocol, discovery, and transport
 logic; C++ remains application composition and the remaining unmigrated
 Qt/system services.
 
-Display Settings Phase 1 is a read-only native output projection. The authority
+Display Settings provides a native output projection. The authority
 flow is DRM/KMS selected connector and modes -> Typhon `OutputSnapshot` -> the
 existing `astrea.control` `outputs` command -> `SettingsDisplayController` ->
 `Display.qml`. Connector presentation identity, physical dimensions, preferred
@@ -92,14 +92,14 @@ are forward-compatible projections; they do not claim production multi-output
 support. The typed `outputs.configure`, `outputs.configure.confirm`, and
 `outputs.configure.revert` request shapes are present in the backend protocol.
 The Rust controller owns generation-keyed drafts and can consume an active
-transaction from an ordinary outputs refresh. Typhon currently advertises
-mode, scale, and transform mutation as
-unsupported because its native runtime does not yet have a safe runtime KMS
-reconfiguration and rollback owner. Configure, Keep, and Revert controls are
-not exposed; `Display.qml` remains read-only. The later implementation must
-validate the exact generation and native mode, use the same candidate for KMS
-`TEST_ONLY` and apply, keep the rollback deadline in Typhon, persist only after
-Keep, and validate persisted state against stable hardware identity at startup.
+transaction from an ordinary outputs refresh. Apply is enabled when the backend
+reports that the selected output can apply its draft. Keep and Revert are shown
+while a transaction awaits confirmation. Available changes depend on the
+capabilities reported by the running compositor. Runtime configuration requires
+validation of the exact generation and native mode, the same candidate for KMS
+`TEST_ONLY` and apply,
+a compositor-owned rollback deadline, persistence only after Keep, and
+validation of persisted state against stable hardware identity at startup.
 Future draggable topology waits for independent output runtimes, hotplug, and
 compositor-owned topology.
 

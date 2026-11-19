@@ -12,13 +12,16 @@ foundations:
 - `Settings/` provides the system settings UI and its Rust and Qt service
   integrations.
 - `Paper/` owns wallpaper catalog and surface behavior.
+- `Downloads/` owns browser download integration and progress reporting.
 - `shared/` provides cross-component application, platform, system, theme, and
   Typhon SDK foundations.
 
-See [the component structure guide](docs/COMPONENT_STRUCTURE.md), the
-[shared SDK architecture](shared/docs/SDK_ARCHITECTURE_V1.md), and the
-[theme package guide](docs/THEME_PACKAGES.md) for ownership and extension
-contracts.
+For implementation ownership and navigation, see the [component structure
+guide](docs/COMPONENT_STRUCTURE.md), the [Settings guide](Settings/README.md)
+and its [structure guide](Settings/docs/STRUCTURE.md), and the [shared targets
+guide](shared/README.md). The [shared SDK architecture](shared/docs/SDK_ARCHITECTURE_V1.md)
+and [theme package guide](docs/THEME_PACKAGES.md) describe extension contracts.
+The [TopBar port kit](Bench/README.md) contains the migration reference material.
 
 Production `astrea-shell` builds require Qt 6.8+, LayerShellQt 6.4.5+ and its
 `LayerShellQt::Interface` CMake target, plus Wayland client development files.

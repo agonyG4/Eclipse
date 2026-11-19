@@ -10,6 +10,10 @@ Item {
     property string icon: ""
     property string glyph: ""
     property int size: 28
+    // Glyph colour; transparent follows the theme (white plates use their own).
+    property color tint: "transparent"
+    readonly property color glyphColor: tint.a > 0 ? tint
+        : (theme.isLight ? theme.shellIconMain : "#ffffff")
     readonly property bool iconIsImage: icon.indexOf("image://") === 0
         || icon.indexOf("file://") === 0
         || icon.indexOf("qrc:/") === 0
@@ -39,14 +43,14 @@ Item {
         width: root.size
         height: root.size
         iconKey: root.iconIsImage ? "" : theme.iconKeyForGlyph(root.glyph)
-        foreground: theme.isLight ? theme.shellIconMain : "#ffffff"
+        foreground: root.glyphColor
     }
 
     Text {
         anchors.centerIn: parent
         visible: root.imageFailed || (!root.iconIsImage && !appleIcon.hasIcon && root.glyph !== "")
         text: root.imageFailed ? root.fallbackGlyph : root.glyph
-        color: theme.isLight ? theme.shellIconMain : "#ffffff"
+        color: root.glyphColor
         opacity: root.imageFailed ? 0.8 : 1
         font { family: theme.iconFontFamily; pixelSize: root.size }
     }

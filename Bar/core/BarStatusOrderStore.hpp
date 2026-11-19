@@ -41,6 +41,9 @@ public:
     Q_INVOKABLE bool commitVisibleOrder(const QStringList &visibleOrder);
     Q_INVOKABLE bool setHidden(const QString &key, bool hidden);
     Q_INVOKABLE bool resetToDefault();
+    // Swaps `key` with the next visible item (delta -1 = towards the left edge,
+    // +1 = towards the right); false at either end.
+    Q_INVOKABLE bool moveItem(const QString &key, int delta);
     // The variant in use for `key` (its default when none was chosen).
     Q_INVOKABLE QString variantOf(const QString &key) const;
     // Picks a variant; unknown ids and items without variants are refused.
@@ -77,6 +80,8 @@ public:
     static bool isRemovable(const QString &key);
     // "system" for builtin indicators, "apps" for tray items.
     static QString categoryOf(const QString &key);
+    // Gallery section of a builtin: Connectivity, Sound, Time or Other.
+    static QString groupOf(const QString &key);
 
 signals:
     void orderChanged();

@@ -188,8 +188,51 @@ QString BarStatusOrderStore::categoryOf(const QString &key)
                                                       : QStringLiteral("apps");
 }
 
+QString BarStatusOrderStore::groupOf(const QString &key)
+{
+    if (key == QStringLiteral("builtin:network") || key == QStringLiteral("builtin:bluetooth"))
+        return QStringLiteral("Connectivity");
+    if (key == QStringLiteral("builtin:volume"))
+        return QStringLiteral("Sound");
+    if (key == QStringLiteral("builtin:clock"))
+        return QStringLiteral("Time");
+    return QStringLiteral("Other");
+}
+
+bool BarStatusOrderStore::moveItem(const QString &key, int delta)
+{
+    if (delta == 0 || m_hidden.contains(key))
+        return false;
+    QStringList visible;
+    for (const QString &candidate : std::as_const(m_order)) {
+        const auto info = m_items.constFind(candidate);
+        if (!m_hidden.contains(candidate) && info != m_items.constEnd() && info->refs > 0)
+            visible.append(candidate);
+    }
+    const qsizetype from = visible.indexOf(key);
+    const qsizetype to = from + (delta < 0 ? -1 : 1);
+    if (from < 0 || to < 0 || to >= visible.size())
+        return false;
+    QStringList order = m_order;
+    order.swapItemsAt(order.indexOf(key), order.indexOf(visible.at(to)));
+    if (!persist(order, m_hidden)) {
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    m_order = order;
+    setLastError({});
+    emit orderChanged();
+    return true;
+}
+
 QVariantList BarStatusOrderStore::availableItems() const
 {
+    QStringList barKeys;
+    for (const QString &candidate : m_order) {
+        const auto info = m_items.constFind(candidate);
+        if (!m_hidden.contains(candidate) && info != m_items.constEnd() && info->refs > 0)
+            barKeys.append(candidate);
+    }
     QStringList keys;
     // The gallery offers the shell's own indicators only, never app icons.
     for (const QString &key : m_order) {
@@ -218,6 +261,12 @@ QVariantList BarStatusOrderStore::availableItems() const
                                   {QStringLiteral("hidden"), isHiddenItem},
                                   {QStringLiteral("inBar"), !isHiddenItem},
                                   {QStringLiteral("removable"), isRemovable(key)},
+                                  {QStringLiteral("group"), groupOf(key)},
+                                  {QStringLiteral("canMoveBack"),
+                                   !isHiddenItem && barKeys.indexOf(key) > 0},
+                                  {QStringLiteral("canMoveForward"),
+                                   !isHiddenItem && barKeys.indexOf(key) >= 0
+                                       && barKeys.indexOf(key) < barKeys.size() - 1},
                                   {QStringLiteral("variant"), variantOf(key)},
                                   {QStringLiteral("variants"), variantOptions(key)}});
     }

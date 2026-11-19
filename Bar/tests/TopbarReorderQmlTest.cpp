@@ -283,6 +283,7 @@ private slots:
     void galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar();
     void galleryDragIntoTheBarInsertsAtTheDropPosition();
     void galleryRendersToImage();
+    void galleryItemPageMovesAndHidesTheItem();
 };
 
 void TopbarReorderQmlTest::trayAndThemedIndicatorsUseOneImageComponent()
@@ -888,6 +889,43 @@ void TopbarReorderQmlTest::galleryRendersToImage()
     const QString path = qEnvironmentVariable("TOPBAR_GALLERY_PNG");
     if (!path.isEmpty())
         QVERIFY(image.save(path));
+
+    // An item's own page: header, switch, looks and position.
+    harness.gallery->setProperty("category", QStringLiteral("builtin:network"));
+    QTRY_VERIFY(harness.item(QStringLiteral("editMenuBarHero"))->isVisible());
+    QTRY_COMPARE(harness.tiles().size(), 2);
+    QTest::qWait(400);
+    const QImage page = harness.window.grabWindow();
+    if (!path.isEmpty())
+        QVERIFY(page.save(path + QStringLiteral(".item.png")));
+}
+
+void TopbarReorderQmlTest::galleryItemPageMovesAndHidesTheItem()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+    QTRY_COMPARE(harness.tiles().size(), 7);
+
+    const QString volume = QStringLiteral("builtin:volume");
+    const QStringList before = fixture.store.order();
+    harness.gallery->setProperty("category", volume);
+    QTRY_VERIFY(harness.item(QStringLiteral("editMenuBarPosition"))->isVisible());
+    QVERIFY(fixture.store.moveItem(volume, -1));
+    QVERIFY(fixture.store.order() != before);
+    QVERIFY(fixture.store.order().indexOf(volume) < before.indexOf(volume));
+    QVERIFY(fixture.store.moveItem(volume, 1));
+    QCOMPARE(fixture.store.order(), before);
+
+    // The header's switch hides the item and brings it back.
+    QVERIFY(fixture.store.setHidden(volume, true));
+    QTRY_VERIFY(!harness.item(QStringLiteral("editMenuBarPosition"))->isVisible());
+    QVERIFY(!fixture.store.moveItem(volume, 1));
+    QVERIFY(fixture.store.setHidden(volume, false));
+    QTRY_VERIFY(harness.item(QStringLiteral("editMenuBarPosition"))->isVisible());
 }
 
 int main(int argc, char **argv)

@@ -757,8 +757,8 @@ void TopbarReorderQmlTest::galleryListsOnlyBuiltinsAndFiltersBySearch()
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
 
-    // Builtins (clock included), not only hidden ones; the present tray item is never offered.
-    QTRY_COMPARE(harness.tiles().size(), 4);
+    // One preview per look (clock 2, volume 2, network 2, bluetooth 1); the present tray item is never offered.
+    QTRY_COMPARE(harness.tiles().size(), 7);
     QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:clock")));
     QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:network")));
     QVERIFY(harness.item(QStringLiteral("editMenuBarSidebar")));
@@ -773,7 +773,7 @@ void TopbarReorderQmlTest::galleryListsOnlyBuiltinsAndFiltersBySearch()
     QTRY_COMPARE(harness.tiles().size(), 0);
     QVERIFY(harness.item(QStringLiteral("editMenuBarEmpty"))->isVisible());
     harness.item(QStringLiteral("editMenuBarSearch"))->setProperty("text", QString());
-    QTRY_COMPARE(harness.tiles().size(), 4);
+    QTRY_COMPARE(harness.tiles().size(), 7);
 }
 
 void TopbarReorderQmlTest::galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar()
@@ -784,7 +784,7 @@ void TopbarReorderQmlTest::galleryTileClickAddsAHiddenItemAndFlagsItemsInTheBar(
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 4);
+    QTRY_COMPARE(harness.tiles().size(), 7);
 
     const QString network = QStringLiteral("builtin:network");
     QVERIFY(harness.tile(network)->property("inBar").toBool());
@@ -813,7 +813,7 @@ void TopbarReorderQmlTest::galleryDragIntoTheBarInsertsAtTheDropPosition()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 4);
+    QTRY_COMPARE(harness.tiles().size(), 7);
 
     const QString network = QStringLiteral("builtin:network");
     const QString bluetooth = QStringLiteral("builtin:bluetooth");
@@ -880,7 +880,7 @@ void TopbarReorderQmlTest::galleryRendersToImage()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 4);
+    QTRY_COMPARE(harness.tiles().size(), 7);
     QVERIFY(fixture.store.setHidden(QStringLiteral("builtin:volume"), true));
     QTest::qWait(300);
     const QImage image = harness.window.grabWindow();

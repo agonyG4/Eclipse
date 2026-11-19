@@ -1,9 +1,11 @@
 import QtQuick
 import "components"
 
-// Shown below the bar while the menu bar is edited, like macOS "Edit
-// Controls": every shell indicator as a tile, filtered by search
-// and a search field. Hidden tiles can be clicked or dragged up into the bar.
+// Shown below the bar while the menu bar is edited. Laid out like the macOS
+// widget gallery: a sidebar with a search field and the list of items, a grid
+// of previews (one per way the item can look) with a name and a description,
+// and a footer with a hint and "Done". A preview is clicked or dragged up into
+// the bar; the item takes the look of the preview it came from.
 PopupCard {
     id: root
     objectName: "editMenuBarGallery"
@@ -20,6 +22,7 @@ PopupCard {
     readonly property var store: barController ? barController.statusOrderStore : null
     readonly property var allItems: store ? store.availableItems : []
 
+    // "all" or an item key picked in the sidebar.
     property string category: "all"
     property string searchText: ""
     readonly property color accent: theme.shellIconAccent
@@ -29,45 +32,93 @@ PopupCard {
                                                            : Qt.rgba(1, 1, 1, 0.17)
     readonly property color plateBorderColor: theme.isLight ? Qt.rgba(0, 0, 0, 0.08)
                                                             : Qt.rgba(1, 1, 1, 0.10)
-    readonly property var filteredItems: {
-        const needle = root.searchText.trim().toLowerCase()
-        return root.allItems.filter(item => {
-            if (root.category !== "all" && item.category !== root.category)
-                return false
-            if (needle === "")
-                return true
-            return root.itemTitle(item).toLowerCase().indexOf(needle) >= 0
-        })
+    // The preview card: opaque like a widget, so it reads on the blurred panel.
+    readonly property color cardFill: theme.isLight ? Qt.rgba(1, 1, 1, 0.92)
+                                                    : Qt.rgba(0.14, 0.14, 0.16, 0.92)
+
+    function itemTitle(item) {
+        return item.title !== "" ? item.title : item.key
     }
 
-    function categoryCount(id) {
-        let n = 0
-        for (const item of root.allItems) {
-            if (id === "all" || item.category === id)
-                ++n
+    // What an item shows for one of its variants, in the preview and caption.
+    function sampleText(key, variant) {
+        if (key === "builtin:clock")
+            return variant === "time" ? Qt.formatDateTime(new Date(), "HH:mm")
+                                      : Qt.formatDateTime(new Date(), "d MMM  HH:mm")
+        if (key === "builtin:volume")
+            return variant === "value" ? "60%" : ""
+        if (key === "builtin:network")
+            return variant === "name" ? "Wi-Fi" : ""
+        return ""
+    }
+
+    function describe(key, variant) {
+        switch (key + "/" + variant) {
+        case "builtin:clock/full": return "Shows the date and the time."
+        case "builtin:clock/time": return "Shows only the time."
+        case "builtin:volume/icon": return "Shows the speaker icon."
+        case "builtin:volume/value": return "Shows the icon and the volume level."
+        case "builtin:network/icon": return "Shows the connection icon."
+        case "builtin:network/name": return "Shows the icon and the network name."
+        default: return "Shows its status icon in the menu bar."
         }
-        return n
+    }
+
+    function boldFont(role) {
+        const font = theme.typography.font(role)
+        font.weight = Font.DemiBold
+        return font
+    }
+
+    // One preview per variant of each listed item (one for items with a single look).
+    readonly property var previews: {
+        const needle = root.searchText.trim().toLowerCase()
+        const result = []
+        for (const item of root.allItems) {
+            if (needle !== "") {
+                if (root.itemTitle(item).toLowerCase().indexOf(needle) < 0)
+                    continue
+            } else if (root.category !== "all" && item.key !== root.category) {
+                continue
+            }
+            const options = item.variants && item.variants.length > 1
+                ? item.variants : [{ "id": "", "label": "" }]
+            for (const option of options) {
+                result.push({
+                    "key": item.key, "title": root.itemTitle(item),
+                    "icon": item.icon, "glyph": item.glyph,
+                    "inBar": item.inBar, "removable": item.removable,
+                    "optionId": option.id,
+                    "current": option.id === "" || item.variant === option.id
+                })
+            }
+        }
+        return result
+    }
+
+    function applyPreview(preview) {
+        if (!root.store)
+            return
+        if (preview.optionId !== "")
+            root.store.setVariant(preview.key, preview.optionId)
+        if (!preview.inBar)
+            root.store.setHidden(preview.key, false)
     }
 
     // Drag-to-bar state (readable by tests).
     readonly property bool dragActive: ghost.active
     readonly property string dragKey: ghost.itemKey
 
-    readonly property int tileWidth: 96
-    readonly property int tileHeight: 130
+    readonly property int sidebarWidth: 200
+    readonly property int footerHeight: 46
+    readonly property int cellWidth: 168
+    readonly property int cellHeight: 176
     readonly property int plateSize: 60
-    readonly property real headerHeight: titleText.implicitHeight + 4 + hint.implicitHeight
-    readonly property real contentHeight: Math.max(tileFlow.height, root.tileHeight)
 
-    implicitWidth: 560
-    implicitHeight: Math.min(root.maxHeight,
-        root.cardPadding * 2 + root.headerHeight + 16 + root.contentHeight + 10 + 20)
-    cardPadding: 18
+    implicitWidth: 720
+    implicitHeight: 400
+    cardPadding: 0
     focus: visible
-
-    function itemTitle(item) {
-        return item.title !== "" ? item.title : item.key
-    }
 
     function finish() {
         if (root.store)
@@ -83,210 +134,196 @@ PopupCard {
 
     Item {
         id: body
-        width: parent.width
-        height: root.implicitHeight - root.cardPadding * 2
+        width: root.implicitWidth
+        height: root.implicitHeight
 
-        Text {
-            id: titleText
-            objectName: "editMenuBarTitle"
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.right: searchBox.left
-            anchors.rightMargin: 12
-            text: "Edit Menu Bar"
-            elide: Text.ElideRight
-            color: theme.shellTextActive
-            font: theme.typography.font("title")
-            renderType: Text.NativeRendering
-        }
-
-        Rectangle {
-            id: doneButton
-            objectName: "editMenuBarDone"
-            anchors.right: parent.right
-            anchors.verticalCenter: titleText.verticalCenter
-            width: Math.max(64, doneLabel.implicitWidth + 28)
-            height: 26
-            radius: height / 2
-            color: doneMouse.pressed ? Qt.darker(root.accent, 1.2)
-                : doneMouse.containsMouse ? Qt.lighter(root.accent, 1.12) : root.accent
-            Behavior on color { ColorAnimation { duration: theme.animationFast } }
-
-            Text {
-                id: doneLabel
-                anchors.centerIn: parent
-                text: "Done"
-                color: "white"
-                font: theme.typography.font("label")
-                renderType: Text.NativeRendering
-            }
-
-            MouseArea {
-                id: doneMouse
-                objectName: "editMenuBarDoneMouse"
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.finish()
-            }
-        }
-
-        Rectangle {
-            id: searchBox
-            objectName: "editMenuBarSearchBox"
-            anchors.right: doneButton.left
-            anchors.rightMargin: 10
-            anchors.verticalCenter: titleText.verticalCenter
-            width: 180
-            height: 28
-            radius: 9
-            color: searchInput.activeFocus ? Qt.rgba(1, 1, 1, theme.isLight ? 0.5 : 0.14)
-                : (theme.isLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.10))
-            border.width: 1
-            border.color: searchInput.activeFocus ? root.accent : root.plateBorderColor
-            Behavior on color { ColorAnimation { duration: theme.animationFast } }
-            Behavior on border.color { ColorAnimation { duration: theme.animationFast } }
-
-            Text {
-                id: searchGlyph
-                anchors.left: parent.left
-                anchors.leftMargin: 9
-                anchors.verticalCenter: parent.verticalCenter
-                text: "󰍉"
-                color: theme.shellIconMuted
-                font { family: theme.iconFontFamily; pixelSize: theme.fontSizeIcon }
-            }
-
-            TextInput {
-                id: searchInput
-                objectName: "editMenuBarSearch"
-                anchors.left: searchGlyph.right
-                anchors.leftMargin: 7
-                anchors.right: parent.right
-                anchors.rightMargin: 9
-                anchors.verticalCenter: parent.verticalCenter
-                clip: true
-                color: theme.shellTextActive
-                selectionColor: root.accent
-                selectedTextColor: "white"
-                font: theme.typography.font("label")
-                renderType: Text.NativeRendering
-                onTextChanged: root.searchText = text
-                Keys.onEscapePressed: {
-                    if (text !== "")
-                        text = ""
-                    else
-                        root.finish()
-                }
-
-                Text {
-                    anchors.fill: parent
-                    verticalAlignment: Text.AlignVCenter
-                    visible: searchInput.text === "" && !searchInput.preeditText
-                    text: "Search"
-                    color: theme.shellTextDim
-                    font: searchInput.font
-                    renderType: Text.NativeRendering
-                }
-            }
-        }
-
-        Text {
-            id: hint
-            objectName: "editMenuBarHint"
-            anchors.top: titleText.bottom
-            anchors.topMargin: 4
-            anchors.left: parent.left
-            width: parent.width
-            wrapMode: Text.WordWrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-            text: "Drag items into the menu bar to add them. Some items can show more than an icon."
-            color: theme.shellTextSecondary
-            font: theme.typography.font("caption")
-            lineHeight: theme.typography.role("caption").lineHeight
-            lineHeightMode: Text.ProportionalHeight
-            renderType: Text.NativeRendering
-        }
-
+        // ── Sidebar: search, then "All" and one row per item ────────────────
         Item {
             id: sidebar
             objectName: "editMenuBarSidebar"
-            // Footer row: only the shell's own indicators are offered, so
-            // there are no categories; search sits in the header.
             anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 20
+            anchors.top: parent.top
+            anchors.bottom: footer.top
+            width: root.sidebarWidth
 
-            Text {
-                id: resetLabel
-                objectName: "editMenuBarReset"
+            Rectangle {
+                id: searchBox
+                objectName: "editMenuBarSearchBox"
                 anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Reset to Default"
-                color: resetMouse.containsMouse ? theme.shellTextActive : theme.shellTextDim
-                font: theme.typography.font("caption")
-                renderType: Text.NativeRendering
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 14
+                height: 30
+                radius: 8
+                color: searchInput.activeFocus ? Qt.rgba(1, 1, 1, theme.isLight ? 0.55 : 0.14)
+                    : (theme.isLight ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.10))
+                border.width: searchInput.activeFocus ? 2 : 0
+                border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
                 Behavior on color { ColorAnimation { duration: theme.animationFast } }
 
-                MouseArea {
-                    id: resetMouse
-                    anchors.fill: parent
-                    anchors.margins: -6
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: if (root.store) root.store.resetToDefault()
+                Text {
+                    id: searchGlyph
+                    anchors.left: parent.left
+                    anchors.leftMargin: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "󰍉"
+                    color: theme.shellIconMuted
+                    font { family: theme.iconFontFamily; pixelSize: theme.fontSizeIcon }
+                }
+
+                TextInput {
+                    id: searchInput
+                    objectName: "editMenuBarSearch"
+                    anchors.left: searchGlyph.right
+                    anchors.leftMargin: 7
+                    anchors.right: parent.right
+                    anchors.rightMargin: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    clip: true
+                    color: theme.shellTextActive
+                    selectionColor: root.accent
+                    selectedTextColor: "white"
+                    font: theme.typography.font("label")
+                    renderType: Text.NativeRendering
+                    onTextChanged: root.searchText = text
+                    Keys.onEscapePressed: {
+                        if (text !== "")
+                            text = ""
+                        else
+                            root.finish()
+                    }
+
+                    Text {
+                        anchors.fill: parent
+                        verticalAlignment: Text.AlignVCenter
+                        visible: searchInput.text === "" && !searchInput.preeditText
+                        text: "Search Items"
+                        color: theme.shellTextDim
+                        font: searchInput.font
+                        renderType: Text.NativeRendering
+                    }
+                }
+            }
+
+            Flickable {
+                id: sidebarList
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: searchBox.bottom
+                anchors.topMargin: 8
+                anchors.bottom: parent.bottom
+                clip: true
+                contentWidth: width
+                contentHeight: rowColumn.height + 8
+                boundsBehavior: Flickable.StopAtBounds
+
+                Column {
+                    id: rowColumn
+                    x: 8
+                    width: sidebarList.width - 16
+                    spacing: 2
+
+                    Repeater {
+                        model: [{ "key": "all", "title": "All Items", "icon": "", "glyph": "󰕮" }]
+                            .concat(root.allItems)
+
+                        delegate: Rectangle {
+                            id: row
+                            required property var modelData
+                            objectName: "editMenuBarSidebarRow"
+                            readonly property bool selected: root.category === modelData.key
+                            width: rowColumn.width
+                            height: 38
+                            radius: 9
+                            color: selected ? root.plateHoverColor
+                                : rowMouse.containsMouse ? root.plateColor : "transparent"
+                            Behavior on color { ColorAnimation { duration: theme.animationFast } }
+
+                            EditItemIcon {
+                                id: rowIcon
+                                anchors.left: parent.left
+                                anchors.leftMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: row.modelData.icon
+                                glyph: row.modelData.glyph
+                                size: 24
+                            }
+                            Text {
+                                anchors.left: rowIcon.right
+                                anchors.leftMargin: 9
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideRight
+                                text: row.modelData.key === "all" ? row.modelData.title
+                                    : root.itemTitle(row.modelData)
+                                color: theme.shellTextActive
+                                font: theme.typography.font("label")
+                                renderType: Text.NativeRendering
+                            }
+                            MouseArea {
+                                id: rowMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    root.category = row.modelData.key
+                                    searchInput.text = ""
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
 
         Rectangle {
             id: divider
-            visible: false
+            anchors.left: sidebar.right
+            anchors.top: parent.top
+            anchors.bottom: footer.top
             width: 1
             color: theme.shellSeparator
         }
 
+        // ── Preview grid ───────────────────────────────────────────────────
         Flickable {
             id: gridView
             objectName: "editMenuBarGrid"
-            anchors.left: parent.left
+            anchors.left: divider.right
             anchors.right: parent.right
-            anchors.top: hint.bottom
-            anchors.topMargin: 16
-            anchors.bottom: sidebar.top
-            anchors.bottomMargin: 10
+            anchors.top: parent.top
+            anchors.bottom: footer.top
             clip: true
             contentWidth: width
-            contentHeight: tileFlow.height
+            contentHeight: tileFlow.height + 28
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height && !ghost.active
 
             Flow {
                 id: tileFlow
-                // Centred: as wide as the tiles that fit on one row.
-                readonly property int columns: Math.max(1, Math.floor((gridView.width + spacing)
-                                                                      / (root.tileWidth + spacing)))
+                // Centred: as wide as the cells that fit on one row.
+                readonly property int columns: Math.max(1, Math.floor(gridView.width / root.cellWidth))
                 readonly property int shown: Math.max(1, Math.min(columns, tileRepeater.count))
-                width: shown * root.tileWidth + (shown - 1) * spacing
+                y: 14
+                width: shown * root.cellWidth
                 x: Math.max(0, Math.round((gridView.width - width) / 2))
-                spacing: 6
 
                 Repeater {
                     id: tileRepeater
-                    model: root.filteredItems
+                    model: root.previews
 
                     delegate: Item {
                         id: tile
                         required property var modelData
                         objectName: "editMenuBarTile"
                         readonly property string itemKey: modelData.key
+                        readonly property string optionId: modelData.optionId
                         readonly property bool inBar: modelData.inBar
                         readonly property bool removable: modelData.removable
-                        readonly property string title: root.itemTitle(modelData)
-                        width: root.tileWidth
-                        height: root.tileHeight
+                        readonly property bool inUse: modelData.inBar && modelData.current
+                        readonly property string sample: root.sampleText(modelData.key, modelData.optionId)
+                        width: root.cellWidth
+                        height: root.cellHeight
                         opacity: 0
                         Component.onCompleted: opacity = 1
                         Behavior on opacity { NumberAnimation { duration: theme.animationFast } }
@@ -297,7 +334,7 @@ PopupCard {
                             anchors.fill: parent
                             hoverEnabled: true
                             preventStealing: !tile.inBar
-                            cursorShape: tile.inBar ? Qt.ArrowCursor : Qt.PointingHandCursor
+                            cursorShape: Qt.PointingHandCursor
                             property point pressPoint
                             property bool dragged: false
                             // A drag that ends over the tile must not count as a click.
@@ -320,8 +357,9 @@ PopupCard {
                                         return
                                     dragged = true
                                     wasDragged = true
-                                    ghost.begin(tile.modelData, tileMouse.mapToItem(root, square.x
-                                        + square.width / 2, square.y + square.height / 2))
+                                    ghost.begin(tile.modelData, tileMouse.mapToItem(root,
+                                        plateArea.x + plateArea.width / 2,
+                                        plateArea.y + plateArea.height / 2))
                                 }
                                 const scene = scenePoint(mouse)
                                 ghost.moveToScene(scene.x, scene.y)
@@ -338,7 +376,10 @@ PopupCard {
                                     // The model change destroys this delegate, so
                                     // finish with the ghost first.
                                     const key = tile.itemKey
+                                    const option = tile.optionId
                                     ghost.dropIn()
+                                    if (option !== "")
+                                        root.store.setVariant(key, option)
                                     root.store.showItemAt(key, target.before)
                                 } else {
                                     ghost.flyBack()
@@ -352,91 +393,110 @@ PopupCard {
                                     dragged = false
                                 }
                             }
-                            onClicked: {
-                                if (!wasDragged && !tile.inBar && root.store)
-                                    root.store.setHidden(tile.itemKey, false)
-                            }
+                            onClicked: if (!wasDragged) root.applyPreview(tile.modelData)
                         }
 
-                        // The plate, its picture and badges scale together.
-                        Rectangle {
-                            id: square
-                            objectName: "editMenuBarTileSquare"
-                            anchors.horizontalCenter: parent.horizontalCenter
+                        // The area the preview card is centred in.
+                        Item {
+                            id: plateArea
+                            anchors.left: parent.left
+                            anchors.right: parent.right
                             anchors.top: parent.top
-                            anchors.topMargin: 8
-                            width: root.plateSize
-                            height: root.plateSize
-                            radius: 16
-                            color: tileMouse.containsMouse && !tile.inBar ? root.plateHoverColor
-                                : root.plateColor
-                            border.width: 1
-                            border.color: root.plateBorderColor
-                            scale: tileMouse.pressed && !tile.inBar ? 0.96
-                                : tileMouse.containsMouse && !tile.inBar ? 1.04 : 1
-                            Behavior on color { ColorAnimation { duration: theme.animationFast } }
-                            Behavior on scale { NumberAnimation { duration: theme.animationQuick; easing.type: Easing.OutCubic } }
+                            height: 104
 
-                            EditItemIcon {
+                            Rectangle {
+                                id: square
+                                objectName: "editMenuBarTileSquare"
                                 anchors.centerIn: parent
-                                icon: tile.modelData.icon
-                                glyph: tile.modelData.glyph
-                                size: 30
-                                opacity: ghost.active && ghost.itemKey === tile.itemKey ? 0.35 : 1
-                            }
+                                width: Math.min(root.cellWidth - 16, Math.max(root.plateSize, previewRow.implicitWidth + 28))
+                                height: root.plateSize
+                                radius: 16
+                                color: root.cardFill
+                                border.width: tile.inUse ? 2 : 1
+                                border.color: tile.inUse ? root.accent : root.plateBorderColor
+                                scale: tileMouse.pressed ? 0.97 : tileMouse.containsMouse ? 1.03 : 1
+                                Behavior on scale { NumberAnimation { duration: theme.animationQuick; easing.type: Easing.OutCubic } }
 
-                            // "In Menu Bar": a blue check on the plate's corner.
-                            Rectangle {
-                                objectName: "editMenuBarTileCheck"
-                                visible: tile.inBar
-                                x: parent.width - width + 4
-                                y: parent.height - height + 4
-                                width: 18
-                                height: 18
-                                radius: 9
-                                color: root.accent
-                                border.width: 1.5
-                                border.color: theme.isLight ? "white" : Qt.rgba(0, 0, 0, 0.35)
-                                Text {
+                                Row {
+                                    id: previewRow
                                     anchors.centerIn: parent
-                                    text: "✓"
-                                    color: "white"
-                                    font { pixelSize: 10; bold: true }
-                                }
-                            }
+                                    spacing: 7
 
-                            // Hover affordance: "+" adds a hidden item, "−" removes
-                            // a removable one that is in the bar.
-                            Rectangle {
-                                objectName: "editMenuBarTileAction"
-                                readonly property bool adds: !tile.inBar
-                                visible: tileMouse.containsMouse && !ghost.active
-                                    && (adds || tile.removable)
-                                x: -5
-                                y: -5
-                                width: 20
-                                height: 20
-                                radius: 10
-                                color: adds ? "#2fb350" : "#8e8e93"
-                                border.width: 1.5
-                                border.color: theme.isLight ? "white" : Qt.rgba(0, 0, 0, 0.35)
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: 9; height: 2; radius: 1
-                                    color: "white"
+                                    EditItemIcon {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        icon: tile.modelData.icon
+                                        glyph: tile.modelData.glyph
+                                        size: 26
+                                        opacity: ghost.active && ghost.itemKey === tile.itemKey ? 0.35 : 1
+                                    }
+                                    Text {
+                                        visible: tile.sample !== ""
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: tile.sample
+                                        color: theme.shellTextActive
+                                        font: theme.typography.font("label")
+                                        renderType: Text.NativeRendering
+                                    }
                                 }
+
+                                // "In Menu Bar": a blue check on the card's corner.
                                 Rectangle {
-                                    visible: parent.adds
-                                    anchors.centerIn: parent
-                                    width: 2; height: 9; radius: 1
-                                    color: "white"
+                                    objectName: "editMenuBarTileCheck"
+                                    visible: tile.inUse
+                                    x: parent.width - width + 4
+                                    y: parent.height - height + 4
+                                    width: 18
+                                    height: 18
+                                    radius: 9
+                                    color: root.accent
+                                    border.width: 1.5
+                                    border.color: theme.isLight ? "white" : Qt.rgba(0, 0, 0, 0.35)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "✓"
+                                        color: "white"
+                                        font { pixelSize: 10; bold: true }
+                                    }
                                 }
-                                MouseArea {
-                                    objectName: "editMenuBarTileActionMouse"
-                                    anchors.fill: parent
-                                    anchors.margins: -3
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.store.setHidden(tile.itemKey, tile.inBar)
+
+                                // Hover affordance: "+" adds, "−" removes a
+                                // removable item that is in the bar.
+                                Rectangle {
+                                    objectName: "editMenuBarTileAction"
+                                    readonly property bool adds: !tile.inUse
+                                    visible: tileMouse.containsMouse && !ghost.active
+                                        && (adds || tile.removable)
+                                    x: -5
+                                    y: -5
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    color: adds ? "#2fb350" : "#8e8e93"
+                                    border.width: 1.5
+                                    border.color: theme.isLight ? "white" : Qt.rgba(0, 0, 0, 0.35)
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 9; height: 2; radius: 1
+                                        color: "white"
+                                    }
+                                    Rectangle {
+                                        visible: parent.adds
+                                        anchors.centerIn: parent
+                                        width: 2; height: 9; radius: 1
+                                        color: "white"
+                                    }
+                                    MouseArea {
+                                        objectName: "editMenuBarTileActionMouse"
+                                        anchors.fill: parent
+                                        anchors.margins: -3
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (parent.adds)
+                                                root.applyPreview(tile.modelData)
+                                            else
+                                                root.store.setHidden(tile.itemKey, true)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -444,80 +504,36 @@ PopupCard {
                         Text {
                             id: nameLabel
                             objectName: "editMenuBarTileName"
-                            anchors.top: square.bottom
-                            anchors.topMargin: 8
+                            anchors.top: plateArea.bottom
+                            anchors.topMargin: 4
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            text: tile.title
+                            text: tile.modelData.title
                             color: theme.shellTextActive
-                            font: theme.typography.font("label")
+                            font: root.boldFont("caption")
                             renderType: Text.NativeRendering
                         }
 
                         Text {
-                            objectName: "editMenuBarTileState"
+                            objectName: "editMenuBarTileDescription"
                             anchors.top: nameLabel.bottom
+                            anchors.topMargin: 2
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
                             horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 3
                             elide: Text.ElideRight
-                            text: !tile.inBar ? "Click to Add"
-                                : tile.removable ? "In Menu Bar" : "Always Shown"
-                            color: theme.shellTextDim
+                            text: root.describe(tile.itemKey, tile.optionId)
+                            color: theme.shellTextSecondary
                             font: theme.typography.font("caption")
                             renderType: Text.NativeRendering
-                        }
-
-                        // Display variants ("sizes"): a segmented picker like the
-                        // macOS widget gallery's size chooser.
-                        Row {
-                            id: variantPicker
-                            objectName: "editMenuBarVariants"
-                            readonly property var options: tile.modelData.variants
-                                ? tile.modelData.variants : []
-                            visible: options.length > 1
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 4
-                            spacing: 2
-
-                            Repeater {
-                                model: variantPicker.options
-                                delegate: Rectangle {
-                                    id: segment
-                                    required property var modelData
-                                    objectName: "editMenuBarVariant_" + modelData.id
-                                    readonly property bool current: tile.modelData.variant === modelData.id
-                                    width: Math.floor((root.tileWidth - 8) / Math.max(1, variantPicker.options.length)) - 2
-                                    height: 20
-                                    radius: 6
-                                    color: current ? root.accent
-                                        : segMouse.containsMouse ? root.plateHoverColor : root.plateColor
-                                    Behavior on color { ColorAnimation { duration: theme.animationFast } }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        width: parent.width - 4
-                                        horizontalAlignment: Text.AlignHCenter
-                                        elide: Text.ElideRight
-                                        text: segment.modelData.label
-                                        color: segment.current ? "white" : theme.shellTextActive
-                                        font: theme.typography.font("caption")
-                                        renderType: Text.NativeRendering
-                                    }
-                                    MouseArea {
-                                        id: segMouse
-                                        objectName: "editMenuBarVariantMouse"
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.store)
-                                            root.store.setVariant(tile.itemKey, segment.modelData.id)
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -531,12 +547,97 @@ PopupCard {
             width: gridView.width - 24
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            visible: root.filteredItems.length === 0
-            text: root.searchText !== "" ? "No results"
-                : "Nothing here"
+            visible: root.previews.length === 0
+            text: root.searchText !== "" ? "No results" : "Nothing here"
             color: theme.shellTextDim
             font: theme.typography.font("label")
             renderType: Text.NativeRendering
+        }
+
+        // ── Footer: hint on the left, Done on the right ────────────────────
+        Item {
+            id: footer
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: root.footerHeight
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 1
+                color: theme.shellSeparator
+            }
+
+            Text {
+                id: hint
+                objectName: "editMenuBarHint"
+                anchors.left: parent.left
+                anchors.leftMargin: 22
+                anchors.right: resetLabel.left
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
+                text: "Drag an item to place it in the menu bar…"
+                color: theme.shellTextActive
+                font: root.boldFont("label")
+                renderType: Text.NativeRendering
+            }
+
+            Text {
+                id: resetLabel
+                objectName: "editMenuBarReset"
+                anchors.right: doneButton.left
+                anchors.rightMargin: 18
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Reset to Default"
+                color: resetMouse.containsMouse ? theme.shellTextActive : theme.shellTextDim
+                font: theme.typography.font("caption")
+                renderType: Text.NativeRendering
+                Behavior on color { ColorAnimation { duration: theme.animationFast } }
+
+                MouseArea {
+                    id: resetMouse
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (root.store) root.store.resetToDefault()
+                }
+            }
+
+            Rectangle {
+                id: doneButton
+                objectName: "editMenuBarDone"
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(82, doneLabel.implicitWidth + 36)
+                height: 28
+                radius: height / 2
+                color: doneMouse.pressed ? Qt.darker(root.accent, 1.2)
+                    : doneMouse.containsMouse ? Qt.lighter(root.accent, 1.12) : root.accent
+                Behavior on color { ColorAnimation { duration: theme.animationFast } }
+
+                Text {
+                    id: doneLabel
+                    anchors.centerIn: parent
+                    text: "Done"
+                    color: "white"
+                    font: root.boldFont("label")
+                    renderType: Text.NativeRendering
+                }
+
+                MouseArea {
+                    id: doneMouse
+                    objectName: "editMenuBarDoneMouse"
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.finish()
+                }
+            }
         }
     }
 

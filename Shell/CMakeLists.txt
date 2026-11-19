@@ -25,35 +25,36 @@ function(shell_enable_sanitizers target)
 endfunction()
 
 add_library(astrea-shell-runtime STATIC
-    core/ContextMenuController.cpp
-    core/ContextMenuController.hpp
-    core/ContextMenuModel.cpp
-    core/ContextMenuModel.hpp
-    core/ContextMenuPlacement.cpp
-    core/ContextMenuPlacement.hpp
-    core/ContextMenuProviders.cpp
-    core/ContextMenuProviders.hpp
-    core/ContextMenuSurfaceMapping.cpp
-    core/ContextMenuSurfaceMapping.hpp
-    core/ContextMenuSurfacePolicy.cpp
-    core/ContextMenuSurfacePolicy.hpp
-    runtime/ShellRuntime.cpp
-    runtime/ShellRuntime.hpp
-    platform/shortcut/ShellShortcutDispatcher.cpp
-    platform/shortcut/ShellShortcutDispatcher.hpp
-    screenshot/ScreenshotController.cpp
-    screenshot/ScreenshotController.hpp
-    windowpreview/DockWindowPreviewService.cpp
-    windowpreview/DockWindowPreviewService.hpp
-    screenshot/ScreenshotUiBarrier.cpp
-    screenshot/ScreenshotUiBarrier.hpp
-    platform/ipc/ShellIpcServer.cpp
-    platform/ipc/ShellIpcServer.hpp
-    services/SpatialAudioConfigWatcher.cpp
-    services/SpatialAudioConfigWatcher.hpp
+    Session/core/ContextMenuController.cpp
+    Session/core/ContextMenuController.hpp
+    Session/core/ContextMenuModel.cpp
+    Session/core/ContextMenuModel.hpp
+    Session/core/ContextMenuPlacement.cpp
+    Session/core/ContextMenuPlacement.hpp
+    Session/core/ContextMenuProviders.cpp
+    Session/core/ContextMenuProviders.hpp
+    Session/core/ContextMenuSurfaceMapping.cpp
+    Session/core/ContextMenuSurfaceMapping.hpp
+    Session/core/ContextMenuSurfacePolicy.cpp
+    Session/core/ContextMenuSurfacePolicy.hpp
+    Session/runtime/ShellRuntime.cpp
+    Session/runtime/ShellRuntime.hpp
+    Session/platform/shortcut/ShellShortcutDispatcher.cpp
+    Session/platform/shortcut/ShellShortcutDispatcher.hpp
+    Session/screenshot/ScreenshotController.cpp
+    Session/screenshot/ScreenshotController.hpp
+    Session/windowpreview/DockWindowPreviewService.cpp
+    Session/windowpreview/DockWindowPreviewService.hpp
+    Session/screenshot/ScreenshotUiBarrier.cpp
+    Session/screenshot/ScreenshotUiBarrier.hpp
+    Session/platform/ipc/ShellIpcServer.cpp
+    Session/platform/ipc/ShellIpcServer.hpp
+    Session/services/SpatialAudioConfigWatcher.cpp
+    Session/services/SpatialAudioConfigWatcher.hpp
 )
 
 target_include_directories(astrea-shell-runtime PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session"
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock"
@@ -79,22 +80,23 @@ target_link_libraries(astrea-shell-runtime PRIVATE astrea-dock-typhon)
 shell_enable_sanitizers(astrea-shell-runtime)
 
 qt_add_executable(astrea-shell
-    app/main.cpp
-    app/AstreaShellApplication.cpp
-    app/ScreenshotSurfaces.cpp
-    app/AstreaShellApplication.hpp
-    platform/wayland/ContextMenuSurfaceBundle.cpp
-    platform/wayland/ContextMenuSurfaceBundle.hpp
-    platform/wayland/ContextMenuSurfaceManager.cpp
-    platform/wayland/ContextMenuSurfaceManager.hpp
-    screenshot/ScreenshotImageProvider.cpp
-    screenshot/ScreenshotImageProvider.hpp
-    windowpreview/DockWindowPreviewImageProvider.cpp
-    windowpreview/DockWindowPreviewImageProvider.hpp
-    screenshot/ScreenshotInputRegionBridge.cpp
-    screenshot/ScreenshotInputRegionBridge.hpp
+    Session/app/main.cpp
+    Session/app/AstreaShellApplication.cpp
+    Session/app/ScreenshotSurfaces.cpp
+    Session/app/AstreaShellApplication.hpp
+    Session/platform/wayland/ContextMenuSurfaceBundle.cpp
+    Session/platform/wayland/ContextMenuSurfaceBundle.hpp
+    Session/platform/wayland/ContextMenuSurfaceManager.cpp
+    Session/platform/wayland/ContextMenuSurfaceManager.hpp
+    Session/screenshot/ScreenshotImageProvider.cpp
+    Session/screenshot/ScreenshotImageProvider.hpp
+    Session/windowpreview/DockWindowPreviewImageProvider.cpp
+    Session/windowpreview/DockWindowPreviewImageProvider.hpp
+    Session/screenshot/ScreenshotInputRegionBridge.cpp
+    Session/screenshot/ScreenshotInputRegionBridge.hpp
 )
 target_include_directories(astrea-shell PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session"
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock"
@@ -148,18 +150,18 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightResultsList.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightWeatherChip.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotOverlay.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotThumbnail.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotPreview.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotPreview.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml/ScreenshotVisual.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuCard.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuItem.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuSeparator.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextSubmenu.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ShellMenuTheme.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuView.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/DesktopInteractionSurface.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuOverlaySurface.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuCard.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuItem.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuSeparator.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextSubmenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ShellMenuTheme.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuView.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/DesktopInteractionSurface.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuOverlaySurface.qml"
 )
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/Main.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/Main.qml")
@@ -221,37 +223,37 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/component
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/SpotlightWeatherChip.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/AstreaAppIcon.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotOverlay.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotOverlay.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotThumbnail.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotThumbnail.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotPreview.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotPreview.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotPreview.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml/ScreenshotVisual.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotVisual.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuCard.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuCard.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/ContextMenuCard.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuItem.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuItem.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/ContextMenuItem.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuSeparator.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuSeparator.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/ContextMenuSeparator.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextSubmenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextSubmenu.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/ContextSubmenu.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ShellMenuTheme.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ShellMenuTheme.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/ShellMenuTheme.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuView.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuView.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/ContextMenuView.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/DesktopInteractionSurface.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/DesktopInteractionSurface.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/DesktopInteractionSurface.qml")
 set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuOverlaySurface.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuOverlaySurface.qml"
     PROPERTIES QT_RESOURCE_ALIAS "ContextMenu/qml/ContextMenuOverlaySurface.qml")
 qt_add_qml_module(astrea-shell
     URI Astrea.Shell
@@ -265,21 +267,22 @@ qt_import_qml_plugins(astrea-shell)
 if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     find_package(Qt6 6.6 REQUIRED COMPONENTS Test)
     add_executable(context-menu-qml-smoke-test
-        tests/ContextMenuQmlSmokeTest.cpp
+        Session/tests/ContextMenuQmlSmokeTest.cpp
     )
     qt_add_resources(context-menu-qml-smoke-test astrea_context_menu_test_resources
         PREFIX "/qt/qml/Astrea/Shell"
         FILES
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuCard.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuItem.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuSeparator.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextSubmenu.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ShellMenuTheme.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuView.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuOverlaySurface.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuCard.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuItem.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuSeparator.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextSubmenu.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ShellMenuTheme.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuView.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuOverlaySurface.qml
             ${ASTREA_BAR_QML_FILES}
     )
     target_include_directories(context-menu-qml-smoke-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -294,15 +297,16 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     add_test(NAME context-menu-qml-smoke-test COMMAND context-menu-qml-smoke-test)
 
     add_executable(screenshot-overlay-qml-smoke-test
-        tests/ScreenshotOverlayQmlSmokeTest.cpp
-        screenshot/ScreenshotImageProvider.cpp
+        Session/tests/ScreenshotOverlayQmlSmokeTest.cpp
+        Session/screenshot/ScreenshotImageProvider.cpp
     )
     qt_add_resources(screenshot-overlay-qml-smoke-test astrea_screenshot_overlay_test_resources
         PREFIX "/qt/qml/Astrea/Shell"
         FILES
-            ${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotOverlay.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml
     )
     target_include_directories(screenshot-overlay-qml-smoke-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -314,9 +318,10 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     add_test(NAME screenshot-overlay-qml-smoke-test COMMAND screenshot-overlay-qml-smoke-test)
 
     add_executable(screenshot-ui-barrier-test
-        tests/ScreenshotUiBarrierTest.cpp
+        Session/tests/ScreenshotUiBarrierTest.cpp
     )
     target_include_directories(screenshot-ui-barrier-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -330,18 +335,19 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(screenshot-thumbnail-qml-test
-        tests/ScreenshotThumbnailQmlTest.cpp
-        screenshot/ScreenshotImageProvider.cpp
-        screenshot/ScreenshotInputRegionBridge.cpp
+        Session/tests/ScreenshotThumbnailQmlTest.cpp
+        Session/screenshot/ScreenshotImageProvider.cpp
+        Session/screenshot/ScreenshotInputRegionBridge.cpp
     )
     qt_add_resources(screenshot-thumbnail-qml-test astrea_screenshot_thumbnail_test_resources
         PREFIX "/qt/qml/Astrea/Shell"
         FILES
-            ${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotThumbnail.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotPreview.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotPreview.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml/ScreenshotVisual.qml
     )
     target_include_directories(screenshot-thumbnail-qml-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -355,21 +361,22 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(context-menu-qml-interaction-test
-        tests/ContextMenuQmlInteractionTest.cpp
+        Session/tests/ContextMenuQmlInteractionTest.cpp
     )
     qt_add_resources(context-menu-qml-interaction-test astrea_context_menu_interaction_resources
         PREFIX "/qt/qml/Astrea/Shell"
         FILES
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuCard.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuItem.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuSeparator.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextSubmenu.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ShellMenuTheme.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuView.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuOverlaySurface.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuCard.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuItem.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuSeparator.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextSubmenu.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ShellMenuTheme.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuView.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuOverlaySurface.qml
             ${ASTREA_BAR_QML_FILES}
     )
     target_include_directories(context-menu-qml-interaction-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -391,15 +398,16 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
 endif()
 
 install(TARGETS astrea-shell RUNTIME DESTINATION bin)
-install(FILES packaging/systemd/astrea-shell.service DESTINATION share/systemd/user)
-install(PROGRAMS tools/astrea-migrate-shell-systemd DESTINATION bin)
+install(FILES Session/packaging/systemd/astrea-shell.service DESTINATION share/systemd/user)
+install(PROGRAMS Session/tools/astrea-migrate-shell-systemd DESTINATION bin)
 
 if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     find_package(Qt6 6.6 REQUIRED COMPONENTS Test)
     add_executable(shell-runtime-test
-        tests/ShellRuntimeTest.cpp
+        Session/tests/ShellRuntimeTest.cpp
     )
     target_include_directories(shell-runtime-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -411,9 +419,10 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     add_test(NAME shell-runtime-test COMMAND shell-runtime-test)
 
     add_executable(context-menu-test
-        tests/ContextMenuTest.cpp
+        Session/tests/ContextMenuTest.cpp
     )
     target_include_directories(context-menu-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -425,26 +434,27 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     add_test(NAME context-menu-test COMMAND context-menu-test)
 
     add_executable(context-menu-surface-manager-test
-        tests/ContextMenuSurfaceManagerTest.cpp
-        platform/wayland/ContextMenuSurfaceBundle.cpp
-        platform/wayland/ContextMenuSurfaceBundle.hpp
-        platform/wayland/ContextMenuSurfaceManager.cpp
-        platform/wayland/ContextMenuSurfaceManager.hpp
+        Session/tests/ContextMenuSurfaceManagerTest.cpp
+        Session/platform/wayland/ContextMenuSurfaceBundle.cpp
+        Session/platform/wayland/ContextMenuSurfaceBundle.hpp
+        Session/platform/wayland/ContextMenuSurfaceManager.cpp
+        Session/platform/wayland/ContextMenuSurfaceManager.hpp
     )
     qt_add_resources(context-menu-surface-manager-test astrea_context_menu_surface_manager_resources
         PREFIX "/qt/qml/Astrea/Shell"
         FILES
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuCard.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuItem.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuSeparator.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextSubmenu.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ShellMenuTheme.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuView.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/DesktopInteractionSurface.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuOverlaySurface.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuCard.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuItem.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuSeparator.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextSubmenu.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ShellMenuTheme.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuView.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/DesktopInteractionSurface.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuOverlaySurface.qml
             ${ASTREA_BAR_QML_FILES}
     )
     target_include_directories(context-menu-surface-manager-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
         "${CMAKE_CURRENT_SOURCE_DIR}/Topbar"
@@ -461,9 +471,10 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     add_test(NAME context-menu-surface-manager-test COMMAND context-menu-surface-manager-test)
 
     add_executable(shell-ipc-test
-        tests/ShellIpcTest.cpp
+        Session/tests/ShellIpcTest.cpp
     )
     target_include_directories(shell-ipc-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -475,9 +486,10 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     add_test(NAME shell-ipc-test COMMAND shell-ipc-test)
 
     add_executable(shell-shortcut-dispatcher-test
-        tests/ShellShortcutDispatcherTest.cpp
+        Session/tests/ShellShortcutDispatcherTest.cpp
     )
     target_include_directories(shell-shortcut-dispatcher-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -492,9 +504,10 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     add_test(NAME shell-shortcut-dispatcher-test COMMAND shell-shortcut-dispatcher-test)
 
     add_executable(screenshot-controller-test
-        tests/ScreenshotControllerTest.cpp
+        Session/tests/ScreenshotControllerTest.cpp
     )
     target_include_directories(screenshot-controller-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
@@ -509,12 +522,13 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
 
     if(ASTREA_TYPHON_WAYLAND_AVAILABLE AND ASTREA_WAYLAND_SERVER_FOUND)
         add_executable(shell-unified-runtime-integration-test
-            tests/ShellUnifiedRuntimeIntegrationTest.cpp
+            Session/tests/ShellUnifiedRuntimeIntegrationTest.cpp
             "${CMAKE_BINARY_DIR}/shared/generated/typhon/astrea-toplevel-management-v1-server-protocol.c"
             "${CMAKE_BINARY_DIR}/shared/generated/typhon/astrea-shortcuts-v1-server-protocol.c"
             "${CMAKE_BINARY_DIR}/shared/generated/typhon/astrea-shell-auth-v1-server-protocol.c"
         )
         target_include_directories(shell-unified-runtime-integration-test PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/Session"
             "${CMAKE_CURRENT_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/.."
             "${CMAKE_CURRENT_BINARY_DIR}/../shared/generated/typhon"
@@ -536,9 +550,9 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     endif()
 
     add_test(NAME shell-systemd-migration-test
-             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-systemd-migration.sh")
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/Session/tools/test-systemd-migration.sh")
     add_test(NAME shell-resource-measurement-test
-             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-resource-measurement.sh")
+             COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/Session/tools/test-resource-measurement.sh")
 
     add_test(NAME legacy-dock-daemon-guard COMMAND $<TARGET_FILE:astrea-dock> --daemon)
     add_test(NAME legacy-alttab-daemon-guard COMMAND $<TARGET_FILE:astrea-alt-tab> --daemon)

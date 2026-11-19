@@ -145,7 +145,7 @@ def main() -> int:
             errors.append(f"production source must not reference DockConfigValidation: {path.relative_to(ROOT)}")
 
     shell_runtime_header = without_cpp_comments(
-        (ROOT / "Shell/runtime/ShellRuntime.hpp").read_text(encoding="utf-8")
+        (ROOT / "Shell/Session/runtime/ShellRuntime.hpp").read_text(encoding="utf-8")
     )
     persistence_member = re.search(
         r"std::unique_ptr\s*<\s*DockConfigPersistence\s*>\s+m_dockPersistence\s*;",
@@ -297,7 +297,7 @@ def main() -> int:
                 )
 
     # The Shell composition root owns the connection and adapter lifetime.
-    shell_runtime = (ROOT / "Shell/runtime/ShellRuntime.cpp").read_text(encoding="utf-8")
+    shell_runtime = (ROOT / "Shell/Session/runtime/ShellRuntime.cpp").read_text(encoding="utf-8")
     if "TyphonDockRuntimeBackend" not in shell_runtime or "attachRuntimeBackend" not in shell_runtime:
         errors.append("ShellRuntime must attach a TyphonDockRuntimeBackend to DockController")
     if "attachTyphonConnection" in shell_runtime:

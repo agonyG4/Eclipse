@@ -491,8 +491,8 @@ def main() -> int:
         "SpotlightRuntimePaths must convert only controller-consumed values into controller paths",
     )
 
-    shell_runtime_header = (ROOT / "Shell/runtime/ShellRuntime.hpp").read_text(encoding="utf-8")
-    shell_runtime_cpp = (ROOT / "Shell/runtime/ShellRuntime.cpp").read_text(encoding="utf-8")
+    shell_runtime_header = (ROOT / "Shell/Session/runtime/ShellRuntime.hpp").read_text(encoding="utf-8")
+    shell_runtime_cpp = (ROOT / "Shell/Session/runtime/ShellRuntime.cpp").read_text(encoding="utf-8")
     require(
         "QString astreaLaunch() const" in runtime_paths_header
         and "astreaLaunch()" in shell_runtime_cpp,
@@ -567,7 +567,7 @@ def main() -> int:
     )
 
     shortcut_test = (
-        ROOT / "Shell/tests/ShellShortcutDispatcherTest.cpp"
+        ROOT / "Shell/Session/tests/ShellShortcutDispatcherTest.cpp"
     ).read_text(encoding="utf-8")
     require(
         "Spotlight/platform/runtime/SpotlightRuntimePaths.hpp" not in shortcut_test
@@ -617,8 +617,8 @@ def main() -> int:
         "Spotlight controller behavior tests must use only the core fakes",
     )
     shell_runtime_tests = (
-        (ROOT / "Shell/tests/ShellRuntimeTest.cpp").read_text(encoding="utf-8")
-        + (ROOT / "Shell/tests/ShellUnifiedRuntimeIntegrationTest.cpp").read_text(encoding="utf-8")
+        (ROOT / "Shell/Session/tests/ShellRuntimeTest.cpp").read_text(encoding="utf-8")
+        + (ROOT / "Shell/Session/tests/ShellUnifiedRuntimeIntegrationTest.cpp").read_text(encoding="utf-8")
     )
     require(
         "spotlightController()->catalog()" not in shell_runtime_tests
@@ -713,7 +713,7 @@ def main() -> int:
 
     cli_sources = set(source_entries(spotlight, "qt_add_executable", "astrea-spotlight"))
     require(
-        {"app/main.cpp", "app/CommandLine.cpp", "../platform/ipc/ShellIpcClient.cpp"}
+        {"app/main.cpp", "app/CommandLine.cpp", "../Session/platform/ipc/ShellIpcClient.cpp"}
         <= cli_sources,
         "astrea-spotlight must remain the CommandLine/ShellIpcClient compatibility executable",
     )

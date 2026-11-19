@@ -1,5 +1,5 @@
 #define ASTREA_TYPHON_PROTOCOL_INTEGRATION_NO_MAIN
-#include "../../shared/tests/TyphonProtocolIntegrationTest.cpp"
+#include "../../../shared/tests/TyphonProtocolIntegrationTest.cpp"
 #undef ASTREA_TYPHON_PROTOCOL_INTEGRATION_NO_MAIN
 
 #include <QDir>

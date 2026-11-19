@@ -85,12 +85,12 @@ astrea_enable_sanitizers(astrea-spotlight-wayland)
 qt_add_executable(astrea-spotlight
     app/main.cpp
     app/CommandLine.cpp
-    ../platform/ipc/ShellIpcClient.cpp
+    ../Session/platform/ipc/ShellIpcClient.cpp
 )
 
 target_include_directories(astrea-spotlight PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Session"
 )
 
 target_link_libraries(astrea-spotlight PRIVATE

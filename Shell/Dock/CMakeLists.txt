@@ -102,11 +102,11 @@ dock_enable_sanitizers(astrea-dock-wayland)
 qt_add_executable(astrea-dock
     app/main.cpp
     app/CommandLine.cpp
-    ../platform/ipc/ShellIpcClient.cpp
+    ../Session/platform/ipc/ShellIpcClient.cpp
 )
 target_include_directories(astrea-dock PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Session"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../shared"
 )
 target_link_libraries(astrea-dock PRIVATE

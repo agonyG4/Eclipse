@@ -140,7 +140,7 @@ class LayerShellContractTests(unittest.TestCase):
 
     def test_source_has_no_normal_window_fallback(self) -> None:
         sources = (
-            REPOSITORY_ROOT / "Shell" / "app" / "AstreaShellApplication.cpp",
+            REPOSITORY_ROOT / "Shell" / "Session" / "app" / "AstreaShellApplication.cpp",
             REPOSITORY_ROOT / "Shell" / "Dock" / "platform" / "wayland" / "DockLayerShellSurface.cpp",
             REPOSITORY_ROOT / "shared" / "platform" / "wayland" / "LayerShellHelper.cpp",
         )
@@ -151,8 +151,8 @@ class LayerShellContractTests(unittest.TestCase):
         helper = (REPOSITORY_ROOT / "shared" / "platform" / "wayland" / "LayerShellHelper.cpp").read_text(
             encoding="utf-8"
         )
-        bootstrap = (REPOSITORY_ROOT / "Shell" / "app" / "main.cpp").read_text(encoding="utf-8")
-        application = (REPOSITORY_ROOT / "Shell" / "app" / "AstreaShellApplication.cpp").read_text(
+        bootstrap = (REPOSITORY_ROOT / "Shell" / "Session" / "app" / "main.cpp").read_text(encoding="utf-8")
+        application = (REPOSITORY_ROOT / "Shell" / "Session" / "app" / "AstreaShellApplication.cpp").read_text(
             encoding="utf-8"
         )
         self.assertNotIn("LayerShellQt::Shell::useLayerShell", helper)

@@ -40,6 +40,13 @@ Filesystem layers and CMake targets are related, but they do not need to map one
 
 Sibling product components should not reach into one another's concrete controllers just because their folders are nearby. Compose cross-component behavior in the owning composition root or define a deliberately shared contract when one is needed. Avoid global service locators and global event buses.
 
+## Shell session
+
+`Shell/Session/` contains the resident shell executable and the code that wires
+Dock, Topbar, AltTab, Spotlight, and Paper together. It also owns the context
+menu, screenshot and window preview integration, and session-specific tests,
+packaging, and tools. The feature directories sit directly under `Shell/`.
+
 ## Bar: first cleaned-up example
 
 Bar is the first component organized around these boundaries:

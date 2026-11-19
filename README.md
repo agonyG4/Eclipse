@@ -5,9 +5,10 @@ Eclipse contains the native desktop shell and the Settings application. Its
 components are organized around feature ownership and shared runtime
 foundations:
 
-- `Shell/` composes the resident session, native surfaces, IPC, and screenshot
-  surface lifecycle. It contains [Topbar](Shell/Topbar/), [Dock](Shell/Dock/),
-  [Spotlight](Shell/Spotlight/), [AltTab](Shell/AltTab/), and
+- [Shell/Session](Shell/Session/) composes the resident session and owns IPC,
+  context menus, and screenshot surface lifecycle. The shell also contains
+  [Topbar](Shell/Topbar/), [Dock](Shell/Dock/), [Spotlight](Shell/Spotlight/),
+  [AltTab](Shell/AltTab/), and
   [Paper](Shell/Paper/), which owns the wallpaper catalog and surface.
 - `Apps/Settings/` provides the system settings UI and its Rust and Qt service
   integrations.

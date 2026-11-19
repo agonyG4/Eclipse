@@ -220,9 +220,6 @@ Item {
     property bool previewHovered: false
     property string previewTaskKey: ""
     property string pointerTargetTaskKey: ""
-    property int tooltipLifecycleEpoch: 0
-    property int tooltipRefreshQueuedEpoch: -1
-    property string tooltipRefreshQueuedTaskKey: ""
     readonly property string pointerTargetDesktopFileName:
         pointerTargetTaskKey.startsWith("desktop:")
             ? pointerTargetTaskKey.substring("desktop:".length) : pointerTargetTaskKey
@@ -297,12 +294,12 @@ Item {
     onDraggedDesktopFileNameChanged: root.scheduleTooltip()
     onMinimizedDragWindowIdChanged: root.scheduleTooltip()
 
-    Timer {
+    DockTooltipTimer {
         id: tooltipDelay
-        objectName: "dockTooltipDelay"
-        interval: 420
-        repeat: false
-        onTriggered: root.presentTooltipForCurrentTarget()
+        eligible: root.isTooltipEligible()
+        taskKey: root.pointerTargetTaskKey
+        tooltipSurface: root.dockTooltipSurface
+        onPresentationRequested: root.presentTooltipForCurrentTarget()
     }
 
     Timer {
@@ -1192,7 +1189,7 @@ Item {
         }
         function onModelChanged() {
             root.scheduleMinimizeAnchorPublication()
-            root.refreshVisibleTooltip()
+            tooltipDelay.refresh()
             Qt.callLater(root.reconcileWindowPreviewCache)
         }
         function onExternalDragMoved(x, y) { root.updateExternalDrop(x, y) }
@@ -1226,11 +1223,11 @@ Item {
     onOutputKeyChanged: root.scheduleMinimizeAnchorPublication()
     onOutputWidthChanged: {
         root.scheduleMinimizeAnchorPublication()
-        root.refreshVisibleTooltip()
+        tooltipDelay.refresh()
     }
     onOutputHeightChanged: {
         root.scheduleMinimizeAnchorPublication()
-        root.refreshVisibleTooltip()
+        tooltipDelay.refresh()
     }
     onOutputOriginXChanged: root.scheduleMinimizeAnchorPublication()
     onOutputOriginYChanged: root.scheduleMinimizeAnchorPublication()
@@ -1522,10 +1519,7 @@ Item {
     }
 
     function scheduleTooltip() {
-        ++tooltipLifecycleEpoch
-        tooltipDelay.stop()
-        if (dockTooltipSurface)
-            dockTooltipSurface.hideTooltip()
+        tooltipDelay.cancel()
         if (dockWindowPreviewSurface && dockWindowPreviewSurface.previewVisible) {
             if (isTooltipEligible())
                 tooltipDelay.start()
@@ -1540,37 +1534,7 @@ Item {
     function refreshTooltipAnchor(taskKey) {
         if (taskKey !== pointerTargetTaskKey)
             return
-        refreshVisibleTooltip()
-    }
-
-    function refreshVisibleTooltip() {
-        if (!dockTooltipSurface || !dockTooltipSurface.tooltipVisible || !isTooltipEligible())
-            return
-
-        const refreshEpoch = tooltipLifecycleEpoch
-        const refreshTaskKey = pointerTargetTaskKey
-        if (tooltipRefreshQueuedEpoch === refreshEpoch
-            && tooltipRefreshQueuedTaskKey === refreshTaskKey)
-            return
-
-        tooltipRefreshQueuedEpoch = refreshEpoch
-        tooltipRefreshQueuedTaskKey = refreshTaskKey
-        Qt.callLater(function() {
-            if (root.tooltipRefreshQueuedEpoch === refreshEpoch
-                && root.tooltipRefreshQueuedTaskKey === refreshTaskKey) {
-                root.tooltipRefreshQueuedEpoch = -1
-                root.tooltipRefreshQueuedTaskKey = ""
-            }
-
-            if (root.tooltipLifecycleEpoch !== refreshEpoch
-                || root.pointerTargetTaskKey !== refreshTaskKey
-                || !root.dockTooltipSurface
-                || !root.dockTooltipSurface.tooltipVisible
-                || !root.isTooltipEligible())
-                return
-
-            root.presentTooltipForCurrentTarget()
-        })
+        tooltipDelay.refresh()
     }
 
     function presentTooltipForCurrentTarget() {
@@ -1800,7 +1764,7 @@ Item {
                                  liftedItem ? (liftedItem.hoverKey || liftedItem.objectName) : "",
                                  computedScales, computedExtras, computedPrefixes)
         scheduleInputRegionUpdate()
-        refreshVisibleTooltip()
+        tooltipDelay.refresh()
     }
 
     // The chrome grows by one slot around its center: each side moves half of it.

@@ -17,7 +17,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SpotlightSanitizers.cmake)
 
 # Link shared libraries sibling folder
 if(NOT TARGET astrea-shared-core)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../shared ${CMAKE_CURRENT_BINARY_DIR}/shared)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../shared ${CMAKE_CURRENT_BINARY_DIR}/shared)
 endif()
 
 astrea_add_rust_backend(astrea_spotlight_rust_backend
@@ -85,12 +85,12 @@ astrea_enable_sanitizers(astrea-spotlight-wayland)
 qt_add_executable(astrea-spotlight
     app/main.cpp
     app/CommandLine.cpp
-    ../Shell/platform/ipc/ShellIpcClient.cpp
+    ../platform/ipc/ShellIpcClient.cpp
 )
 
 target_include_directories(astrea-spotlight PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell"
+    "${CMAKE_CURRENT_SOURCE_DIR}/.."
 )
 
 target_link_libraries(astrea-spotlight PRIVATE
@@ -130,7 +130,7 @@ if(BUILD_TESTING AND ASTREA_SPOTLIGHT_BUILD_TESTS)
     )
     target_compile_definitions(spotlight-qml-panel-test PRIVATE
         ASTREA_SPOTLIGHT_MAIN_QML="${CMAKE_CURRENT_SOURCE_DIR}/qml/Main.qml"
-        ASTREA_SPOTLIGHT_EXAMPLE_PANEL_QML="${CMAKE_CURRENT_SOURCE_DIR}/../themes/examples/qml-panels/qml/SpotlightPanel.qml"
+        ASTREA_SPOTLIGHT_EXAMPLE_PANEL_QML="${CMAKE_CURRENT_SOURCE_DIR}/../../themes/examples/qml-panels/qml/SpotlightPanel.qml"
         ASTREA_QML_IMPORT_PATH="${CMAKE_BINARY_DIR}"
     )
     add_test(NAME spotlight-qml-panel-test COMMAND spotlight-qml-panel-test)
@@ -151,7 +151,7 @@ if(BUILD_TESTING AND ASTREA_SPOTLIGHT_BUILD_TESTS)
     if(ASTREA_ENABLE_ASAN)
         set_tests_properties(spotlight-tests PROPERTIES
             ENVIRONMENT
-                "LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/AltTab/lsan.supp:print_suppressions=0;ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
+                "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/lsan.supp:print_suppressions=0;ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
         )
     endif()
 endif()

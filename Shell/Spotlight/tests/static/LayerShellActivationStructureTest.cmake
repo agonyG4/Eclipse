@@ -2,7 +2,7 @@ if(NOT DEFINED SPOTLIGHT_SOURCE_DIR)
     message(FATAL_ERROR "SPOTLIGHT_SOURCE_DIR is required")
 endif()
 
-get_filename_component(ECLIPSE_SOURCE_DIR "${SPOTLIGHT_SOURCE_DIR}" DIRECTORY)
+get_filename_component(ECLIPSE_SOURCE_DIR "${SPOTLIGHT_SOURCE_DIR}/../.." ABSOLUTE)
 
 function(check_controller_activation source_path controller_name)
     file(READ "${source_path}" controller_source)
@@ -41,7 +41,7 @@ check_controller_activation(
     "${SPOTLIGHT_SOURCE_DIR}/qml/Main.qml"
     "Spotlight")
 check_controller_activation(
-    "${ECLIPSE_SOURCE_DIR}/AltTab/qml/Main.qml"
+    "${ECLIPSE_SOURCE_DIR}/Shell/AltTab/qml/Main.qml"
     "AltTab")
 
 file(READ "${ECLIPSE_SOURCE_DIR}/shared/platform/wayland/LayerShellHelper.cpp"

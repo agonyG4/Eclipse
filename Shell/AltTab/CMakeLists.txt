@@ -16,7 +16,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/AltTabSanitizers.cmake)
 
 # Link shared libraries sibling folder
 if(NOT TARGET astrea-shared-core)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../shared ${CMAKE_CURRENT_BINARY_DIR}/shared)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../shared ${CMAKE_CURRENT_BINARY_DIR}/shared)
 endif()
 
 # 1. Types Library (WindowInfo, CompositorBackend interface, CompositorTypes)
@@ -81,12 +81,12 @@ astrea_enable_sanitizers(astrea-alttab-core)
 qt_add_executable(astrea-alt-tab
     app/main.cpp
     app/CommandLine.cpp
-    ../Shell/platform/ipc/ShellIpcClient.cpp
+    ../platform/ipc/ShellIpcClient.cpp
 )
 target_include_directories(astrea-alt-tab PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../shared"
+    "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../shared"
 )
 target_link_libraries(astrea-alt-tab PRIVATE
     Qt6::Core Qt6::Network
@@ -146,7 +146,7 @@ if(BUILD_TESTING AND ASTREA_ALT_TAB_BUILD_TESTS)
     target_compile_definitions(alttab-qml-selection-test PRIVATE
         ASTREA_ALTTAB_PANEL_QML="${CMAKE_CURRENT_SOURCE_DIR}/qml/components/AltTabPanel.qml"
         ASTREA_ALTTAB_MAIN_QML="${CMAKE_CURRENT_SOURCE_DIR}/qml/Main.qml"
-        ASTREA_ALTTAB_EXAMPLE_PANEL_QML="${CMAKE_CURRENT_SOURCE_DIR}/../themes/examples/qml-panels/qml/AltTabPanel.qml"
+        ASTREA_ALTTAB_EXAMPLE_PANEL_QML="${CMAKE_CURRENT_SOURCE_DIR}/../../themes/examples/qml-panels/qml/AltTabPanel.qml"
         ASTREA_QML_IMPORT_PATH="${CMAKE_BINARY_DIR}"
     )
 

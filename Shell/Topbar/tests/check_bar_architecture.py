@@ -27,7 +27,7 @@ def main() -> int:
         return 2
 
     source_root = Path(sys.argv[1])
-    bar_root = source_root / "Bar"
+    bar_root = source_root / "Shell" / "Topbar"
     shell_cmake_path = source_root / "Shell" / "CMakeLists.txt"
     failures: list[str] = []
 
@@ -52,8 +52,8 @@ def main() -> int:
             def includes_bar_platform(include: str) -> bool:
                 normalized = include.replace("\\", "/")
                 return (normalized.startswith(("platform/", "./platform/", "../platform/",
-                                               "Bar/platform/"))
-                        or "/Bar/platform/" in normalized)
+                                               "Topbar/platform/"))
+                        or "/Topbar/platform/" in normalized)
 
             if any(includes_bar_platform(include) for include in includes):
                 failures.append(f"{relative_path}: service includes a Bar platform path")
@@ -63,7 +63,7 @@ def main() -> int:
                 failures.append(f"{relative_path}: Layer Shell policy must stay in the Wayland layer")
 
     shell_cmake = shell_cmake_path.read_text(encoding="utf-8")
-    if re.search(r"Bar/(?:core|services|platform/wayland)/[^\s\")]+\.cpp", shell_cmake):
+    if re.search(r"Topbar/(?:core|services|platform/wayland)/[^\s\")]+\.cpp", shell_cmake):
         failures.append("Shell/CMakeLists.txt directly compiles a Bar production source")
     if "astrea-bar-core" not in target_links(shell_cmake, "astrea-shell-runtime"):
         failures.append("astrea-shell-runtime does not link astrea-bar-core")

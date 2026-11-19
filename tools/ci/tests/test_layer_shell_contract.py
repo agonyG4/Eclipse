@@ -141,7 +141,7 @@ class LayerShellContractTests(unittest.TestCase):
     def test_source_has_no_normal_window_fallback(self) -> None:
         sources = (
             REPOSITORY_ROOT / "Shell" / "app" / "AstreaShellApplication.cpp",
-            REPOSITORY_ROOT / "Dock" / "platform" / "wayland" / "DockLayerShellSurface.cpp",
+            REPOSITORY_ROOT / "Shell" / "Dock" / "platform" / "wayland" / "DockLayerShellSurface.cpp",
             REPOSITORY_ROOT / "shared" / "platform" / "wayland" / "LayerShellHelper.cpp",
         )
         for source in sources:
@@ -178,13 +178,13 @@ class LayerShellContractTests(unittest.TestCase):
         self.assertIn("layerWindow->setActivateOnShow(false)", helper)
 
     def test_surface_policies_remain_layer_shell_specific(self) -> None:
-        dock = (REPOSITORY_ROOT / "Dock" / "platform" / "wayland" / "DockLayerShellSurface.cpp").read_text(
+        dock = (REPOSITORY_ROOT / "Shell" / "Dock" / "platform" / "wayland" / "DockLayerShellSurface.cpp").read_text(
             encoding="utf-8"
         )
-        alt_tab = (REPOSITORY_ROOT / "AltTab" / "platform" / "wayland" / "LayerShellSurface.cpp").read_text(
+        alt_tab = (REPOSITORY_ROOT / "Shell" / "AltTab" / "platform" / "wayland" / "LayerShellSurface.cpp").read_text(
             encoding="utf-8"
         )
-        spotlight = (REPOSITORY_ROOT / "Spotlight" / "platform" / "wayland" / "LayerShellSurface.cpp").read_text(
+        spotlight = (REPOSITORY_ROOT / "Shell" / "Spotlight" / "platform" / "wayland" / "LayerShellSurface.cpp").read_text(
             encoding="utf-8"
         )
         self.assertIn('QStringLiteral("astrea-dock")', dock)
@@ -201,10 +201,10 @@ class LayerShellContractTests(unittest.TestCase):
 
     def test_wallpaper_policy_requests_full_output_background(self) -> None:
         policy = (
-            REPOSITORY_ROOT / "Paper" / "platform" / "wayland" / "WallpaperSurfacePolicy.cpp"
+            REPOSITORY_ROOT / "Shell" / "Paper" / "platform" / "wayland" / "WallpaperSurfacePolicy.cpp"
         ).read_text(encoding="utf-8")
         bundle = (
-            REPOSITORY_ROOT / "Paper" / "platform" / "wayland" / "WallpaperSurfaceBundle.cpp"
+            REPOSITORY_ROOT / "Shell" / "Paper" / "platform" / "wayland" / "WallpaperSurfaceBundle.cpp"
         ).read_text(encoding="utf-8")
         self.assertIn('QStringLiteral("astrea-paper-wallpaper")', policy)
         self.assertIn("AstreaLayerShellConfig::Layer::Background", policy)
@@ -219,7 +219,7 @@ class LayerShellContractTests(unittest.TestCase):
         self.assertNotIn("config.exclusiveZone = 0", bundle)
 
     def test_dock_physical_width_is_not_animated(self) -> None:
-        dock_panel = (REPOSITORY_ROOT / "Dock" / "qml" / "components" / "DockPanel.qml").read_text(
+        dock_panel = (REPOSITORY_ROOT / "Shell" / "Dock" / "qml" / "components" / "DockPanel.qml").read_text(
             encoding="utf-8"
         )
         self.assertIn("width: surfaceWidth", dock_panel)

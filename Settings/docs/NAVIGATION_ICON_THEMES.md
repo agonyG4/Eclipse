@@ -25,7 +25,7 @@ Desktop/application icons and visual theme packages are separate systems.
 ## Lookup
 
 Settings uses `assets/icons/navigation/lucide/` for the built-in family,
-and Shell uses `Bar/assets/icons/lucide/`. Both controllers share the preference.
+and Shell uses `Shell/Topbar/assets/icons/lucide/`. Both controllers share the preference.
 
 For AppleOS, Settings reads `AppleOS/<semantic-key>.svg` while Shell reads
 `AppleOS/bar-<semantic-key>.svg`. Missing AppleOS assets fall back to

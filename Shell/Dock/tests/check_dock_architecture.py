@@ -6,8 +6,8 @@ import re
 import sys
 
 
-ROOT = Path(__file__).resolve().parents[2]
-DOCK_CMAKE = (ROOT / "Dock/CMakeLists.txt").read_text(encoding="utf-8")
+ROOT = Path(__file__).resolve().parents[3]
+DOCK_CMAKE = (ROOT / "Shell/Dock/CMakeLists.txt").read_text(encoding="utf-8")
 SHELL_CMAKE = (ROOT / "Shell/CMakeLists.txt").read_text(encoding="utf-8")
 SHARED_CMAKE = (ROOT / "shared/CMakeLists.txt").read_text(encoding="utf-8")
 
@@ -88,8 +88,8 @@ def main() -> int:
     if "DockConfigValidation" in DOCK_CMAKE:
         errors.append("Dock/CMakeLists.txt must not reference DockConfigValidation")
 
-    pin_store = ROOT / "Dock/core/DockPinStore.hpp"
-    controller_header = ROOT / "Dock/core/DockController.hpp"
+    pin_store = ROOT / "Shell/Dock/core/DockPinStore.hpp"
+    controller_header = ROOT / "Shell/Dock/core/DockController.hpp"
     if not pin_store.is_file():
         errors.append("Dock core must define Dock/core/DockPinStore.hpp")
     else:
@@ -117,12 +117,12 @@ def main() -> int:
     if not re.search(r"DockPinStore\s*\*\s*m_pinStore\b", controller):
         errors.append("DockController must store its pin persistence dependency as m_pinStore")
     controller_source = without_cpp_comments(
-        (ROOT / "Dock/core/DockController.cpp").read_text(encoding="utf-8")
+        (ROOT / "Shell/Dock/core/DockController.cpp").read_text(encoding="utf-8")
     )
     if not re.search(r"DockConfigCodec::validDesktopFileName\s*\(", controller_source):
         errors.append("DockController must validate desktop filenames with DockConfigCodec")
 
-    for path in sorted((ROOT / "Dock/core").rglob("*")):
+    for path in sorted((ROOT / "Shell/Dock/core").rglob("*")):
         if path.suffix not in {".cpp", ".hpp"}:
             continue
         source = without_cpp_comments(path.read_text(encoding="utf-8"))
@@ -133,13 +133,13 @@ def main() -> int:
         ):
             errors.append(f"Dock core must not depend on Dock services: {path.relative_to(ROOT)}")
 
-    persistence_header = ROOT / "Dock/services/DockConfigPersistence.hpp"
+    persistence_header = ROOT / "Shell/Dock/services/DockConfigPersistence.hpp"
     persistence = without_cpp_comments(persistence_header.read_text(encoding="utf-8"))
     if not re.search(r"class\s+DockConfigPersistence\s+final\s*:\s*public\s+DockPinStore", persistence):
         errors.append("DockConfigPersistence must implement DockPinStore as a final service")
 
-    for path in sorted((ROOT / "Dock").rglob("*")):
-        if path.suffix not in {".cpp", ".hpp"} or "tests/" in path.relative_to(ROOT / "Dock").as_posix():
+    for path in sorted((ROOT / "Shell/Dock").rglob("*")):
+        if path.suffix not in {".cpp", ".hpp"} or "tests/" in path.relative_to(ROOT / "Shell/Dock").as_posix():
             continue
         if re.search(r"\bDockConfigValidation\b", without_cpp_comments(path.read_text(encoding="utf-8"))):
             errors.append(f"production source must not reference DockConfigValidation: {path.relative_to(ROOT)}")
@@ -221,9 +221,9 @@ def main() -> int:
             DOCK_CMAKE, "add_library", "astrea-dock-runtime"
         ) + target_blocks(DOCK_CMAKE, "add_library", "astrea-dock-wayland"))
         if source.startswith("platform/wayland/"):
-            shell_count = SHELL_CMAKE.count(f"../Dock/{source}")
+            shell_count = SHELL_CMAKE.count(f"Dock/{source}")
         else:
-            shell_count = SHELL_CMAKE.count(f"../Dock/{source}")
+            shell_count = SHELL_CMAKE.count(f"Dock/{source}")
         if dock_count != 1 or shell_count != 0:
             errors.append(
                 f"{source} must have one Dock CMake owner and zero Shell owners "
@@ -287,7 +287,7 @@ def main() -> int:
         r"(?:platform/typhon/|TyphonToplevelConnection|TyphonProtocolTypes|Astrea::Typhon)"
     )
     for directory in ("core", "services", "platform/runtime"):
-        for path in sorted((ROOT / "Dock" / directory).rglob("*")):
+        for path in sorted((ROOT / "Shell/Dock" / directory).rglob("*")):
             if path.suffix not in {".cpp", ".hpp"}:
                 continue
             if forbidden_runtime_tokens.search(path.read_text(encoding="utf-8")):
@@ -302,8 +302,8 @@ def main() -> int:
         errors.append("ShellRuntime must attach a TyphonDockRuntimeBackend to DockController")
     if "attachTyphonConnection" in shell_runtime:
         errors.append("ShellRuntime must not pass TyphonToplevelConnection directly to DockController")
-    for path in (ROOT / "Dock").rglob("*.cpp"):
-        relative = path.relative_to(ROOT / "Dock").as_posix()
+    for path in (ROOT / "Shell/Dock").rglob("*.cpp"):
+        relative = path.relative_to(ROOT / "Shell/Dock").as_posix()
         if "tests/" in relative:
             continue
         if "platform/typhon" not in relative and \
@@ -312,7 +312,7 @@ def main() -> int:
                 "TyphonToplevelConnection adaptation must stay in Dock/platform/typhon: "
                 f"{path.relative_to(ROOT)}"
             )
-    for component in (ROOT / "Dock", ROOT / "Shell"):
+    for component in (ROOT / "Shell",):
         for path in component.rglob("*.cpp"):
             if "tests/" in path.relative_to(component).as_posix():
                 continue
@@ -330,11 +330,11 @@ def main() -> int:
             errors.append(f"shared/CMakeLists.txt must not own Dock-specific {name}")
 
     sibling_include = re.compile(
-        r"^\s*#\s*include\s*[<\"](?:\.\./)*(?:Shell|Bar|Spotlight|AltTab|Paper)/",
+        r"^\s*#\s*include\s*[<\"](?:\.\./)*(?:Shell|Topbar|Spotlight|AltTab|Paper)/",
         re.MULTILINE,
     )
     for directory in ("core", "services", "platform/runtime", "platform/wayland"):
-        for path in sorted((ROOT / "Dock" / directory).rglob("*")):
+        for path in sorted((ROOT / "Shell/Dock" / directory).rglob("*")):
             if path.suffix not in {".cpp", ".hpp"}:
                 continue
             if sibling_include.search(path.read_text(encoding="utf-8")):

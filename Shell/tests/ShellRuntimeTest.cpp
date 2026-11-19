@@ -10,7 +10,7 @@
 #include <QTest>
 
 #include "AltTab/core/AltTabController.hpp"
-#include "Bar/core/BarController.hpp"
+#include "Topbar/core/BarController.hpp"
 #include "Dock/core/DockController.hpp"
 #include "Spotlight/core/SpotlightController.hpp"
 #include "Paper/platform/ipc/WallpaperControlServer.hpp"

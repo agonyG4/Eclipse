@@ -30,7 +30,7 @@ add_library(astrea-paper-core STATIC
 )
 target_include_directories(astrea-paper-core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    "${CMAKE_CURRENT_SOURCE_DIR}/../.."
 )
 target_link_libraries(astrea-paper-core PUBLIC
     Qt6::Core
@@ -73,7 +73,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-catalog-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-catalog-test PRIVATE
         astrea-paper-core
@@ -88,7 +88,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-descriptor-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-descriptor-test PRIVATE
         astrea-paper-core
@@ -103,7 +103,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-resolver-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-resolver-test PRIVATE
         astrea-paper-core
@@ -122,7 +122,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-persistence-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-persistence-test PRIVATE
         astrea-paper-core
@@ -137,7 +137,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-service-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-service-test PRIVATE
         astrea-paper-core
@@ -152,7 +152,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-surface-manager-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-surface-manager-test PRIVATE
         astrea-paper-core
@@ -173,7 +173,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-surface-policy-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-surface-policy-test PRIVATE
         astrea-paper-core
@@ -191,7 +191,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     target_include_directories(paper-control-server-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
-        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+        "${CMAKE_CURRENT_SOURCE_DIR}/../.."
     )
     target_link_libraries(paper-control-server-test PRIVATE
         astrea-paper-core

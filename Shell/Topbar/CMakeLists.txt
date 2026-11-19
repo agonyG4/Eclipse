@@ -160,7 +160,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         COMMAND ${Python3_EXECUTABLE}
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_bar_qml.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/qml"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../shared/system"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/system"
     )
     add_test(NAME bar-architecture-guard
         COMMAND ${Python3_EXECUTABLE}

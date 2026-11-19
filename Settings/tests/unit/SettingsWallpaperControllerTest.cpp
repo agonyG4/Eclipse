@@ -463,7 +463,7 @@ void SettingsWallpaperControllerTest::loadsPhysicalFactoryPreviewSourceAcrossPro
     QLocalServer server;
     QVERIFY(server.listen(endpoint));
     const auto factory = QDir(QStringLiteral(ASTREA_ECLIPSE_SOURCE_DIR))
-                             .filePath(QStringLiteral("Paper/assets/default.jpg"));
+                             .filePath(QStringLiteral("Shell/Paper/assets/default.jpg"));
     QVERIFY(QFileInfo::exists(factory));
     QObject::connect(&server, &QLocalServer::newConnection, this, [&, factory] {
         auto *socket = server.nextPendingConnection();

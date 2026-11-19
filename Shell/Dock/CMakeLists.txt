@@ -102,12 +102,12 @@ dock_enable_sanitizers(astrea-dock-wayland)
 qt_add_executable(astrea-dock
     app/main.cpp
     app/CommandLine.cpp
-    ../Shell/platform/ipc/ShellIpcClient.cpp
+    ../platform/ipc/ShellIpcClient.cpp
 )
 target_include_directories(astrea-dock PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../shared"
+    "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../shared"
 )
 target_link_libraries(astrea-dock PRIVATE
     Qt6::Core Qt6::Network
@@ -271,7 +271,7 @@ if(BUILD_TESTING AND ASTREA_DOCK_BUILD_TESTS AND ASTREA_BUILD_TESTS)
             dock-surface-geometry-test
             dock-ipc-test dock-command-line-test
             PROPERTIES ENVIRONMENT
-                "LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/AltTab/lsan.supp:print_suppressions=0;ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
+                "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/lsan.supp:print_suppressions=0;ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
         )
     endif()
 endif()

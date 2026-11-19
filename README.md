@@ -6,12 +6,11 @@ components are organized around feature ownership and shared runtime
 foundations:
 
 - `Shell/` composes the resident session, native surfaces, IPC, and screenshot
-  surface lifecycle.
-- `Bar/`, `Dock/`, `Spotlight/`, and `AltTab/` provide the top bar, pinned
-  applications, launcher, and window switching.
+  surface lifecycle. It contains [Topbar](Shell/Topbar/), [Dock](Shell/Dock/),
+  [Spotlight](Shell/Spotlight/), [AltTab](Shell/AltTab/), and
+  [Paper](Shell/Paper/), which owns the wallpaper catalog and surface.
 - `Settings/` provides the system settings UI and its Rust and Qt service
   integrations.
-- `Paper/` owns wallpaper catalog and surface behavior.
 - `Downloads/` owns browser download integration and progress reporting.
 - `shared/` provides cross-component application, platform, system, theme, and
   Typhon SDK foundations.

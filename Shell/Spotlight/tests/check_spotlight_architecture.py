@@ -23,8 +23,8 @@ import sys
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[2]
-SPOTLIGHT_CMAKE = ROOT / "Spotlight" / "CMakeLists.txt"
+ROOT = Path(__file__).resolve().parents[3]
+SPOTLIGHT_CMAKE = ROOT / "Shell" / "Spotlight" / "CMakeLists.txt"
 SHELL_CMAKE = ROOT / "Shell" / "CMakeLists.txt"
 
 RUNTIME_CPP = {
@@ -202,7 +202,7 @@ def main() -> int:
         "the Rust C ABI target must not be exposed through astrea-spotlight-runtime",
     )
     rust_wrapper_header = (
-        ROOT / "Spotlight" / "platform/rust/RustSpotlightBackend.hpp"
+        ROOT / "Shell" / "Spotlight" / "platform/rust/RustSpotlightBackend.hpp"
     ).read_text(encoding="utf-8")
     require(
         "astrea_spotlight_backend.h" not in rust_wrapper_header
@@ -210,7 +210,7 @@ def main() -> int:
         "RustSpotlightBackend.hpp must keep the native C ABI header out of the public API",
     )
 
-    spotlight_root = ROOT / "Spotlight"
+    spotlight_root = ROOT / "Shell" / "Spotlight"
     core_dir = spotlight_root / "core"
     core_sources = sorted((*core_dir.rglob("*.hpp"), *core_dir.rglob("*.cpp")))
     forbidden_core_dependencies = re.compile(
@@ -713,7 +713,7 @@ def main() -> int:
 
     cli_sources = set(source_entries(spotlight, "qt_add_executable", "astrea-spotlight"))
     require(
-        {"app/main.cpp", "app/CommandLine.cpp", "../Shell/platform/ipc/ShellIpcClient.cpp"}
+        {"app/main.cpp", "app/CommandLine.cpp", "../platform/ipc/ShellIpcClient.cpp"}
         <= cli_sources,
         "astrea-spotlight must remain the CommandLine/ShellIpcClient compatibility executable",
     )
@@ -734,16 +734,16 @@ def main() -> int:
         "astrea-spotlight must not link resident Spotlight libraries",
     )
     require(
-        "ShellIpcClient" in (ROOT / "Spotlight" / "app" / "main.cpp").read_text(encoding="utf-8"),
+        "ShellIpcClient" in (ROOT / "Shell" / "Spotlight" / "app" / "main.cpp").read_text(encoding="utf-8"),
         "astrea-spotlight main must continue to use ShellIpcClient",
     )
 
     production_sources = (RUNTIME_CPP | RUNTIME_HEADERS | WAYLAND_CPP | WAYLAND_HEADERS)
     sibling_include = re.compile(
-        r"(?m)^\s*#\s*include\s*[<\"](?:Bar|Dock|AltTab|Paper|Shell)/"
+        r"(?m)^\s*#\s*include\s*[<\"](?:Topbar|Dock|AltTab|Paper|Shell)/"
     )
     for relative_path in sorted(production_sources):
-        source = (ROOT / "Spotlight" / relative_path).read_text(encoding="utf-8")
+        source = (ROOT / "Shell" / "Spotlight" / relative_path).read_text(encoding="utf-8")
         require(
             sibling_include.search(source) is None,
             f"Spotlight production source must not include a sibling component: {relative_path}",

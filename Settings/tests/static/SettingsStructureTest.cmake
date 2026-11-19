@@ -491,8 +491,8 @@ foreach(relative_path IN LISTS production_source_files)
 endforeach()
 
 foreach(bar_bluetooth_source IN ITEMS
-    "${SETTINGS_SOURCE_DIR}/../Bar/qml/BluetoothPopup.qml"
-    "${SETTINGS_SOURCE_DIR}/../Bar/qml/components/BluetoothIndicator.qml"
+    "${SETTINGS_SOURCE_DIR}/../Shell/Topbar/qml/BluetoothPopup.qml"
+    "${SETTINGS_SOURCE_DIR}/../Shell/Topbar/qml/components/BluetoothIndicator.qml"
 )
     if(NOT EXISTS "${bar_bluetooth_source}")
         message(FATAL_ERROR "The existing Bar Bluetooth QML source is missing: ${bar_bluetooth_source}")

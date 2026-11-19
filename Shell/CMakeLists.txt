@@ -56,9 +56,9 @@ add_library(astrea-shell-runtime STATIC
 target_include_directories(astrea-shell-runtime PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../AltTab"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AltTab"
 )
 
 target_link_libraries(astrea-shell-runtime PUBLIC
@@ -97,9 +97,9 @@ qt_add_executable(astrea-shell
 target_include_directories(astrea-shell PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../AltTab"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AltTab"
 )
 target_link_libraries(astrea-shell PRIVATE
     astrea-shell-runtime
@@ -115,39 +115,39 @@ target_link_libraries(astrea-shell PRIVATE
 )
 shell_enable_sanitizers(astrea-shell)
 
-include("${CMAKE_CURRENT_SOURCE_DIR}/../Bar/cmake/BarResources.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/Topbar/cmake/BarResources.cmake")
 
 set(_shell_qml_files
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/Main.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanel.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanelLayout.js"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockInputRegion.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockChromeShadow.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockAppDelegate.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarPanel.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarStatusArea.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipSurface.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipTimer.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockHoverPresentation.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTrashTile.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockWindowPreviewSurface.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowTile.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedSlots.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizeAnchors.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedTearOut.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowDelegate.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipBubble.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockFrostedGlass.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockUnreadBadge.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/Main.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/components/AltTabPanel.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/components/AltTabWindowDelegate.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/components/AstreaAppIcon.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/Main.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/SpotlightPanel.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/SpotlightResultsList.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/SpotlightWeatherChip.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/AstreaAppIcon.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/Main.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockPanel.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockPanelLayout.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockInputRegion.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockChromeShadow.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockAppDelegate.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarPanel.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarStatusArea.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipSurface.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipTimer.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockHoverPresentation.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTrashTile.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockWindowPreviewSurface.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedWindowTile.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedSlots.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizeAnchors.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedTearOut.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedWindowDelegate.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipBubble.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockFrostedGlass.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockUnreadBadge.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/Main.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/components/AltTabPanel.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/components/AltTabWindowDelegate.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/components/AstreaAppIcon.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/Main.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightPanel.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightResultsList.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightWeatherChip.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotOverlay.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotThumbnail.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotPreview.qml"
@@ -161,65 +161,65 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/DesktopInteractionSurface.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/qml/contextmenu/ContextMenuOverlaySurface.qml"
 )
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/Main.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/Main.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/Main.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanel.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockPanel.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockPanel.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanelLayout.js"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockPanelLayout.js"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockPanelLayout.js")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockInputRegion.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockInputRegion.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockInputRegion.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockChromeShadow.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockChromeShadow.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockChromeShadow.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockAppDelegate.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockAppDelegate.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockAppDelegate.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarPanel.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarPanel.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/TaskbarPanel.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarStatusArea.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarStatusArea.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/TaskbarStatusArea.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipSurface.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipSurface.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipSurface.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipTimer.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipTimer.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipTimer.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockHoverPresentation.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockHoverPresentation.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockHoverPresentation.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTrashTile.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTrashTile.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTrashTile.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockWindowPreviewSurface.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockWindowPreviewSurface.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockWindowPreviewSurface.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowTile.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedWindowTile.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedWindowTile.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedSlots.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedSlots.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedSlots.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizeAnchors.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizeAnchors.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizeAnchors.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedTearOut.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedTearOut.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedTearOut.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowDelegate.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockMinimizedWindowDelegate.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedWindowDelegate.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipBubble.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipBubble.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipBubble.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockFrostedGlass.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockFrostedGlass.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockFrostedGlass.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockUnreadBadge.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockUnreadBadge.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockUnreadBadge.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/Main.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/Main.qml"
     PROPERTIES QT_RESOURCE_ALIAS "AltTab/qml/Main.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/components/AltTabPanel.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/components/AltTabPanel.qml"
     PROPERTIES QT_RESOURCE_ALIAS "AltTab/qml/components/AltTabPanel.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/components/AltTabWindowDelegate.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/components/AltTabWindowDelegate.qml"
     PROPERTIES QT_RESOURCE_ALIAS "AltTab/qml/components/AltTabWindowDelegate.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../AltTab/qml/components/AstreaAppIcon.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AltTab/qml/components/AstreaAppIcon.qml"
     PROPERTIES QT_RESOURCE_ALIAS "AltTab/qml/components/AstreaAppIcon.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/Main.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/Main.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/Main.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/SpotlightPanel.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightPanel.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/SpotlightPanel.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/SpotlightResultsList.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightResultsList.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/SpotlightResultsList.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/SpotlightWeatherChip.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightWeatherChip.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/SpotlightWeatherChip.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Spotlight/qml/components/AstreaAppIcon.qml"
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/AstreaAppIcon.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/screenshot/ScreenshotOverlay.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotOverlay.qml")
@@ -447,7 +447,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     target_include_directories(context-menu-surface-manager-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
-        "${CMAKE_CURRENT_SOURCE_DIR}/../Bar"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Topbar"
     )
     target_link_libraries(context-menu-surface-manager-test PRIVATE
         astrea-shell-runtime
@@ -482,7 +482,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
     target_sources(shell-shortcut-dispatcher-test PRIVATE
-        ../AltTab/platform/compositor/FakeBackend.cpp
+        AltTab/platform/compositor/FakeBackend.cpp
     )
     target_link_libraries(shell-shortcut-dispatcher-test PRIVATE
         astrea-shell-runtime
@@ -561,7 +561,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
             shell-unified-runtime-integration-test
             PROPERTIES
             ENVIRONMENT
-                "LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/AltTab/lsan.supp:print_suppressions=0;ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
+                "LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/Shell/AltTab/lsan.supp:print_suppressions=0;ASAN_OPTIONS=detect_leaks=1:halt_on_error=1;UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"
         )
     endif()
 endif()

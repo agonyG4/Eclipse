@@ -3,9 +3,9 @@
 ## Automated tests
 
 ```bash
-cmake -S AltTab -B AltTab/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build AltTab/build
-ctest --test-dir AltTab/build --output-on-failure
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug -R '^alttab-'
 ```
 
 ### Test suites
@@ -19,7 +19,7 @@ ctest --test-dir AltTab/build --output-on-failure
 ### Static checks
 
 ```bash
-qmllint AltTab/qml/Main.qml AltTab/qml/components/*.qml
+qmllint Shell/AltTab/qml/Main.qml Shell/AltTab/qml/components/*.qml
 ```
 
 ## Manual runtime validation

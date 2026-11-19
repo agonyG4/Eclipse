@@ -45,7 +45,7 @@ Sibling product components should not reach into one another's concrete controll
 Bar is the first component organized around these boundaries:
 
 ```text
-Bar/
+Shell/Topbar/
 ├── core/                 # controllers, models, layout metrics and pure layout policy
 ├── services/             # BarClockService
 ├── platform/wayland/     # Layer Shell policy, surfaces, bundles and lifecycle manager
@@ -60,7 +60,7 @@ Bar/
 Dock now follows the same internal dependency direction:
 
 ```text
-Dock/
+Shell/Dock/
 ├── core/                 # models, controller, runtime contract and pin-store port
 ├── services/             # config watcher and file-backed pin persistence
 ├── platform/runtime/     # environment and runtime path resolution
@@ -84,8 +84,8 @@ Use the structure to make existing ownership and dependency direction visible. I
 
 ## Current ownership notes
 
-AltTab keeps its shortcut policy and compositor contract in `AltTab/core/`.
-The Typhon shortcut phase translation lives in `AltTab/platform/typhon/`, and
+AltTab keeps its shortcut policy and compositor contract in `Shell/AltTab/core/`.
+The Typhon shortcut phase translation lives in `Shell/AltTab/platform/typhon/`, and
 the old compositor include path forwards to the core contract for compatibility.
 `AltTabController` depends on the core contract; concrete compositor adapters
 remain platform owned.

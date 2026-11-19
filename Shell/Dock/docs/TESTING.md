@@ -21,7 +21,7 @@ cmake --build /mnt/Aether/Desktop/GitHub/Eclipse-build --target \
   dock-app-model-test dock-controller-test dock-typhon-runtime-integration-test \
   dock-hover-qml-test dock-layer-shell-surface-test dock-input-region-test \
   dock-surface-geometry-test
-python3 Dock/tests/check_dock_architecture.py
+python3 Shell/Dock/tests/check_dock_architecture.py
 ctest --test-dir /mnt/Aether/Desktop/GitHub/Eclipse-build \
   -R '(^dock-|legacy-dock)' \
   --output-on-failure

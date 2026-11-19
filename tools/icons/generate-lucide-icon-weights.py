@@ -17,7 +17,7 @@ WEIGHTS = {
 def main():
     total = 0
     for directory in (ROOT / "Settings/assets/icons/navigation/lucide",
-                      ROOT / "Bar/assets/icons/lucide"):
+                      ROOT / "Shell/Topbar/assets/icons/lucide"):
         bases = sorted(directory.glob("*.svg"))
         if not bases:
             raise SystemExit(f"No source SVGs in {directory}")

@@ -5,17 +5,17 @@ function(astrea_add_theme_consumer_qml_test)
     set_target_properties(astrea-theme-consumers-qml-test PROPERTIES AUTOMOC ON)
     target_include_directories(astrea-theme-consumers-qml-test PRIVATE
         "${CMAKE_SOURCE_DIR}/shared"
-        "${CMAKE_SOURCE_DIR}/Dock")
+        "${CMAKE_SOURCE_DIR}/Shell/Dock")
     target_compile_definitions(astrea-theme-consumers-qml-test PRIVATE
         ASTREA_QML_IMPORT_PATH="${CMAKE_BINARY_DIR}"
-        ASTREA_BAR_CLOCK_QML="${CMAKE_SOURCE_DIR}/Bar/qml/components/Clock.qml"
-        ASTREA_BAR_THEME_QML="${CMAKE_SOURCE_DIR}/Bar/qml/components/ShellBarTheme.qml"
+        ASTREA_BAR_CLOCK_QML="${CMAKE_SOURCE_DIR}/Shell/Topbar/qml/components/Clock.qml"
+        ASTREA_BAR_THEME_QML="${CMAKE_SOURCE_DIR}/Shell/Topbar/qml/components/ShellBarTheme.qml"
         ASTREA_MENU_THEME_QML="${CMAKE_SOURCE_DIR}/Shell/qml/contextmenu/ShellMenuTheme.qml"
-        ASTREA_DOCK_PANEL_QML="${CMAKE_SOURCE_DIR}/Dock/qml/components/DockPanel.qml"
-        ASTREA_ALTTAB_DELEGATE_QML="${CMAKE_SOURCE_DIR}/AltTab/qml/components/AltTabWindowDelegate.qml"
-        ASTREA_ALTTAB_PANEL_QML="${CMAKE_SOURCE_DIR}/AltTab/qml/components/AltTabPanel.qml"
-        ASTREA_SPOTLIGHT_WEATHER_QML="${CMAKE_SOURCE_DIR}/Spotlight/qml/components/SpotlightWeatherChip.qml"
-        ASTREA_SPOTLIGHT_PANEL_QML="${CMAKE_SOURCE_DIR}/Spotlight/qml/components/SpotlightPanel.qml")
+        ASTREA_DOCK_PANEL_QML="${CMAKE_SOURCE_DIR}/Shell/Dock/qml/components/DockPanel.qml"
+        ASTREA_ALTTAB_DELEGATE_QML="${CMAKE_SOURCE_DIR}/Shell/AltTab/qml/components/AltTabWindowDelegate.qml"
+        ASTREA_ALTTAB_PANEL_QML="${CMAKE_SOURCE_DIR}/Shell/AltTab/qml/components/AltTabPanel.qml"
+        ASTREA_SPOTLIGHT_WEATHER_QML="${CMAKE_SOURCE_DIR}/Shell/Spotlight/qml/components/SpotlightWeatherChip.qml"
+        ASTREA_SPOTLIGHT_PANEL_QML="${CMAKE_SOURCE_DIR}/Shell/Spotlight/qml/components/SpotlightPanel.qml")
     target_link_libraries(astrea-theme-consumers-qml-test PRIVATE
         astrea-shared-core astrea-shared-coreplugin
         astrea-shared-wayland-effects astrea-shared-wayland-effectsplugin

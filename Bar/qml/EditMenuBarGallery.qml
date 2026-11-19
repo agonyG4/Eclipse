@@ -44,10 +44,8 @@ PopupCard {
     readonly property color panelTint: material.isDefault ? "transparent"
         : light ? Qt.rgba(0.97, 0.97, 0.98, 0.55) : Qt.rgba(0.08, 0.08, 0.10, 0.52)
     readonly property color sidebarTint: light ? Qt.rgba(0, 0, 0, 0.03) : Qt.rgba(0, 0, 0, 0.14)
-    readonly property color hairline: material.separator
     readonly property color rowHover: material.hover
     readonly property color rowSelected: light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.11)
-    readonly property color fieldFill: light ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.07)
     // Preview cards are opaque like widgets so they read on the panel.
     readonly property color cardFill: light ? "#ffffff" : "#2b2b30"
     readonly property color cardStroke: light ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.07)
@@ -305,104 +303,19 @@ PopupCard {
                 color: root.sidebarTint
             }
 
-            Rectangle {
+            Shared.ShellSearchField {
                 id: searchBox
-                objectName: "editMenuBarSearchBox"
+                objectName: "editMenuBarSearch"
+                material: root.material
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.leftMargin: 14
                 anchors.rightMargin: 14
                 anchors.topMargin: 16
-                height: 30
-                radius: 8
-                color: root.fieldFill
-                border.width: 0
-
-                // Focus ring drawn outside the field, like macOS.
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: -3
-                    radius: parent.radius + 3
-                    color: "transparent"
-                    border.width: 3
-                    border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.5)
-                    opacity: searchInput.activeFocus ? 1 : 0
-                    scale: searchInput.activeFocus ? 1 : 1.04
-                    Behavior on opacity { NumberAnimation { duration: 160; easing.type: root.easeOut } }
-                    Behavior on scale { NumberAnimation { duration: 200; easing.type: root.easeOut } }
-                }
-
-                Text {
-                    id: searchGlyph
-                    anchors.left: parent.left
-                    anchors.leftMargin: 9
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "󰍉"
-                    color: root.textTertiary
-                    font { family: theme.iconFontFamily; pixelSize: 15 }
-                }
-
-                TextInput {
-                    id: searchInput
-                    objectName: "editMenuBarSearch"
-                    anchors.left: searchGlyph.right
-                    anchors.leftMargin: 6
-                    anchors.right: clearSearch.left
-                    anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    clip: true
-                    color: root.textPrimary
-                    selectionColor: root.accent
-                    selectedTextColor: "white"
-                    font: theme.typography.font("label")
-                    renderType: Text.NativeRendering
-                    onTextChanged: root.searchText = text
-                    Keys.onEscapePressed: {
-                        if (text !== "")
-                            text = ""
-                        else
-                            root.finish()
-                    }
-
-                    GalleryText {
-                        anchors.fill: parent
-                        verticalAlignment: Text.AlignVCenter
-                        visible: searchInput.text === "" && !searchInput.preeditText
-                        typographyRole: "label"
-                        text: "Search Items"
-                        color: root.textTertiary
-                    }
-                }
-
-                // Clear button, shown once something is typed.
-                Rectangle {
-                    id: clearSearch
-                    anchors.right: parent.right
-                    anchors.rightMargin: 7
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 15
-                    height: 15
-                    radius: 7.5
-                    color: root.textTertiary
-                    opacity: searchInput.text !== "" ? 0.8 : 0
-                    scale: searchInput.text !== "" ? 1 : 0.5
-                    visible: opacity > 0.01
-                    Behavior on opacity { NumberAnimation { duration: 140 } }
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
-                    Text {
-                        anchors.centerIn: parent
-                        text: "✕"
-                        color: root.light ? "white" : "#1c1c1e"
-                        font { pixelSize: 8; bold: true }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: searchInput.text = ""
-                    }
-                }
+                placeholderText: "Search Items"
+                onTextChanged: root.searchText = text
+                onEscapePressed: root.finish()
             }
 
             Flickable {
@@ -440,12 +353,16 @@ PopupCard {
                     Repeater {
                         model: root.sidebarModel
 
-                        delegate: Item {
+                        delegate: Shared.ShellListRow {
                             id: row
                             required property var modelData
                             required property int index
                             objectName: "editMenuBarSidebarRow"
-                            readonly property bool selected: root.category === modelData.key
+                            material: root.material
+                            drawSelection: false
+                            selected: root.category === modelData.key
+                            text: modelData.title
+                            indicator: modelData.inBar
                             width: rowColumn.width
                             // A little air after "All Items", as macOS does.
                             height: 34 + (index === 0 ? 6 : 0)
@@ -457,61 +374,16 @@ PopupCard {
                                 when: row.selected
                             }
 
-                            Rectangle {
-                                width: parent.width
-                                height: 34
-                                radius: 8
-                                color: root.rowHover
-                                opacity: rowMouse.containsMouse && !row.selected ? 1 : 0
-                                Behavior on opacity { NumberAnimation { duration: 120 } }
-                            }
-
                             AppPlate {
-                                id: rowPlate
-                                x: 8
-                                y: (34 - height) / 2
                                 plateSize: 22
                                 itemKey: row.modelData.key
                                 icon: row.modelData.icon
                                 glyph: row.modelData.glyph
-                                scale: rowMouse.pressed ? 0.9 : 1
-                                Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
                             }
-                            GalleryText {
-                                anchors.left: rowPlate.right
-                                anchors.leftMargin: 10
-                                anchors.right: inBarDot.left
-                                anchors.rightMargin: 6
-                                y: (34 - height) / 2
-                                elide: Text.ElideRight
-                                typographyRole: "label"
-                                text: row.modelData.title
-                            }
-                            // Accent dot: the item is in the menu bar.
-                            Rectangle {
-                                id: inBarDot
-                                anchors.right: parent.right
-                                anchors.rightMargin: 10
-                                y: (34 - height) / 2
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: root.accent
-                                opacity: row.modelData.inBar ? 0.9 : 0
-                                scale: row.modelData.inBar ? 1 : 0.2
-                                Behavior on opacity { NumberAnimation { duration: 180 } }
-                                Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-                            }
-                            MouseArea {
-                                id: rowMouse
-                                width: parent.width
-                                height: 34
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    searchInput.text = ""
-                                    root.category = row.modelData.key
-                                }
+
+                            onClicked: {
+                                searchBox.text = ""
+                                root.category = row.modelData.key
                             }
                         }
                     }
@@ -519,13 +391,13 @@ PopupCard {
             }
         }
 
-        Rectangle {
+        Shared.ShellDivider {
             id: divider
+            vertical: true
+            material: root.material
             anchors.left: sidebar.right
             anchors.top: parent.top
             anchors.bottom: footer.top
-            width: 1
-            color: root.hairline
         }
 
         // ── Page ─────────────────────────────────────────────────────────────
@@ -598,48 +470,21 @@ PopupCard {
                         }
                     }
 
-                    // Where the item is: in the bar, or how to get it there.
-                    Rectangle {
+                    Shared.ShellStatusChip {
                         id: statusChip
                         objectName: "editMenuBarStatus"
-                        readonly property bool on: !!root.currentItem && root.currentItem.inBar
+                        material: root.material
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: chipRow.implicitWidth + 22
-                        height: 26
-                        radius: 13
-                        color: on ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
-                                  : root.fieldFill
-                        Behavior on color { ColorAnimation { duration: 200 } }
-                        Behavior on width { NumberAnimation { duration: 240; easing.type: root.easeOut } }
-
-                        Row {
-                            id: chipRow
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: statusChip.on ? root.accent : root.textTertiary
-                            }
-                            GalleryText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                typographyRole: "caption"
-                                text: statusChip.on ? "In Menu Bar" : "Not in Menu Bar"
-                                color: statusChip.on ? root.accent : root.textSecondary
-                                font.weight: Font.DemiBold
-                            }
-                        }
+                        active: !!root.currentItem && root.currentItem.inBar
+                        text: active ? "In Menu Bar" : "Not in Menu Bar"
                     }
                 }
 
-                Rectangle {
+                Shared.ShellDivider {
                     visible: hero.visible
+                    material: root.material
                     width: page.width
-                    height: 1
-                    color: root.hairline
                 }
 
                 // Sections of previews.
@@ -654,20 +499,11 @@ PopupCard {
                         width: page.width
                         spacing: 12
 
-                        // Hairline between sections, as in macOS's gallery.
-                        Rectangle {
-                            visible: section.index > 0
+                        Shared.ShellSectionHeader {
                             width: parent.width
-                            height: 1
-                            color: root.hairline
-                        }
-
-                        GalleryText {
-                            width: parent.width
-                            typographyRole: "label"
+                            material: root.material
+                            divider: section.index > 0
                             text: section.modelData.title
-                            color: root.textSecondary
-                            font.weight: Font.DemiBold
                         }
 
                         Flow {
@@ -842,30 +678,14 @@ PopupCard {
                                                 }
                                             }
 
-                                            // "In Menu Bar": a check badge on the icon's corner.
-                                            Rectangle {
+                                            Shared.ShellCheckBadge {
                                                 objectName: "editMenuBarTileCheck"
-                                                visible: opacity > 0.01
-                                                opacity: tile.inUse ? 1 : 0
-                                                scale: tile.inUse ? 1 : 0.3
+                                                material: root.material
+                                                checked: tile.inUse
                                                 // Flat previews (the workspace dots) take it beside them.
                                                 readonly property bool flat: parent.height < 16
                                                 x: flat ? parent.width + 6 : parent.width - width / 2 + 2
                                                 y: flat ? (parent.height - height) / 2 : parent.height - height / 2 + 2
-                                                width: 18
-                                                height: 18
-                                                radius: 9
-                                                color: root.accent
-                                                border.width: 2
-                                                border.color: root.light ? "white" : "#1c1c1e"
-                                                Behavior on opacity { NumberAnimation { duration: 160 } }
-                                                Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2.4 } }
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: "✓"
-                                                    color: "white"
-                                                    font { pixelSize: 10; bold: true }
-                                                }
                                             }
 
                                             // A click where a drag is expected: a short
@@ -955,12 +775,11 @@ PopupCard {
             anchors.bottom: parent.bottom
             height: root.footerHeight
 
-            Rectangle {
+            Shared.ShellDivider {
+                material: root.material
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
-                height: 1
-                color: root.hairline
             }
 
             // The instruction follows what the pointer is doing.
@@ -1005,77 +824,29 @@ PopupCard {
                 transformOrigin: Item.Left
             }
 
-            Rectangle {
+            Shared.ShellButton {
                 id: resetButton
                 objectName: "editMenuBarReset"
+                material: root.material
+                flat: true
                 anchors.right: doneButton.left
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                width: resetLabel.implicitWidth + 26
-                height: 28
-                radius: 7
-                color: resetMouse.pressed ? root.rowSelected
-                    : resetMouse.containsMouse ? root.fieldFill : "transparent"
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                GalleryText {
-                    id: resetLabel
-                    anchors.centerIn: parent
-                    typographyRole: "label"
-                    text: "Reset to Default"
-                    color: root.textSecondary
-                }
-                MouseArea {
-                    id: resetMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: if (root.store) root.store.resetToDefault()
-                }
+                text: "Reset to Default"
+                onClicked: if (root.store) root.store.resetToDefault()
             }
 
-            Rectangle {
+            Shared.ShellButton {
                 id: doneButton
                 objectName: "editMenuBarDone"
+                material: root.material
+                primary: true
                 anchors.right: parent.right
                 anchors.rightMargin: 20
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(76, doneLabel.implicitWidth + 32)
-                height: 28
-                radius: 7
-                color: doneMouse.pressed ? Qt.darker(root.accent, 1.15)
-                    : doneMouse.containsMouse ? Qt.lighter(root.accent, 1.08) : root.accent
-                scale: doneMouse.pressed ? 0.97 : 1
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on scale { NumberAnimation { duration: 120 } }
-
-                // Inner top highlight, like a macOS default button.
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.16) }
-                        GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
-                    }
-                }
-
-                GalleryText {
-                    id: doneLabel
-                    anchors.centerIn: parent
-                    typographyRole: "label"
-                    text: "Done"
-                    color: "white"
-                    font.weight: Font.DemiBold
-                }
-
-                MouseArea {
-                    id: doneMouse
-                    objectName: "editMenuBarDoneMouse"
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.finish()
-                }
+                minWidth: 76
+                text: "Done"
+                onClicked: root.finish()
             }
         }
     }

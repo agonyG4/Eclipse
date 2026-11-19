@@ -150,6 +150,13 @@ qt_add_qml_module(astrea-shared-core
         qml/ThemeComponentLoader.qml
         qml/ShellMaterialTheme.qml
         qml/ShellCard.qml
+        qml/ShellButton.qml
+        qml/ShellSearchField.qml
+        qml/ShellListRow.qml
+        qml/ShellSectionHeader.qml
+        qml/ShellCheckBadge.qml
+        qml/ShellStatusChip.qml
+        qml/ShellDivider.qml
 )
 
 # Keep the generated static QML plugin reachable through the single public SDK

@@ -91,6 +91,8 @@ Window {
         width: card ? card.width * cardScaleValue : 0
         height: card ? card.height * cardScaleValue * progress : 0
         visible: card !== null && card.visible && height >= 1
+        // The edit gallery's dark style is opaque: it takes no blur.
+        readonly property bool blurred: visible && !!card && card.blurBacked !== false
         readonly property real radius: card
             ? Math.min(card.radius * cardScaleValue, width / 2, height / 2) : 0
     }
@@ -102,7 +104,7 @@ Window {
         y: blurProxy.y
         width: blurProxy.width
         height: Math.min(blurProxy.height, blurProxy.radius)
-        visible: window.attachedStyle && blurProxy.visible && height >= 1
+        visible: window.attachedStyle && blurProxy.blurred && height >= 1
     }
 
     BackdropEffectRegions {
@@ -112,7 +114,7 @@ Window {
 
         BackdropRegion {
             item: blurProxy
-            enabled: blurProxy.visible
+            enabled: blurProxy.blurred
             radius: blurProxy.radius
         }
         BackdropRegion {

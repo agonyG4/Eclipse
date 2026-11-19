@@ -14,6 +14,9 @@ Shared.ShellCard {
     property color borderColor: theme.border
     // Attached popups hang from the bar edge, so their top corners are square.
     property bool attachedTop: false
+    // Whether the compositor blurs what is behind the card (the overlay reads
+    // this to keep its blur region only while a card wants one).
+    property bool blurBacked: true
     implicitHeight: content.implicitHeight + cardPadding * 2
     width: implicitWidth
     height: implicitHeight

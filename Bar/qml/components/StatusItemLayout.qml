@@ -162,6 +162,11 @@ Item {
         return chosen && chosen[key] !== undefined ? chosen[key] : orderStore.variantOf(key)
     }
 
+    // App status icons: the only items that reorder without Edit Menu Bar.
+    function isTrayKey(key) {
+        return !!key && (key.startsWith("tray:") || key.startsWith("tray-fallback:"))
+    }
+
     function isRemovable(key) {
         return !!key && key.startsWith("builtin:") && key !== "builtin:clock"
     }

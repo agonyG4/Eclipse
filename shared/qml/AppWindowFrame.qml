@@ -16,6 +16,9 @@ Item {
     property real bottomLeftRadius: radius
     property real bottomRightRadius: radius
     property bool shadowEnabled: true
+    // Leaves the base unfilled (wash and borders stay) for panels drawn on a
+    // translucent shell material.
+    property bool baseTransparent: false
     property color baseColor: theme.themeMode === 1
         ? Qt.rgba(0.965, 0.968, 0.98, 1.0) : Qt.rgba(0.11, 0.11, 0.12, 1.0)
     readonly property alias baseItem: base
@@ -43,7 +46,7 @@ Item {
         topRightRadius: root.topRightRadius
         bottomLeftRadius: root.bottomLeftRadius
         bottomRightRadius: root.bottomRightRadius
-        color: root.baseColor
+        color: root.baseTransparent ? "transparent" : root.baseColor
         border.width: 1
         border.color: root.theme.windowBorder
         clip: false

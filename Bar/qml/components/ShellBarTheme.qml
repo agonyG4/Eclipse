@@ -82,6 +82,8 @@ QtObject {
     readonly property color workspaceActive: material.workspaceActive
     readonly property color workspaceInactive: material.workspaceInactive
     readonly property int pillHeight: 36
+    // Side of the icons the bar draws (builtin glyphs and tray images).
+    readonly property int barIconSize: 16
     readonly property var typography: material.typography
     readonly property string fontFamily: typography.role("label").family
     readonly property string fontFamilyDisplay: typography.role("display").family

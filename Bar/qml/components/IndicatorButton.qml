@@ -20,7 +20,12 @@ Item {
     // Right-click asks the layout for the menu bar menu instead of clicking.
     property bool rightClickOpensBarMenu: true
     readonly property bool editing: !!statusLayout && statusLayout.editing
+    // Outside edit mode only app (tray) icons can be dragged; the built-in
+    // items need Edit Menu Bar.
+    readonly property bool draggable: control.reorderable && !!statusLayout
+        && (statusLayout.editing || statusLayout.isTrayKey(orderKey))
     readonly property bool removable: !!statusLayout && statusLayout.isRemovable(orderKey)
+    property int dragStartDistance: 6
     property int acceptedButtons: Qt.LeftButton | Qt.RightButton
     property int fixedWidth: 0
     property int horizontalPadding: theme.spacingContainer
@@ -122,7 +127,7 @@ Item {
             interval: control.statusLayout ? control.statusLayout.holdInterval : 500
             repeat: false
             onTriggered: {
-                if (mouseArea.pressed && control.reorderable && control.statusLayout) {
+                if (mouseArea.pressed && control.draggable) {
                     mouseArea.holdConsumed = true
                     const item = control.reorderItem || control
                     mouseArea.dragging = control.statusLayout.beginDrag(item, control.orderKey,
@@ -137,7 +142,7 @@ Item {
             holdConsumed = false
             dragging = false
             dragThresholdCrossed = false
-            if (mouse.button === Qt.LeftButton && control.reorderable && control.statusLayout) {
+            if (mouse.button === Qt.LeftButton && control.draggable) {
                 const point = control.mapToItem(null, mouse.x, mouse.y)
                 pressSceneX = point.x
                 pressSceneY = point.y
@@ -163,6 +168,20 @@ Item {
             if (holdTimer.running && (Math.abs(point.x - pressSceneX) >= holdMoveThreshold
                                       || Math.abs(point.y - pressSceneY) >= holdMoveThreshold))
                 holdTimer.stop()
+            // Press-and-drag on a tray icon outside edit mode: a short click
+            // keeps its action, a horizontal move past the threshold reorders.
+            if (!dragging && !holdConsumed && !control.editing && control.draggable
+                    && (mouse.buttons & Qt.LeftButton)
+                    && Math.abs(point.x - pressSceneX) >= control.dragStartDistance) {
+                holdTimer.stop()
+                dragging = control.statusLayout.beginDrag(control.reorderItem || control,
+                                                          control.orderKey, pressSceneX)
+                if (dragging) {
+                    holdConsumed = true
+                    dragThresholdCrossed = true
+                    control.reorderStarted()
+                }
+            }
             if (!dragging)
                 return
             const item = control.reorderItem || control

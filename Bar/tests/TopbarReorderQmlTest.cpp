@@ -179,6 +179,12 @@ struct ReorderFixture {
         return item->mapToItem(window->contentItem(), QPointF(item->width() / 2,
                                                               item->height() / 2)).toPoint();
     }
+    void enterEditMode() {
+        popup.openEditMenuBar(100);
+        controller.setMenuBarEditing(true);
+        auto *layout = item(QStringLiteral("statusItemLayout"));
+        QTRY_VERIFY(layout->property("editing").toBool());
+    }
     void hold(QQuickItem *item) {
         QTest::mousePress(window.get(), Qt::LeftButton, Qt::NoModifier, center(item));
         QTest::qWait(100);
@@ -285,6 +291,11 @@ private slots:
     void galleryDragIntoTheBarInsertsAtTheDropPosition();
     void galleryRendersToImage();
     void galleryItemPageHasNoPositionControls();
+    void trayItemReordersByDraggingOutsideEditMode();
+    void builtinItemsDoNotDragOutsideEditMode();
+    void shortClickOnTrayItemDoesNotReorder();
+    void galleryStyleToggleSwitchesAndPersists();
+    void dragGhostShrinksToTheBarIconSize();
 };
 
 void TopbarReorderQmlTest::trayAndThemedIndicatorsUseOneImageComponent()
@@ -406,6 +417,7 @@ void TopbarReorderQmlTest::clockReorderPropagatesToAnotherOutput()
     auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
     QVERIFY(clock && tray && button && layout);
     QVERIFY(!button->property("interactive").toBool());
+    fixture.enterEditMode();
     fixture.hold(clock);
     QVERIFY(layout->property("dragActive").toBool());
     fixture.drop(QPoint(10, fixture.center(clock).y()));
@@ -415,7 +427,7 @@ void TopbarReorderQmlTest::clockReorderPropagatesToAnotherOutput()
     QVERIFY(otherClock && otherTray);
     QTRY_VERIFY(otherClock->mapToItem(other->contentItem(), QPointF()).x()
                 < otherTray->mapToItem(other->contentItem(), QPointF()).x());
-    QVERIFY(!fixture.popup.surfaceRequired());
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
 }
 
 void TopbarReorderQmlTest::draggingClosesThePopupAndSubsequentClicksUseTheNewAnchor()
@@ -430,14 +442,18 @@ void TopbarReorderQmlTest::draggingClosesThePopupAndSubsequentClicksUseTheNewAnc
     QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, fixture.center(network));
     QVERIFY(fixture.popup.isOpen());
     const int originalAnchor = fixture.popup.anchorX();
+    // Built-in items only drag while editing, which makes way for their popup.
+    fixture.enterEditMode();
     fixture.hold(network);
     QVERIFY(layout->property("dragActive").toBool());
-    QVERIFY(!fixture.popup.isOpen());
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
     QPoint target = clock->mapToItem(fixture.window->contentItem(), QPointF(0, clock->height() / 2)).toPoint();
     target.rx() -= 2;
     fixture.drop(target);
     QTRY_VERIFY(fixture.center(network).x() > fixture.center(volume).x());
+    fixture.popup.close();
     fixture.popup.completeClose();
+    QTRY_VERIFY(!layout->property("editing").toBool());
     QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, fixture.center(network));
     QVERIFY(fixture.popup.isOpen());
     auto *pill = fixture.item(QStringLiteral("statusPill"));
@@ -457,9 +473,11 @@ void TopbarReorderQmlTest::missingStoreStillAllowsSessionReordering()
     auto *tray = fixture.item(QStringLiteral("trayItem"));
     auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
     QVERIFY(clock && tray && layout);
-    fixture.hold(clock);
+    const QPoint origin = fixture.center(tray);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, origin);
+    QTest::mouseMove(fixture.window.get(), origin + QPoint(10, 0), 10);
     QVERIFY(layout->property("dragActive").toBool());
-    fixture.drop(QPoint(10, fixture.center(clock).y()));
+    fixture.drop(QPoint(fixture.window->width() - 10, fixture.center(tray).y()));
     QTRY_VERIFY(fixture.center(clock).x() < fixture.center(tray).x());
     QVERIFY(!QFileInfo::exists(fixture.configPath));
 }
@@ -954,6 +972,178 @@ void TopbarReorderQmlTest::galleryItemPageHasNoPositionControls()
     QVERIFY(fixture.store.setHidden(volume, true));
     QVERIFY(!fixture.store.moveItem(volume, 1));
     QVERIFY(fixture.store.setHidden(volume, false));
+}
+
+void TopbarReorderQmlTest::trayItemReordersByDraggingOutsideEditMode()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *tray = fixture.item(QStringLiteral("trayItem"));
+    auto *volume = fixture.item(QStringLiteral("volumeIndicator"));
+    auto *clock = fixture.item(QStringLiteral("clock"));
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    QVERIFY(tray && volume && clock && layout);
+    QVERIFY(!layout->property("editing").toBool());
+    // No hold: the move alone starts the drag.
+    layout->setProperty("holdInterval", 100000);
+    const QPoint origin = fixture.center(tray);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, origin);
+    QVERIFY(!layout->property("dragActive").toBool());
+    QTest::mouseMove(fixture.window.get(), origin + QPoint(3, 0));
+    QVERIFY(!layout->property("dragActive").toBool());
+    QTest::mouseMove(fixture.window.get(), origin + QPoint(9, 0));
+    QVERIFY(layout->property("dragActive").toBool());
+    QPoint target = clock->mapToItem(fixture.window->contentItem(),
+                                     QPointF(0, clock->height() / 2)).toPoint();
+    target.rx() -= 2;
+    fixture.drop(target);
+    QTRY_VERIFY(!layout->property("dragActive").toBool());
+    QTRY_VERIFY(fixture.center(tray).x() > fixture.center(volume).x());
+    QVERIFY(fixture.center(tray).x() < fixture.center(clock).x());
+    QCOMPARE(fixture.tray.activations, 0);
+    QVERIFY(fixture.store.hidden().isEmpty());
+    BarStatusOrderStore restored(fixture.configPath);
+    QCOMPARE(restored.order(), fixture.store.order());
+    QVERIFY(restored.order().indexOf(tray->property("orderKey").toString())
+            > restored.order().indexOf(QStringLiteral("builtin:volume")));
+
+    // Pulled down out of the bar it snaps back: removing stays an edit action.
+    const QPoint grab = fixture.center(tray);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, grab);
+    QTest::mouseMove(fixture.window.get(), grab + QPoint(8, 0), 10);
+    QVERIFY(layout->property("dragActive").toBool());
+    QTest::mouseMove(fixture.window.get(), grab + QPoint(8, 60), 10);
+    QVERIFY(fixture.store.outboundKey().isEmpty());
+    fixture.drop(grab);
+    QTRY_VERIFY(!layout->property("dragActive").toBool());
+    QVERIFY(tray->isVisible());
+    QVERIFY(fixture.store.hidden().isEmpty());
+    QCOMPARE(fixture.tray.activations, 0);
+}
+
+void TopbarReorderQmlTest::builtinItemsDoNotDragOutsideEditMode()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *network = fixture.item(QStringLiteral("networkIndicator"));
+    auto *clock = fixture.item(QStringLiteral("clock"));
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    QVERIFY(network && clock && layout);
+    const QStringList before = fixture.store.order();
+    for (QQuickItem *item : {network, clock}) {
+        // Dragging.
+        const QPoint start = fixture.center(item);
+        QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(fixture.window.get(), start + QPoint(30, 0), 10);
+        QVERIFY(!layout->property("dragActive").toBool());
+        // Holding (the hold interval is 50 ms here).
+        QTest::qWait(150);
+        QVERIFY(!layout->property("dragActive").toBool());
+        QTest::mouseRelease(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, start + QPoint(30, 0));
+        // Super-drag.
+        QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::MetaModifier, start);
+        QVERIFY(!layout->property("dragActive").toBool());
+        QTest::mouseRelease(fixture.window.get(), Qt::LeftButton, Qt::MetaModifier, start);
+    }
+    QCOMPARE(fixture.store.order(), before);
+    QVERIFY(!QFileInfo::exists(fixture.configPath));
+}
+
+void TopbarReorderQmlTest::shortClickOnTrayItemDoesNotReorder()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *tray = fixture.item(QStringLiteral("trayItem"));
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    QVERIFY(tray && layout);
+    layout->setProperty("holdInterval", 100000);
+    const QPoint position = fixture.center(tray);
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, position);
+    QCOMPARE(fixture.tray.activations, 1);
+    // A few pixels of jitter under the threshold is still a click.
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseMove(fixture.window.get(), position + QPoint(4, 1));
+    QVERIFY(!layout->property("dragActive").toBool());
+    QTest::mouseRelease(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, position + QPoint(4, 1));
+    QCOMPARE(fixture.tray.activations, 2);
+    QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, position);
+    QCOMPARE(fixture.tray.contextMenus, 1);
+    QVERIFY(!QFileInfo::exists(fixture.configPath));
+}
+
+void TopbarReorderQmlTest::galleryStyleToggleSwitchesAndPersists()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+    QCOMPARE(harness.gallery->property("galleryStyle").toString(), QStringLiteral("translucent"));
+    QVERIFY(harness.gallery->property("blurBacked").toBool());
+    auto *dark = harness.item(QStringLiteral("editMenuBarStyle_dark"));
+    auto *glass = harness.item(QStringLiteral("editMenuBarStyle_translucent"));
+    QVERIFY(dark && glass);
+    QVERIFY(glass->property("selected").toBool());
+
+    QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
+                      dark->mapToScene(QPointF(dark->width() / 2, dark->height() / 2)).toPoint());
+    QTRY_COMPARE(fixture.store.galleryStyle(), QStringLiteral("dark"));
+    QCOMPARE(harness.gallery->property("galleryStyle").toString(), QStringLiteral("dark"));
+    QVERIFY(!harness.gallery->property("blurBacked").toBool());
+    QVERIFY(dark->property("selected").toBool());
+    BarStatusOrderStore restored(fixture.configPath);
+    QCOMPARE(restored.galleryStyle(), QStringLiteral("dark"));
+
+    QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
+                      glass->mapToScene(QPointF(glass->width() / 2, glass->height() / 2)).toPoint());
+    QTRY_COMPARE(fixture.store.galleryStyle(), QStringLiteral("translucent"));
+    QVERIFY(harness.gallery->property("blurBacked").toBool());
+}
+
+void TopbarReorderQmlTest::dragGhostShrinksToTheBarIconSize()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.popup.openEditMenuBar(100);
+    fixture.controller.setMenuBarEditing(true);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+    QTRY_COMPARE(harness.tiles().size(), 8);
+    const QString network = QStringLiteral("builtin:network");
+    QVERIFY(fixture.store.setHidden(network, true));
+    QTRY_VERIFY(!harness.tile(network)->property("inBar").toBool());
+    QVariantList lefts, rights;
+    QStringList keys;
+    double x = 300;
+    for (const QString &key : {QStringLiteral("builtin:bluetooth"), QStringLiteral("builtin:volume"),
+                               QStringLiteral("builtin:clock")}) {
+        keys.append(key);
+        lefts.append(x);
+        rights.append(x + 40);
+        x += 40;
+    }
+    fixture.store.publishBarLayout(QStringLiteral("TEST"), keys, lefts, rights, 290, 430, 41);
+    QTest::qWait(60);
+    // Which look the tile is drawn in does not matter; the icon-only one is first.
+    QQuickItem *tile = harness.tile(network);
+    const QPoint start = harness.center(tile);
+    QTest::mousePress(&harness.window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(&harness.window, start + QPoint(0, -30), 20);
+    QTRY_VERIFY(harness.gallery->property("dragActive").toBool());
+    auto *ghost = harness.item(QStringLiteral("editMenuBarDragGhost"));
+    QVERIFY(ghost);
+    // Away from the bar it is the tile's own preview (30 px icon).
+    QTRY_VERIFY(ghost->width() > 28);
+    const qreal tileWidth = ghost->width();
+    QTest::mouseMove(&harness.window, QPoint(345, 20), 20);
+    QVERIFY(fixture.store.dropActive());
+    // Over the bar: the bar's 16 px icon.
+    QTRY_VERIFY(qAbs(ghost->width() - 16) < 0.6);
+    QTRY_VERIFY(qAbs(ghost->height() - 16) < 0.6);
+    QVERIFY(ghost->width() < tileWidth);
+    QTest::mouseRelease(&harness.window, Qt::LeftButton, Qt::NoModifier, QPoint(345, 20));
+    QTRY_VERIFY(!harness.gallery->property("dragActive").toBool());
 }
 
 int main(int argc, char **argv)

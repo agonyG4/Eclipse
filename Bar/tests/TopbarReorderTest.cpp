@@ -22,6 +22,7 @@ private slots:
     void showItemAtUnhidesAndReordersInOneWrite();
     void dropTargetFindsTheInsertionSlotInTheBarBand();
     void variantsPersistValidateAndResetWithTheLayout();
+    void galleryStyleDefaultsToTranslucentAndPersists();
     void leftSideItemsPersistAndTakeLeftDrops();
 };
 
@@ -425,4 +426,35 @@ void TopbarReorderTest::variantsPersistValidateAndResetWithTheLayout()
     }
     BarStatusOrderStore reloaded(path);
     QCOMPARE(reloaded.variantOf(volume), QStringLiteral("icon"));
+}
+
+void TopbarReorderTest::galleryStyleDefaultsToTranslucentAndPersists()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = QDir(directory.path()).filePath(QStringLiteral("order.json"));
+    {
+        BarStatusOrderStore store(path);
+        QCOMPARE(store.galleryStyle(), QStringLiteral("translucent"));
+        QVERIFY(!QFileInfo::exists(path));
+        QSignalSpy changed(&store, &BarStatusOrderStore::galleryStyleChanged);
+        store.setGalleryStyle(QStringLiteral("neon"));
+        store.setGalleryStyle(QStringLiteral("translucent"));
+        QCOMPARE(changed.count(), 0);
+        store.setGalleryStyle(QStringLiteral("dark"));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(store.galleryStyle(), QStringLiteral("dark"));
+        // Resetting the layout leaves the panel style alone.
+        QVERIFY(store.resetToDefault());
+        QCOMPARE(store.galleryStyle(), QStringLiteral("dark"));
+    }
+    {
+        BarStatusOrderStore store(path);
+        QCOMPARE(store.galleryStyle(), QStringLiteral("dark"));
+        QVERIFY(store.setVariant(QStringLiteral("builtin:clock"), QStringLiteral("time")));
+        store.setGalleryStyle(QStringLiteral("translucent"));
+    }
+    BarStatusOrderStore reloaded(path);
+    QCOMPARE(reloaded.galleryStyle(), QStringLiteral("translucent"));
+    QCOMPARE(reloaded.variantOf(QStringLiteral("builtin:clock")), QStringLiteral("time"));
 }

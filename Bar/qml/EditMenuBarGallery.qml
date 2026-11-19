@@ -31,6 +31,11 @@ PopupCard {
     property var clockService: null
     property int maxHeight: 520
     readonly property var store: barController ? barController.statusOrderStore : null
+    // "translucent" (shell material over the compositor blur) or "dark" (the
+    // opaque Settings window), kept in the store.
+    readonly property string galleryStyle: store ? store.galleryStyle : "translucent"
+    readonly property bool translucent: galleryStyle !== "dark"
+    blurBacked: translucent
     readonly property var allItems: store ? store.availableItems : []
 
     // "all" (All Items) or an item key picked in the sidebar.
@@ -39,6 +44,8 @@ PopupCard {
 
     // ── Look: the Astrea app theme, exactly as Settings uses it ──
     Shared.AppTheme { id: appTheme }
+    ShellBarTheme { id: barTheme }
+    Shared.Typography { id: tileTypography }
     readonly property Shared.AppTheme app: appTheme
     readonly property bool light: app.isLight
     readonly property color accent: app.accent
@@ -175,6 +182,9 @@ PopupCard {
     readonly property int footerHeight: 54
     readonly property int cellWidth: 176
     readonly property int previewHeight: 78
+    // Icon size of the tiles' previews; the drag ghost shrinks from it to the
+    // bar's own icon size.
+    readonly property int tileIconSize: 30
     readonly property int pageMargin: 26
     readonly property var easeOut: Easing.OutCubic
 
@@ -217,7 +227,7 @@ PopupCard {
 
     // The panel is Settings' window chrome, so the popup's own card surface
     // stays out of the way.
-    backgroundColor: "transparent"
+    backgroundColor: root.translucent ? barTheme.background : "transparent"
     borderColor: "transparent"
 
     Shared.AppWindowFrame {
@@ -229,6 +239,7 @@ PopupCard {
         topLeftRadius: root.topLeftRadius
         topRightRadius: root.topRightRadius
         shadowEnabled: false
+        baseTransparent: root.translucent
 
         // ── Sidebar: the Settings sidebar card ───────────────────────────────
         Shared.AppSidebarFrame {
@@ -556,7 +567,7 @@ PopupCard {
                                                     icon: tile.modelData.icon
                                                     glyph: tile.modelData.glyph
                                                     variant: tile.modelData.optionId
-                                                    iconSize: 30
+                                                    iconSize: root.tileIconSize
                                                     textRole: "title"
                                                     tint: root.previewInk
                                                     clockService: root.clockService
@@ -685,7 +696,7 @@ PopupCard {
                 objectName: "editMenuBarHint"
                 anchors.left: parent.left
                 anchors.leftMargin: 20
-                anchors.right: resetButton.left
+                anchors.right: styleSwitch.left
                 anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
@@ -702,6 +713,58 @@ PopupCard {
                     PauseAnimation { duration: 700 }
                 }
                 transformOrigin: Item.Left
+            }
+
+            // Panel style: the shell's translucent material or the dark
+            // Settings window.
+            Rectangle {
+                id: styleSwitch
+                objectName: "editMenuBarStyle"
+                anchors.right: resetButton.left
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: styleRow.width + 6
+                height: 30
+                radius: height / 2
+                color: root.app.cardBg
+                border.width: 1
+                border.color: root.app.cardBorder
+
+                Row {
+                    id: styleRow
+                    anchors.centerIn: parent
+                    Repeater {
+                        model: [{ "id": "translucent", "label": "Glass" },
+                                { "id": "dark", "label": "Dark" }]
+                        delegate: Rectangle {
+                            id: segment
+                            required property var modelData
+                            readonly property bool selected: root.galleryStyle === modelData.id
+                            objectName: "editMenuBarStyle_" + modelData.id
+                            width: 64
+                            height: styleSwitch.height - 6
+                            radius: height / 2
+                            color: selected ? root.accent
+                                 : segmentMouse.containsMouse ? root.app.controlHoverFill : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            GalleryText {
+                                anchors.centerIn: parent
+                                typographyRole: "caption"
+                                font.weight: Font.DemiBold
+                                text: segment.modelData.label
+                                color: segment.selected ? root.app.accentForeground : root.textPrimary
+                            }
+                            MouseArea {
+                                id: segmentMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: if (root.store) root.store.galleryStyle = segment.modelData.id
+                            }
+                        }
+                    }
+                }
             }
 
             Shared.AppButton {
@@ -756,10 +819,26 @@ PopupCard {
         // 0 = card, 1 = bar item; follows the drop probe.
         property real morph: root.dropOverBar || landing ? 1 : 0
         Behavior on morph { SpringAnimation { spring: 5; damping: 0.5; epsilon: 0.004 } }
-        // Over the bar it shrinks to the bar's own size.
-        readonly property real barScale: 0.62
-        width: homeWidth * (1 - (1 - barScale) * morph)
-        height: homeHeight * (1 - (1 - barScale) * morph)
+        // Over the bar it shrinks to exactly what the bar draws: the same icon
+        // size as the items already there (the workspace dots, their own dot
+        // size), text at the bar's label size, and the slot's padding.
+        readonly property bool workspaces: itemKey === "builtin:workspaces"
+        readonly property real barScale: workspaces
+            ? barTheme.workspaceDotSize / (root.tileIconSize * 0.34)
+            : barTheme.barIconSize / root.tileIconSize
+        readonly property real previewScale: 1 + (barScale - 1) * morph
+        function mix(tileValue, barValue) { return tileValue + (barValue - tileValue) * morph }
+        width: ghostPreview.implicitWidth * previewScale
+        height: ghostPreview.implicitHeight * previewScale
+        // Horizontal padding the bar gives the item inside its slot (icon-only
+        // items fill a fixed 28 px slot).
+        readonly property real slotInset: {
+            if (workspaces)
+                return 6
+            if (itemKey === "builtin:clock")
+                return optionId === "time" ? 9.5 : 13.5
+            return ghostPreview.sample === "" ? Math.max(0, (28 - width) / 2) : 8
+        }
         // The grab point stays under the pointer while the shape changes.
         property real pointerX: 0
         property real pointerY: 0
@@ -768,7 +847,7 @@ PopupCard {
         // Over the bar it settles into the slot right after the insertion
         // marker, gliding from slot to slot, instead of covering the marker.
         readonly property real slotTarget: root.store
-            ? toHost(root.store.dropIndicatorX, 0).x + 5 : followX
+            ? toHost(root.store.dropIndicatorX, 0).x + slotInset : followX
         property real slotX: slotTarget
         Behavior on slotX {
             enabled: ghost.morph > 0.05
@@ -855,15 +934,25 @@ PopupCard {
         MenuBarItemPreview {
             id: ghostPreview
             anchors.centerIn: parent
-            scale: 1 - (1 - ghost.barScale) * ghost.morph
+            scale: ghost.previewScale
             itemKey: ghost.itemKey
             icon: ghost.info.icon || ""
             glyph: ghost.info.glyph || ""
             variant: ghost.optionId
-            iconSize: 30
+            iconSize: root.tileIconSize
             textRole: "title"
             tint: root.previewInk
             clockService: root.clockService
+            rowSpacing: ghost.mix(Math.round(root.tileIconSize * 0.36),
+                                  barTheme.spacingMicro / ghost.barScale)
+            textPixelSize: ghost.mix(tileTypography.role("title").pixelSize,
+                                     barTheme.typography.role("label").pixelSize / ghost.barScale)
+            textTypography: ghost.morph > 0.5 ? barTheme.typography : null
+            dotHeight: ghost.mix(root.tileIconSize * 0.34, barTheme.workspaceDotSize / ghost.barScale)
+            activeDotWidth: ghost.mix(root.tileIconSize * 1.1,
+                                      barTheme.workspaceActiveWidth / ghost.barScale)
+            dotGap: ghost.mix(Math.round(root.tileIconSize * 0.22),
+                              barTheme.spacingSmall / ghost.barScale)
             layer.enabled: true
             layer.effect: MultiEffect {
                 shadowEnabled: true

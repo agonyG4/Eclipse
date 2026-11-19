@@ -1,13 +1,17 @@
-import QtQuick
+import Astrea.Shared as Shared
 
-Image {
+// The bar's icon, drawn by the same presenter as the Dock: the texture is
+// requested at the physical size (logical size x device pixel ratio) and
+// mipmapped, so bar icons stay as sharp as the Dock's.
+Shared.AstreaIcon {
     id: icon
 
-    property int iconSize: 16
     width: iconSize
     height: iconSize
-    sourceSize: Qt.size(Math.max(1, width), Math.max(1, height))
-    fillMode: Image.PreserveAspectFit
-    smooth: true
-    mipmap: false
+    iconSize: 16
+    // Bar glyphs and tray art keep their own colours: never the Dock's
+    // monochrome/clear/tinted presentation, never a rounded mask or a tile.
+    appearanceOverride: "default"
+    iconRadius: 0
+    showFallbackText: false
 }

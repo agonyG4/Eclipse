@@ -28,7 +28,6 @@ Item {
         anchors.fill: parent
         source: root.resolvedUrl
         asynchronous: false
-        cache: true
         visible: root.hasIcon
         layer.enabled: root.hasIcon
         layer.effect: Legacy.ColorOverlay {

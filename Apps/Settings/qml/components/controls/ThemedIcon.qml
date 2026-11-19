@@ -4,8 +4,9 @@ import Astrea.Shared as Shared
 import ".." as Components
 
 // Shared DPI-aware monochrome SVG icon for Eclipse Settings, drawn by the same
-// AstreaIcon presenter as the shell: the texture is requested at twice the
-// shown size (physical pixels) and mipmapped.
+// AstreaIcon presenter as the shell. These are vectors, so the texture is
+// rasterized at exactly the shown physical size: oversampling and downscaling
+// would only soften the edges.
 // Application icons belong to AstreaAppIcon; they are not monochrome symbols.
 Item {
     id: root
@@ -35,7 +36,7 @@ Item {
         anchors.fill: parent
         source: root.imageSource.toString()
         iconSize: Math.max(1, Math.ceil(Math.max(root.width, root.height)))
-        maximumPresentationScale: 2
+        maximumPresentationScale: 1
         // A plain tinted symbol: no Dock appearance, mask or initials.
         appearanceOverride: "default"
         iconRadius: 0

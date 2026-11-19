@@ -27,6 +27,8 @@ Item {
         readonly property color resolvedTint: root.foreground
         anchors.fill: parent
         source: root.resolvedUrl
+        // Vector art: rasterized at the shown size, oversampling would soften it.
+        maximumPresentationScale: 1
         asynchronous: false
         visible: root.hasIcon
         layer.enabled: root.hasIcon

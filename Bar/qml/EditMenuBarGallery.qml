@@ -53,8 +53,8 @@ PopupCard {
     readonly property bool dragActive: ghost.active
     readonly property string dragKey: ghost.itemKey
 
-    readonly property int tileWidth: 84
-    readonly property int tileHeight: 104
+    readonly property int tileWidth: 96
+    readonly property int tileHeight: 130
     readonly property int plateSize: 60
     readonly property real headerHeight: titleText.implicitHeight + 4 + hint.implicitHeight
     readonly property real contentHeight: Math.max(tileFlow.height, root.tileHeight)
@@ -201,7 +201,7 @@ PopupCard {
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight
-            text: "Drag items into the menu bar to add them, or pull one down to remove it."
+            text: "Drag items into the menu bar to add them. Some items can show more than an icon."
             color: theme.shellTextSecondary
             font: theme.typography.font("caption")
             lineHeight: theme.typography.role("caption").lineHeight
@@ -468,6 +468,56 @@ PopupCard {
                             color: theme.shellTextDim
                             font: theme.typography.font("caption")
                             renderType: Text.NativeRendering
+                        }
+
+                        // Display variants ("sizes"): a segmented picker like the
+                        // macOS widget gallery's size chooser.
+                        Row {
+                            id: variantPicker
+                            objectName: "editMenuBarVariants"
+                            readonly property var options: tile.modelData.variants
+                                ? tile.modelData.variants : []
+                            visible: options.length > 1
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 4
+                            spacing: 2
+
+                            Repeater {
+                                model: variantPicker.options
+                                delegate: Rectangle {
+                                    id: segment
+                                    required property var modelData
+                                    objectName: "editMenuBarVariant_" + modelData.id
+                                    readonly property bool current: tile.modelData.variant === modelData.id
+                                    width: Math.floor((root.tileWidth - 8) / Math.max(1, variantPicker.options.length)) - 2
+                                    height: 20
+                                    radius: 6
+                                    color: current ? root.accent
+                                        : segMouse.containsMouse ? root.plateHoverColor : root.plateColor
+                                    Behavior on color { ColorAnimation { duration: theme.animationFast } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        width: parent.width - 4
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                        text: segment.modelData.label
+                                        color: segment.current ? "white" : theme.shellTextActive
+                                        font: theme.typography.font("caption")
+                                        renderType: Text.NativeRendering
+                                    }
+                                    MouseArea {
+                                        id: segMouse
+                                        objectName: "editMenuBarVariantMouse"
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (root.store)
+                                            root.store.setVariant(tile.itemKey, segment.modelData.id)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

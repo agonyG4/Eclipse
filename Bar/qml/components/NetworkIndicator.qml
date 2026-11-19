@@ -6,9 +6,13 @@ TopbarIndicator {
     ShellBarTheme { id: theme }
 
     property var networkService: null
+    // "icon" or "name" (icon and connection name).
+    property string variant: "icon"
+    readonly property bool showName: variant === "name"
     objectName: "networkIndicator"
-    fixedWidth: 28
+    fixedWidth: showName ? 0 : 28
     height: 34
+    spacing: 4
 
     readonly property bool netConnected: Boolean(root.networkService
         && root.networkService.available !== false
@@ -37,5 +41,19 @@ TopbarIndicator {
             : root.netType === 1 ? "wifi" : "wired"
         foreground: !root.netConnected ? theme.shellIconWarning
             : theme.isLight ? theme.shellTextActive : "#ffffff"
+    }
+
+    Text {
+        objectName: "networkName"
+        visible: root.showName
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        width: Math.min(implicitWidth, 120)
+        elide: Text.ElideRight
+        text: !root.netConnected ? "Not Connected"
+            : (root.networkService && root.networkService.connectionName !== ""
+               ? root.networkService.connectionName : "Connected")
+        color: theme.shellTextActive
+        font: theme.typography.font("label")
+        renderType: Text.NativeRendering
     }
 }

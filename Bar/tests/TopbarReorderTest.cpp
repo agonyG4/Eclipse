@@ -21,6 +21,7 @@ private slots:
     void availableItemsListOnlyPresentBuiltinsWithState();
     void showItemAtUnhidesAndReordersInOneWrite();
     void dropTargetFindsTheInsertionSlotInTheBarBand();
+    void variantsPersistValidateAndResetWithTheLayout();
 };
 
 void TopbarReorderTest::newItemsUseDefaultSlotsWithoutWritingConfiguration()
@@ -326,3 +327,54 @@ void TopbarReorderTest::dropTargetFindsTheInsertionSlotInTheBarBand()
 QTEST_GUILESS_MAIN(TopbarReorderTest)
 
 #include "TopbarReorderTest.moc"
+
+void TopbarReorderTest::variantsPersistValidateAndResetWithTheLayout()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = QDir(directory.path()).filePath(QStringLiteral("order.json"));
+    const QString clock = QStringLiteral("builtin:clock");
+    const QString volume = QStringLiteral("builtin:volume");
+    {
+        BarStatusOrderStore store(path);
+        QCOMPARE(store.variantOf(clock), QStringLiteral("full"));
+        QCOMPARE(store.variantOf(volume), QStringLiteral("icon"));
+        QCOMPARE(store.variantOf(QStringLiteral("builtin:bluetooth")), QString());
+
+        QSignalSpy changed(&store, &BarStatusOrderStore::variantsChanged);
+        QVERIFY(!store.setVariant(clock, QStringLiteral("bogus")));
+        QVERIFY(!store.setVariant(QStringLiteral("builtin:bluetooth"), QStringLiteral("icon")));
+        QVERIFY(!store.setVariant(QStringLiteral("tray:chat:/x"), QStringLiteral("icon")));
+        QCOMPARE(changed.count(), 0);
+
+        QVERIFY(store.setVariant(clock, QStringLiteral("time")));
+        QVERIFY(store.setVariant(volume, QStringLiteral("value")));
+        QCOMPARE(changed.count(), 2);
+        QVERIFY(store.setVariant(volume, QStringLiteral("value")));
+        QCOMPARE(changed.count(), 2);
+    }
+    {
+        BarStatusOrderStore store(path);
+        QCOMPARE(store.variantOf(clock), QStringLiteral("time"));
+        QCOMPARE(store.variantOf(volume), QStringLiteral("value"));
+        store.retainItem(clock, QStringLiteral("Clock"), QString(), QString());
+        bool found = false;
+        for (const QVariant &entry : store.availableItems()) {
+            const QVariantMap item = entry.toMap();
+            if (item.value(QStringLiteral("key")).toString() == clock) {
+                found = true;
+                QCOMPARE(item.value(QStringLiteral("variant")).toString(), QStringLiteral("time"));
+                QCOMPARE(item.value(QStringLiteral("variants")).toList().size(), 2);
+            }
+        }
+        QVERIFY(found);
+
+        // Choosing the default again drops the entry, and Reset clears the rest.
+        QVERIFY(store.setVariant(clock, QStringLiteral("full")));
+        QVERIFY(!store.variants().contains(clock));
+        QVERIFY(store.resetToDefault());
+        QVERIFY(store.variants().isEmpty());
+    }
+    BarStatusOrderStore reloaded(path);
+    QCOMPARE(reloaded.variantOf(volume), QStringLiteral("icon"));
+}

@@ -140,6 +140,15 @@ Item {
                                     describedValue(item, "editGlyph"))
     }
 
+    // The chosen display variant of an item (re-evaluated when the choice
+    // changes, as `variants` is read here).
+    function variantFor(key) {
+        if (!orderStore)
+            return ""
+        const chosen = orderStore.variants
+        return chosen && chosen[key] !== undefined ? chosen[key] : orderStore.variantOf(key)
+    }
+
     function isRemovable(key) {
         return !!key && key.startsWith("builtin:") && key !== "builtin:clock"
     }

@@ -27,6 +27,66 @@ BarStatusOrderStore::BarStatusOrderStore(QString configFilePath, QObject *parent
             &BarStatusOrderStore::availableItemsChanged);
     connect(this, &BarStatusOrderStore::hiddenItemsChanged, this,
             &BarStatusOrderStore::availableItemsChanged);
+    connect(this, &BarStatusOrderStore::variantsChanged, this,
+            &BarStatusOrderStore::availableItemsChanged);
+}
+
+QVariantList BarStatusOrderStore::variantOptions(const QString &key)
+{
+    const auto option = [](const char *id, const char *label) {
+        return QVariant(QVariantMap{{QStringLiteral("id"), QString::fromLatin1(id)},
+                                    {QStringLiteral("label"), QString::fromLatin1(label)}});
+    };
+    if (key == QStringLiteral("builtin:clock"))
+        return {option("full", "Full"), option("time", "Time")};
+    if (key == QStringLiteral("builtin:volume"))
+        return {option("icon", "Icon"), option("value", "Level")};
+    if (key == QStringLiteral("builtin:network"))
+        return {option("icon", "Icon"), option("name", "Name")};
+    return {};
+}
+
+QVariantMap BarStatusOrderStore::variants() const
+{
+    QVariantMap result;
+    for (auto it = m_variants.constBegin(); it != m_variants.constEnd(); ++it)
+        result.insert(it.key(), it.value());
+    return result;
+}
+
+QString BarStatusOrderStore::variantOf(const QString &key) const
+{
+    const auto chosen = m_variants.constFind(key);
+    if (chosen != m_variants.constEnd())
+        return *chosen;
+    const QVariantList options = variantOptions(key);
+    return options.isEmpty() ? QString()
+                             : options.first().toMap().value(QStringLiteral("id")).toString();
+}
+
+bool BarStatusOrderStore::setVariant(const QString &key, const QString &variant)
+{
+    const QVariantList options = variantOptions(key);
+    bool known = false;
+    for (const QVariant &option : options)
+        known = known || option.toMap().value(QStringLiteral("id")).toString() == variant;
+    if (!known)
+        return false;
+    if (variantOf(key) == variant)
+        return true;
+    const QHash<QString, QString> previous = m_variants;
+    if (variant == options.first().toMap().value(QStringLiteral("id")).toString())
+        m_variants.remove(key);
+    else
+        m_variants.insert(key, variant);
+    if (!persist(m_order, m_hidden)) {
+        m_variants = previous;
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    setLastError({});
+    emit variantsChanged();
+    return true;
 }
 
 QStringList BarStatusOrderStore::defaultOrder()
@@ -83,6 +143,19 @@ void BarStatusOrderStore::load()
                 continue;
             hiddenSeen.insert(key);
             m_hidden.append(key);
+        }
+    }
+
+    const QJsonValue variantsValue = document.object().value(QStringLiteral("variants"));
+    if (variantsValue.isObject()) {
+        const QJsonObject variantsObject = variantsValue.toObject();
+        for (auto it = variantsObject.constBegin(); it != variantsObject.constEnd(); ++it) {
+            for (const QVariant &option : variantOptions(it.key())) {
+                if (option.toMap().value(QStringLiteral("id")).toString() == it.value().toString()) {
+                    m_variants.insert(it.key(), it.value().toString());
+                    break;
+                }
+            }
         }
     }
 }
@@ -144,7 +217,9 @@ QVariantList BarStatusOrderStore::availableItems() const
                                   {QStringLiteral("category"), categoryOf(key)},
                                   {QStringLiteral("hidden"), isHiddenItem},
                                   {QStringLiteral("inBar"), !isHiddenItem},
-                                  {QStringLiteral("removable"), isRemovable(key)}});
+                                  {QStringLiteral("removable"), isRemovable(key)},
+                                  {QStringLiteral("variant"), variantOf(key)},
+                                  {QStringLiteral("variants"), variantOptions(key)}});
     }
     return result;
 }
@@ -327,12 +402,17 @@ bool BarStatusOrderStore::resetToDefault()
             order.append(key);
     }
     order.append(builtins);
-    if (order == m_order && m_hidden.isEmpty())
+    if (order == m_order && m_hidden.isEmpty() && m_variants.isEmpty())
         return true;
+    const QHash<QString, QString> previousVariants = m_variants;
+    m_variants.clear();
     if (!persist(order, {})) {
+        m_variants = previousVariants;
         emit persistenceFailed(m_lastError);
         return false;
     }
+    if (!previousVariants.isEmpty())
+        emit variantsChanged();
     const bool orderDiffers = order != m_order;
     const bool hiddenDiffers = !m_hidden.isEmpty();
     m_order = order;
@@ -450,8 +530,12 @@ bool BarStatusOrderStore::persist(const QStringList &order, const QStringList &h
     QJsonArray hiddenItems;
     for (const QString &key : hidden)
         hiddenItems.append(key);
+    QJsonObject variantsObject;
+    for (auto it = m_variants.constBegin(); it != m_variants.constEnd(); ++it)
+        variantsObject.insert(it.key(), it.value());
     const QJsonObject root{{QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
-                           {QStringLiteral("hidden"), hiddenItems}};
+                           {QStringLiteral("hidden"), hiddenItems},
+                           {QStringLiteral("variants"), variantsObject}};
     QSaveFile file(m_configFilePath);
     if (!file.open(QIODevice::WriteOnly)) {
         setLastError(file.errorString());

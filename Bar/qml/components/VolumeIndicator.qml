@@ -6,10 +6,14 @@ TopbarIndicator {
     ShellBarTheme { id: theme }
 
     property var audioService: null
+    // "icon" or "value" (icon and level).
+    property string variant: "icon"
+    readonly property bool showValue: variant === "value"
     mouseAreaObjectName: "volumeWheelArea"
     objectName: "volumeIndicator"
-    fixedWidth: 28
+    fixedWidth: showValue ? 0 : 28
     height: 34
+    spacing: 4
 
     readonly property bool defaultStateAvailable: Boolean(root.audioService
         && root.audioService.defaultStateAvailable)
@@ -55,5 +59,17 @@ TopbarIndicator {
         mutedForeground: root.defaultStateAvailable
             ? (theme.isLight ? theme.shellTextActive : "#ffffff")
             : theme.shellIconMuted
+    }
+
+    Text {
+        objectName: "volumeValue"
+        visible: root.showValue
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        text: !root.defaultStateAvailable || !root.audioService ? "–"
+            : root.audioService.muted ? "Muted"
+            : Math.round(Math.max(0, root.audioService.volume)) + "%"
+        color: theme.shellTextActive
+        font: theme.typography.font("label")
+        renderType: Text.NativeRendering
     }
 }

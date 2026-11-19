@@ -7,6 +7,9 @@ Item {
 
     property var clockService: null
     property var statusLayout: null
+    // "full" (date and time) or "time".
+    property string variant: "full"
+    readonly property bool showDate: variant !== "time"
     // How the clock is named in the menu bar gallery.
     property string editTitle: "Clock"
     property string editGlyph: "󰥔"
@@ -38,7 +41,8 @@ Item {
             spacing: 0
 
             Item {
-                width: date.implicitWidth + 8
+                visible: root.showDate
+                width: root.showDate ? date.implicitWidth + 8 : 0
                 height: clockButton.height
 
                 Text {
@@ -64,6 +68,7 @@ Item {
 
             Rectangle {
                 objectName: "clockSeparator"
+                visible: root.showDate
                 width: 1
                 height: 16
                 color: theme.shellSeparator

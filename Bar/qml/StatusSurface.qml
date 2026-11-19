@@ -113,6 +113,7 @@ Window {
                 anchorOffset: window.statusLeft
                 statusLayout: statusItemLayout
                 orderKey: "builtin:network"
+                variant: statusItemLayout.variantFor("builtin:network")
                 editTitle: "Network"
                 editGlyph: "󰖩"
                 reorderable: true
@@ -137,6 +138,7 @@ Window {
                 anchorOffset: window.statusLeft
                 statusLayout: statusItemLayout
                 orderKey: "builtin:volume"
+                variant: statusItemLayout.variantFor("builtin:volume")
                 editTitle: "Volume"
                 editGlyph: "󰕾"
                 reorderable: true
@@ -144,6 +146,7 @@ Window {
             Clock {
                 id: clock
                 clockService: window.clockService
+                variant: statusItemLayout.variantFor("builtin:clock")
                 statusLayout: statusItemLayout
             }
         }

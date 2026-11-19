@@ -9,6 +9,9 @@ class BarStatusOrderStore final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList order READ order NOTIFY orderChanged)
     Q_PROPERTY(QStringList hidden READ hidden NOTIFY hiddenChanged)
+    // Chosen display variant per item key ({key: variantId}); items without an
+    // entry use their default (see variantOptions).
+    Q_PROPERTY(QVariantMap variants READ variants NOTIFY variantsChanged)
     // Hidden items that are currently present in a bar, described for the
     // "customize menu bar" gallery: {key, title, icon, glyph}.
     Q_PROPERTY(QVariantList hiddenItems READ hiddenItems NOTIFY hiddenItemsChanged)
@@ -26,6 +29,7 @@ public:
 
     QStringList order() const { return m_order; }
     QStringList hidden() const { return m_hidden; }
+    QVariantMap variants() const;
     QVariantList hiddenItems() const;
     QVariantList availableItems() const;
     bool dropActive() const { return m_dropActive; }
@@ -37,6 +41,10 @@ public:
     Q_INVOKABLE bool commitVisibleOrder(const QStringList &visibleOrder);
     Q_INVOKABLE bool setHidden(const QString &key, bool hidden);
     Q_INVOKABLE bool resetToDefault();
+    // The variant in use for `key` (its default when none was chosen).
+    Q_INVOKABLE QString variantOf(const QString &key) const;
+    // Picks a variant; unknown ids and items without variants are refused.
+    Q_INVOKABLE bool setVariant(const QString &key, const QString &variant);
     Q_INVOKABLE bool isHidden(const QString &key) const { return m_hidden.contains(key); }
     // Bars retain/release the items they host (reference counted across
     // outputs) so the gallery can name hidden items and skip absent ones.
@@ -62,6 +70,9 @@ public:
     Q_INVOKABLE QString trayKey(const QString &id, const QString &addressKey) const;
 
     static QStringList defaultOrder();
+    // [{id, label}] the item can be shown as; empty when it has only one look.
+    // The first entry is the default.
+    static QVariantList variantOptions(const QString &key);
     // The clock stays in the bar, like on macOS.
     static bool isRemovable(const QString &key);
     // "system" for builtin indicators, "apps" for tray items.
@@ -70,6 +81,7 @@ public:
 signals:
     void orderChanged();
     void hiddenChanged();
+    void variantsChanged();
     void hiddenItemsChanged();
     void availableItemsChanged();
     void dropProbeChanged();
@@ -84,6 +96,7 @@ private:
     QString m_configFilePath;
     QStringList m_order;
     QStringList m_hidden;
+    QHash<QString, QString> m_variants;
     struct ItemInfo {
         QString title;
         QString icon;

@@ -1,5 +1,11 @@
 # Astrea Shared Targets
 
+The root [CMakeLists.txt](CMakeLists.txt) loads build definitions next to the
+code they own, such as [system services](system/Targets.cmake),
+[StatusNotifier](statusnotifier/Targets.cmake), [Wayland](platform/wayland/),
+and [Typhon](platform/typhon/). The cross-component Qt/QML foundation lives in
+[cmake/Core.cmake](cmake/Core.cmake).
+
 The shared foundation is split by runtime ownership:
 
 - `astrea-shared-core` contains compositor-independent icons, desktop-entry

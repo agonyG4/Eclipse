@@ -119,6 +119,7 @@ Window {
 
             WorkspaceIndicator {
                 workspaceModel: window.workspaceModel
+                workspaceController: window.barController ? window.barController.workspaceController : null
                 statusLayout: statusItemLayout
             }
             NetworkIndicator {

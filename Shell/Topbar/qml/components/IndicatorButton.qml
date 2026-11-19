@@ -41,6 +41,9 @@ Item {
     readonly property bool dragging: mouseArea.dragging
 
     default property alias contentData: contentRow.data
+    // Raise the content above the item's own click area when it takes clicks
+    // itself (the workspace dots).
+    property alias contentZ: contentRow.z
 
     signal clicked(real anchorX)
     signal buttonClicked(int button, real anchorX)

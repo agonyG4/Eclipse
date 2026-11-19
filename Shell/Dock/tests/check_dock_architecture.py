@@ -9,7 +9,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[3]
 DOCK_CMAKE = (ROOT / "Shell/Dock/CMakeLists.txt").read_text(encoding="utf-8")
 SHELL_CMAKE = (ROOT / "Shell/CMakeLists.txt").read_text(encoding="utf-8")
-SHARED_CMAKE = (ROOT / "shared/CMakeLists.txt").read_text(encoding="utf-8")
+SHARED_CMAKE = "\n".join(
+    path.read_text(encoding="utf-8")
+    for pattern in ("CMakeLists.txt", "*.cmake")
+    for path in (ROOT / "shared").rglob(pattern)
+)
 
 RUNTIME_SOURCES = (
     "core/runtime/DockRuntimeBackend.cpp",
@@ -327,7 +331,7 @@ def main() -> int:
         "TyphonAppMatcherTest.cpp",
     ):
         if name in SHARED_CMAKE:
-            errors.append(f"shared/CMakeLists.txt must not own Dock-specific {name}")
+            errors.append(f"shared build configuration must not own Dock-specific {name}")
 
     sibling_include = re.compile(
         r"^\s*#\s*include\s*[<\"](?:\.\./)*(?:Shell|Topbar|Spotlight|AltTab|Paper)/",

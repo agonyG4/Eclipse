@@ -166,7 +166,8 @@ file(READ "${SETTINGS_SOURCE_DIR}/tests/integration/SettingsBluetoothQmlTest.cpp
     settings_bluetooth_qml_test_source)
 file(READ "${SETTINGS_SOURCE_DIR}/tests/integration/SettingsAudioQmlTest.cpp"
     settings_audio_qml_test_source)
-file(READ "${SETTINGS_SOURCE_DIR}/../../shared/CMakeLists.txt" shared_cmake)
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/system/Targets.cmake" shared_system_cmake)
+string(REGEX REPLACE "[ \t\r\n]+" " " shared_system_cmake "${shared_system_cmake}")
 file(READ "${SETTINGS_SOURCE_DIR}/../../shared/system/SystemServiceState.hpp"
     shared_system_service_state_header)
 file(READ "${SETTINGS_SOURCE_DIR}/backend/Cargo.toml" settings_backend_manifest)
@@ -300,7 +301,7 @@ foreach(system_qml_module_token IN ITEMS
     "VERSION 1.0"
     "SOURCES system/SystemServiceState.hpp"
 )
-    string(FIND "${shared_cmake}" "${system_qml_module_token}" system_qml_module_position)
+    string(FIND "${shared_system_cmake}" "${system_qml_module_token}" system_qml_module_position)
     if(system_qml_module_position EQUAL -1)
         message(FATAL_ERROR "The shared Astrea.System QML module is missing '${system_qml_module_token}'")
     endif()
@@ -1109,16 +1110,16 @@ if(NOT settings_cmake_source MATCHES "find_package\\(Qt6 6\\.([89]|[1-9][0-9])[ 
 endif()
 
 file(READ "${SETTINGS_SOURCE_DIR}/../../shared/CMakeLists.txt" shared_cmake_source)
-string(FIND "${shared_cmake_source}"
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/platform/wayland/Effects.cmake"
+    shared_effects_config_source)
+string(FIND "${shared_effects_config_source}"
     "add_library(astrea-shared-wayland-effects STATIC" shared_effects_target_position)
 if(shared_effects_target_position EQUAL -1)
     message(FATAL_ERROR "Shared Wayland-effects target declaration is missing")
 endif()
-string(SUBSTRING "${shared_cmake_source}" 0 "${shared_effects_target_position}"
-    shared_effects_config_source)
 string(REGEX MATCH
     "find_package\\([ \\t\\r\\n]*Qt6[ \\t\\r\\n]+([0-9]+\\.[0-9]+)[ \\t\\r\\n]+REQUIRED"
-    shared_qt_floor_match "${shared_effects_config_source}")
+    shared_qt_floor_match "${shared_cmake_source}")
 if(NOT shared_qt_floor_match)
     message(FATAL_ERROR "Shared Wayland effects must declare a versioned Qt requirement")
 endif()

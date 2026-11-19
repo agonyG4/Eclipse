@@ -102,6 +102,8 @@ Window {
             anchorOffset: barGeometry ? barGeometry.launcherLeftMargin : 8
             fixedWidth: 28
             height: 28
+            // A Row only places children horizontally: centre the logo in it.
+            y: parent ? (parent.height - height) / 2 : 0
             backgroundMargin: 0
             backgroundRadius: theme.shellRadiusMedium
 
@@ -140,6 +142,7 @@ Window {
             WorkspaceIndicator {
                 id: workspaceIndicator
                 workspaceModel: window.workspaceModel
+                workspaceController: window.barController ? window.barController.workspaceController : null
                 statusLayout: leftItems
             }
             NetworkIndicator {

@@ -20,9 +20,9 @@ add_library(astrea-shared-core STATIC
     icons/IconThemeCatalog.cpp
     icons/IconThemeService.cpp
     icons/FileIconProvider.cpp
-    include/AstreaSDK/IconThemeCatalog.hpp
-    include/AstreaSDK/IconThemeService.hpp
-    include/AstreaSDK/FileIconProvider.hpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../SDK/include/AstreaSDK/IconThemeCatalog.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../SDK/include/AstreaSDK/IconThemeService.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../SDK/include/AstreaSDK/FileIconProvider.hpp"
     settings/RegionalPreferences.cpp
     settings/RegionalPreferences.hpp
     apps/DesktopEntryParser.cpp
@@ -52,7 +52,7 @@ add_library(astrea-shared-core STATIC
 
 target_include_directories(astrea-shared-core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    "${CMAKE_CURRENT_SOURCE_DIR}/../SDK/include"
 )
 set_target_properties(astrea-shared-core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_definitions(astrea-shared-core PRIVATE ASTREA_SDK_CORE_BUILD)
@@ -167,62 +167,7 @@ qt_add_qml_module(astrea-shared-core
         qml/AppWindowFrame.qml
 )
 
-# Keep the generated static QML plugin reachable through the single public SDK
-# target. External applications need not know about this implementation detail.
-add_library(astrea-sdk-core SHARED
-    sdk/Core.cpp
-    sdk/QmlPlugin.cpp
-    include/AstreaSDK/Core.hpp
-)
-add_library(AstreaSDK::Core ALIAS astrea-sdk-core)
-set_target_properties(astrea-sdk-core PROPERTIES EXPORT_NAME Core)
-set_target_properties(astrea-sdk-core PROPERTIES OUTPUT_NAME AstreaSDKCore)
-target_include_directories(astrea-sdk-core PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-)
-target_compile_definitions(astrea-sdk-core PRIVATE ASTREA_SDK_CORE_BUILD)
-target_link_libraries(astrea-sdk-core
-    PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick
-    PRIVATE
-    astrea-shared-core
-    astrea-shared-coreplugin
-)
 set_target_properties(astrea-shared-coreplugin PROPERTIES POSITION_INDEPENDENT_CODE ON)
-
-include(CMakePackageConfigHelpers)
-configure_package_config_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AstreaSDKConfig.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/AstreaSDKConfig.cmake"
-    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/AstreaSDK"
-)
-write_basic_package_version_file(
-    "${CMAKE_CURRENT_BINARY_DIR}/AstreaSDKConfigVersion.cmake"
-    VERSION "${PROJECT_VERSION}"
-    COMPATIBILITY ExactVersion
-)
-
-install(TARGETS astrea-sdk-core
-    EXPORT AstreaSDKTargets
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT AstreaSDK
-    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT AstreaSDK
-    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
-)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/AstreaSDK"
-    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" COMPONENT AstreaSDK
-)
-install(FILES
-    "${CMAKE_CURRENT_BINARY_DIR}/AstreaSDKConfig.cmake"
-    "${CMAKE_CURRENT_BINARY_DIR}/AstreaSDKConfigVersion.cmake"
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/AstreaSDK"
-    COMPONENT AstreaSDK
-)
-install(EXPORT AstreaSDKTargets
-    FILE AstreaSDKTargets.cmake
-    NAMESPACE AstreaSDK::
-    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/AstreaSDK"
-    COMPONENT AstreaSDK
-)
 
 qt_add_shaders(astrea-shared-core astrea_shared_core_shaders
     PREFIX "/shaders"

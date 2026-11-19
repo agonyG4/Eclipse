@@ -1,7 +1,7 @@
 # Eclipse documentation
 
 - [Architecture](architecture/COMPONENT_STRUCTURE.md) describes component
-  ownership and dependency boundaries. The [shared SDK architecture](../shared/docs/SDK_ARCHITECTURE_V1.md)
+  ownership and dependency boundaries. The [Astrea SDK architecture](../SDK/docs/SDK_ARCHITECTURE_V1.md)
   covers the SDK contract.
 - [Development and CI](development/CI.md) covers build presets, output paths,
   local gates, and hosted checks.

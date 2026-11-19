@@ -13,6 +13,7 @@ foundations:
 - `Apps/Settings/` provides the system settings UI and its Rust and Qt service
   integrations.
 - `Downloads/` owns browser download integration and progress reporting.
+- [SDK](SDK/) contains the installable Astrea SDK, public headers, and a consumer example.
 - `shared/` provides cross-component application, platform, system, theme, and
   Typhon SDK foundations.
 

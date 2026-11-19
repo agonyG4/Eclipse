@@ -32,21 +32,6 @@ if(ASTREA_BUILD_SDK_ONLY)
 
         astrea_shared_add_theme_tokens_test()
         astrea_shared_add_theme_components_test()
-
-        add_test(NAME astrea-sdk-install-consumer-test
-            COMMAND ${CMAKE_COMMAND}
-                "-DASTREA_SDK_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/examples/sdk-consumer"
-                "-DASTREA_SDK_BUILD_DIR=${CMAKE_BINARY_DIR}"
-                "-DASTREA_SDK_INSTALL_PREFIX=${CMAKE_BINARY_DIR}/sdk-install-prefix"
-                "-DASTREA_SDK_RELOCATED_PREFIX=${CMAKE_BINARY_DIR}/sdk-relocated-prefix"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/RunSDKConsumerTest.cmake")
-
-        add_test(NAME astrea-sdk-only-configure-test
-            COMMAND ${CMAKE_COMMAND}
-                "-DASTREA_SDK_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
-                "-DASTREA_SDK_PARENT_BINARY_DIR=${CMAKE_BINARY_DIR}"
-                "-DASTREA_SDK_PROBE_DIR=${CMAKE_BINARY_DIR}/sdk-only-configure-probe"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/RunSDKOnlyConfigureTest.cmake")
     endif()
     return()
 endif()
@@ -780,15 +765,6 @@ if(BUILD_TESTING AND ASTREA_SHARED_BUILD_TESTS AND ASTREA_BUILD_TESTS)
     add_test(NAME astrea-app-icon-qml-test COMMAND astrea-app-icon-qml-test)
     set_tests_properties(astrea-app-icon-qml-test PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}"
-    )
-
-    add_test(NAME astrea-sdk-install-consumer-test
-        COMMAND ${CMAKE_COMMAND}
-            "-DASTREA_SDK_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/examples/sdk-consumer"
-            "-DASTREA_SDK_BUILD_DIR=${CMAKE_BINARY_DIR}"
-            "-DASTREA_SDK_INSTALL_PREFIX=${CMAKE_BINARY_DIR}/sdk-install-prefix"
-            "-DASTREA_SDK_RELOCATED_PREFIX=${CMAKE_BINARY_DIR}/sdk-relocated-prefix"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/RunSDKConsumerTest.cmake"
     )
 
     add_executable(system-services-test

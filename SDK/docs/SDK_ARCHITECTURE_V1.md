@@ -97,7 +97,7 @@ target_link_libraries(my-app PRIVATE
 Create the application's `QGuiApplication` and `QQmlEngine`, call
 `AstreaSDK::Core::initializeQmlEngine(engine, &error)`, and then load QML that
 imports `Astrea.Shared`. Add Qt QML runtime modules to the deployed application
-according to the application's Qt deployment process. `shared/examples/sdk-consumer`
+according to the application's Qt deployment process. `SDK/examples/sdk-consumer`
 is the package-install integration consumer and does not refer to Eclipse
 source-tree paths.
 

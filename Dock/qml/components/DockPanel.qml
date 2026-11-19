@@ -1,9 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Effects
 import Astrea.Effects
 import Astrea.Shared as Shared
+import "DockPanelLayout.js" as DockLayout
 
 Item {
     id: root
@@ -72,9 +72,6 @@ Item {
     function genieDuration(base) {
         return genieAnimated ? Math.round(base / DockController.genieMinimizeSpeed) : 0
     }
-    readonly property int slotOpenBaseMs: 220
-    readonly property int slotCloseBaseMs: 200
-    readonly property real slotRestoreHoldShare: 0.45
     // The tile stays hidden while the Genie is in flight and appears at once,
     // at full size, shortly before the Genie lands on exactly the same rect
     // with the same image and rounded corners (Typhon draws it opaque through
@@ -102,55 +99,22 @@ Item {
 
     // Slot growth of every minimized tile, 0 (collapsed) to 1 (open), and the
     // order the slots occupy. A window that leaves keeps a collapsing slot.
-    property var slotGrowth: ({})
-    property var slotOrder: []
-    property var collapsingIds: []
-    property var arrivalStarts: ({})
-    property bool arrivalsArmed: false
+    readonly property alias slotGrowth: slotLayout.slotGrowth
+    readonly property alias slotOrder: slotLayout.slotOrder
+    readonly property alias minimizedSlots: slotLayout
+    property alias arrivalsArmed: slotLayout.arrivalsArmed
     property bool appsPopulated: false
     property real trashProgress: trashActive ? 1 : 0
     Behavior on trashProgress {
         NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
     }
 
-    // Lays the trailing group (tiles in slotOrder, then the Trash) out for the
-    // given growths. Each cell sits behind the spacing it owns, which grows
-    // with it, so a half-open slot costs half a slot. Returns the cell starts,
-    // the group's extent and how many slots it holds in total.
-    function layoutTrailing(order, growth, trash) {
-        const cell = root.cellExtent
-        const spacing = DockController.itemSpacing
-        var starts = ({})
-        var before = 0
-        var cursor = 0
-        for (var index = 0; index < order.length; ++index) {
-            const id = order[index]
-            const open = growth[id] === undefined ? 1 : growth[id]
-            const start = cursor + spacing * open * Math.min(1, before)
-            starts[id] = start
-            cursor = start + open * cell
-            before += open
-        }
-        const trashStart = cursor + spacing * trash * Math.min(1, before)
-        starts["trash"] = trashStart
-        cursor = trashStart + trash * cell
-        before += trash
-        return { starts: starts, extent: cursor, slots: before }
-    }
-
-    function finalTrailing(tileCount) {
-        var order = []
-        for (var index = 0; index < tileCount; ++index)
-            order.push(String(index))
-        const layout = root.layoutTrailing(order, ({}), root.trashActive ? 1 : 0)
-        layout.gap = root.groupGap * Math.min(1, layout.slots)
-        return layout
-    }
-
-    readonly property var trailingNow: layoutTrailing(slotOrder, slotGrowth, trashProgress)
+    readonly property var trailingNow: DockLayout.layoutTrailing(
+        slotOrder, slotGrowth, trashProgress, cellExtent, DockController.itemSpacing)
     readonly property real trailingGapNow: groupGap * Math.min(1, trailingNow.slots)
     readonly property real trailingPrimaryNow: trailingGapNow + trailingNow.extent
-    readonly property var trailingFinal: finalTrailing(minimizedCount)
+    readonly property var trailingFinal: DockLayout.finalTrailing(
+        minimizedCount, trashActive ? 1 : 0, cellExtent, DockController.itemSpacing, groupGap)
     readonly property int trailingPrimaryExtent: Math.ceil(trailingFinal.gap + trailingFinal.extent)
 
     function translated(key, fallback) {
@@ -216,8 +180,8 @@ Item {
     // axis. For Bottom this is the historical centered X coordinate.
     property real pointerX: 0
     property bool pointerInside: false
-    property bool previewHovered: false
-    property string previewTaskKey: ""
+    property alias previewHovered: hoverPresentation.previewHovered
+    property alias previewTaskKey: hoverPresentation.previewTaskKey
     property string pointerTargetTaskKey: ""
     readonly property string pointerTargetDesktopFileName:
         pointerTargetTaskKey.startsWith("desktop:")
@@ -250,29 +214,15 @@ Item {
     property point minimizedDragPanelPosition: Qt.point(0, 0)
     property point minimizedDragScenePosition: Qt.point(0, 0)
     property point minimizedDragPointerOriginScene: Qt.point(0, 0)
-    // Pulling a minimized tile away from the Dock tears it out: the window
-    // grows from the tile to its real size under the pointer, and dropping it
-    // restores the window right there, macOS style.
-    property bool minimizedTearOut: false
-    property point minimizedGhostGrip: Qt.point(0.5, 0.5)
-    property rect minimizedGhostTileRect: Qt.rect(0, 0, 1, 1)
-    property size minimizedGhostWindowSize: Qt.size(1, 1)
-    // Keeps a dropped window's tile hidden until the runtime removes it.
-    property string minimizedRestoringWindowId: ""
-    // Keeps a tile hidden while its ghost slides back into the slot.
-    property string minimizedReturningWindowId: ""
-    readonly property real tearOutThreshold: 30
-    readonly property real tearOutGrowDistance: 200
-    readonly property real tearOutWindowRadius: 10
+    readonly property alias minimizedTearOut: tearOut.active
+    readonly property alias minimizedRestoringWindowId: tearOut.restoringWindowId
+    readonly property alias minimizedReturningWindowId: tearOut.returningWindowId
     // Both values are relative to the panel center on the primary axis. This
     // keeps the drag coordinate invariant while the visual chrome changes.
     property real dragOriginCenterRelativeX: 0
     property real dragCenterRelativeX: 0
     property var magnificationScales: []
-    property var extraWidths: []
-    property var prefixExtraWidths: []
     property real magnificationExtraPrimary: 0
-    property var inputInteractionRects: []
 
     signal reorderRequested(string desktopFileName, int targetPinIndex)
     signal pinRequested(string desktopFileName, int targetPinIndex)
@@ -288,32 +238,33 @@ Item {
     width: surfaceWidth
     height: surfaceHeight
 
-    onPointerInsideChanged: root.scheduleTooltip()
-    onPointerTargetTaskKeyChanged: root.scheduleTooltip()
-    onDraggedDesktopFileNameChanged: root.scheduleTooltip()
-    onMinimizedDragWindowIdChanged: root.scheduleTooltip()
+    onPointerInsideChanged: hoverPresentation.schedule()
+    onPointerTargetTaskKeyChanged: hoverPresentation.schedule()
+    onDraggedDesktopFileNameChanged: hoverPresentation.schedule()
+    onMinimizedDragWindowIdChanged: hoverPresentation.schedule()
 
-    DockTooltipTimer {
-        id: tooltipDelay
-        eligible: root.isTooltipEligible()
-        taskKey: root.pointerTargetTaskKey
+    DockHoverPresentation {
+        id: hoverPresentation
+        controller: DockController
         tooltipSurface: root.dockTooltipSurface
-        onPresentationRequested: root.presentTooltipForCurrentTarget()
-    }
-
-    Timer {
-        id: previewDismissDelay
-        objectName: "dockPreviewDismissDelay"
-        interval: 180
-        repeat: false
-        onTriggered: {
-            if (root.pointerInside || root.previewHovered)
-                return
-            if (root.dockWindowPreviewSurface)
-                root.dockWindowPreviewSurface.hidePreview()
-            root.previewTaskKey = ""
-            DockController.setPointerInside(false)
-        }
+        previewSurface: root.dockWindowPreviewSurface
+        previewService: root.dockWindowPreviewService
+        isTooltipEligible: root.isTooltipEligible
+        pointerInside: root.pointerInside
+        targetKey: root.pointerTargetTaskKey
+        minimizedPreviewEntries: root.minimizedPreviewEntries
+        apps: appRepeater
+        minimizedWindows: minimizedRepeater
+        trash: trashDelegate
+        trashLabel: root.trashLabel
+        trashActive: root.trashActive
+        panel: root
+        geometryAvailable: !!root.dockSurfaceGeometry
+        outputRegionFor: root.tooltipOutputRegion
+        outputWidth: root.outputWidth
+        outputHeight: root.outputHeight
+        outputOriginX: root.outputOriginX
+        outputOriginY: root.outputOriginY
     }
 
     function animationDuration(base) {
@@ -362,53 +313,12 @@ Item {
         ? (height - dockChrome.height) / 2
         : height - dockChrome.height - surfaceCrossInset
 
-    // macOS casts a soft shadow around the Dock, only outside the plate
-    // (measured on a Sequoia capture: ~17 % black at the edge, ~4 % 0.4 tile
-    // out, gone by ~1 tile). The glass stays untouched: the shadow is masked
-    // away inside the chrome's rounded rect.
     readonly property real shadowReach: Math.round(appRow.slotExtent * 0.8)
-    Item {
-        id: dockShadow
-        objectName: "dockShadow"
-        x: dockChrome.x - root.shadowReach
-        y: dockChrome.y - root.shadowReach
-        width: dockChrome.width + 2 * root.shadowReach
-        height: dockChrome.height + 2 * root.shadowReach
-        visible: dockChrome.visible
-        layer.enabled: visible
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskInverted: true
-            maskSource: dockShadowMask
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1.0
-        }
 
-        RectangularShadow {
-            x: root.shadowReach
-            y: root.shadowReach
-            width: dockChrome.width
-            height: dockChrome.height
-            radius: dockChrome.radius
-            blur: root.shadowReach * 0.8
-            color: Qt.rgba(0, 0, 0, root.lightMaterial ? 0.3 : 0.38)
-        }
-    }
-    Item {
-        id: dockShadowMask
-        width: dockShadow.width
-        height: dockShadow.height
-        visible: false
-        layer.enabled: dockShadow.visible
-        Rectangle {
-            x: root.shadowReach
-            y: root.shadowReach
-            width: dockChrome.width
-            height: dockChrome.height
-            radius: dockChrome.radius
-            antialiasing: true
-            color: "black"
-        }
+    DockChromeShadow {
+        chrome: dockChrome
+        reach: root.shadowReach
+        lightMaterial: root.lightMaterial
     }
 
     Rectangle {
@@ -505,14 +415,14 @@ Item {
                 onItemAdded: {
                     root.updateHoverEffect()
                     root.scheduleMinimizeAnchorPublication()
-                    root.reconcileWindowPreviewCache()
+                    hoverPresentation.reconcileCache()
                 }
                 onItemRemoved: function(index, item) {
                     if (item && item.taskKey)
                         DockController.clearMinimizeAnchor(item.taskKey)
                     root.updateHoverEffect()
                     root.scheduleMinimizeAnchorPublication()
-                    root.reconcileWindowPreviewCache()
+                    hoverPresentation.reconcileCache()
                 }
 
                 delegate: DockAppDelegate {
@@ -629,316 +539,9 @@ Item {
                 onItemAdded: root.updateHoverEffect()
                 onItemRemoved: root.updateHoverEffect()
 
-                delegate: Item {
-                    id: minimizedWindowDelegate
-                    required property var modelData
-                    required property int index
-                    objectName: "minimized-window-" + modelData.windowId
-                    readonly property string hoverKey: "minimized:" + modelData.windowId
-                    readonly property Item tile: minimizedWindowCard
-                    readonly property Item windowTile: minimizedWindowTile
-                    property bool tornOut: false
-                    readonly property bool hiddenForWindowGhost: tornOut
-                        || root.minimizedRestoringWindowId === modelData.windowId
-                        || root.minimizedReturningWindowId === modelData.windowId
-                    // The slot opens first and the tile is only revealed once the Genie
-                    // has landed in it (see root.genieLandingMs).
-                    property real reveal: 1
-                    property real slotOpen: 1
-                    // Spring pop on reveal; multiplies into the tile, never replaces magnification.
-                    property real popScale: 1
-                    property real badgePopScale: 1
-                    property real ghostOpacity: hiddenForWindowGhost ? 0 : 1
-                    Behavior on ghostOpacity {
-                        NumberAnimation { duration: root.animationDuration(120); easing.type: Easing.OutCubic }
-                    }
-                    opacity: ghostOpacity * reveal
-                    onSlotOpenChanged: root.setSlotGrowth(modelData.windowId, slotOpen)
-                    readonly property real growth: root.slotGrowth[modelData.windowId] === undefined
-                        ? 1 : root.slotGrowth[modelData.windowId]
-                    readonly property real slotStart: root.trailingNow.starts[modelData.windowId] || 0
-                    NumberAnimation {
-                        id: slotAnimation
-                        target: minimizedWindowDelegate
-                        property: "slotOpen"
-                        to: 1
-                        easing.type: Easing.OutCubic
-                    }
-                    SequentialAnimation {
-                        id: revealAnimation
-                        PauseAnimation { id: revealPause }
-                        NumberAnimation {
-                            id: revealFade
-                            target: minimizedWindowDelegate
-                            property: "reveal"
-                            to: 1
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-                    SequentialAnimation {
-                        id: tilePopAnimation
-                        PauseAnimation { id: tilePopPause }
-                        NumberAnimation {
-                            id: tilePopRise
-                            target: minimizedWindowDelegate
-                            property: "popScale"
-                            to: root.tilePopOvershootScale
-                            easing.type: Easing.OutCubic
-                        }
-                        NumberAnimation {
-                            id: tilePopSettle
-                            target: minimizedWindowDelegate
-                            property: "popScale"
-                            to: 1
-                            easing.type: Easing.InOutQuad
-                        }
-                    }
-                    SequentialAnimation {
-                        id: badgePopAnimation
-                        PauseAnimation { id: badgePopPause }
-                        NumberAnimation {
-                            id: badgePopRise
-                            target: minimizedWindowDelegate
-                            property: "badgePopScale"
-                            to: root.tileBadgePopOvershootScale
-                            easing.type: Easing.OutCubic
-                        }
-                        NumberAnimation {
-                            id: badgePopSettle
-                            target: minimizedWindowDelegate
-                            property: "badgePopScale"
-                            to: 1
-                            easing.type: Easing.InOutQuad
-                        }
-                    }
-                    // Called once per delegate; a rebuilt delegate resumes where
-                    // the arrival time says the slot and the reveal should be.
-                    function beginArrival() {
-                        const windowId = modelData.windowId
-                        const arrivedAt = root.noteArrival(windowId)
-                        if (arrivedAt === 0) {
-                            slotOpen = 1
-                            reveal = 1
-                            root.setSlotGrowth(windowId, 1)
-                            return
-                        }
-                        const elapsed = Math.max(0, Date.now() - arrivedAt)
-                        const openMs = root.animationDuration(root.slotOpenBaseMs)
-                        const fadeMs = root.animationDuration(root.tileRevealBaseMs)
-                        const leadMs = root.genieDuration(root.tileHandoffLeadBaseMs)
-                        // Fully visible at landing - lead; the ramp ends there.
-                        const revealAtMs = Math.max(0, root.genieLandingMs - leadMs - fadeMs)
-                        const riseMs = root.animationDuration(root.tilePopRiseBaseMs)
-                        const settleMs = root.animationDuration(root.tilePopSettleBaseMs)
-                        const badgeDelayMs = root.animationDuration(root.tileBadgePopDelayBaseMs)
-                        slotOpen = root.slotGrowth[windowId] === undefined ? 0 : root.slotGrowth[windowId]
-                        if (elapsed >= openMs) {
-                            slotOpen = 1
-                        } else {
-                            slotAnimation.duration = openMs - elapsed
-                            slotAnimation.start()
-                        }
-                        if (elapsed >= revealAtMs + fadeMs) {
-                            reveal = 1
-                        } else {
-                            const intoFade = Math.max(0, elapsed - revealAtMs)
-                            reveal = fadeMs > 0 ? intoFade / fadeMs : 0
-                            revealPause.duration = Math.max(0, revealAtMs - elapsed)
-                            revealFade.duration = Math.max(1, fadeMs - intoFade)
-                            revealAnimation.start()
-                        }
-                        const landingMs = root.genieLandingMs
-                        if (riseMs + settleMs > 0 && elapsed < landingMs + riseMs + settleMs) {
-                            popScale = root.tilePopStartScale
-                            tilePopPause.duration = Math.max(0, landingMs - elapsed)
-                            tilePopRise.duration = Math.max(1, riseMs)
-                            tilePopSettle.duration = Math.max(1, settleMs)
-                            tilePopAnimation.start()
-                            badgePopScale = root.tileBadgePopStartScale
-                            badgePopPause.duration = Math.max(0, landingMs + badgeDelayMs - elapsed)
-                            badgePopRise.duration = Math.max(1, riseMs)
-                            badgePopSettle.duration = Math.max(1, settleMs)
-                            badgePopAnimation.start()
-                        }
-                    }
-                    property real magnificationScale: 1.0
-                    property real visualOffsetX: 0
-                    property real visualOffsetY: 0
-                    property bool dragging: false
-                    property real dragScale: 1.0
-                    readonly property real visualScale: magnificationScale * dragScale
-                    // A growing slot is narrower than its tile, which stays centred.
-                    width: root.vertical ? DockController.delegateWidth
-                                         : growth * DockController.delegateWidth
-                    height: root.vertical ? growth * DockController.delegateHeight
-                                          : DockController.delegateHeight
-                    x: root.vertical ? 0 : slotStart
-                    y: root.vertical ? slotStart : 0
-                    z: dragging ? 100 : magnificationScale
-
-                    transform: Translate {
-                        x: minimizedWindowDelegate.visualOffsetX
-                        y: minimizedWindowDelegate.visualOffsetY
-                    }
-                    // A dragged tile follows the pointer rather than animating to it.
-                    Behavior on visualOffsetX {
-                        enabled: !minimizedWindowDelegate.dragging
-                        NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
-                    }
-                    Behavior on visualOffsetY {
-                        enabled: !minimizedWindowDelegate.dragging
-                        NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
-                    }
-                    Behavior on magnificationScale {
-                        NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
-                    }
-                    Behavior on dragScale {
-                        NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
-                    }
-                    onMagnificationScaleChanged: root.scheduleInputRegionUpdate()
-                    onDragScaleChanged: root.scheduleInputRegionUpdate()
-                    onVisualOffsetXChanged: root.scheduleInputRegionUpdate()
-                    onVisualOffsetYChanged: root.scheduleInputRegionUpdate()
-
-                    // Same geometry as an app icon; it is also the published
-                    // minimize anchor, so the lamp lands exactly in the tile.
-                    Item {
-                        id: minimizedWindowCard
-                        objectName: "minimized-window-card-" + minimizedWindowDelegate.modelData.windowId
-                        anchors.centerIn: parent
-                        width: DockController.iconSize
-                        height: DockController.iconSize
-                        scale: minimizedWindowDelegate.visualScale
-                        transformOrigin: !root.vertical ? Item.Bottom
-                                         : DockController.position === "left" ? Item.Left : Item.Right
-
-                        DockMinimizedWindowTile {
-                            id: minimizedWindowTile
-                            objectName: "minimized-window-tile-" + minimizedWindowDelegate.modelData.windowId
-                            anchors.fill: parent
-                            source: root.dockWindowPreviewService
-                                ? root.dockWindowPreviewService.imageUrl(
-                                      minimizedWindowDelegate.modelData.windowId) : ""
-                            sourceSize: root.dockWindowPreviewService
-                                ? root.dockWindowPreviewService.imageSize(
-                                      minimizedWindowDelegate.modelData.windowId) : Qt.size(0, 0)
-                            iconName: minimizedWindowDelegate.modelData.iconName
-                            iconPath: minimizedWindowDelegate.modelData.iconPath
-                            appName: minimizedWindowDelegate.modelData.displayName
-                            maximumPresentationScale: Math.max(1, DockController.magnificationScale)
-                            presentationScale: minimizedWindowDelegate.magnificationScale
-                            pressed: minimizedWindowTap.pressed
-                            badgePopScale: minimizedWindowDelegate.badgePopScale
-                            transform: Scale {
-                                xScale: minimizedWindowDelegate.popScale
-                                yScale: minimizedWindowDelegate.popScale
-                                origin.x: root.vertical
-                                    ? (DockController.position === "left" ? 0 : minimizedWindowTile.width)
-                                    : minimizedWindowTile.width / 2
-                                origin.y: minimizedWindowTile.height / 2
-                            }
-                            // Full size from the start: the Genie lands on this exact
-                            // rect, so a shrunken placeholder would read as a jump.
-                            opacity: imageReady ? 1 : 0.9
-                            Behavior on opacity {
-                                NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
-                            }
-                            Behavior on scale {
-                                NumberAnimation { duration: root.animationDuration(260); easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-                            }
-
-                            Connections {
-                                target: root.dockWindowPreviewService
-                                function onImageChanged(windowId) {
-                                    if (windowId !== minimizedWindowDelegate.modelData.windowId)
-                                        return
-                                    minimizedWindowTile.sourceSize =
-                                        root.dockWindowPreviewService.imageSize(windowId)
-                                    minimizedWindowTile.source =
-                                        root.dockWindowPreviewService.imageUrl(windowId)
-                                }
-                                function onGenerationChanged() {
-                                    minimizedWindowTile.sourceSize =
-                                        root.dockWindowPreviewService.imageSize(
-                                            minimizedWindowDelegate.modelData.windowId)
-                                    minimizedWindowTile.source =
-                                        root.dockWindowPreviewService.imageUrl(
-                                            minimizedWindowDelegate.modelData.windowId)
-                                    root.dockWindowPreviewService.requestWindowPreview(
-                                        minimizedWindowDelegate.modelData.windowId, false)
-                                }
-                            }
-                        }
-
-                        TapHandler {
-                            id: minimizedWindowTap
-                            acceptedButtons: Qt.LeftButton
-                            gesturePolicy: TapHandler.DragThreshold
-                            onTapped: DockController.activateWindow(
-                                minimizedWindowDelegate.modelData.taskKey,
-                                minimizedWindowDelegate.modelData.windowId)
-                        }
-
-                        // Window menu for this exact tile; geometry matches the app
-                        // icon menu, anchored to the Dock slot.
-                        TapHandler {
-                            id: minimizedWindowContextTap
-                            acceptedButtons: Qt.RightButton
-                            gesturePolicy: TapHandler.ReleaseWithinBounds
-                            onTapped: function(eventPoint) {
-                                if (!root.contextMenuController || !root.dockSurfaceGeometry
-                                        || !root.isMinimizedPointerTargetAt(
-                                            eventPoint, minimizedWindowDelegate.hoverKey))
-                                    return
-                                const topLeft = minimizedWindowDelegate.mapToItem(root, 0, 0)
-                                const outputRect = root.dockSurfaceGeometry.outputLocalDelegateRect(
-                                    root.outputWidth, root.outputHeight,
-                                    Math.round(root.width), Math.round(root.height),
-                                    DockController.position, DockController.layerShellEdgeMargin,
-                                    Qt.rect(topLeft.x, topLeft.y,
-                                            minimizedWindowDelegate.width,
-                                            minimizedWindowDelegate.height))
-                                root.contextMenuController.presentDockWindow(
-                                    minimizedWindowDelegate.modelData.taskKey,
-                                    minimizedWindowDelegate.modelData.windowId,
-                                    outputRect.x, outputRect.y,
-                                    outputRect.width, outputRect.height, root.outputKey)
-                            }
-                        }
-
-                        DragHandler {
-                            // Only one drag at a time: never while an app icon is reordering.
-                            enabled: root.draggedDesktopFileName.length === 0
-                            target: null
-                            acceptedButtons: Qt.LeftButton
-                            dragThreshold: 8
-                            onGrabChanged: function(transition) {
-                                const windowId = minimizedWindowDelegate.modelData.windowId
-                                if (transition === PointerDevice.GrabExclusive) {
-                                    root.beginMinimizedReorder(windowId,
-                                        centroid.scenePosition.x, centroid.scenePosition.y)
-                                } else if (transition === PointerDevice.UngrabExclusive) {
-                                    root.finishMinimizedReorder(windowId)
-                                } else if (transition === PointerDevice.CancelGrabExclusive) {
-                                    root.cancelMinimizedReorder(windowId)
-                                }
-                            }
-                            onTranslationChanged: {
-                                if (active) {
-                                    root.updateMinimizedReorder(
-                                        minimizedWindowDelegate.modelData.windowId,
-                                        centroid.scenePosition.x, centroid.scenePosition.y)
-                                }
-                            }
-                        }
-                    }
-
-                    Component.onCompleted: {
-                        beginArrival()
-                        if (root.dockWindowPreviewService)
-                            root.dockWindowPreviewService.requestWindowPreview(
-                                modelData.windowId, false)
-                    }
+                delegate: DockMinimizedWindowDelegate {
+                    dockPanel: root
+                    controller: DockController
                 }
             }
 
@@ -1024,6 +627,21 @@ Item {
         visible: DockController.physicalEdgeReveal && !DockController.revealed
     }
 
+    DockInputRegion {
+        id: pointerRegion
+        panel: root
+        bridge: root.inputRegionBridge
+        position: DockController.position
+        revealed: DockController.revealed
+        physicalEdgeReveal: DockController.physicalEdgeReveal
+        chromeRect: Qt.rect(root.chromeRestX, root.chromeRestY, dockChrome.width, dockChrome.height)
+        edgeTarget: edgeRevealTarget
+        apps: appRepeater
+        minimizedWindows: minimizedRepeater
+        trash: trashDelegate
+        trashActive: root.trashActive
+    }
+
     Connections {
         target: DockController.appModel
         function onRowsMoved(sourceParent, sourceStart, sourceEnd, destinationParent, destinationRow) {
@@ -1051,19 +669,18 @@ Item {
         target: DockController
         function onConfigChanged() {
             if (!DockController.windowPreviewsEnabled && root.dockWindowPreviewSurface) {
-                root.dockWindowPreviewSurface.hidePreview()
-                root.previewTaskKey = ""
+                hoverPresentation.hidePreview()
             }
             root.scheduleInputRegionUpdate()
-            Qt.callLater(root.reconcileWindowPreviewCache)
+            Qt.callLater(hoverPresentation.reconcileCache)
             Qt.callLater(root.updateHoverEffect)
             root.scheduleMinimizeAnchorPublication()
-            root.scheduleTooltip()
+            hoverPresentation.schedule()
         }
         function onModelChanged() {
             root.scheduleMinimizeAnchorPublication()
-            tooltipDelay.refresh()
-            Qt.callLater(root.reconcileWindowPreviewCache)
+            hoverPresentation.refresh()
+            Qt.callLater(hoverPresentation.reconcileCache)
         }
         function onExternalDragMoved(x, y) { root.updateExternalDrop(x, y) }
         function onExternalDragChanged() {
@@ -1075,142 +692,45 @@ Item {
                 root.setPointerInside(root.pointerInside)
             root.updateHoverEffect()
         }
-        function onVisibleChanged() { root.scheduleTooltip() }
+        function onVisibleChanged() { hoverPresentation.schedule() }
         function onRevealedChanged() {
             root.updateHoverEffect()
             root.scheduleInputRegionUpdate()
-            root.scheduleTooltip()
+            hoverPresentation.schedule()
         }
         function onSurfacePlacementChanged() {
             root.updateHoverEffect()
             root.scheduleInputRegionUpdate()
-            root.scheduleTooltip()
+            hoverPresentation.schedule()
         }
     }
 
     Connections {
         target: root.contextMenuController
-        function onPresentationChanged() { root.scheduleTooltip() }
+        function onPresentationChanged() { hoverPresentation.schedule() }
     }
 
     onOutputKeyChanged: root.scheduleMinimizeAnchorPublication()
     onOutputWidthChanged: {
         root.scheduleMinimizeAnchorPublication()
-        tooltipDelay.refresh()
+        hoverPresentation.refresh()
     }
     onOutputHeightChanged: {
         root.scheduleMinimizeAnchorPublication()
-        tooltipDelay.refresh()
+        hoverPresentation.refresh()
     }
     onOutputOriginXChanged: root.scheduleMinimizeAnchorPublication()
     onOutputOriginYChanged: root.scheduleMinimizeAnchorPublication()
 
     function scheduleMinimizeAnchorPublication() {
-        Qt.callLater(root.publishMinimizeAnchors)
+        Qt.callLater(minimizeAnchors.publishMinimizeAnchors)
     }
 
-    // The tile rect a window will occupy once its slot has fully opened, in
-    // global output coordinates. The Dock surface already has its final size
-    // when the window starts minimizing, so the Genie targets the final slot,
-    // not the half-open one on screen at that moment.
-    function thumbnailAnchorRectForSlot(slotIndex, thumbnailCount) {
-        const trailing = root.finalTrailing(thumbnailCount)
-        const trailingExtent = Math.ceil(trailing.gap + trailing.extent)
-        const primaryExtent = root.appPrimaryExtent + trailingExtent
-            + DockController.panelPadding * 2
-        const restingWidth = root.vertical ? root.restingCross : primaryExtent
-        const restingHeight = root.vertical ? primaryExtent : root.restingCross
-        const maximumMagnificationExtra = root.maximumMagnificationExtraPrimary
-        const surfaceWidth = root.vertical
-            ? Math.max(restingWidth + root.surfaceCrossInset,
-                       Math.ceil(restingWidth + root.surfaceHeadroom + root.surfaceCrossInset))
-            : Math.max(restingWidth, Math.ceil(restingWidth + maximumMagnificationExtra))
-        const surfaceHeight = root.vertical
-            ? Math.max(restingHeight, Math.ceil(restingHeight + maximumMagnificationExtra))
-            : Math.max(restingHeight + root.surfaceCrossInset,
-                       Math.ceil(restingHeight + root.surfaceHeadroom + root.surfaceCrossInset))
-
-        const chromeX = root.vertical
-            ? (DockController.position === "left" ? root.surfaceCrossInset
-                : surfaceWidth - restingWidth - root.surfaceCrossInset)
-            : (surfaceWidth - restingWidth) / 2
-        const chromeY = root.vertical
-            ? (surfaceHeight - restingHeight) / 2
-            : surfaceHeight - restingHeight - root.surfaceCrossInset
-        const appRowX = root.vertical
-            ? (restingWidth - DockController.delegateWidth) / 2
-            : (restingWidth - root.appPrimaryExtent - trailingExtent) / 2
-        const appRowY = root.vertical
-            ? (restingHeight - root.appPrimaryExtent - trailingExtent) / 2
-            : restingHeight - DockController.delegateHeight - DockController.chromeBottomMargin
-        const gridX = root.vertical
-            ? (restingWidth - DockController.delegateWidth) / 2
-            : appRowX + root.appPrimaryExtent + trailing.gap
-        const gridY = root.vertical
-            ? appRowY + root.appPrimaryExtent + trailing.gap : appRowY
-        const slotStart = trailing.starts[String(slotIndex)] || 0
-        const delegateX = root.vertical ? gridX : gridX + slotStart
-        const delegateY = root.vertical ? gridY + slotStart : gridY
-        const thumbnailWidth = DockController.iconSize
-        const thumbnailHeight = DockController.iconSize
-        const thumbnailRect = Qt.rect(
-            chromeX + delegateX + (DockController.delegateWidth - thumbnailWidth) / 2,
-            chromeY + delegateY + (DockController.delegateHeight - thumbnailHeight) / 2,
-            thumbnailWidth, thumbnailHeight)
-        const outputLocal = root.dockSurfaceGeometry.outputLocalDelegateRect(
-            root.outputWidth, root.outputHeight, surfaceWidth, surfaceHeight,
-            DockController.position, DockController.layerShellEdgeMargin, thumbnailRect)
-        return Qt.rect(outputLocal.x + root.outputOriginX,
-                       outputLocal.y + root.outputOriginY,
-                       outputLocal.width, outputLocal.height)
-    }
-
-    function publishMinimizeAnchors() {
-        if (!root.dockSurfaceGeometry || root.outputKey === "")
-            return
-        for (var index = 0; index < appRepeater.count; ++index) {
-            const item = appRepeater.itemAt(index)
-            if (!item)
-                continue
-            const iconRect = root.dockSurfaceGeometry.restingIconRectInGlobal(
-                root.outputWidth, root.outputHeight, root.surfaceWidth, root.surfaceHeight,
-                root.outputOriginX, root.outputOriginY, DockController.position,
-                DockController.layerShellEdgeMargin, root.surfaceCrossInset, DockController.iconSize,
-                DockController.delegateWidth, DockController.delegateHeight,
-                DockController.itemSpacing, DockController.panelPadding, index, appRepeater.count)
-            // The icon rect assumes the app row alone is centred; the pinned
-            // divider gap and the trailing group move it along the primary axis.
-            const separatorGap = root.unpinnedSeparatorIndex >= 0
-                ? root.groupGap - DockController.itemSpacing : 0
-            const gapBefore = root.unpinnedSeparatorIndex >= 0
-                && index >= root.unpinnedSeparatorIndex ? separatorGap : 0
-            const shift = gapBefore - (separatorGap + root.trailingPrimaryExtent) / 2
-            const rect = Qt.rect(iconRect.x + (root.vertical ? 0 : shift),
-                iconRect.y + (root.vertical ? shift : 0),
-                iconRect.width, iconRect.height)
-            DockController.setMinimizeAnchor(item.taskKey, rect)
-
-            // Minimizing into the application icon: no tile, the icon is the target.
-            if (!root.tilesEnabled)
-                continue
-            const windows = DockController.windowPreviewEntries(item.taskKey)
-            for (var windowIndex = 0; windowIndex < windows.length; ++windowIndex) {
-                const windowEntry = windows[windowIndex]
-                var slotIndex = root.minimizedCount
-                for (var minimizedIndex = 0; minimizedIndex < root.minimizedCount;
-                     ++minimizedIndex) {
-                    if (root.minimizedEntries[minimizedIndex].windowId === windowEntry.windowId) {
-                        slotIndex = minimizedIndex
-                        break
-                    }
-                }
-                const thumbnailCount = windowEntry.minimized
-                    ? root.minimizedCount : root.minimizedCount + 1
-                DockController.setWindowMinimizeAnchor(
-                    item.taskKey, windowEntry.windowId,
-                    root.thumbnailAnchorRectForSlot(slotIndex, thumbnailCount))
-            }
-        }
+    DockMinimizeAnchors {
+        id: minimizeAnchors
+        panel: root
+        controller: DockController
+        apps: appRepeater
     }
 
     HoverHandler {
@@ -1232,11 +752,11 @@ Item {
         if (!inside)
             pointerX = 0
         if (inside) {
-            previewDismissDelay.stop()
+            hoverPresentation.cancelDismissal()
         } else if (previewHovered) {
-            previewDismissDelay.stop()
+            hoverPresentation.cancelDismissal()
         } else if (dockWindowPreviewSurface && dockWindowPreviewSurface.previewVisible) {
-            previewDismissDelay.start()
+            hoverPresentation.scheduleDismissal()
         }
         updateHoverEffect()
     }
@@ -1246,10 +766,10 @@ Item {
         DockController.setPointerInside(pointerInside || previewHovered
             || (dockWindowPreviewSurface && dockWindowPreviewSurface.previewVisible))
         if (hovered) {
-            previewDismissDelay.stop()
+            hoverPresentation.cancelDismissal()
         } else if (!pointerInside && dockWindowPreviewSurface
                    && dockWindowPreviewSurface.previewVisible) {
-            previewDismissDelay.start()
+            hoverPresentation.scheduleDismissal()
         }
     }
 
@@ -1268,7 +788,7 @@ Item {
         if (!isFinite(x) || !isFinite(y))
             return
         pointerX = (vertical ? y : x) - primaryExtent() / 2
-        const interactive = isInteractivePoint(Qt.point(x, y))
+        const interactive = pointerRegion.contains(Qt.point(x, y))
         pointerInside = interactive
         DockController.setPointerInside(interactive)
         updateHoverEffect()
@@ -1281,261 +801,30 @@ Item {
         updatePointerAtPoint(panelPoint.x, panelPoint.y)
     }
 
-    function isInteractivePoint(point) {
-        if (!point || !isFinite(point.x) || !isFinite(point.y))
-            return false
-
-        if (!DockController.revealed && DockController.physicalEdgeReveal) {
-            return point.x >= edgeRevealTarget.x && point.x < edgeRevealTarget.x + edgeRevealTarget.width
-                && point.y >= edgeRevealTarget.y && point.y < edgeRevealTarget.y + edgeRevealTarget.height
-        }
-
-        if (!DockController.revealed)
-            return false
-
-        // While auto-hide floats the Dock off the edge, the gap down to the
-        // edge belongs to it: the pointer that revealed it is still there.
-        if (DockController.physicalEdgeReveal) {
-            const bridge = revealBridgeRect()
-            if (point.x >= bridge.x && point.x < bridge.x + bridge.width
-                && point.y >= bridge.y && point.y < bridge.y + bridge.height)
-                return true
-        }
-
-        if (point.x >= root.chromeRestX && point.x < root.chromeRestX + dockChrome.width
-            && point.y >= root.chromeRestY && point.y < root.chromeRestY + dockChrome.height)
-            return true
-
-        for (var i = 0; i < appRepeater.count; ++i) {
-            const item = appRepeater.itemAt(i)
-            if (!item)
-                continue
-            // Repeater::itemAt is typed as QQuickItem; the delegate's
-            // interactionRegion is intentionally read dynamically here.
-            const region = item["interaction" + "Region"]
-            if (region && isFinite(region.x) && isFinite(region.y)
-                && isFinite(region.width) && isFinite(region.height)
-                && point.x >= region.x && point.x < region.x + region.width
-                && point.y >= region.y && point.y < region.y + region.height)
-                return true
-        }
-        return false
-    }
-
-    // The strip between the floating chrome and the physical screen edge,
-    // across the chrome's length, in panel coordinates.
-    function revealBridgeRect() {
-        if (DockController.position === "left")
-            return Qt.rect(0, root.chromeRestY, root.chromeRestX, dockChrome.height)
-        if (DockController.position === "right") {
-            const right = root.chromeRestX + dockChrome.width
-            return Qt.rect(right, root.chromeRestY, root.width - right, dockChrome.height)
-        }
-        const bottom = root.chromeRestY + dockChrome.height
-        return Qt.rect(root.chromeRestX, bottom, dockChrome.width, root.height - bottom)
-    }
-
     function scheduleInputRegionUpdate() {
         if (inputRegionBridge)
             Qt.callLater(root.updateInputRegion)
     }
 
-    function windowRect(panelRect) {
-        const topLeft = root.mapToItem(null, panelRect.x, panelRect.y)
-        const bottomRight = root.mapToItem(null, panelRect.x + panelRect.width,
-                                           panelRect.y + panelRect.height)
-        return Qt.rect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x,
-                       bottomRight.y - topLeft.y)
-    }
-
     function updateInputRegion() {
-        if (!inputRegionBridge)
-            return
-
-        inputInteractionRects.length = 0
-        if (!DockController.revealed && DockController.physicalEdgeReveal) {
-            inputRegionBridge.update(windowRect(Qt.rect(edgeRevealTarget.x, edgeRevealTarget.y,
-                                                        edgeRevealTarget.width, edgeRevealTarget.height)),
-                                     inputInteractionRects, appRepeater.count)
-            return
-        }
-        if (!DockController.revealed) {
-            inputRegionBridge.update(Qt.rect(), inputInteractionRects, appRepeater.count)
-            return
-        }
-        for (var i = 0; i < appRepeater.count; ++i) {
-            const item = appRepeater.itemAt(i)
-            if (!item)
-                continue
-            const region = item["interaction" + "Region"]
-            if (region && isFinite(region.x) && isFinite(region.y)
-                && isFinite(region.width) && isFinite(region.height))
-                inputInteractionRects.push(windowRect(region))
-        }
-        for (var m = 0; m < minimizedRepeater.count; ++m) {
-            const tileItem = minimizedRepeater.itemAt(m)
-            if (tileItem && tileItem.tile)
-                inputInteractionRects.push(windowRect(tileItem.tile.mapToItem(root, 0, 0,
-                    tileItem.tile.width, tileItem.tile.height)))
-        }
-        if (root.trashActive && trashDelegate.visible)
-            inputInteractionRects.push(windowRect(trashDelegate.tile.mapToItem(root, 0, 0,
-                trashDelegate.tile.width, trashDelegate.tile.height)))
-        if (DockController.physicalEdgeReveal)
-            inputInteractionRects.push(windowRect(revealBridgeRect()))
-        const chromeRect = windowRect(Qt.rect(root.chromeRestX, root.chromeRestY,
-                                              dockChrome.width, dockChrome.height))
-        inputRegionBridge.update(chromeRect, inputInteractionRects,
-                                 appRepeater.count + minimizedRepeater.count
-                                 + (root.trashActive ? 1 : 0)
-                                 + (DockController.physicalEdgeReveal ? 1 : 0))
-    }
-
-    function scheduleTooltip() {
-        tooltipDelay.cancel()
-        if (dockWindowPreviewSurface && dockWindowPreviewSurface.previewVisible) {
-            if (isTooltipEligible())
-                tooltipDelay.start()
-            else if (!previewHovered)
-                previewDismissDelay.start()
-            return
-        }
-        if (isTooltipEligible())
-            tooltipDelay.start()
+        pointerRegion.publish()
     }
 
     function refreshTooltipAnchor(taskKey) {
         if (taskKey !== pointerTargetTaskKey)
             return
-        tooltipDelay.refresh()
+        hoverPresentation.refresh()
     }
 
     function presentTooltipForCurrentTarget() {
-        if (!isTooltipEligible() || !dockTooltipSurface || !dockSurfaceGeometry) {
-            if (dockTooltipSurface)
-                dockTooltipSurface.hideTooltip()
-            if (dockWindowPreviewSurface && !previewHovered)
-                dockWindowPreviewSurface.hidePreview()
-            return
-        }
-
-        var targetItem = null
-        for (var i = 0; i < appRepeater.count; ++i) {
-            const item = appRepeater.itemAt(i)
-            if (item && item.taskKey === pointerTargetTaskKey) {
-                targetItem = item
-                break
-            }
-        }
-        if (!targetItem && pointerTargetTaskKey.startsWith("minimized:")) {
-            presentMinimizedWindowTooltip()
-            return
-        }
-        if (!targetItem && pointerTargetTaskKey === trashDelegate.hoverKey) {
-            presentTrashTooltip()
-            return
-        }
-        if (!targetItem) {
-            dockTooltipSurface.hideTooltip()
-            return
-        }
-
-        const region = targetItem.interactionRegion
-        if (!region || !isFinite(region.x) || !isFinite(region.y)
-            || !isFinite(region.width) || !isFinite(region.height)
-            || region.width <= 0 || region.height <= 0) {
-            dockTooltipSurface.hideTooltip()
-            return
-        }
-
-        const windowRegion = windowRect(region)
-        const outputRegion = dockSurfaceGeometry.outputLocalDelegateRect(
-            outputWidth, outputHeight, surfaceWidth, surfaceHeight,
-            DockController.position, DockController.layerShellEdgeMargin, windowRegion)
-        const windows = DockController.windowPreviewEntries(targetItem.taskKey)
-        if (DockController.windowPreviewsEnabled && windows.length >= 2 && dockWindowPreviewSurface) {
-            previewDismissDelay.stop()
-            previewTaskKey = targetItem.taskKey
-            dockTooltipSurface.hideTooltip()
-            dockWindowPreviewSurface.showPreview(targetItem.taskKey, windows, outputRegion,
-                                                  DockController.position,
-                                                  outputWidth, outputHeight,
-                                                  outputOriginX, outputOriginY)
-            return
-        }
-        if (dockWindowPreviewSurface)
-            dockWindowPreviewSurface.hidePreview()
-        previewTaskKey = ""
-        dockTooltipSurface.showTooltip(targetItem.displayName, outputRegion,
-                                       DockController.position)
+        hoverPresentation.present()
     }
 
-    function presentTrashTooltip() {
-        if (dockWindowPreviewSurface && !previewHovered)
-            dockWindowPreviewSurface.hidePreview()
-        previewTaskKey = ""
-        if (!trashActive || !trashDelegate.visible) {
-            dockTooltipSurface.hideTooltip()
-            return
-        }
-        const tileRect = trashDelegate.tile.mapToItem(root, 0, 0,
-            trashDelegate.tile.width, trashDelegate.tile.height)
-        const outputRegion = dockSurfaceGeometry.outputLocalDelegateRect(
+    function tooltipOutputRegion(panelRect) {
+        return dockSurfaceGeometry.outputLocalDelegateRect(
             outputWidth, outputHeight, surfaceWidth, surfaceHeight,
             DockController.position, DockController.layerShellEdgeMargin,
-            windowRect(tileRect))
-        dockTooltipSurface.showTooltip(trashLabel, outputRegion, DockController.position)
-    }
-
-    function presentMinimizedWindowTooltip() {
-        if (dockWindowPreviewSurface && !previewHovered)
-            dockWindowPreviewSurface.hidePreview()
-        previewTaskKey = ""
-        for (var index = 0; index < minimizedRepeater.count; ++index) {
-            const item = minimizedRepeater.itemAt(index)
-            if (!item || item.hoverKey !== pointerTargetTaskKey)
-                continue
-            const tileRect = item.tile.mapToItem(root, 0, 0, item.tile.width, item.tile.height)
-            const outputRegion = dockSurfaceGeometry.outputLocalDelegateRect(
-                outputWidth, outputHeight, surfaceWidth, surfaceHeight,
-                DockController.position, DockController.layerShellEdgeMargin,
-                windowRect(tileRect))
-            dockTooltipSurface.showTooltip(item.modelData.title || item.modelData.displayName,
-                                           outputRegion, DockController.position)
-            return
-        }
-        dockTooltipSurface.hideTooltip()
-    }
-
-    function reconcileWindowPreviewCache() {
-        if (!dockWindowPreviewService)
-            return
-        var ids = []
-        for (var row = 0; row < appRepeater.count; ++row) {
-            const item = appRepeater.itemAt(row)
-            if (!item)
-                continue
-            const windows = DockController.windowPreviewEntries(item.taskKey)
-            for (var index = 0; index < windows.length; ++index)
-                ids.push(windows[index].windowId)
-        }
-        dockWindowPreviewService.reconcileLiveWindowIds(ids)
-        var minimizedIds = []
-        const previewEntries = minimizedPreviewEntries || []
-        for (var minIndex = 0; minIndex < previewEntries.length; ++minIndex)
-            minimizedIds.push(previewEntries[minIndex].windowId)
-        dockWindowPreviewService.setMinimizedWindowIds(minimizedIds)
-        if (dockWindowPreviewSurface && dockWindowPreviewSurface.previewVisible) {
-            const liveEntries = DockController.windowPreviewEntries(previewTaskKey)
-            if (!DockController.windowPreviewsEnabled || liveEntries.length < 2) {
-                dockWindowPreviewSurface.hidePreview()
-                previewTaskKey = ""
-            } else {
-                dockWindowPreviewSurface.showPreview(previewTaskKey, liveEntries,
-                    dockWindowPreviewSurface.anchorRect, DockController.position,
-                    outputWidth, outputHeight, outputOriginX, outputOriginY)
-            }
-        }
+            pointerRegion.windowRect(panelRect))
     }
 
     function delegateRestingCenterInPanel(item) {
@@ -1579,65 +868,32 @@ Item {
         const liftActive = pointerInside && configuredHoverEffect === "lift" && !isReordering()
             && !externalDrag
         const slotPitch = Math.max(1, root.slotPitch)
-        const radius = Math.max(1, DockController.magnificationRadius) * slotPitch
-        const maximumScale = Math.max(1, DockController.magnificationScale)
-        var totalExtra = 0
-        var maximumExtra = 0
-        var hoveredIndex = -1
-        var closestIndex = -1
-        var closestDistance = Number.POSITIVE_INFINITY
-        var computedScales = []
-        var computedExtras = []
-        var computedPrefixes = []
-        const localPointerPrimary = pointerX + primaryExtent() / 2
+        const layout = DockLayout.hoverLayout(count, root.hoverItemAt, root.delegateRestingCenterInPanel, {
+            vertical: vertical,
+            pointerInside: pointerInside,
+            pointer: pointerX,
+            halfExtent: primaryExtent() / 2,
+            magnificationActive: magnificationActive,
+            liftActive: liftActive,
+            liftScale: liftScale,
+            radius: Math.max(1, DockController.magnificationRadius) * slotPitch,
+            maximumScale: Math.max(1, DockController.magnificationScale),
+            iconSize: DockController.iconSize
+        })
 
-        for (var i = 0; i < count; ++i) {
-            const item = hoverItemAt(i)
-            if (!item)
-                continue
-
-            const itemCenter = delegateRestingCenterInPanel(item)
-            const itemStart = itemCenter - (vertical ? item.height : item.width) / 2
-            const itemEnd = itemStart + (vertical ? item.height : item.width)
-            const slotHovered = pointerInside && localPointerPrimary >= itemStart
-                && localPointerPrimary < itemEnd
-            if (slotHovered)
-                hoveredIndex = i
-
-            var scale = liftActive && slotHovered ? liftScale : 1
-            if (magnificationActive) {
-                const center = itemCenter - primaryExtent() / 2
-                const distance = Math.abs(pointerX - center)
-                const t = Math.min(distance / radius, 1)
-                const influence = t < 1 ? 0.5 * (1 + Math.cos(Math.PI * t)) : 0
-                scale = 1 + (maximumScale - 1) * influence
-                if (distance < closestDistance) {
-                    closestDistance = distance
-                    closestIndex = i
-                }
-            }
-            const extra = magnificationActive ? DockController.iconSize * (scale - 1) : 0
-            computedScales[i] = scale
-            computedExtras[i] = extra
-            computedPrefixes[i] = totalExtra
-            magnificationScales[i] = scale
-            extraWidths[i] = extra
-            prefixExtraWidths[i] = totalExtra
-            totalExtra += extra
-            maximumExtra = Math.max(maximumExtra, extra)
-        }
-
+        magnificationScales = layout.scales
         magnificationExtraPrimary = externalDropIndex >= 0 ? slotPitch
-            : magnificationActive ? totalExtra : 0
-        const targetIndex = magnificationActive ? closestIndex : hoveredIndex
+            : magnificationActive ? layout.totalExtra : 0
+        const targetIndex = magnificationActive ? layout.closestIndex : layout.hoveredIndex
         const targetItem = targetIndex >= 0 ? hoverItemAt(targetIndex) : null
         pointerTargetTaskKey = hoverItemKey(targetItem)
-        const liftedItem = liftActive && hoveredIndex >= 0 ? hoverItemAt(hoveredIndex) : null
-        updateDelegateTransforms(totalExtra, slotPitch,
+        const liftedItem = liftActive && layout.hoveredIndex >= 0
+            ? hoverItemAt(layout.hoveredIndex) : null
+        updateDelegateTransforms(layout.totalExtra, slotPitch,
                                  liftedItem ? (liftedItem.hoverKey || liftedItem.objectName) : "",
-                                 computedScales, computedExtras, computedPrefixes)
+                                 layout.scales, layout.extras, layout.prefixes)
         scheduleInputRegionUpdate()
-        tooltipDelay.refresh()
+        hoverPresentation.refresh()
     }
 
     // The chrome grows by one slot around its center: each side moves half of it.
@@ -1654,7 +910,7 @@ Item {
             const origin = dockSurfaceGeometry.outputLocalDelegateRect(
                 outputWidth, outputHeight, Math.round(width), Math.round(height),
                 DockController.position, DockController.layerShellEdgeMargin,
-                windowRect(Qt.rect(0, 0, 1, 1)))
+                pointerRegion.windowRect(Qt.rect(0, 0, 1, 1)))
             const x = outputX - origin.x
             const y = outputY - origin.y
             const chrome = dockChrome.mapToItem(root, 0, 0, dockChrome.width, dockChrome.height)
@@ -1674,21 +930,8 @@ Item {
         updateHoverEffect()
     }
 
-    // Where a resting slot's item sits while sourceIndex is lifted toward targetIndex.
-    function slotPreviewIndex(originalIndex, sourceIndex, targetIndex) {
-        if (originalIndex === sourceIndex)
-            return targetIndex
-        if (sourceIndex < targetIndex
-            && originalIndex > sourceIndex && originalIndex <= targetIndex)
-            return originalIndex - 1
-        if (sourceIndex > targetIndex
-            && originalIndex >= targetIndex && originalIndex < sourceIndex)
-            return originalIndex + 1
-        return originalIndex
-    }
-
     function previewIndexFor(originalIndex) {
-        return slotPreviewIndex(originalIndex, draggedSourceIndex, dragTargetIndex)
+        return DockLayout.slotPreviewIndex(originalIndex, draggedSourceIndex, dragTargetIndex)
     }
 
     function updateDelegateTransforms(totalExtra, slotPitch, liftedKey,
@@ -1749,7 +992,7 @@ Item {
                         - primaryExtent() / 2
                     tileOffset += minimizedDragCenterRelativeX - currentCenterRelative
                 } else {
-                    tileOffset += (slotPreviewIndex(m, minimizedDragSourceIndex,
+                    tileOffset += (DockLayout.slotPreviewIndex(m, minimizedDragSourceIndex,
                                                     minimizedDragTargetIndex) - m) * slotPitch
                 }
             }
@@ -1921,6 +1164,11 @@ Item {
         return -1
     }
 
+    function minimizedItemForWindow(windowId) {
+        const index = minimizedIndexForWindow(windowId)
+        return index >= 0 ? minimizedRepeater.itemAt(index) : null
+    }
+
     function beginMinimizedReorder(windowId, sceneX, sceneY) {
         if (isReordering() || !recordMinimizedDragPointer(sceneX, sceneY))
             return false
@@ -1933,7 +1181,7 @@ Item {
         minimizedDragTargetIndex = source
         minimizedDragPointerOriginPrimary = minimizedPrimaryOfPanelPosition()
         minimizedDragPointerOriginScene = Qt.point(sceneX, sceneY)
-        minimizedGhostGrip = minimizedGripFor(sourceItem.windowTile, sceneX, sceneY)
+        tearOut.setGrip(sourceItem.windowTile, sceneX, sceneY)
         minimizedDragOriginCenterRelativeX = delegateRestingCenterInPanel(sourceItem)
             - primaryExtent() / 2
         minimizedDragCenterRelativeX = minimizedDragOriginCenterRelativeX
@@ -1967,41 +1215,17 @@ Item {
             minimizedDragCenterRelativeX = minimizedDragOriginCenterRelativeX
         }
         // Cross-axis: pulling away from the Dock tears the window out.
-        const away = minimizedAwayDistance()
-        if (!minimizedTearOut && away > tearOutThreshold)
-            beginMinimizedTearOut()
-        else if (minimizedTearOut && away < tearOutThreshold / 2)
-            endMinimizedTearOut()
+        const away = tearOut.awayDistance()
+        if (!minimizedTearOut && away > tearOut.tearOutThreshold)
+            tearOut.begin(minimizedRepeater.itemAt(minimizedDragSourceIndex), windowId)
+        else if (minimizedTearOut && away < tearOut.tearOutThreshold / 2)
+            tearOut.end(windowId)
         if (minimizedTearOut) {
             // Torn out, the window no longer belongs to a slot.
             minimizedDragTargetIndex = minimizedDragSourceIndex
-            updateMinimizedGhost()
+            tearOut.moveGhost()
         }
         updateHoverEffect()
-    }
-
-    // How far the pointer has moved from the press toward the desktop.
-    function minimizedAwayDistance() {
-        const dx = minimizedDragScenePosition.x - minimizedDragPointerOriginScene.x
-        const dy = minimizedDragScenePosition.y - minimizedDragPointerOriginScene.y
-        if (DockController.position === "left")
-            return dx
-        if (DockController.position === "right")
-            return -dx
-        return -dy
-    }
-
-    // Where the pointer grips the window image, as fractions of its size.
-    function minimizedGripFor(windowTile, sceneX, sceneY) {
-        if (!windowTile)
-            return Qt.point(0.5, 0.5)
-        const paintedWidth = Math.max(1, windowTile.paintedWidth || windowTile.width)
-        const paintedHeight = Math.max(1, windowTile.paintedHeight || windowTile.height)
-        const local = windowTile.mapFromItem(null, sceneX, sceneY)
-        const gripX = (local.x - (windowTile.width - paintedWidth) / 2) / paintedWidth
-        const gripY = (local.y - (windowTile.height - paintedHeight) / 2) / paintedHeight
-        return Qt.point(isFinite(gripX) ? Math.max(0, Math.min(1, gripX)) : 0.5,
-                        isFinite(gripY) ? Math.max(0, Math.min(1, gripY)) : 0.5)
     }
 
     // Dock window coordinates translate into output-local ones by a constant.
@@ -2013,170 +1237,12 @@ Item {
         return Qt.point(mapped.x, mapped.y)
     }
 
-    function beginMinimizedTearOut() {
-        const sourceItem = minimizedRepeater.itemAt(minimizedDragSourceIndex)
-        const service = dockWindowPreviewService
-        if (!sourceItem || !service || !dockWindowPreviewSurface || !dockSurfaceGeometry)
-            return false
-        const thumbnail = service.imageUrl(minimizedDragWindowId)
-        const windowTile = sourceItem.windowTile
-        if (thumbnail.length === 0 || !windowTile || !windowTile.imageReady)
-            return false
-        const paintedWidth = Math.max(1, windowTile.paintedWidth)
-        const paintedHeight = Math.max(1, windowTile.paintedHeight)
-        const left = (windowTile.width - paintedWidth) / 2
-        const top = (windowTile.height - paintedHeight) / 2
-        const topLeft = windowTile.mapToItem(null, left, top)
-        const bottomRight = windowTile.mapToItem(null, left + paintedWidth, top + paintedHeight)
-        const offset = windowToOutputOffset()
-        minimizedGhostTileRect = Qt.rect(topLeft.x + offset.x, topLeft.y + offset.y,
-                                         Math.max(1, bottomRight.x - topLeft.x),
-                                         Math.max(1, bottomRight.y - topLeft.y))
-        var windowSize = service.windowSize(minimizedDragWindowId)
-        if (!windowSize || windowSize.width <= 0 || windowSize.height <= 0) {
-            // An older compositor does not report the size: assume a window
-            // filling most of the output with the thumbnail's aspect.
-            const image = service.imageSize(minimizedDragWindowId)
-            const aspect = image.width > 0 && image.height > 0 ? image.width / image.height : 1.6
-            const fitWidth = Math.min(outputWidth * 0.6, outputHeight * 0.6 * aspect)
-            windowSize = Qt.size(fitWidth, fitWidth / aspect)
-        }
-        minimizedGhostWindowSize = Qt.size(windowSize.width, windowSize.height)
-        minimizedReturningWindowId = ""
-        if (dockTooltipSurface)
-            dockTooltipSurface.hideTooltip()
-        dockWindowPreviewSurface.showGhost(minimizedDragWindowId, thumbnail,
-                                           outputWidth, outputHeight,
-                                           outputOriginX, outputOriginY)
-        minimizedTearOut = true
-        return true
-    }
-
-    // Pulled back into the Dock: the ghost shrinks into the tile's slot and
-    // the tile reappears once it has landed.
-    function endMinimizedTearOut() {
-        if (!minimizedTearOut)
-            return
-        minimizedTearOut = false
-        retractMinimizedGhost(minimizedDragWindowId)
-    }
-
-    function retractMinimizedGhost(windowId) {
-        const surface = dockWindowPreviewSurface
-        if (!surface || !surface.ghostVisible)
-            return
-        const tileRect = currentMinimizedTileRect(windowId) || minimizedGhostTileRect
-        minimizedReturningWindowId = windowId
-        surface.animateGhost(tileRect.x, tileRect.y, tileRect.width, tileRect.height,
-                             minimizedGhostRadius(0), 0, animationDuration(200), function() {
-            surface.hideGhost()
-            if (root.minimizedReturningWindowId === windowId)
-                root.minimizedReturningWindowId = ""
-        })
-    }
-
-    // The tile image's rect in output coordinates, at rest in its slot.
-    function currentMinimizedTileRect(windowId) {
-        const index = minimizedIndexForWindow(windowId)
-        const item = index >= 0 ? minimizedRepeater.itemAt(index) : null
-        const windowTile = item ? item.windowTile : null
-        if (!windowTile || !dockSurfaceGeometry)
-            return null
-        const paintedWidth = Math.max(1, windowTile.paintedWidth)
-        const paintedHeight = Math.max(1, windowTile.paintedHeight)
-        const left = (windowTile.width - paintedWidth) / 2
-        const top = (windowTile.height - paintedHeight) / 2
-        const topLeft = windowTile.mapToItem(null, left, top)
-        const bottomRight = windowTile.mapToItem(null, left + paintedWidth, top + paintedHeight)
-        // Remove the drag lift and offset: the tile is about to settle.
-        const restX = -item.visualOffsetX
-        const restY = -item.visualOffsetY
-        const offset = windowToOutputOffset()
-        return Qt.rect(topLeft.x + offset.x + restX, topLeft.y + offset.y + restY,
-                       Math.max(1, bottomRight.x - topLeft.x),
-                       Math.max(1, bottomRight.y - topLeft.y))
-    }
-
-    // The ghost's rect for a growth progress: the grip point stays under the pointer.
-    function minimizedGhostRect(progress) {
-        const tileRect = minimizedGhostTileRect
-        const windowSize = minimizedGhostWindowSize
-        const width = tileRect.width + (windowSize.width - tileRect.width) * progress
-        const height = tileRect.height + (windowSize.height - tileRect.height) * progress
-        const offset = windowToOutputOffset()
-        const pointerX = minimizedDragScenePosition.x + offset.x
-        const pointerY = minimizedDragScenePosition.y + offset.y
-        return Qt.rect(pointerX - minimizedGhostGrip.x * width,
-                       pointerY - minimizedGhostGrip.y * height, width, height)
-    }
-
-    function minimizedGhostRadius(progress) {
-        const tileRect = minimizedGhostTileRect
-        const tileRadius = Math.max(3, Math.round(Math.min(tileRect.width, tileRect.height) * 0.08))
-        return tileRadius + (tearOutWindowRadius - tileRadius) * progress
-    }
-
-    // How far through the growth distance the pointer is, linearly.
-    function minimizedGhostPull() {
-        return Math.max(0, Math.min(1,
-            (minimizedAwayDistance() - tearOutThreshold) / tearOutGrowDistance))
-    }
-
-    function minimizedGhostProgress() {
-        return 1 - Math.pow(1 - minimizedGhostPull(), 3)
-    }
-
-    function updateMinimizedGhost() {
-        if (!dockWindowPreviewSurface)
-            return
-        const progress = minimizedGhostProgress()
-        const rect = minimizedGhostRect(progress)
-        dockWindowPreviewSurface.moveGhost(rect.x, rect.y, rect.width, rect.height,
-                                           minimizedGhostRadius(progress), progress)
-    }
-
-    // Grows the ghost to the window's size where it was dropped, then has the
-    // compositor restore the window exactly underneath before the ghost fades.
-    function dropMinimizedTearOut(windowId) {
-        const index = minimizedIndexForWindow(windowId)
-        const entry = index >= 0 ? minimizedEntries[index] : null
-        const surface = dockWindowPreviewSurface
-        // Let go barely out of the Dock: it slides back instead of opening a
-        // window right on top of the Dock.
-        if (!entry || !surface || minimizedGhostPull() < 0.3) {
-            retractMinimizedGhost(windowId)
-            return
-        }
-        const full = minimizedGhostRect(1)
-        // Keep the title bar reachable on the output.
-        const x = Math.max(80 - full.width, Math.min(outputWidth - 80, full.x))
-        const y = Math.max(0, Math.min(outputHeight - 48, full.y))
-        const taskKey = entry.taskKey
-        const originX = outputOriginX
-        const originY = outputOriginY
-        minimizedRestoringWindowId = windowId
-        minimizedRestoreTimeout.restart()
-        surface.animateGhost(x, y, full.width, full.height, tearOutWindowRadius, 1,
-                             animationDuration(190), function() {
-            const restored = DockController.restoreMinimizedWindowAt(
-                taskKey, windowId, Math.round(x) + originX, Math.round(y) + originY)
-            surface.releaseGhost(restored ? 90 : 0)
-            if (!restored)
-                root.minimizedRestoringWindowId = ""
-        })
-    }
-
-    function cancelMinimizedTearOut() {
-        if (!minimizedTearOut)
-            return
-        retractMinimizedGhost(minimizedDragWindowId)
-    }
-
     function finishMinimizedReorder(windowId) {
         if (windowId !== minimizedDragWindowId)
             return
         if (minimizedTearOut) {
-            dropMinimizedTearOut(windowId)
+            const index = minimizedIndexForWindow(windowId)
+            tearOut.drop(windowId, index >= 0 ? minimizedEntries[index] : null)
             minimizedDragTargetIndex = minimizedDragSourceIndex
         }
         // Commit on the next turn. The move rebuilds the minimized repeater, and
@@ -2196,7 +1262,7 @@ Item {
     function cancelMinimizedReorder(windowId) {
         if (windowId !== minimizedDragWindowId)
             return
-        cancelMinimizedTearOut()
+        tearOut.cancel(windowId)
         clearMinimizedReorder()
     }
 
@@ -2207,32 +1273,42 @@ Item {
         minimizedDragPointerOriginPrimary = 0
         minimizedDragOriginCenterRelativeX = 0
         minimizedDragCenterRelativeX = 0
-        minimizedTearOut = false
+        tearOut.active = false
         updateHoverEffect()
     }
 
-    Timer {
-        id: minimizedRestoreTimeout
-        interval: 1500
-        onTriggered: root.minimizedRestoringWindowId = ""
+    DockMinimizedTearOut {
+        id: tearOut
+        controller: DockController
+        previewService: root.dockWindowPreviewService
+        previewSurface: root.dockWindowPreviewSurface
+        tooltipSurface: root.dockTooltipSurface
+        geometryAvailable: !!root.dockSurfaceGeometry
+        outputWidth: root.outputWidth
+        outputHeight: root.outputHeight
+        outputOriginX: root.outputOriginX
+        outputOriginY: root.outputOriginY
+        scenePosition: root.minimizedDragScenePosition
+        pointerOrigin: root.minimizedDragPointerOriginScene
+        windowToOutputOffset: root.windowToOutputOffset
+        animationDuration: root.animationDuration
+        itemForWindow: root.minimizedItemForWindow
     }
 
     // --- Minimize slots -------------------------------------------------------
-    property var slotsTilesMode: null
+    DockMinimizedSlots {
+        id: slotLayout
+        entries: root.minimizedEntries
+        animationDuration: root.animationDuration
+        genieRestoreMs: root.genieRestoreMs
+    }
+
     readonly property bool runtimeKnownNow: DockController.runtimeKnown
-    onTilesEnabledChanged: root.reconcileSlots()
+    onTilesEnabledChanged: slotLayout.reconcileSlots(minimizedEntries, tilesEnabled)
     // Windows already minimized when the Dock starts, reconnects or switches
     // tile mode appear in place; only later arrivals animate.
     onRuntimeKnownNowChanged: {
-        root.arrivalsArmed = false
-        arrivalArmTimer.restart()
-    }
-
-    Timer {
-        id: arrivalArmTimer
-        interval: 600
-        repeat: false
-        onTriggered: root.arrivalsArmed = true
+        slotLayout.armArrivals()
     }
 
     // Minimize to application: a window newly minimized into an app icon makes
@@ -2247,7 +1323,7 @@ Item {
             const entry = entries[index]
             seen[entry.windowId] = true
             if (root.absorbSeen[entry.windowId] !== undefined || root.tilesEnabled
-                    || !root.arrivalsArmed || !root.animationsOn())
+                    || !slotLayout.arrivalsArmed || !root.animationsOn())
                 continue
             for (var item = 0; item < appRepeater.count; ++item) {
                 const appItem = appRepeater.itemAt(item)
@@ -2263,144 +1339,25 @@ Item {
     onAllMinimizedEntriesChanged: root.noteAbsorbedWindows()
     function animationsOn() { return DockController.animationsEnabled }
 
-    // The moment a window's slot started opening, or 0 for one that appears
-    // in place. Registered once, by whichever of the reconcile or the tile
-    // delegate gets there first.
-    function noteArrival(windowId) {
-        if (root.arrivalStarts[windowId] === undefined)
-            root.arrivalStarts[windowId] = root.arrivalsArmed
-                && root.animationDuration(root.slotOpenBaseMs) > 0 ? Date.now() : 0
-        return root.arrivalStarts[windowId]
-    }
-
-    function setSlotGrowth(windowId, value) {
-        if (root.slotGrowth[windowId] === value)
-            return
-        var next = Object.assign({}, root.slotGrowth)
-        next[windowId] = value
-        root.slotGrowth = next
-    }
-
-    // Brings the slot bookkeeping in line with the minimized entries: new
-    // windows get a closed slot to open, departed ones a slot to collapse.
-    function reconcileSlots() {
-        if (root.slotsTilesMode !== null && root.slotsTilesMode !== root.tilesEnabled) {
-            root.arrivalsArmed = false
-            arrivalArmTimer.restart()
-        }
-        root.slotsTilesMode = root.tilesEnabled
-
-        const entries = root.minimizedEntries || []
-        var live = ({})
-        var ids = []
-        for (var index = 0; index < entries.length; ++index) {
-            ids.push(entries[index].windowId)
-            live[entries[index].windowId] = true
-        }
-        var order = ids.slice()
-        var growth = Object.assign({}, root.slotGrowth)
-        var starts = root.arrivalStarts
-        var collapsing = []
-        const previous = root.slotOrder
-        for (var k = 0; k < previous.length; ++k) {
-            const id = previous[k]
-            if (live[id])
-                continue
-            delete starts[id]
-            if ((growth[id] === undefined ? 0 : growth[id]) <= 0.001) {
-                delete growth[id]
-                continue
-            }
-            // A departed window's slot closes where it was.
-            var at = 0
-            for (var j = k - 1; j >= 0; --j) {
-                const found = order.indexOf(previous[j])
-                if (found >= 0) {
-                    at = found + 1
-                    break
-                }
-            }
-            order.splice(at, 0, id)
-            collapsing.push(id)
-        }
-        for (var n = 0; n < ids.length; ++n) {
-            if (growth[ids[n]] === undefined)
-                growth[ids[n]] = root.noteArrival(ids[n]) === 0 ? 1 : 0
-        }
-        for (const key in growth) {
-            if (order.indexOf(key) < 0)
-                delete growth[key]
-        }
-        root.slotGrowth = growth
-        root.slotOrder = order
-        root.collapsingIds = collapsing
-    }
-
-    function dropCollapsedSlot(windowId) {
-        if (root.minimizedIndexForWindow(windowId) >= 0)
-            return
-        var growth = Object.assign({}, root.slotGrowth)
-        delete growth[windowId]
-        root.slotGrowth = growth
-        root.slotOrder = root.slotOrder.filter(function(id) { return id !== windowId })
-        root.collapsingIds = root.collapsingIds.filter(function(id) { return id !== windowId })
-    }
-
-    // Closes the slot of a window that left: shrinks it from where it is.
-    Repeater {
-        model: root.collapsingIds
-        delegate: Item {
-            id: collapser
-            required property string modelData
-            property real progress: 1
-            onProgressChanged: root.setSlotGrowth(modelData, progress)
-            // A restored window leaves through the Genie, which starts in this
-            // very slot: keep the slot open until the window's near edge has
-            // left the Dock (45 % of the Genie), then close it.
-            SequentialAnimation {
-                id: collapse
-                PauseAnimation { id: collapseHold }
-                NumberAnimation {
-                    id: collapseShrink
-                    target: collapser
-                    property: "progress"
-                    to: 0
-                    easing.type: Easing.OutCubic
-                }
-                onFinished: root.dropCollapsedSlot(collapser.modelData)
-            }
-            Component.onCompleted: {
-                const start = root.slotGrowth[modelData] === undefined ? 0 : root.slotGrowth[modelData]
-                const duration = root.animationDuration(root.slotCloseBaseMs)
-                if (duration <= 0 || start <= 0.001) {
-                    Qt.callLater(root.dropCollapsedSlot, modelData)
-                    return
-                }
-                progress = start
-                collapseHold.duration = Math.round(root.genieRestoreMs * root.slotRestoreHoldShare)
-                collapseShrink.duration = Math.max(1, Math.round(duration * start))
-                collapse.start()
-            }
-        }
-    }
-
     onMinimizedEntriesChanged: {
-        root.reconcileSlots()
+        slotLayout.reconcileSlots(minimizedEntries, tilesEnabled)
         if (minimizedRestoringWindowId.length > 0
                 && minimizedIndexForWindow(minimizedRestoringWindowId) < 0) {
-            minimizedRestoringWindowId = ""
-            minimizedRestoreTimeout.stop()
+            tearOut.clearRestoringWindow()
         }
     }
 
     Component.onCompleted: {
         root.noteAbsorbedWindows()
-        root.reconcileSlots()
-        arrivalArmTimer.start()
-        Qt.callLater(function() { root.appsPopulated = true })
+        slotLayout.reconcileSlots(minimizedEntries, tilesEnabled)
+        slotLayout.armArrivals()
+        Qt.callLater(function() {
+            if (root)
+                root.appsPopulated = true
+        })
         updateHoverEffect()
         scheduleInputRegionUpdate()
-        reconcileWindowPreviewCache()
+        hoverPresentation.reconcileCache()
     }
     onWidthChanged: {
         updateHoverEffect()

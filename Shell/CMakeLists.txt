@@ -120,14 +120,22 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../Bar/cmake/BarResources.cmake")
 set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/Main.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanel.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanelLayout.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockInputRegion.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockChromeShadow.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockAppDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarPanel.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarStatusArea.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipSurface.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipTimer.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockHoverPresentation.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTrashTile.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockWindowPreviewSurface.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowTile.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedSlots.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizeAnchors.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedTearOut.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipBubble.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockFrostedGlass.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockUnreadBadge.qml"
@@ -157,6 +165,12 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/Main.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/Main.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanel.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockPanel.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockPanelLayout.js"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockPanelLayout.js")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockInputRegion.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockInputRegion.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockChromeShadow.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockChromeShadow.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockAppDelegate.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockAppDelegate.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/TaskbarPanel.qml"
@@ -167,12 +181,22 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipSurface.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipTimer.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipTimer.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockHoverPresentation.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockHoverPresentation.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTrashTile.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTrashTile.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockWindowPreviewSurface.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockWindowPreviewSurface.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowTile.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedWindowTile.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedSlots.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedSlots.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizeAnchors.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizeAnchors.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedTearOut.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedTearOut.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockMinimizedWindowDelegate.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockMinimizedWindowDelegate.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockTooltipBubble.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockTooltipBubble.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../Dock/qml/components/DockFrostedGlass.qml"

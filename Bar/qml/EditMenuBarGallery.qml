@@ -31,9 +31,10 @@ PopupCard {
     property var clockService: null
     property int maxHeight: 520
     readonly property var store: barController ? barController.statusOrderStore : null
-    // "translucent" (shell material over the compositor blur) or "dark" (the
-    // opaque Settings window), kept in the store.
-    readonly property string galleryStyle: store ? store.galleryStyle : "translucent"
+    // "tinted" (blur under a tint dense enough to read on any wallpaper),
+    // "translucent" (the shell material over the blur) or "dark" (the opaque
+    // Settings window), kept in the store.
+    readonly property string galleryStyle: store ? store.galleryStyle : "tinted"
     readonly property bool translucent: galleryStyle !== "dark"
     blurBacked: translucent
     readonly property var allItems: store ? store.availableItems : []
@@ -227,7 +228,12 @@ PopupCard {
 
     // The panel is Settings' window chrome, so the popup's own card surface
     // stays out of the way.
-    backgroundColor: root.translucent ? barTheme.background : "transparent"
+    // The tint is the vibrancy layer: the blur still shows the wallpaper's
+    // colour through it, but text keeps its contrast.
+    readonly property color tint: root.app.isLight ? Qt.rgba(0.97, 0.97, 0.98, 0.70)
+                                                   : Qt.rgba(0.10, 0.10, 0.12, 0.64)
+    backgroundColor: galleryStyle === "tinted" ? tint
+        : root.translucent ? barTheme.background : "transparent"
     borderColor: "transparent"
 
     Shared.AppWindowFrame {
@@ -679,7 +685,7 @@ PopupCard {
                                                    : "Pull it down to remove it")
                 : root.dropOverBar ? "Release to add it to the menu bar"
                 : ghost.active ? "Drag it into the menu bar…"
-                : "Drag an item into the menu bar to add it, or out of it to remove it."
+                : "Drag items into the menu bar to add, or out to remove."
             readonly property bool hintActive: root.pullingOut || ghost.active
             property string shownHint: hintText
             onHintTextChanged: hintSwap.restart()
@@ -734,7 +740,8 @@ PopupCard {
                     id: styleRow
                     anchors.centerIn: parent
                     Repeater {
-                        model: [{ "id": "translucent", "label": "Glass" },
+                        model: [{ "id": "tinted", "label": "Tinted" },
+                                { "id": "translucent", "label": "Glass" },
                                 { "id": "dark", "label": "Dark" }]
                         delegate: Rectangle {
                             id: segment

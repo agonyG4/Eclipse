@@ -22,7 +22,7 @@ private slots:
     void showItemAtUnhidesAndReordersInOneWrite();
     void dropTargetFindsTheInsertionSlotInTheBarBand();
     void variantsPersistValidateAndResetWithTheLayout();
-    void galleryStyleDefaultsToTranslucentAndPersists();
+    void galleryStyleDefaultsToTintedAndPersists();
     void leftSideItemsPersistAndTakeLeftDrops();
 };
 
@@ -428,18 +428,18 @@ void TopbarReorderTest::variantsPersistValidateAndResetWithTheLayout()
     QCOMPARE(reloaded.variantOf(volume), QStringLiteral("icon"));
 }
 
-void TopbarReorderTest::galleryStyleDefaultsToTranslucentAndPersists()
+void TopbarReorderTest::galleryStyleDefaultsToTintedAndPersists()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = QDir(directory.path()).filePath(QStringLiteral("order.json"));
     {
         BarStatusOrderStore store(path);
-        QCOMPARE(store.galleryStyle(), QStringLiteral("translucent"));
+        QCOMPARE(store.galleryStyle(), QStringLiteral("tinted"));
         QVERIFY(!QFileInfo::exists(path));
         QSignalSpy changed(&store, &BarStatusOrderStore::galleryStyleChanged);
         store.setGalleryStyle(QStringLiteral("neon"));
-        store.setGalleryStyle(QStringLiteral("translucent"));
+        store.setGalleryStyle(QStringLiteral("tinted"));
         QCOMPARE(changed.count(), 0);
         store.setGalleryStyle(QStringLiteral("dark"));
         QCOMPARE(changed.count(), 1);

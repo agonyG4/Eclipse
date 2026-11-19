@@ -89,10 +89,17 @@ bool BarStatusOrderStore::setVariant(const QString &key, const QString &variant)
     return true;
 }
 
+namespace {
+bool isGalleryStyle(const QString &style)
+{
+    return style == QStringLiteral("tinted") || style == QStringLiteral("translucent")
+        || style == QStringLiteral("dark");
+}
+}
+
 void BarStatusOrderStore::setGalleryStyle(const QString &style)
 {
-    if ((style != QStringLiteral("translucent") && style != QStringLiteral("dark"))
-            || style == m_galleryStyle)
+    if (!isGalleryStyle(style) || style == m_galleryStyle)
         return;
     const QString previous = m_galleryStyle;
     m_galleryStyle = style;
@@ -180,7 +187,7 @@ void BarStatusOrderStore::load()
     }
 
     const QString galleryStyle = document.object().value(QStringLiteral("galleryStyle")).toString();
-    if (galleryStyle == QStringLiteral("dark") || galleryStyle == QStringLiteral("translucent"))
+    if (isGalleryStyle(galleryStyle))
         m_galleryStyle = galleryStyle;
 
     const QJsonValue variantsValue = document.object().value(QStringLiteral("variants"));

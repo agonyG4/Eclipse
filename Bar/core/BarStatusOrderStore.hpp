@@ -15,8 +15,9 @@ class BarStatusOrderStore final : public QObject {
     // Chosen display variant per item key ({key: variantId}); items without an
     // entry use their default (see variantOptions).
     Q_PROPERTY(QVariantMap variants READ variants NOTIFY variantsChanged)
-    // How the "Edit Menu Bar" gallery panel is drawn: "translucent" (the shell's
-    // frosted material, default) or "dark" (opaque Settings window look).
+    // How the "Edit Menu Bar" gallery panel is drawn: "tinted" (blur under a
+    // readable tint, default), "translucent" (the shell's bare frosted
+    // material) or "dark" (opaque Settings window look).
     Q_PROPERTY(QString galleryStyle READ galleryStyle WRITE setGalleryStyle NOTIFY galleryStyleChanged)
     // Hidden items that are currently present in a bar, described for the
     // "customize menu bar" gallery: {key, title, icon, glyph}.
@@ -149,7 +150,7 @@ private:
     QStringList m_hidden;
     QStringList m_left = defaultLeftItems();
     QHash<QString, QString> m_variants;
-    QString m_galleryStyle = QStringLiteral("translucent");
+    QString m_galleryStyle = QStringLiteral("tinted");
     struct ItemInfo {
         QString title;
         QString icon;

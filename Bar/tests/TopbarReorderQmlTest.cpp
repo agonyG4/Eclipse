@@ -1079,12 +1079,13 @@ void TopbarReorderQmlTest::galleryStyleToggleSwitchesAndPersists()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QCOMPARE(harness.gallery->property("galleryStyle").toString(), QStringLiteral("translucent"));
+    QCOMPARE(harness.gallery->property("galleryStyle").toString(), QStringLiteral("tinted"));
     QVERIFY(harness.gallery->property("blurBacked").toBool());
     auto *dark = harness.item(QStringLiteral("editMenuBarStyle_dark"));
     auto *glass = harness.item(QStringLiteral("editMenuBarStyle_translucent"));
-    QVERIFY(dark && glass);
-    QVERIFY(glass->property("selected").toBool());
+    auto *tinted = harness.item(QStringLiteral("editMenuBarStyle_tinted"));
+    QVERIFY(dark && glass && tinted);
+    QVERIFY(tinted->property("selected").toBool());
 
     QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
                       dark->mapToScene(QPointF(dark->width() / 2, dark->height() / 2)).toPoint());

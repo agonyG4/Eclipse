@@ -1,0 +1,167 @@
+import QtQuick
+
+// The look of the Astrea apps (Settings and anything that wants to match it):
+// palette, type scale, radii, spacing, motion and the interaction fills every
+// control shares. Settings' own theme singletons are thin instances of this
+// type, so a shell component built on an AppTheme is identical to Settings by
+// construction. Values honour the theme pack overrides (ThemeTokens.value).
+QtObject {
+    id: root
+
+    // Theme state object (ThemeController or a proxy of it, such as the
+    // Settings State singleton).
+    property var state: typeof ThemeController === "undefined" ? null : ThemeController
+    property string typographySurface: "settings"
+    readonly property ThemeTokens tokens: ThemeTokens { state: root.state; typographySurface: root.typographySurface }
+
+    readonly property int themeMode: state ? state.themeMode : 0
+    readonly property int shellStyle: state ? state.shellStyle : 0
+    readonly property bool isLight: themeMode === 1
+    readonly property var typography: tokens.typography
+    readonly property string fontFamily: tokens.value("fontFamily", "Inter")
+    readonly property string monoFontFamily: tokens.value("monoFontFamily", "JetBrains Mono")
+    readonly property string fontFamilyDisplay: tokens.value("fontFamilyDisplay", fontFamily)
+    readonly property string fontFamilyText: tokens.value("fontFamilyText", fontFamily)
+    readonly property string iconFontFamily: tokens.value("iconFontFamily", "JetBrainsMono Nerd Font")
+
+    readonly property int fontSizeHero: tokens.value("fontSizeHero", 20)
+    readonly property int fontSizeHeader: tokens.value("fontSizeHeader", 24)
+    readonly property int fontSizeIconLarge: tokens.value("fontSizeIconLarge", 22)
+    readonly property int fontSizeAvatar: tokens.value("fontSizeAvatar", 20)
+    readonly property int fontSizeSubtitle: tokens.value("fontSizeSubtitle", 16)
+    readonly property int fontSizeTitle: tokens.value("fontSizeTitle", 15)
+    readonly property int fontSizeLarge: tokens.value("fontSizeLarge", 13)
+    readonly property int fontSizeNormal: tokens.value("fontSizeNormal", 12)
+    readonly property int fontSizeSmall: tokens.value("fontSizeSmall", 11)
+    readonly property int fontSizeTiny: tokens.value("fontSizeTiny", 10)
+    readonly property int fontSizeMicro: tokens.value("fontSizeMicro", 9)
+    readonly property int fontSizeBody: tokens.value("fontSizeBody", fontSizeNormal)
+    readonly property int fontSizeCaption: tokens.value("fontSizeCaption", fontSizeSmall)
+
+    readonly property int fontWeightLight: tokens.value("fontWeightLight", Font.Light)
+    readonly property int fontWeightNormal: tokens.value("fontWeightNormal", Font.Normal)
+    readonly property int fontWeightMedium: tokens.value("fontWeightMedium", Font.Medium)
+    readonly property int fontWeightDemiBold: tokens.value("fontWeightDemiBold", Font.Medium)
+    readonly property int fontWeightBold: tokens.value("fontWeightBold", Font.Bold)
+
+    readonly property real trackingHeader: 0
+
+    readonly property real radiusSmall: tokens.value("radiusSmall", 8)
+    readonly property real radiusMedium: tokens.value("radiusMedium", 10)
+    readonly property real radiusLarge: tokens.value("radiusLarge", 12)
+    readonly property real cornerRadiusSmall: tokens.value("cornerRadiusSmall", radiusSmall)
+    readonly property real cornerRadius: tokens.value("cornerRadius", radiusMedium)
+    readonly property real cornerRadiusLarge: tokens.value("cornerRadiusLarge", radiusLarge)
+    readonly property real cardRadius: tokens.value("cardRadius", radiusLarge)
+    readonly property real controlRadius: tokens.value("controlRadius", radiusMedium)
+
+    readonly property real spacingTiny: tokens.value("spacingTiny", 2)
+    readonly property real spacingMicro: tokens.value("spacingMicro", 4)
+    readonly property real spacingSmall: tokens.value("spacingSmall", 6)
+    readonly property real spacing: tokens.value("spacing", 8)
+    readonly property real spacingMedium: tokens.value("spacingMedium", 12)
+    readonly property real spacingLarge: tokens.value("spacingLarge", 16)
+    readonly property real spacingXLarge: tokens.value("spacingXLarge", 18)
+    readonly property real pageMargin: tokens.value("pageMargin", 28)
+
+    readonly property int animationMicro: tokens.value("animationMicro", 100)
+    readonly property int animationQuick: tokens.value("animationQuick", 120)
+    readonly property int animationFast: tokens.value("animationFast", 150)
+    readonly property int animationNormal: tokens.value("animationNormal", 200)
+    readonly property int animationSlow: tokens.value("animationSlow", 250)
+    readonly property int animationPopover: tokens.value("animationPopover", 300)
+
+    readonly property real opacityDisabled: 0.3
+    readonly property real opacitySecondary: 0.5
+    readonly property real opacityMuted: 0.6
+
+    // Motion curves, Apple style: decelerate into place and never overshoot.
+    readonly property int easingEnter: Easing.OutQuart
+    readonly property int easingStandard: Easing.OutCubic
+    readonly property int easingMove: Easing.InOutCubic
+    readonly property int easingExit: Easing.InCubic
+
+    readonly property color accent: tokens.value("accent", (state ? state.accentHex : "#0a84ff"))
+    readonly property color accentForeground: tokens.value("accentForeground",
+        (accent.r * 0.299 + accent.g * 0.587 + accent.b * 0.114) > 0.62 ? "#111111" : "#ffffff")
+    readonly property color textPrimary: tokens.value("textPrimary", isLight ? Qt.rgba(0.05, 0.06, 0.07, 0.94) : Qt.rgba(0.96, 0.96, 0.98, 0.94))
+    readonly property color textSecondary: tokens.value("textSecondary", isLight ? Qt.rgba(0.13, 0.15, 0.18, 0.76) : Qt.rgba(0.92, 0.94, 0.96, 0.72))
+    readonly property color textTertiary: tokens.value("textTertiary", isLight ? Qt.rgba(0.13, 0.15, 0.18, 0.50) : Qt.rgba(0.92, 0.94, 0.96, 0.48))
+    function cardBgFallback() {
+        if (shellStyle === 0)
+            return isLight ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.035)
+        if (shellStyle === 2)
+            return isLight ? Qt.rgba(0.98, 0.99, 1, 0.36) : Qt.rgba(1, 1, 1, 0.035)
+        return isLight ? Qt.rgba(1, 1, 1, 0.72) : Qt.rgba(1, 1, 1, 0.05)
+    }
+    readonly property color cardBg: tokens.value("cardBg", cardBgFallback())
+    function cardBorderFallback() {
+        if (shellStyle === 0)
+            return isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.06)
+        if (shellStyle === 2)
+            return isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.06)
+        return isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.08)
+    }
+    readonly property color cardBorder: tokens.value("cardBorder", cardBorderFallback())
+    function popupBgFallback() {
+        if (shellStyle === 0 || shellStyle === 2)
+            return isLight ? Qt.rgba(0.98, 0.98, 0.99, 0.92) : Qt.rgba(0.11, 0.11, 0.12, 0.92)
+        return isLight ? Qt.rgba(0.98, 0.98, 0.99, 1) : Qt.rgba(0.11, 0.11, 0.12, 1)
+    }
+    readonly property color popupBg: tokens.value("popupBg", popupBgFallback())
+    function windowBackgroundFallback() {
+        if (shellStyle === 0)
+            return isLight ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
+        if (shellStyle === 2)
+            return isLight ? Qt.rgba(0.96, 0.985, 1, 0.24) : Qt.rgba(0, 0, 0, 0.06)
+        return isLight ? Qt.rgba(0.965, 0.968, 0.98, 1.0) : Qt.rgba(0.11, 0.11, 0.12, 1.0)
+    }
+    readonly property color windowBackground: tokens.value("windowBackground", windowBackgroundFallback())
+    function windowBorderFallback() {
+        if (shellStyle === 0)
+            return isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.06)
+        if (shellStyle === 2)
+            return isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.06)
+        return isLight ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.08)
+    }
+    readonly property color windowBorder: tokens.value("windowBorder", windowBorderFallback())
+    function windowWashFallback() {
+        if (shellStyle === 0)
+            return isLight ? Qt.rgba(1, 1, 1, 0.04) : "transparent"
+        if (shellStyle === 2)
+            return isLight ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+        return isLight ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(1, 1, 1, 0.02)
+    }
+    readonly property color windowWash: tokens.value("windowWash", windowWashFallback())
+
+    readonly property color errorColor: tokens.value("errorColor", "#ff453a")
+    readonly property color warningColor: tokens.value("warningColor", "#ff9f0a")
+    readonly property color successColor: tokens.value("successColor", "#30d158")
+
+    // Interaction fills shared by every control, so hover and press read the
+    // same everywhere. Rows and list items wash lightly; buttons a bit more.
+    readonly property color rowHoverFill: isLight ? Qt.rgba(0, 0, 0, 0.045) : Qt.rgba(1, 1, 1, 0.055)
+    readonly property color controlSubtleFill: isLight ? Qt.rgba(0, 0, 0, 0.035) : Qt.rgba(1, 1, 1, 0.035)
+    readonly property color controlHoverFill: isLight ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color controlPressedFill: isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.12)
+    readonly property color hairline: isLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.05)
+    readonly property color selectedFill: Qt.rgba(accent.r, accent.g, accent.b, 0.12)
+    readonly property color selectedBorder: Qt.rgba(accent.r, accent.g, accent.b, 0.25)
+
+    // The sidebar card of an app window.
+    readonly property color sidebarBackground: isLight
+        ? (shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.18)
+            : shellStyle === 2 ? Qt.rgba(0.98, 0.99, 1, 0.28)
+            : Qt.rgba(0.985, 0.987, 0.994, 0.96))
+        : Qt.rgba(1, 1, 1, 0.05)
+    readonly property color sidebarWash: isLight
+        ? (shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.04)
+            : shellStyle === 2 ? Qt.rgba(1, 1, 1, 0.10)
+            : Qt.rgba(1, 1, 1, 0.04))
+        : Qt.rgba(1, 1, 1, 0.015)
+    readonly property color sidebarBorder: isLight
+        ? (shellStyle === 0 ? Qt.rgba(0, 0, 0, 0.08)
+            : shellStyle === 2 ? Qt.rgba(0, 0, 0, 0.10)
+            : Qt.rgba(0, 0, 0, 0.09))
+        : Qt.rgba(1, 1, 1, 0.08)
+}

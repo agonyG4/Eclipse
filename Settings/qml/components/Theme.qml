@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Astrea.Settings 1.0 as Borealis
+import Astrea.Shared as Shared
 
 Item {
     id: theme
@@ -45,61 +46,65 @@ Item {
         Borealis.State.save()
     }
 
+    // The shared app theme these values come from; shared components take it as
+    // their `theme`, which keeps them identical to Settings by construction.
+    readonly property Shared.AppTheme appTheme: Shared.AppTheme { state: Borealis.State }
+
     readonly property var packStyle: Borealis.State.styleTokens
-    readonly property var typography: Borealis.Tokens.typography
-    readonly property string fontFamily: Borealis.Tokens.fontFamily
-    readonly property string monoFontFamily: Borealis.Tokens.monoFontFamily
-    readonly property string fontFamilyDisplay: Borealis.Tokens.fontFamilyDisplay
-    readonly property string fontFamilyText: Borealis.Tokens.fontFamilyText
-    readonly property string iconFontFamily: Borealis.Tokens.iconFontFamily
+    readonly property var typography: appTheme.typography
+    readonly property string fontFamily: appTheme.fontFamily
+    readonly property string monoFontFamily: appTheme.monoFontFamily
+    readonly property string fontFamilyDisplay: appTheme.fontFamilyDisplay
+    readonly property string fontFamilyText: appTheme.fontFamilyText
+    readonly property string iconFontFamily: appTheme.iconFontFamily
 
-    readonly property int fontSizeHero: Borealis.Tokens.fontSizeHero
-    readonly property int fontSizeHeader: Borealis.Tokens.fontSizeHeader
-    readonly property int fontSizeIconLarge: Borealis.Tokens.fontSizeIconLarge
-    readonly property int fontSizeAvatar: Borealis.Tokens.fontSizeAvatar
-    readonly property int fontSizeSubtitle: Borealis.Tokens.fontSizeSubtitle
-    readonly property int fontSizeTitle: Borealis.Tokens.fontSizeTitle
-    readonly property int fontSizeLarge: Borealis.Tokens.fontSizeLarge
-    readonly property int fontSizeNormal: Borealis.Tokens.fontSizeNormal
-    readonly property int fontSizeSmall: Borealis.Tokens.fontSizeSmall
-    readonly property int fontSizeTiny: Borealis.Tokens.fontSizeTiny
-    readonly property int fontSizeMicro: Borealis.Tokens.fontSizeMicro
-    readonly property int fontSizeBody: Borealis.Tokens.fontSizeBody
-    readonly property int fontSizeCaption: Borealis.Tokens.fontSizeCaption
+    readonly property int fontSizeHero: appTheme.fontSizeHero
+    readonly property int fontSizeHeader: appTheme.fontSizeHeader
+    readonly property int fontSizeIconLarge: appTheme.fontSizeIconLarge
+    readonly property int fontSizeAvatar: appTheme.fontSizeAvatar
+    readonly property int fontSizeSubtitle: appTheme.fontSizeSubtitle
+    readonly property int fontSizeTitle: appTheme.fontSizeTitle
+    readonly property int fontSizeLarge: appTheme.fontSizeLarge
+    readonly property int fontSizeNormal: appTheme.fontSizeNormal
+    readonly property int fontSizeSmall: appTheme.fontSizeSmall
+    readonly property int fontSizeTiny: appTheme.fontSizeTiny
+    readonly property int fontSizeMicro: appTheme.fontSizeMicro
+    readonly property int fontSizeBody: appTheme.fontSizeBody
+    readonly property int fontSizeCaption: appTheme.fontSizeCaption
 
-    readonly property int fontWeightLight: Borealis.Tokens.fontWeightLight
-    readonly property int fontWeightNormal: Borealis.Tokens.fontWeightNormal
-    readonly property int fontWeightMedium: Borealis.Tokens.fontWeightMedium
-    readonly property int fontWeightDemiBold: Borealis.Tokens.fontWeightDemiBold
-    readonly property int fontWeightBold: Borealis.Tokens.fontWeightBold
+    readonly property int fontWeightLight: appTheme.fontWeightLight
+    readonly property int fontWeightNormal: appTheme.fontWeightNormal
+    readonly property int fontWeightMedium: appTheme.fontWeightMedium
+    readonly property int fontWeightDemiBold: appTheme.fontWeightDemiBold
+    readonly property int fontWeightBold: appTheme.fontWeightBold
 
-    readonly property real trackingHeader: Borealis.Tokens.trackingHeader
+    readonly property real trackingHeader: appTheme.trackingHeader
 
-    readonly property real radiusSmall: Borealis.Tokens.radiusSmall
-    readonly property real radiusMedium: Borealis.Tokens.radiusMedium
-    readonly property real radiusLarge: Borealis.Tokens.radiusLarge
-    readonly property real cornerRadiusSmall: Borealis.Tokens.cornerRadiusSmall
-    readonly property real cornerRadius: Borealis.Tokens.cornerRadius
-    readonly property real cornerRadiusLarge: Borealis.Tokens.cornerRadiusLarge
-    readonly property real cardRadius: Borealis.Tokens.cardRadius
-    readonly property real controlRadius: Borealis.Tokens.controlRadius
+    readonly property real radiusSmall: appTheme.radiusSmall
+    readonly property real radiusMedium: appTheme.radiusMedium
+    readonly property real radiusLarge: appTheme.radiusLarge
+    readonly property real cornerRadiusSmall: appTheme.cornerRadiusSmall
+    readonly property real cornerRadius: appTheme.cornerRadius
+    readonly property real cornerRadiusLarge: appTheme.cornerRadiusLarge
+    readonly property real cardRadius: appTheme.cardRadius
+    readonly property real controlRadius: appTheme.controlRadius
 
-    readonly property real spacingTiny: Borealis.Tokens.spacingTiny
-    readonly property real spacingMicro: Borealis.Tokens.spacingMicro
-    readonly property real spacingSmall: Borealis.Tokens.spacingSmall
-    readonly property real spacing: Borealis.Tokens.spacing
-    readonly property real spacingMedium: Borealis.Tokens.spacingMedium
-    readonly property real spacingLarge: Borealis.Tokens.spacingLarge
-    readonly property real spacingXLarge: Borealis.Tokens.spacingXLarge
-    readonly property real pageMargin: Borealis.Tokens.pageMargin
+    readonly property real spacingTiny: appTheme.spacingTiny
+    readonly property real spacingMicro: appTheme.spacingMicro
+    readonly property real spacingSmall: appTheme.spacingSmall
+    readonly property real spacing: appTheme.spacing
+    readonly property real spacingMedium: appTheme.spacingMedium
+    readonly property real spacingLarge: appTheme.spacingLarge
+    readonly property real spacingXLarge: appTheme.spacingXLarge
+    readonly property real pageMargin: appTheme.pageMargin
 
-    readonly property int animationMicro: Borealis.Tokens.animationMicro
-    readonly property int animationQuick: Borealis.Tokens.animationQuick
+    readonly property int animationMicro: appTheme.animationMicro
+    readonly property int animationQuick: appTheme.animationQuick
     readonly property int animationFast: packStyle.animationFast !== undefined
-        ? packStyle.animationFast : Borealis.Tokens.animationFast
-    readonly property int animationNormal: Borealis.Tokens.animationNormal
-    readonly property int animationSlow: Borealis.Tokens.animationSlow
-    readonly property int animationPopover: Borealis.Tokens.animationPopover
+        ? packStyle.animationFast : appTheme.animationFast
+    readonly property int animationNormal: appTheme.animationNormal
+    readonly property int animationSlow: appTheme.animationSlow
+    readonly property int animationPopover: appTheme.animationPopover
 
     // Motion curves, Apple style: decelerate into place and never overshoot.
     readonly property int easingEnter: Easing.OutQuart
@@ -107,36 +112,36 @@ Item {
     readonly property int easingMove: Easing.InOutCubic
     readonly property int easingExit: Easing.InCubic
 
-    readonly property real opacityDisabled: Borealis.Tokens.opacityDisabled
-    readonly property real opacitySecondary: Borealis.Tokens.opacitySecondary
-    readonly property real opacityMuted: Borealis.Tokens.opacityMuted
+    readonly property real opacityDisabled: appTheme.opacityDisabled
+    readonly property real opacitySecondary: appTheme.opacitySecondary
+    readonly property real opacityMuted: appTheme.opacityMuted
 
-    readonly property color accent: packStyle.accent || Borealis.Apps.accent
-    readonly property color accentForeground: Borealis.Apps.accentForeground
-    readonly property color textPrimary: packStyle.textPrimary || Borealis.Apps.textPrimary
-    readonly property color textSecondary: packStyle.textSecondary || Borealis.Apps.textSecondary
-    readonly property color textTertiary: Borealis.Apps.textTertiary
-    readonly property color cardBg: packStyle.cardBg || Borealis.Apps.cardBg
-    readonly property color cardBorder: packStyle.cardBorder || Borealis.Apps.cardBorder
-    readonly property color popupBg: packStyle.popupBg || Borealis.Apps.popupBg
-    readonly property color windowBackground: packStyle.windowBackground || Borealis.Apps.windowBackground
-    readonly property color windowBorder: Borealis.Apps.windowBorder
-    readonly property color windowWash: Borealis.Apps.windowWash
-    readonly property color errorColor: Borealis.Apps.errorColor
-    readonly property color warningColor: Borealis.Apps.warningColor
-    readonly property color successColor: Borealis.Apps.successColor
+    readonly property color accent: packStyle.accent || appTheme.accent
+    readonly property color accentForeground: appTheme.accentForeground
+    readonly property color textPrimary: packStyle.textPrimary || appTheme.textPrimary
+    readonly property color textSecondary: packStyle.textSecondary || appTheme.textSecondary
+    readonly property color textTertiary: appTheme.textTertiary
+    readonly property color cardBg: packStyle.cardBg || appTheme.cardBg
+    readonly property color cardBorder: packStyle.cardBorder || appTheme.cardBorder
+    readonly property color popupBg: packStyle.popupBg || appTheme.popupBg
+    readonly property color windowBackground: packStyle.windowBackground || appTheme.windowBackground
+    readonly property color windowBorder: appTheme.windowBorder
+    readonly property color windowWash: appTheme.windowWash
+    readonly property color errorColor: appTheme.errorColor
+    readonly property color warningColor: appTheme.warningColor
+    readonly property color successColor: appTheme.successColor
 
     readonly property bool isLight: Borealis.Shell.isLight
 
     // Interaction fills shared by every control, so hover and press read the
     // same everywhere. Rows and list items wash lightly; buttons a bit more.
-    readonly property color rowHoverFill: isLight ? Qt.rgba(0, 0, 0, 0.045) : Qt.rgba(1, 1, 1, 0.055)
-    readonly property color controlSubtleFill: isLight ? Qt.rgba(0, 0, 0, 0.035) : Qt.rgba(1, 1, 1, 0.035)
-    readonly property color controlHoverFill: isLight ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.09)
-    readonly property color controlPressedFill: isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.12)
-    readonly property color hairline: isLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.05)
-    readonly property color selectedFill: Qt.rgba(accent.r, accent.g, accent.b, 0.12)
-    readonly property color selectedBorder: Qt.rgba(accent.r, accent.g, accent.b, 0.25)
+    readonly property color rowHoverFill: appTheme.rowHoverFill
+    readonly property color controlSubtleFill: appTheme.controlSubtleFill
+    readonly property color controlHoverFill: appTheme.controlHoverFill
+    readonly property color controlPressedFill: appTheme.controlPressedFill
+    readonly property color hairline: appTheme.hairline
+    readonly property color selectedFill: appTheme.selectedFill
+    readonly property color selectedBorder: appTheme.selectedBorder
 
     readonly property bool isTransparent: Borealis.Shell.isTransparent
     readonly property bool isDefault: Borealis.Shell.isDefault
@@ -169,8 +174,8 @@ Item {
     readonly property int shellWorkspaceDotSize: Borealis.Shell.workspaceDotSize
     readonly property int shellWorkspaceActiveWidth: Borealis.Shell.workspaceActiveWidth
 
-    readonly property var apps: Borealis.Apps
+    readonly property var apps: appTheme
     readonly property var shell: Borealis.Shell
-    readonly property var tokens: Borealis.Tokens
+    readonly property var tokens: appTheme
     readonly property var state: Borealis.State
 }

@@ -1,12 +1,16 @@
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Layouts
 import Astrea.Shared as Shared
 import "components"
 
 // Shown below the bar while the menu bar is edited. Laid out like the macOS
-// widget gallery: a sidebar (search, "All Items", then one row per item with
-// its coloured app plate), a page of previews grouped under each item's name,
-// and a footer with a hint and "Done".
+// widget gallery and dressed like the Astrea Settings app: the panel is the
+// Settings window frame, the sidebar is Settings' sidebar (search field, "All
+// Items", one navigation row per item), the page groups previews under
+// Settings-style section headers in form cards, and the footer has a hint,
+// "Reset to Default" and "Done". All of those are the shared Astrea.Shared
+// components Settings itself uses.
 //
 // Everything is direct manipulation, as on macOS: a preview is dragged up into
 // the bar to add the item in that look (and where it is dropped), and a bar
@@ -17,8 +21,6 @@ import "components"
 PopupCard {
     id: root
     objectName: "editMenuBarGallery"
-
-    ShellBarTheme { id: theme }
 
     property var barController: null
     property var popupController: null
@@ -35,25 +37,15 @@ PopupCard {
     property string category: "all"
     property string searchText: ""
 
-    // ── Look: the shell material (SDK) with a few gallery-specific layers ──
-    readonly property var material: theme.material
-    readonly property bool light: theme.isLight
-    readonly property color accent: material.iconAccent
-    // Frosted/transparent shells give the card little fill; the gallery is a
-    // large reading surface, so it adds a tint of its own over the blur.
-    readonly property color panelTint: material.isDefault ? "transparent"
-        : light ? Qt.rgba(0.97, 0.97, 0.98, 0.55) : Qt.rgba(0.08, 0.08, 0.10, 0.52)
-    readonly property color sidebarTint: light ? Qt.rgba(0, 0, 0, 0.03) : Qt.rgba(0, 0, 0, 0.14)
-    readonly property color rowHover: material.hover
-    readonly property color rowSelected: light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.11)
-    // Preview cards are opaque like widgets so they read on the panel.
-    readonly property color cardFill: light ? "#ffffff" : "#2b2b30"
-    readonly property color cardStroke: light ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.07)
+    // ── Look: the Astrea app theme, exactly as Settings uses it ──
+    Shared.AppTheme { id: appTheme }
+    readonly property Shared.AppTheme app: appTheme
+    readonly property bool light: app.isLight
+    readonly property color accent: app.accent
     readonly property color previewInk: light ? "#1d1d1f" : "#f5f5f7"
-    readonly property color textPrimary: material.textMain
-    readonly property color textSecondary: material.textSecondary
-    readonly property color textTertiary: material.textDim
-    readonly property real cardRadiusLarge: Math.round(material.tileRadius * 1.5)
+    readonly property color textPrimary: app.textPrimary
+    readonly property color textSecondary: app.textSecondary
+    readonly property color textTertiary: app.textTertiary
 
     readonly property bool itemPage: root.category !== "all" && root.searchText.trim() === ""
     readonly property var currentItem: {
@@ -99,19 +91,6 @@ PopupCard {
             }
         }
         return result
-    }
-
-    // The app plate's colour, like the coloured icons of macOS's gallery.
-    function plateColor(key) {
-        switch (key) {
-        case "all": return "#8e8e93"
-        case "builtin:bluetooth": return "#0a84ff"
-        case "builtin:network": return "#30b158"
-        case "builtin:volume": return "#ff375f"
-        case "builtin:clock": return "#ffffff"
-        case "builtin:workspaces": return "#5e5ce6"
-        default: return "#636366"
-        }
     }
 
     function describe(key, variant) {
@@ -182,8 +161,6 @@ PopupCard {
                         "icon": item.icon, "glyph": item.glyph, "inBar": item.inBar })
         return rows
     }
-    property Item selectedRow: null
-
     // Drag-to-bar state (readable by tests).
     readonly property bool dragActive: ghost.active
     readonly property string dragKey: ghost.itemKey
@@ -194,7 +171,7 @@ PopupCard {
     readonly property bool pullingOut: !!root.store && root.store.outboundKey !== ""
         && root.store.outboundOutput === root.outputKey
 
-    readonly property int sidebarWidth: 216
+    readonly property int sidebarWidth: 240
     readonly property int footerHeight: 54
     readonly property int cellWidth: 176
     readonly property int previewHeight: 78
@@ -232,179 +209,93 @@ PopupCard {
     onCategoryChanged: pageEnter.restart()
     onSearchTextChanged: pageEnter.restart()
 
-    // A coloured rounded-square plate with the item's glyph, like an app icon.
-    component AppPlate: Rectangle {
-        id: plate
-        property string itemKey: ""
-        property string icon: ""
-        property string glyph: ""
-        property int plateSize: 24
-        readonly property bool whitePlate: itemKey === "builtin:clock"
-        readonly property bool imageIcon: icon.indexOf("image://") === 0
-            || icon.indexOf("file://") === 0 || icon.indexOf("/") === 0
-        width: plateSize
-        height: plateSize
-        radius: Math.round(plateSize * 0.27)
-        color: imageIcon ? "transparent" : root.plateColor(itemKey)
-        border.width: whitePlate ? 1 : 0
-        border.color: Qt.rgba(0, 0, 0, 0.12)
-
-        // Soft top sheen, as on macOS app icons.
-        Rectangle {
-            visible: !plate.imageIcon
-            anchors.fill: parent
-            radius: parent.radius
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, plate.whitePlate ? 0 : 0.24) }
-                GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
-            }
-        }
-        EditItemIcon {
-            anchors.centerIn: parent
-            icon: plate.icon
-            glyph: plate.glyph
-            size: plate.imageIcon ? plate.plateSize : Math.round(plate.plateSize * 0.6)
-            tint: plate.whitePlate ? "#1c1c1e" : "#ffffff"
-        }
-    }
-
-    // Text in the shell's type scale (SDK typography, topbar surface).
+    // Text in the Settings type scale (SDK typography, settings surface).
     component GalleryText: Shared.TypographyText {
-        typography: theme.typography
+        typography: root.app.typography
         color: root.textPrimary
     }
 
-    Item {
+    // The panel is Settings' window chrome, so the popup's own card surface
+    // stays out of the way.
+    backgroundColor: "transparent"
+    borderColor: "transparent"
+
+    Shared.AppWindowFrame {
         id: body
         width: root.width
         height: root.height
+        theme: root.app
+        radius: root.radius
+        topLeftRadius: root.topLeftRadius
+        topRightRadius: root.topRightRadius
+        shadowEnabled: false
 
-        // Panel tint, clipped to the card's corners.
-        Rectangle {
-            anchors.fill: parent
-            radius: root.radius
-            topLeftRadius: root.topLeftRadius
-            topRightRadius: root.topRightRadius
-            color: root.panelTint
-        }
-
-        // ── Sidebar ──────────────────────────────────────────────────────────
-        Item {
+        // ── Sidebar: the Settings sidebar card ───────────────────────────────
+        Shared.AppSidebarFrame {
             id: sidebar
             objectName: "editMenuBarSidebar"
+            theme: root.app
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: footer.top
             width: root.sidebarWidth
+            contentTopPadding: 16
+            contentBottomPadding: 16
+            contentSpacing: 2
 
-            Rectangle {
-                anchors.fill: parent
-                topLeftRadius: root.topLeftRadius
-                color: root.sidebarTint
-            }
-
-            Shared.ShellSearchField {
+            Shared.AppSearchField {
                 id: searchBox
                 objectName: "editMenuBarSearch"
-                material: root.material
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                anchors.topMargin: 16
+                theme: root.app
+                width: parent.width - 32
+                x: 16
                 placeholderText: "Search Items"
                 onTextChanged: root.searchText = text
                 onEscapePressed: root.finish()
             }
 
-            Flickable {
-                id: sidebarList
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: searchBox.bottom
-                anchors.topMargin: 12
-                anchors.bottom: parent.bottom
-                clip: true
-                contentWidth: width
-                contentHeight: rowColumn.height + 12
-                boundsBehavior: Flickable.StopAtBounds
+            Item { width: 1; height: 8 }
 
-                // One highlight that glides to the selected row.
-                Rectangle {
-                    id: selector
-                    x: rowColumn.x
-                    width: rowColumn.width
-                    height: 34
-                    radius: 8
-                    opacity: !!root.selectedRow && root.searchText.trim() === "" ? 1 : 0
-                    y: root.selectedRow ? rowColumn.y + root.selectedRow.y : 0
-                    color: root.rowSelected
-                    Behavior on y { SpringAnimation { spring: 4.5; damping: 0.38; epsilon: 0.2 } }
-                    Behavior on opacity { NumberAnimation { duration: 140 } }
-                }
+            Repeater {
+                model: root.sidebarModel
 
-                Column {
-                    id: rowColumn
-                    x: 10
-                    width: sidebarList.width - 20
-                    spacing: 2
+                delegate: Item {
+                    id: rowHost
+                    required property var modelData
+                    width: parent.width
+                    height: 40
 
-                    Repeater {
-                        model: root.sidebarModel
-
-                        delegate: Shared.ShellListRow {
-                            id: row
-                            required property var modelData
-                            required property int index
-                            objectName: "editMenuBarSidebarRow"
-                            material: root.material
-                            drawSelection: false
-                            selected: root.category === modelData.key
-                            text: modelData.title
-                            indicator: modelData.inBar
-                            width: rowColumn.width
-                            // A little air after "All Items", as macOS does.
-                            height: 34 + (index === 0 ? 6 : 0)
-
-                            Binding {
-                                target: root
-                                property: "selectedRow"
-                                value: row
-                                when: row.selected
+                    Shared.AppNavItem {
+                        id: row
+                        objectName: "editMenuBarSidebarRow"
+                        anchors.fill: parent
+                        theme: root.app
+                        label: rowHost.modelData.title
+                        selected: root.category === rowHost.modelData.key
+                        indicator: rowHost.modelData.inBar
+                        customIcon: true
+                        iconComponent: Component {
+                            EditItemIcon {
+                                icon: rowHost.modelData.icon
+                                glyph: rowHost.modelData.glyph
+                                size: 18
+                                tint: row.iconTint
                             }
-
-                            AppPlate {
-                                plateSize: 22
-                                itemKey: row.modelData.key
-                                icon: row.modelData.icon
-                                glyph: row.modelData.glyph
-                            }
-
-                            onClicked: {
-                                searchBox.text = ""
-                                root.category = row.modelData.key
-                            }
+                        }
+                        onClicked: {
+                            searchBox.text = ""
+                            root.category = rowHost.modelData.key
                         }
                     }
                 }
             }
         }
 
-        Shared.ShellDivider {
-            id: divider
-            vertical: true
-            material: root.material
-            anchors.left: sidebar.right
-            anchors.top: parent.top
-            anchors.bottom: footer.top
-        }
-
         // ── Page ─────────────────────────────────────────────────────────────
         Flickable {
             id: gridView
             objectName: "editMenuBarGrid"
-            anchors.left: divider.right
+            anchors.left: sidebar.right
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: footer.top
@@ -432,24 +323,24 @@ PopupCard {
                                       duration: 320; easing.type: Easing.OutQuint }
                 }
 
-                // The item's header: its plate, name, and whether it is in the bar.
+                // The item's header: its icon, name, and whether it is in the bar.
                 Item {
                     id: hero
                     objectName: "editMenuBarHero"
                     visible: root.itemPage && !!root.currentItem
                     width: page.width
-                    height: visible ? 60 : 0
+                    height: visible ? 52 : 0
 
-                    AppPlate {
-                        id: heroPlate
+                    EditItemIcon {
+                        id: heroIcon
                         anchors.verticalCenter: parent.verticalCenter
-                        plateSize: 52
-                        itemKey: root.currentItem ? root.currentItem.key : ""
+                        size: 36
                         icon: root.currentItem ? root.currentItem.icon : ""
                         glyph: root.currentItem ? root.currentItem.glyph : ""
+                        tint: root.textPrimary
                     }
                     Column {
-                        anchors.left: heroPlate.right
+                        anchors.left: heroIcon.right
                         anchors.leftMargin: 14
                         anchors.right: statusChip.left
                         anchors.rightMargin: 12
@@ -473,7 +364,7 @@ PopupCard {
                     Shared.ShellStatusChip {
                         id: statusChip
                         objectName: "editMenuBarStatus"
-                        material: root.material
+                        theme: root.app
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         active: !!root.currentItem && root.currentItem.inBar
@@ -481,13 +372,8 @@ PopupCard {
                     }
                 }
 
-                Shared.ShellDivider {
-                    visible: hero.visible
-                    material: root.material
-                    width: page.width
-                }
-
-                // Sections of previews.
+                // Sections of previews: a Settings section header over a form
+                // card that holds the tiles.
                 Repeater {
                     model: root.sections
 
@@ -499,236 +385,242 @@ PopupCard {
                         width: page.width
                         spacing: 12
 
-                        Shared.ShellSectionHeader {
+                        Shared.AppSectionHeader {
                             width: parent.width
-                            material: root.material
-                            divider: section.index > 0
-                            text: section.modelData.title
+                            theme: root.app
+                            text: section.modelData.title.toUpperCase()
                         }
 
-                        Flow {
+                        Shared.AppFormCard {
                             width: parent.width
-                            spacing: 8
-                            move: Transition {
-                                NumberAnimation { properties: "x,y"; duration: 260; easing.type: root.easeOut }
-                            }
+                            theme: root.app
+                            margins: 12
 
-                            Repeater {
-                                model: section.modelData.previews
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: childrenRect.height
+                                spacing: 8
+                                move: Transition {
+                                    NumberAnimation { properties: "x,y"; duration: 260; easing.type: root.easeOut }
+                                }
 
-                                delegate: Item {
-                                    id: tile
-                                    required property var modelData
-                                    required property int index
-                                    objectName: "editMenuBarTile"
-                                    readonly property string itemKey: modelData.key
-                                    readonly property string optionId: modelData.optionId
-                                    readonly property bool inBar: modelData.inBar
-                                    readonly property bool removable: modelData.removable
-                                    readonly property bool inUse: modelData.inBar && modelData.current
-                                    readonly property bool lifted: ghost.active && ghost.itemKey === tile.itemKey
-                                        && ghost.optionId === tile.optionId
-                                    width: root.cellWidth
-                                    height: previewSlot.height + 6 + caption.height
-                                    opacity: 0
-                                    scale: 0.96
+                                Repeater {
+                                    model: section.modelData.previews
 
-                                    // Cards settle in one after another.
-                                    SequentialAnimation {
-                                        running: true
-                                        PauseAnimation { duration: Math.min(tile.index + section.index, 8) * 26 }
-                                        ParallelAnimation {
-                                            NumberAnimation { target: tile; property: "opacity"; to: 1
-                                                              duration: 220; easing.type: root.easeOut }
-                                            NumberAnimation { target: tile; property: "scale"; to: 1
-                                                              duration: 360; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-                                        }
-                                    }
+                                    delegate: Item {
+                                        id: tile
+                                        required property var modelData
+                                        required property int index
+                                        objectName: "editMenuBarTile"
+                                        readonly property string itemKey: modelData.key
+                                        readonly property string optionId: modelData.optionId
+                                        readonly property bool inBar: modelData.inBar
+                                        readonly property bool removable: modelData.removable
+                                        readonly property bool inUse: modelData.inBar && modelData.current
+                                        readonly property bool lifted: ghost.active && ghost.itemKey === tile.itemKey
+                                            && ghost.optionId === tile.optionId
+                                        width: root.cellWidth
+                                        height: previewSlot.height + 6 + caption.height
+                                        opacity: 0
+                                        scale: 0.96
 
-                                    MouseArea {
-                                        id: tileMouse
-                                        objectName: "editMenuBarTileMouse"
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        preventStealing: true
-                                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                        property point pressPoint
-                                        property bool dragged: false
-                                        // A drag that ends over the tile must not count as a click.
-                                        property bool wasDragged: false
-
-                                        function scenePoint(mouse) {
-                                            return tileMouse.mapToItem(null, mouse.x, mouse.y)
-                                        }
-
-                                        onPressed: mouse => {
-                                            pressPoint = Qt.point(mouse.x, mouse.y)
-                                            dragged = false
-                                            wasDragged = false
-                                        }
-                                        onPositionChanged: mouse => {
-                                            if (!pressed || !root.store)
-                                                return
-                                            if (!dragged) {
-                                                if (Math.hypot(mouse.x - pressPoint.x, mouse.y - pressPoint.y) < 6)
-                                                    return
-                                                dragged = true
-                                                wasDragged = true
-                                                const grab = tileMouse.mapToItem(previewCard, mouse.x, mouse.y)
-                                                ghost.begin(tile.modelData,
-                                                    previewCard.mapToItem(root, 0, 0),
-                                                    previewCard.width, previewCard.height,
-                                                    Qt.point(grab.x, grab.y))
-                                            }
-                                            const scene = scenePoint(mouse)
-                                            ghost.moveToScene(scene.x, scene.y)
-                                            root.store.probeDrop(root.outputKey, scene.x, scene.y)
-                                        }
-                                        onReleased: mouse => {
-                                            if (!dragged)
-                                                return
-                                            dragged = false
-                                            const scene = scenePoint(mouse)
-                                            const target = root.store.dropTarget(root.outputKey, scene.x, scene.y)
-                                            root.store.clearDropProbe()
-                                            if (target.inside) {
-                                                // The model change destroys this delegate, so
-                                                // finish with the ghost first.
-                                                const key = tile.itemKey
-                                                const option = tile.optionId
-                                                ghost.dropIn(target.indicatorX)
-                                                if (option !== "")
-                                                    root.store.setVariant(key, option)
-                                                root.store.showItemAt(key, target.before, target.side || "right")
-                                            } else {
-                                                ghost.flyBack()
+                                        // Cards settle in one after another.
+                                        SequentialAnimation {
+                                            running: true
+                                            PauseAnimation { duration: Math.min(tile.index + section.index, 8) * 26 }
+                                            ParallelAnimation {
+                                                NumberAnimation { target: tile; property: "opacity"; to: 1
+                                                                  duration: 220; easing.type: root.easeOut }
+                                                NumberAnimation { target: tile; property: "scale"; to: 1
+                                                                  duration: 360; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
                                             }
                                         }
-                                        onCanceled: {
-                                            if (dragged) {
-                                                if (root.store)
-                                                    root.store.clearDropProbe()
-                                                ghost.flyBack()
+
+                                        MouseArea {
+                                            id: tileMouse
+                                            objectName: "editMenuBarTileMouse"
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            preventStealing: true
+                                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            property point pressPoint
+                                            property bool dragged: false
+                                            // A drag that ends over the tile must not count as a click.
+                                            property bool wasDragged: false
+
+                                            function scenePoint(mouse) {
+                                                return tileMouse.mapToItem(null, mouse.x, mouse.y)
+                                            }
+
+                                            onPressed: mouse => {
+                                                pressPoint = Qt.point(mouse.x, mouse.y)
                                                 dragged = false
+                                                wasDragged = false
                                             }
-                                        }
-                                        onClicked: {
-                                            if (wasDragged)
-                                                return
-                                            if (tile.inBar && !tile.modelData.current) {
-                                                root.chooseLook(tile.modelData)
-                                            } else if (!tile.inBar) {
-                                                nudge.restart()
-                                                root.teachDrag()
+                                            onPositionChanged: mouse => {
+                                                if (!pressed || !root.store)
+                                                    return
+                                                if (!dragged) {
+                                                    if (Math.hypot(mouse.x - pressPoint.x, mouse.y - pressPoint.y) < 6)
+                                                        return
+                                                    dragged = true
+                                                    wasDragged = true
+                                                    const grab = tileMouse.mapToItem(previewCard, mouse.x, mouse.y)
+                                                    ghost.begin(tile.modelData,
+                                                        previewCard.mapToItem(root, 0, 0),
+                                                        previewCard.width, previewCard.height,
+                                                        Qt.point(grab.x, grab.y))
+                                                }
+                                                const scene = scenePoint(mouse)
+                                                ghost.moveToScene(scene.x, scene.y)
+                                                root.store.probeDrop(root.outputKey, scene.x, scene.y)
                                             }
-                                        }
-                                    }
-
-                                    // The preview: just the item as the bar draws it, a
-                                    // little larger; a faint plate appears on hover.
-                                    Item {
-                                        id: previewSlot
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        height: root.previewHeight + 20
-
-                                        Rectangle {
-                                            anchors.centerIn: parent
-                                            width: Math.min(root.cellWidth - 4, previewCard.width + 40)
-                                            height: root.previewHeight
-                                            radius: root.cardRadiusLarge
-                                            color: root.rowHover
-                                            opacity: tileMouse.containsMouse && !tile.lifted ? 1 : 0
-                                            scale: tileMouse.containsMouse ? 1 : 0.92
-                                            Behavior on opacity { NumberAnimation { duration: 160 } }
-                                            Behavior on scale { NumberAnimation { duration: 220; easing.type: root.easeOut } }
-                                        }
-
-                                        Item {
-                                            id: previewCard
-                                            objectName: "editMenuBarTileSquare"
-                                            anchors.centerIn: parent
-                                            width: previewItem.implicitWidth
-                                            height: previewItem.implicitHeight
-                                            // While its ghost is out, the icon stays as a faint trace.
-                                            opacity: tile.lifted ? 0.25 : 1
-                                            scale: tile.lifted ? 0.9
-                                                : tileMouse.pressed ? 0.94
-                                                : tileMouse.containsMouse ? 1.08 : 1
-                                            Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.002 } }
-                                            Behavior on opacity { NumberAnimation { duration: 160 } }
-
-                                            MenuBarItemPreview {
-                                                id: previewItem
-                                                itemKey: tile.modelData.key
-                                                icon: tile.modelData.icon
-                                                glyph: tile.modelData.glyph
-                                                variant: tile.modelData.optionId
-                                                iconSize: 30
-                                                textRole: "title"
-                                                tint: root.previewInk
-                                                clockService: root.clockService
-                                                layer.enabled: true
-                                                layer.effect: MultiEffect {
-                                                    shadowEnabled: true
-                                                    shadowColor: Qt.rgba(0, 0, 0, root.light ? 0.18 : 0.45)
-                                                    shadowBlur: 0.35
-                                                    shadowVerticalOffset: 2
+                                            onReleased: mouse => {
+                                                if (!dragged)
+                                                    return
+                                                dragged = false
+                                                const scene = scenePoint(mouse)
+                                                const target = root.store.dropTarget(root.outputKey, scene.x, scene.y)
+                                                root.store.clearDropProbe()
+                                                if (target.inside) {
+                                                    // The model change destroys this delegate, so
+                                                    // finish with the ghost first.
+                                                    const key = tile.itemKey
+                                                    const option = tile.optionId
+                                                    ghost.dropIn(target.indicatorX)
+                                                    if (option !== "")
+                                                        root.store.setVariant(key, option)
+                                                    root.store.showItemAt(key, target.before, target.side || "right")
+                                                } else {
+                                                    ghost.flyBack()
                                                 }
                                             }
-
-                                            Shared.ShellCheckBadge {
-                                                objectName: "editMenuBarTileCheck"
-                                                material: root.material
-                                                checked: tile.inUse
-                                                // Flat previews (the workspace dots) take it beside them.
-                                                readonly property bool flat: parent.height < 16
-                                                x: flat ? parent.width + 6 : parent.width - width / 2 + 2
-                                                y: flat ? (parent.height - height) / 2 : parent.height - height / 2 + 2
+                                            onCanceled: {
+                                                if (dragged) {
+                                                    if (root.store)
+                                                        root.store.clearDropProbe()
+                                                    ghost.flyBack()
+                                                    dragged = false
+                                                }
                                             }
-
-                                            // A click where a drag is expected: a short
-                                            // shake, as macOS does for a wrong move.
-                                            SequentialAnimation {
-                                                id: nudge
-                                                NumberAnimation { target: previewCard; property: "rotation"; to: -6; duration: 60; easing.type: Easing.OutQuad }
-                                                NumberAnimation { target: previewCard; property: "rotation"; to: 6; duration: 90; easing.type: Easing.InOutQuad }
-                                                NumberAnimation { target: previewCard; property: "rotation"; to: -3; duration: 80; easing.type: Easing.InOutQuad }
-                                                NumberAnimation { target: previewCard; property: "rotation"; to: 0; duration: 90; easing.type: Easing.OutQuad }
+                                            onClicked: {
+                                                if (wasDragged)
+                                                    return
+                                                if (tile.inBar && !tile.modelData.current) {
+                                                    root.chooseLook(tile.modelData)
+                                                } else if (!tile.inBar) {
+                                                    nudge.restart()
+                                                    root.teachDrag()
+                                                }
                                             }
                                         }
-                                    }
 
-                                    Column {
-                                        id: caption
-                                        anchors.top: previewSlot.bottom
-                                        anchors.topMargin: 6
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.leftMargin: 8
-                                        anchors.rightMargin: 8
-                                        spacing: 2
+                                        // The preview: just the item as the bar draws it, a
+                                        // little larger; a faint plate appears on hover.
+                                        Item {
+                                            id: previewSlot
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            height: root.previewHeight + 20
 
-                                        GalleryText {
-                                            objectName: "editMenuBarTileName"
-                                            width: parent.width
-                                            horizontalAlignment: Text.AlignHCenter
-                                            elide: Text.ElideRight
-                                            typographyRole: "caption"
-                                            text: tile.modelData.label
-                                            font.weight: Font.DemiBold
+                                            Rectangle {
+                                                anchors.centerIn: parent
+                                                width: Math.min(root.cellWidth - 4, previewCard.width + 40)
+                                                height: root.previewHeight
+                                                radius: root.app.cardRadius
+                                                color: root.app.rowHoverFill
+                                                opacity: tileMouse.containsMouse && !tile.lifted ? 1 : 0
+                                                scale: tileMouse.containsMouse ? 1 : 0.92
+                                                Behavior on opacity { NumberAnimation { duration: 160 } }
+                                                Behavior on scale { NumberAnimation { duration: 220; easing.type: root.easeOut } }
+                                            }
+
+                                            Item {
+                                                id: previewCard
+                                                objectName: "editMenuBarTileSquare"
+                                                anchors.centerIn: parent
+                                                width: previewItem.implicitWidth
+                                                height: previewItem.implicitHeight
+                                                // While its ghost is out, the icon stays as a faint trace.
+                                                opacity: tile.lifted ? 0.25 : 1
+                                                scale: tile.lifted ? 0.9
+                                                    : tileMouse.pressed ? 0.94
+                                                    : tileMouse.containsMouse ? 1.08 : 1
+                                                Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.002 } }
+                                                Behavior on opacity { NumberAnimation { duration: 160 } }
+
+                                                MenuBarItemPreview {
+                                                    id: previewItem
+                                                    itemKey: tile.modelData.key
+                                                    icon: tile.modelData.icon
+                                                    glyph: tile.modelData.glyph
+                                                    variant: tile.modelData.optionId
+                                                    iconSize: 30
+                                                    textRole: "title"
+                                                    tint: root.previewInk
+                                                    clockService: root.clockService
+                                                    layer.enabled: true
+                                                    layer.effect: MultiEffect {
+                                                        shadowEnabled: true
+                                                        shadowColor: Qt.rgba(0, 0, 0, root.light ? 0.18 : 0.45)
+                                                        shadowBlur: 0.35
+                                                        shadowVerticalOffset: 2
+                                                    }
+                                                }
+
+                                                Shared.ShellCheckBadge {
+                                                    objectName: "editMenuBarTileCheck"
+                                                    theme: root.app
+                                                    checked: tile.inUse
+                                                    // Flat previews (the workspace dots) take it beside them.
+                                                    readonly property bool flat: parent.height < 16
+                                                    x: flat ? parent.width + 6 : parent.width - width / 2 + 2
+                                                    y: flat ? (parent.height - height) / 2 : parent.height - height / 2 + 2
+                                                }
+
+                                                // A click where a drag is expected: a short
+                                                // shake, as macOS does for a wrong move.
+                                                SequentialAnimation {
+                                                    id: nudge
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: -6; duration: 60; easing.type: Easing.OutQuad }
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: 6; duration: 90; easing.type: Easing.InOutQuad }
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: -3; duration: 80; easing.type: Easing.InOutQuad }
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: 0; duration: 90; easing.type: Easing.OutQuad }
+                                                }
+                                            }
                                         }
-                                        GalleryText {
-                                            objectName: "editMenuBarTileDescription"
-                                            width: parent.width
-                                            horizontalAlignment: Text.AlignHCenter
-                                            wrapMode: Text.WordWrap
-                                            maximumLineCount: 2
-                                            elide: Text.ElideRight
-                                            typographyRole: "caption"
-                                            text: root.describe(tile.itemKey, tile.optionId)
-                                            color: root.textSecondary
+
+                                        Column {
+                                            id: caption
+                                            anchors.top: previewSlot.bottom
+                                            anchors.topMargin: 6
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 8
+                                            spacing: 2
+
+                                            GalleryText {
+                                                objectName: "editMenuBarTileName"
+                                                width: parent.width
+                                                horizontalAlignment: Text.AlignHCenter
+                                                elide: Text.ElideRight
+                                                typographyRole: "caption"
+                                                text: tile.modelData.label
+                                                font.weight: Font.DemiBold
+                                            }
+                                            GalleryText {
+                                                objectName: "editMenuBarTileDescription"
+                                                width: parent.width
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.WordWrap
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                                typographyRole: "caption"
+                                                text: root.describe(tile.itemKey, tile.optionId)
+                                                color: root.textSecondary
+                                            }
                                         }
                                     }
                                 }
@@ -736,21 +628,6 @@ PopupCard {
                         }
                     }
                 }
-
-            }
-        }
-
-        // Top and bottom fades so cards slide under the page's edges.
-        Rectangle {
-            x: gridView.x
-            y: gridView.y
-            width: gridView.width
-            height: 14
-            opacity: gridView.contentY > 2 ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 160 } }
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(0, 0, 0, root.light ? 0.06 : 0.18) }
-                GradientStop { position: 1; color: "transparent" }
             }
         }
 
@@ -767,7 +644,7 @@ PopupCard {
             color: root.textTertiary
         }
 
-        // ── Footer: hint on the left, Done on the right ────────────────────
+        // ── Footer: hint on the left, Reset and Done on the right ──────────
         Item {
             id: footer
             anchors.left: parent.left
@@ -775,11 +652,14 @@ PopupCard {
             anchors.bottom: parent.bottom
             height: root.footerHeight
 
-            Shared.ShellDivider {
-                material: root.material
+            Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                height: 1
+                color: root.app.hairline
             }
 
             // The instruction follows what the pointer is doing.
@@ -824,10 +704,10 @@ PopupCard {
                 transformOrigin: Item.Left
             }
 
-            Shared.ShellButton {
+            Shared.AppButton {
                 id: resetButton
                 objectName: "editMenuBarReset"
-                material: root.material
+                theme: root.app
                 flat: true
                 anchors.right: doneButton.left
                 anchors.rightMargin: 10
@@ -836,10 +716,10 @@ PopupCard {
                 onClicked: if (root.store) root.store.resetToDefault()
             }
 
-            Shared.ShellButton {
+            Shared.AppButton {
                 id: doneButton
                 objectName: "editMenuBarDone"
-                material: root.material
+                theme: root.app
                 primary: true
                 anchors.right: parent.right
                 anchors.rightMargin: 20

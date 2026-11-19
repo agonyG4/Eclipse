@@ -29,21 +29,6 @@ Item {
 
     Components.SidebarFrame {
         anchors.fill: parent
-        backgroundColor: Components.Theme.themeMode === 1
-            ? (Components.Theme.shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.18)
-                : Components.Theme.shellStyle === 2 ? Qt.rgba(0.98, 0.99, 1, 0.28)
-                : Qt.rgba(0.985, 0.987, 0.994, 0.96))
-            : Qt.rgba(1, 1, 1, 0.05)
-        washColor: Components.Theme.themeMode === 1
-            ? (Components.Theme.shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.04)
-                : Components.Theme.shellStyle === 2 ? Qt.rgba(1, 1, 1, 0.10)
-                : Qt.rgba(1, 1, 1, 0.04))
-            : Qt.rgba(1, 1, 1, 0.015)
-        borderColor: Components.Theme.themeMode === 1
-            ? (Components.Theme.shellStyle === 0 ? Qt.rgba(0, 0, 0, 0.08)
-                : Components.Theme.shellStyle === 2 ? Qt.rgba(0, 0, 0, 0.10)
-                : Qt.rgba(0, 0, 0, 0.09))
-            : Qt.rgba(1, 1, 1, 0.08)
         contentTopPadding: 16
         contentBottomPadding: 16
         contentSpacing: 2

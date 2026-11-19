@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Controls
 import QtQuick.Window
+import Astrea.Shared as Shared
 import "components/controls" as Controls
 
 ApplicationWindow {
@@ -39,43 +40,9 @@ ApplicationWindow {
         wallpaper: SettingsController.wallpaper
     }
 
-    Rectangle {
+    Shared.AppWindowFrame {
         anchors.fill: parent
-        anchors.margins: -1
-        radius: 0
-        color: "transparent"
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: Theme.themeMode === 1 ? Qt.rgba(0, 0, 0, 0.24) : Qt.rgba(0, 0, 0, 0.6)
-            shadowBlur: 1.0
-            shadowVerticalOffset: 8
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        radius: 0
-        color: Theme.themeMode === 1 ? Qt.rgba(0.965, 0.968, 0.98, 1.0) : Qt.rgba(0.11, 0.11, 0.12, 1.0)
-        border.width: 1
-        border.color: Theme.windowBorder
-        clip: false
-
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: Theme.windowWash
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.themeMode === 1
-                ? Qt.rgba(1, 1, 1, Theme.shellStyle === 0 ? 0.22 : Theme.shellStyle === 2 ? 0.30 : 0.14)
-                : Qt.rgba(1, 1, 1, Theme.shellStyle === 0 ? 0.04 : 0.02)
-        }
+        theme: Theme.appTheme
 
         MouseArea {
             anchors.top: parent.top

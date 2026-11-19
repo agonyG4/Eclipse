@@ -23,7 +23,7 @@ endif()
 include(CTest)
 
 if(ASTREA_BUILD_SDK_ONLY)
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick ShaderTools)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 ShaderTools)
     if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
     endif()

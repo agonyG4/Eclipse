@@ -51,7 +51,7 @@ if(ASTREA_BUILD_SDK_ONLY)
     return()
 endif()
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick DBus ShaderTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 DBus ShaderTools)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/AstreaCxxQtBackend.cmake")
 astrea_add_cxx_qt_crate(
     NAME ASTREA_SYSTEM_BACKEND

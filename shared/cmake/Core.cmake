@@ -66,6 +66,7 @@ target_link_libraries(astrea-shared-core PUBLIC
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick
+    Qt6::QuickControls2
     PRIVATE astrea-icon-policy ${CMAKE_DL_LIBS}
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -130,6 +131,8 @@ endfunction()
 
 astrea_shared_enable_sanitizers(astrea-shared-core)
 
+set_source_files_properties(qml/AppThemeDefault.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_qml_module(astrea-shared-core
     URI Astrea.Shared
     VERSION 1.0
@@ -150,13 +153,18 @@ qt_add_qml_module(astrea-shared-core
         qml/ThemeComponentLoader.qml
         qml/ShellMaterialTheme.qml
         qml/ShellCard.qml
-        qml/ShellButton.qml
-        qml/ShellSearchField.qml
-        qml/ShellListRow.qml
-        qml/ShellSectionHeader.qml
         qml/ShellCheckBadge.qml
         qml/ShellStatusChip.qml
-        qml/ShellDivider.qml
+        qml/AppTheme.qml
+        qml/AppThemeDefault.qml
+        qml/AppPressTint.qml
+        qml/AppButton.qml
+        qml/AppSearchField.qml
+        qml/AppSectionHeader.qml
+        qml/AppFormCard.qml
+        qml/AppNavItem.qml
+        qml/AppSidebarFrame.qml
+        qml/AppWindowFrame.qml
 )
 
 # Keep the generated static QML plugin reachable through the single public SDK

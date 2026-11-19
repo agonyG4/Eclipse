@@ -113,14 +113,14 @@ MTU, carrier, and wired speed values are read-only runtime projections.
 The core does not link Qt QML, Qt Quick, Quick Controls, LayerShellQt, or a
 compositor library.
 
-`Settings/backend` is intentionally focused. The CXX-Qt QObject only projects
+`Apps/Settings/backend` is intentionally focused. The CXX-Qt QObject only projects
 typed Rust state into Qt-compatible properties, emits the existing notify
 signals, accepts the existing invokables, and queues completion onto its Qt
 thread. Pure Rust owns configuration mutation semantics, capability projection,
 typed serde protocol structures, secure endpoint discovery, and one bounded
 worker for Unix-socket I/O. JSON is used only at the Typhon wire boundary.
 
-`Settings/backend/src/theme_config/ThemeConfigStore` is the shared Rust
+`Apps/Settings/backend/src/theme_config/ThemeConfigStore` is the shared Rust
 transaction primitive for `theme.json`. It uses the existing `theme.json.lock`
 advisory lock, protects malformed JSON, preserves unrelated fields, and
 atomically replaces the file. Both Appearance and Icons domain wrappers use
@@ -296,7 +296,7 @@ device management, and Spatial Audio controls remain future work.
 `SettingsController.animations` remains the authoritative QML-facing property.
 `Animations.qml` does not know whether its backend is C++ or Rust. The first
 production migration replaces the hand-maintained C++ animation controller and
-Typhon client with a stable CXX-Qt 0.10 QObject backed by `Settings/backend`.
+Typhon client with a stable CXX-Qt 0.10 QObject backed by `Apps/Settings/backend`.
 This is an incremental migration pattern, not an all-at-once C++ rewrite:
 QML stays presentation, CXX-Qt stays thin, Rust owns the migrated backend
 logic, and the remaining C++ composition and unrelated services are deferred.

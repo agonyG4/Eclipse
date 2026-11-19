@@ -4,7 +4,7 @@ function(add_settings_unit_test target source)
     add_executable(${target} "${source}")
     target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../shared"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared"
     )
     target_link_libraries(${target} PRIVATE astrea-settings-core Qt6::Gui Qt6::Network Qt6::Test)
     target_compile_definitions(${target} PRIVATE
@@ -52,7 +52,7 @@ function(add_settings_qml_integration_test target source)
     qt_add_executable(${target} "${source}")
     target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../shared"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared"
     )
     target_link_libraries(${target} PRIVATE
         astrea-settings-core
@@ -117,7 +117,7 @@ set(_wayland_effects_production_sources)
 foreach(_source IN LISTS _wayland_effects_target_sources)
     if(_source MATCHES "^platform/wayland/effects/.*\\.(cpp|hpp)$")
         list(APPEND _wayland_effects_production_sources
-            "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/${_source}")
+            "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/${_source}")
     endif()
 endforeach()
 list(REMOVE_DUPLICATES _wayland_effects_production_sources)

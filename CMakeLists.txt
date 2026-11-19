@@ -79,7 +79,7 @@ add_subdirectory(Shell/Spotlight Spotlight)
 add_subdirectory(Shell/AltTab AltTab)
 add_subdirectory(Shell/Topbar Bar)
 add_subdirectory(Shell/Dock Dock)
-add_subdirectory(Settings)
+add_subdirectory(Apps/Settings Settings)
 add_subdirectory(Shell)
 add_subdirectory(Downloads)
 

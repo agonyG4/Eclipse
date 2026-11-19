@@ -54,7 +54,7 @@ Use the repository's verified Aether build tree for all output:
 ```sh
 CARGO_TARGET_DIR=/mnt/Aether/Desktop/GitHub/Eclipse-build/cargo/build \
 TMPDIR=/mnt/Aether/Desktop/GitHub/Eclipse-build/tmp \
-cargo test --manifest-path Settings/gaming/Cargo.toml --offline
+cargo test --manifest-path Apps/Settings/gaming/Cargo.toml --offline
 ```
 
 The domain tests isolate configuration and exercise invalid input, atomic

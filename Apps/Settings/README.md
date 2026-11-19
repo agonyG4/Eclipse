@@ -69,7 +69,7 @@ wallpaper removal policy.
 The Animations page is backed by the public Astrea `astrea.control` Typhon
 socket. Its `SettingsController.animations` property remains the stable QML
 API, while the implementation is a generated CXX-Qt QObject backed by the
-focused `Settings/backend` Rust crate. QML / Qt Quick owns presentation and
+focused `Apps/Settings/backend` Rust crate. QML / Qt Quick owns presentation and
 interaction; CXX-Qt is a thin generated Qt boundary for the migrated backend;
 Rust owns migrated animation/Typhon domain, protocol, discovery, and transport
 logic; C++ remains application composition and the remaining unmigrated

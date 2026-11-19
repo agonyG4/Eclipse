@@ -7,7 +7,7 @@ qt_add_executable(astrea-settings
 
 target_include_directories(astrea-settings PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../shared"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared"
 )
 
 target_link_libraries(astrea-settings PRIVATE

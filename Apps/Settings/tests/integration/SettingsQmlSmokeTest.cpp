@@ -1154,7 +1154,7 @@ void SettingsQmlSmokeTest::loadsScreenshotsRouteOffscreen()
 void SettingsQmlSmokeTest::plannedEffectTextUsesRequestedEffect()
 {
     QFile source(QStringLiteral(ASTREA_ECLIPSE_SOURCE_DIR
-                                "/Settings/qml/pages/appearance/Animations.qml"));
+                                "/Apps/Settings/qml/pages/appearance/Animations.qml"));
     QVERIFY(source.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString contents = QString::fromUtf8(source.readAll());
     QVERIFY(contents.contains(QStringLiteral("planned.indexOf(requested)")));
@@ -1164,7 +1164,7 @@ void SettingsQmlSmokeTest::plannedEffectTextUsesRequestedEffect()
 void SettingsQmlSmokeTest::unavailableEffectTextUsesRequestedEffect()
 {
     QFile source(QStringLiteral(ASTREA_ECLIPSE_SOURCE_DIR
-                                "/Settings/qml/pages/appearance/Animations.qml"));
+                                "/Apps/Settings/qml/pages/appearance/Animations.qml"));
     QVERIFY(source.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString contents = QString::fromUtf8(source.readAll());
     QVERIFY(contents.contains(QStringLiteral("unavailable.indexOf(requested)")));
@@ -1363,7 +1363,7 @@ void SettingsQmlSmokeTest::loadsIconsRouteOffscreen()
     QVERIFY(systemCard->property("selected").toBool());
 
     QFile iconsSource(QStringLiteral(ASTREA_ECLIPSE_SOURCE_DIR
-                                    "/Settings/qml/pages/appearance/Icons.qml"));
+                                    "/Apps/Settings/qml/pages/appearance/Icons.qml"));
     QVERIFY(iconsSource.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString source = QString::fromUtf8(iconsSource.readAll());
     QVERIFY(source.contains(QStringLiteral("controller.refreshing")));
@@ -1373,7 +1373,7 @@ void SettingsQmlSmokeTest::loadsIconsRouteOffscreen()
     // Monochrome SVG tinting now happens in the vector source. This eliminates
     // the intermediate ColorOverlay texture and preserves high-DPI sharpness.
     QFile navQml(QStringLiteral(ASTREA_ECLIPSE_SOURCE_DIR
-                                "/Settings/qml/components/navigation/NavItem.qml"));
+                                "/Apps/Settings/qml/components/navigation/NavItem.qml"));
     QVERIFY(navQml.open(QIODevice::ReadOnly));
     const QByteArray navigationSource = navQml.readAll();
     QVERIFY(navigationSource.contains("Controls.ThemedIcon"));
@@ -2799,7 +2799,7 @@ void SettingsQmlSmokeTest::sidebarHidesNestedDestinations()
 void SettingsQmlSmokeTest::wallpaperTranslationKeysExist()
 {
     QFile catalog(QDir(QStringLiteral(ASTREA_ECLIPSE_SOURCE_DIR))
-                      .filePath(QStringLiteral("Settings/assets/i18n/en_US.json")));
+                      .filePath(QStringLiteral("Apps/Settings/assets/i18n/en_US.json")));
     QVERIFY(catalog.open(QIODevice::ReadOnly));
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(catalog.readAll(), &parseError);

@@ -52,7 +52,7 @@ unavailable effect rejection, server rejection availability, timeout/event-loop
 responsiveness, one in-flight request behavior, malformed responses, endpoint
 security failures, oversized mutations, pending-speed folding, and destruction
 while a request is outstanding. Protocol and secure-discovery cases that do
-not need Qt live in `Settings/backend` Rust unit tests.
+not need Qt live in `Apps/Settings/backend` Rust unit tests.
 
 The Settings Visual Effects controller tests exercise the Rust-backed typed
 material client, authoritative snapshots, normalized configuration validation,
@@ -70,9 +70,9 @@ The Settings Rust gate uses the crate's lockfile and runs:
 ```bash
 export CARGO_TARGET_DIR=/mnt/Aether/Desktop/GitHub/Eclipse-settings-target
 export TMPDIR=/mnt/Aether/Desktop/GitHub/t
-rtk cargo fmt --check --manifest-path Settings/backend/Cargo.toml
-rtk cargo test --manifest-path Settings/backend/Cargo.toml
-rtk cargo clippy --manifest-path Settings/backend/Cargo.toml --all-targets -- -D warnings
+rtk cargo fmt --check --manifest-path Apps/Settings/backend/Cargo.toml
+rtk cargo test --manifest-path Apps/Settings/backend/Cargo.toml
+rtk cargo clippy --manifest-path Apps/Settings/backend/Cargo.toml --all-targets -- -D warnings
 ```
 
 The CXX-Qt integration uses the stable 0.10.0 release and the qmake selected
@@ -115,10 +115,10 @@ error counts. Registered and linted counts must match.
 After implementation, run these source audits from the repository root:
 
 ```bash
-grep -RIn 'Form\.ToggleSwitch\|Form\.SelectButton\|Form\.SearchField' Settings/qml
+grep -RIn 'Form\.ToggleSwitch\|Form\.SelectButton\|Form\.SearchField' Apps/Settings/qml
 grep -RIn 'components/form/ToggleSwitch.qml\|components/form/SelectButton.qml\|components/form/SearchField.qml' Settings
-grep -nE '^[[:space:]]*Slider[[:space:]]*\{' Settings/qml/pages/appearance/Dock.qml
-rg -n 'Controls\.Slider|detentValue|writeConfig|writePersonalization' Settings/qml/pages/appearance/Dock.qml Settings/services/dock
+grep -nE '^[[:space:]]*Slider[[:space:]]*\{' Apps/Settings/qml/pages/appearance/Dock.qml
+rg -n 'Controls\.Slider|detentValue|writeConfig|writePersonalization' Apps/Settings/qml/pages/appearance/Dock.qml Apps/Settings/services/dock
 ```
 
 The first three current-source results must be empty. The final audit should

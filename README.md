@@ -9,7 +9,7 @@ foundations:
   surface lifecycle. It contains [Topbar](Shell/Topbar/), [Dock](Shell/Dock/),
   [Spotlight](Shell/Spotlight/), [AltTab](Shell/AltTab/), and
   [Paper](Shell/Paper/), which owns the wallpaper catalog and surface.
-- `Settings/` provides the system settings UI and its Rust and Qt service
+- `Apps/Settings/` provides the system settings UI and its Rust and Qt service
   integrations.
 - `Downloads/` owns browser download integration and progress reporting.
 - `shared/` provides cross-component application, platform, system, theme, and
@@ -18,7 +18,7 @@ foundations:
 The [documentation index](docs/README.md) links to architecture, development
 workflow, protocols, and historical material. The [tool index](tools/README.md)
 lists repository-wide scripts by purpose. Settings and shared targets have
-their own guides in [Settings](Settings/README.md) and [shared](shared/README.md).
+their own guides in [Settings](Apps/Settings/README.md) and [shared](shared/README.md).
 
 Production `astrea-shell` builds require Qt 6.8+, LayerShellQt 6.4.5+ and its
 `LayerShellQt::Interface` CMake target, plus Wayland client development files.

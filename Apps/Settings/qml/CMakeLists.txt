@@ -181,7 +181,7 @@ foreach(qml_file IN LISTS ASTREA_SETTINGS_QML_RELATIVE_FILES)
 endforeach()
 
 get_filename_component(ASTREA_SETTINGS_SCREENSHOT_VISUAL_QML
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/qml/ScreenshotVisual.qml" ABSOLUTE)
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/qml/ScreenshotVisual.qml" ABSOLUTE)
 set_source_files_properties(${ASTREA_SETTINGS_SCREENSHOT_VISUAL_QML}
     PROPERTIES QT_RESOURCE_ALIAS "qml/components/ScreenshotVisual.qml")
 list(APPEND ASTREA_SETTINGS_QML_FILES ${ASTREA_SETTINGS_SCREENSHOT_VISUAL_QML})

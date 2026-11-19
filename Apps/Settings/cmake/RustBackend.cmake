@@ -1,5 +1,5 @@
 include_guard(GLOBAL)
-include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/AstreaCxxQtBackend.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/AstreaCxxQtBackend.cmake")
 
 # Keep the Settings crate on the established 0.10 CXX-Qt boundary. The shared
 # resolver retains find_package(CxxQt QUIET), LOCKED cargo imports, and checks

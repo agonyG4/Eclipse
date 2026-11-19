@@ -1,5 +1,5 @@
 #pragma once
-// C ABI of Settings/backend/src/region. All views are call-scoped UTF-8.
+// C ABI of Apps/Settings/backend/src/region. All views are call-scoped UTF-8.
 #include <QByteArray>
 #include <cstddef>
 

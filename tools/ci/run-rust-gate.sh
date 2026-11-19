@@ -20,5 +20,5 @@ run_rust_gate() {
 }
 
 run_rust_gate Shell/Spotlight/backend/Cargo.toml
-run_rust_gate Settings/backend/Cargo.toml
+run_rust_gate Apps/Settings/backend/Cargo.toml
 run_rust_gate shared/backend/Cargo.toml

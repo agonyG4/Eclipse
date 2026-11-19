@@ -72,7 +72,7 @@ tools/ci/run-rust-gate.sh
 tools/ci/run-qml-gate.sh
 ```
 
-The Rust gate prints its Aether Cargo/cache paths and `rustc`/`cargo` versions, then runs locked format checking, clippy with `-D warnings`, and tests for `Shell/Spotlight/backend`, `Settings/backend`, and `shared/backend`. The QML gate reuses `/mnt/Aether/Desktop/GitHub/Eclipse-build` locally and builds the generated `astrea-shell_qmllint` and `astrea-settings-ui_qmllint` targets with `QT_QPA_PLATFORM=offscreen`; those targets own the authoritative QML file registration for Shell, Dock, AltTab, Spotlight, and Settings. `tools/ci/set-build-output-env.sh` centralizes local Aether paths; hosted workflow steps explicitly override them with runner temp paths. `ASTREA_CMAKE_BUILD_DIR` can select another build directory under that configured output root.
+The Rust gate prints its Aether Cargo/cache paths and `rustc`/`cargo` versions, then runs locked format checking, clippy with `-D warnings`, and tests for `Shell/Spotlight/backend`, `Apps/Settings/backend`, and `shared/backend`. The QML gate reuses `/mnt/Aether/Desktop/GitHub/Eclipse-build` locally and builds the generated `astrea-shell_qmllint` and `astrea-settings-ui_qmllint` targets with `QT_QPA_PLATFORM=offscreen`; those targets own the authoritative QML file registration for Shell, Dock, AltTab, Spotlight, and Settings. `tools/ci/set-build-output-env.sh` centralizes local Aether paths; hosted workflow steps explicitly override them with runner temp paths. `ASTREA_CMAKE_BUILD_DIR` can select another build directory under that configured output root.
 
 Run the complete local contract with:
 

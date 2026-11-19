@@ -20,7 +20,7 @@ use their existing C++ adapters. The reusable `shared/backend` Rust crate owns
 BlueZ D-Bus communication, Bluetooth object tracking, operations, deadlines,
 generation handling, and state policy, including pairing and device trust.
 The Settings Bluetooth page consumes this shared contract through its own
-controller; see the [Settings guide](../Settings/README.md). Shell and Bar use
+controller; see the [Settings guide](../Apps/Settings/README.md). Shell and Bar use
 the Qt compatibility facade for their existing Bluetooth popup.
 
 `BluetoothService` remains a thin Qt compatibility facade, and

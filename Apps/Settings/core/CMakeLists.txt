@@ -64,7 +64,7 @@ add_dependencies(astrea-settings-core astrea_settings_backend_cxxqt_headers)
 
 target_include_directories(astrea-settings-core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/.."
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../shared"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared"
 )
 
 target_link_libraries(astrea-settings-core PUBLIC

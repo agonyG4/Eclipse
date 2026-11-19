@@ -23,7 +23,7 @@ Shell / Bar QML
   `KeyboardDisplay` capability, Pair/CancelPairing, authoritative Trust and
   Untrust, and authoritative Forget Device. The Agent is never made the
   system-wide default agent.
-- Phase 3 is the Settings Bluetooth page under `Settings/qml/pages/system`.
+- Phase 3 is the Settings Bluetooth page under `Apps/Settings/qml/pages/system`.
   It consumes the typed state and bounded response operations from Phase 2.
 
 ## Display identity

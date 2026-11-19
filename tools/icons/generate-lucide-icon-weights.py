@@ -16,7 +16,7 @@ WEIGHTS = {
 
 def main():
     total = 0
-    for directory in (ROOT / "Settings/assets/icons/navigation/lucide",
+    for directory in (ROOT / "Apps/Settings/assets/icons/navigation/lucide",
                       ROOT / "Shell/Topbar/assets/icons/lucide"):
         bases = sorted(directory.glob("*.svg"))
         if not bases:

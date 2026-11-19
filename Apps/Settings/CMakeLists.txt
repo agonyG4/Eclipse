@@ -19,7 +19,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SettingsWarnings.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/SettingsSanitizers.cmake)
 
 if(NOT TARGET astrea-shared-core)
-    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../shared ${CMAKE_CURRENT_BINARY_DIR}/shared)
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../shared ${CMAKE_CURRENT_BINARY_DIR}/shared)
 endif()
 
 # Settings embeds the shared Rust crate in its own aggregate archive.

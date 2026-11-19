@@ -154,8 +154,8 @@ file(READ "${SETTINGS_SOURCE_DIR}/app/CMakeLists.txt" settings_app_cmake)
 file(READ "${SETTINGS_SOURCE_DIR}/qml/CMakeLists.txt" settings_qml_cmake)
 file(READ "${SETTINGS_SOURCE_DIR}/cmake/RustBackend.cmake" settings_rust_backend_cmake)
 set(shared_cxxqt_backend_cmake "")
-if(EXISTS "${SETTINGS_SOURCE_DIR}/../cmake/AstreaCxxQtBackend.cmake")
-    file(READ "${SETTINGS_SOURCE_DIR}/../cmake/AstreaCxxQtBackend.cmake" shared_cxxqt_backend_cmake)
+if(EXISTS "${SETTINGS_SOURCE_DIR}/../../cmake/AstreaCxxQtBackend.cmake")
+    file(READ "${SETTINGS_SOURCE_DIR}/../../cmake/AstreaCxxQtBackend.cmake" shared_cxxqt_backend_cmake)
 endif()
 file(READ "${SETTINGS_SOURCE_DIR}/tests/CMakeLists.txt" settings_tests_cmake)
 file(READ "${SETTINGS_SOURCE_DIR}/app/SettingsApplication.cpp" settings_application_source)
@@ -166,12 +166,12 @@ file(READ "${SETTINGS_SOURCE_DIR}/tests/integration/SettingsBluetoothQmlTest.cpp
     settings_bluetooth_qml_test_source)
 file(READ "${SETTINGS_SOURCE_DIR}/tests/integration/SettingsAudioQmlTest.cpp"
     settings_audio_qml_test_source)
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/CMakeLists.txt" shared_cmake)
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/system/SystemServiceState.hpp"
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/CMakeLists.txt" shared_cmake)
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/system/SystemServiceState.hpp"
     shared_system_service_state_header)
 file(READ "${SETTINGS_SOURCE_DIR}/backend/Cargo.toml" settings_backend_manifest)
 file(READ "${SETTINGS_SOURCE_DIR}/backend/build.rs" settings_backend_build_source)
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/backend/build.rs" shared_backend_build_source)
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/backend/build.rs" shared_backend_build_source)
 
 set(settings_production_link_configuration
     "${settings_root_cmake}\n${settings_core_cmake}\n${settings_app_cmake}\n${settings_qml_cmake}")
@@ -180,7 +180,7 @@ if(settings_production_link_configuration MATCHES "--allow-multiple-definition|(
         "Settings production link configuration must not suppress duplicate-symbol diagnostics")
 endif()
 
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/theme/ThemeController.hpp" theme_controller_header)
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/theme/ThemeController.hpp" theme_controller_header)
 string(REGEX REPLACE "[ \t\r\n]+" " " normalized_theme_controller_header "${theme_controller_header}")
 if(normalized_theme_controller_header MATCHES "Q_INVOKABLE void applyConfig\\(")
     message(FATAL_ERROR "ThemeController::applyConfig must remain a C++-only method")
@@ -198,7 +198,7 @@ foreach(core_boundary_token IN ITEMS
     "astrea-shared-system"
     "target_link_libraries(astrea-settings-core PRIVATE"
     "Qt6::Network"
-    "../../shared"
+    "../../../shared"
 )
     string(FIND "${settings_core_cmake}" "${core_boundary_token}" core_boundary_position)
     if(core_boundary_position EQUAL -1)
@@ -227,7 +227,7 @@ foreach(rust_boundary_token IN ITEMS
     endif()
 endforeach()
 foreach(cxxqt_dependency_token IN ITEMS
-    "astrea_system_backend = { path = \"../../shared/backend\" }"
+    "astrea_system_backend = { path = \"../../../shared/backend\" }"
     ".reexport_dependency(\"astrea_system_backend\")"
     ".export()"
     "astrea-shared-system-qt"
@@ -491,8 +491,8 @@ foreach(relative_path IN LISTS production_source_files)
 endforeach()
 
 foreach(bar_bluetooth_source IN ITEMS
-    "${SETTINGS_SOURCE_DIR}/../Shell/Topbar/qml/BluetoothPopup.qml"
-    "${SETTINGS_SOURCE_DIR}/../Shell/Topbar/qml/components/BluetoothIndicator.qml"
+    "${SETTINGS_SOURCE_DIR}/../../Shell/Topbar/qml/BluetoothPopup.qml"
+    "${SETTINGS_SOURCE_DIR}/../../Shell/Topbar/qml/components/BluetoothIndicator.qml"
 )
     if(NOT EXISTS "${bar_bluetooth_source}")
         message(FATAL_ERROR "The existing Bar Bluetooth QML source is missing: ${bar_bluetooth_source}")
@@ -825,7 +825,7 @@ foreach(removed_theme_helper IN ITEMS
     endif()
 endforeach()
 
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/theme/ThemeController.cpp" theme_controller_source)
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/theme/ThemeController.cpp" theme_controller_source)
 foreach(theme_controller_required_token IN ITEMS
     "object.insert(QStringLiteral(\"shell_style\")"
     "object.insert(QStringLiteral(\"icon_style\")"
@@ -1043,7 +1043,7 @@ if(NOT material_showcase_material_id_position EQUAL -1)
     message(FATAL_ERROR "MaterialShowcase.qml retains the obsolete three-option materialId contract")
 endif()
 
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/platform/wayland/effects/AstreaWaylandEffects.cpp"
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/platform/wayland/effects/AstreaWaylandEffects.cpp"
     wayland_effects_source)
 string(REGEX MATCHALL "return m_available;" wayland_effects_returns
     "${wayland_effects_source}")
@@ -1089,7 +1089,7 @@ foreach(wayland_effects_required_token IN ITEMS
     endif()
 endforeach()
 
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/platform/wayland/effects/AstreaEffectSurfaceController.cpp"
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/platform/wayland/effects/AstreaEffectSurfaceController.cpp"
     effect_surface_controller_source)
 foreach(effect_surface_controller_required_token IN ITEMS
     "const bool initialized = effects && effects->initialize();"
@@ -1108,7 +1108,7 @@ if(NOT settings_cmake_source MATCHES "find_package\\(Qt6 6\\.([89]|[1-9][0-9])[ 
     message(FATAL_ERROR "Standalone Settings must require Qt 6.8 or newer")
 endif()
 
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/CMakeLists.txt" shared_cmake_source)
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/CMakeLists.txt" shared_cmake_source)
 string(FIND "${shared_cmake_source}"
     "add_library(astrea-shared-wayland-effects STATIC" shared_effects_target_position)
 if(shared_effects_target_position EQUAL -1)
@@ -1127,7 +1127,7 @@ if(shared_qt_floor VERSION_LESS "6.8")
     message(FATAL_ERROR "Shared Wayland effects must require Qt 6.8 or newer for WindowContainer")
 endif()
 
-file(READ "${SETTINGS_SOURCE_DIR}/../shared/platform/wayland/effects/AstreaEffectChildWindow.cpp"
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/platform/wayland/effects/AstreaEffectChildWindow.cpp"
     effect_child_window_source)
 foreach(effect_child_window_required_token IN ITEMS
     "format.setAlphaBufferSize(8)"

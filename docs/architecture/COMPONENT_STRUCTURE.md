@@ -90,7 +90,7 @@ the old compositor include path forwards to the core contract for compatibility.
 `AltTabController` depends on the core contract; concrete compositor adapters
 remain platform owned.
 
-`Settings/qml/pages/system/DisplayLogic.js` contains pure display naming,
+`Apps/Settings/qml/pages/system/DisplayLogic.js` contains pure display naming,
 bounds, mode grouping and selection, and formatting calculations. It receives
 output or mode values as arguments; display UI state, route selection,
 controller mutations, and refresh timers remain in `Display.qml`.

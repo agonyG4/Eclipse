@@ -137,7 +137,7 @@ page holds the `settings-bluetooth-page` discovery lease while loaded and
 releases it and cancels active pairing during teardown. Pair, Trust, and
 Connect remain separate user actions.
 
-Use `tools/create-source-archive` for source handoff. It archives committed Git
+Use `tools/source-archive/create-source-archive` for source handoff. It archives committed Git
 content with an `Eclipse/` prefix and never zips the checkout filesystem.
 
 See `AGENTS.md` for non-negotiable contribution rules, `docs/STRUCTURE.md` for

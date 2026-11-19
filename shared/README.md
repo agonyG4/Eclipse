@@ -29,6 +29,6 @@ stable. The core target remains free of PipeWire and D-Bus dependencies.
 ShellRuntime owns service instances, and the shell application exposes them
 to QML. QML handles presentation and input forwarding.
 
-See the [component structure guide](../docs/COMPONENT_STRUCTURE.md) for how
+See the [component structure guide](../docs/architecture/COMPONENT_STRUCTURE.md) for how
 these targets fit into Shell and Settings, and the [SDK architecture](docs/SDK_ARCHITECTURE_V1.md)
 for shared extension contracts.

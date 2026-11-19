@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: tools/create-source-archive [--allow-dirty] [-o PATH|--output PATH]
+Usage: tools/source-archive/create-source-archive [--allow-dirty] [-o PATH|--output PATH]
 
 Create a ZIP source archive from committed Git content on main.
 By default the archive is written to /tmp/Eclipse-<short-head>.zip.

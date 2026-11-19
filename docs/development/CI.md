@@ -34,7 +34,11 @@ The root `CMakePresets.json` defines exactly these configure, build, and test pr
 - `no-typhon`: Debug with Typhon disabled.
 - `no-layer-shell`: Debug with LayerShellQt explicitly disabled for non-production/test builds.
 
-All presets use Ninja and enable `BUILD_TESTING` and `ASTREA_BUILD_TESTS`. The `debug` preset writes to `/mnt/Aether/Desktop/GitHub/Eclipse-build`; `release`, `clang`, `asan`, `ubsan`, `no-typhon`, and `no-layer-shell` use stable sibling build directories under `/mnt/Aether/Desktop/GitHub`. Before invoking a preset directly, set its Cargo and cache paths explicitly:
+All presets use Ninja and enable `BUILD_TESTING` and `ASTREA_BUILD_TESTS`. The
+`debug` preset writes to `/mnt/Aether/Desktop/GitHub/Eclipse-build`.
+`clang`, `asan`, `ubsan`, `no-typhon`, and `no-layer-shell` use stable
+sibling build directories under `/mnt/Aether/Desktop/GitHub`. Before invoking
+one of these development presets directly, set its Cargo and cache paths:
 
 ```sh
 export ASTREA_CARGO_TARGET_DIR=/mnt/Aether/Desktop/GitHub/Eclipse-target
@@ -47,6 +51,15 @@ export XDG_CACHE_HOME="$ASTREA_XDG_CACHE_HOME"
 ```
 
 `tools/ci/run-cmake-gate.sh` sets these paths before configuring, building, or testing and prints the resolved build/output directories. On hosted CI, the workflow sets them and `ASTREA_CMAKE_BUILD_ROOT` under the runner's temporary directory, and the gate passes the resolved binary directory with `-B`. The five normal presets require LayerShellQt and receive its prefix through standard `CMAKE_PREFIX_PATH` discovery. CTest runs with one job and prints output on failure. The total test count is intentionally not part of the contract.
+
+For a Release build to run from the local Eclipse checkout, use the `release`
+preset directly. It writes to `build/release` in the checkout and uses the
+normal local dependency environment.
+
+```bash
+cmake --preset release
+cmake --build --preset release -j"$(nproc)"
+```
 
 For SDK work without compositor or system-backend dependencies, configure with `-DASTREA_BUILD_SDK_ONLY=ON`. This path requires Qt Core, Gui, Qml, Quick, and ShaderTools, and reaches the SDK and its focused icon, QML, configure, and install-consumer tests before any LayerShellQt, Wayland, PipeWire, or CXX-Qt/Cargo probing.
 

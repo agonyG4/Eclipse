@@ -16,12 +16,10 @@ foundations:
 - `shared/` provides cross-component application, platform, system, theme, and
   Typhon SDK foundations.
 
-For implementation ownership and navigation, see the [component structure
-guide](docs/COMPONENT_STRUCTURE.md), the [Settings guide](Settings/README.md)
-and its [structure guide](Settings/docs/STRUCTURE.md), and the [shared targets
-guide](shared/README.md). The [shared SDK architecture](shared/docs/SDK_ARCHITECTURE_V1.md)
-and [theme package guide](docs/THEME_PACKAGES.md) describe extension contracts.
-The [TopBar port kit](Bench/README.md) contains the migration reference material.
+The [documentation index](docs/README.md) links to architecture, development
+workflow, protocols, and historical material. The [tool index](tools/README.md)
+lists repository-wide scripts by purpose. Settings and shared targets have
+their own guides in [Settings](Settings/README.md) and [shared](shared/README.md).
 
 Production `astrea-shell` builds require Qt 6.8+, LayerShellQt 6.4.5+ and its
 `LayerShellQt::Interface` CMake target, plus Wayland client development files.

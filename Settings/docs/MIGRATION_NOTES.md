@@ -148,7 +148,7 @@ wallpaper-change signals.
 
 ## Source Handoff Policy
 
-Use only `tools/create-source-archive`. It requires `main` and a clean worktree
+Use only `tools/source-archive/create-source-archive`. It requires `main` and a clean worktree
 by default, archives `HEAD` with `git archive`, writes outside the checkout by
 default, and excludes filesystem build artifacts because it does not archive the
 checkout directory.

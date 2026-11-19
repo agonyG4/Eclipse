@@ -33,5 +33,5 @@
   sliders, advanced overrides, compositor blur controls, shaders, refraction,
   noise, and Typhon effects integration are not Phase 1 capabilities.
 - Tests link reusable production targets instead of compiling production sources again.
-- Do not include stale build artifacts in source archives; use `tools/create-source-archive`.
+- Do not include stale build artifacts in source archives; use `tools/source-archive/create-source-archive`.
 - Proceed independently and ask only about real blockers or conflicting requirements.

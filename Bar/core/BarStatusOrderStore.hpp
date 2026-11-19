@@ -29,6 +29,10 @@ class BarStatusOrderStore final : public QObject {
     Q_PROPERTY(qreal dropBarCenterY READ dropBarCenterY NOTIFY dropProbeChanged)
     // "left" or "right": which side of the bar the probe is over.
     Q_PROPERTY(QString dropSide READ dropSide NOTIFY dropProbeChanged)
+    // The key the dragged item would be inserted in front of ("" = at the end)
+    // and the width of the slot the bar should open for it (0 = none).
+    Q_PROPERTY(QString dropBefore READ dropBefore NOTIFY dropProbeChanged)
+    Q_PROPERTY(qreal dropGapWidth READ dropGapWidth NOTIFY dropProbeChanged)
     // A bar item being pulled out of the menu bar while editing (see
     // updateOutboundDrag): the gallery overlay draws it under the pointer.
     Q_PROPERTY(QString outboundKey READ outboundKey NOTIFY outboundChanged)
@@ -53,6 +57,8 @@ public:
     qreal dropIndicatorX() const { return m_dropIndicatorX; }
     qreal dropBarCenterY() const { return m_dropBarCenterY; }
     QString dropSide() const { return m_dropSide; }
+    QString dropBefore() const { return m_dropBefore; }
+    qreal dropGapWidth() const { return m_dropGapWidth; }
     QString outboundKey() const { return m_outboundKey; }
     QString outboundOutput() const { return m_outboundOutput; }
     qreal outboundX() const { return m_outboundX; }
@@ -96,7 +102,9 @@ public:
     // pill's band of that output; `before` is the key to insert in front of
     // (empty = at the end).
     Q_INVOKABLE QVariantMap dropTarget(const QString &outputKey, qreal x, qreal y) const;
-    Q_INVOKABLE void probeDrop(const QString &outputKey, qreal x, qreal y);
+    // `gapWidth` is the width of the incoming item; the bar opens a gap of that
+    // size at the drop position (0 leaves the bar alone).
+    Q_INVOKABLE void probeDrop(const QString &outputKey, qreal x, qreal y, qreal gapWidth = 0);
     Q_INVOKABLE void clearDropProbe();
     // A bar reports an item pulled out of it, in output coordinates; an empty
     // key ends the pull. endOutboundDrag says how it ended (removed or put
@@ -165,6 +173,8 @@ private:
     qreal m_dropIndicatorX = 0;
     qreal m_dropBarCenterY = 0;
     QString m_dropSide;
+    QString m_dropBefore;
+    qreal m_dropGapWidth = 0;
     QString m_outboundKey;
     QString m_outboundOutput;
     qreal m_outboundX = 0;

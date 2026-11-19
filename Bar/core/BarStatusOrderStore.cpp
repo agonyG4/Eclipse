@@ -405,10 +405,26 @@ QVariantMap BarStatusOrderStore::dropTarget(const QString &outputKey, qreal x, q
     if (!chosen)
         return result;
     const BarLayout &layout = *chosen;
+    const auto midpoint = [&](qsizetype i) {
+        return (layout.lefts.at(i) + layout.rights.at(i)) / 2;
+    };
     qsizetype index = 0;
-    while (index < layout.keys.size()
-           && x > (layout.lefts.at(index) + layout.rights.at(index)) / 2)
+    while (index < layout.keys.size() && x > midpoint(index))
         ++index;
+    // While a probe is open over this same side, crossing into another slot
+    // takes a few pixels past the midpoint, so a pointer resting on one does
+    // not flicker the gap between two slots.
+    if (m_dropActive && m_dropOutput == outputKey && m_dropSide == side) {
+        constexpr qreal kHysteresis = 6;
+        const qsizetype held = m_dropBefore.isEmpty() ? layout.keys.size()
+                                                      : layout.keys.indexOf(m_dropBefore);
+        if (held >= 0 && held != index) {
+            if (index > held && x <= midpoint(index - 1) + kHysteresis)
+                index = held;
+            else if (index < held && x > midpoint(index) - kHysteresis)
+                index = held;
+        }
+    }
     result[QStringLiteral("inside")] = true;
     result[QStringLiteral("side")] = side;
     if (index < layout.keys.size()) {
@@ -421,12 +437,14 @@ QVariantMap BarStatusOrderStore::dropTarget(const QString &outputKey, qreal x, q
     return result;
 }
 
-void BarStatusOrderStore::probeDrop(const QString &outputKey, qreal x, qreal y)
+void BarStatusOrderStore::probeDrop(const QString &outputKey, qreal x, qreal y, qreal gapWidth)
 {
     const QVariantMap target = dropTarget(outputKey, x, y);
     const bool active = target.value(QStringLiteral("inside")).toBool();
     const qreal indicatorX = target.value(QStringLiteral("indicatorX")).toReal();
     const QString side = target.value(QStringLiteral("side")).toString();
+    const QString before = target.value(QStringLiteral("before")).toString();
+    const qreal gap = active ? qMax<qreal>(0, gapWidth) : 0;
     qreal centerY = m_dropBarCenterY;
     const auto layout = m_layouts.constFind(outputKey + QLatin1Char('|')
                                             + (side.isEmpty() ? QStringLiteral("right") : side));
@@ -434,13 +452,16 @@ void BarStatusOrderStore::probeDrop(const QString &outputKey, qreal x, qreal y)
         centerY = layout->barTop >= 0 ? (layout->barTop + layout->barBottom) / 2
                                       : layout->barBottom - 18;
     if (m_dropActive == active && m_dropOutput == outputKey && m_dropIndicatorX == indicatorX
-        && m_dropBarCenterY == centerY && m_dropSide == side)
+        && m_dropBarCenterY == centerY && m_dropSide == side && m_dropBefore == before
+        && m_dropGapWidth == gap)
         return;
     m_dropActive = active;
     m_dropOutput = outputKey;
     m_dropIndicatorX = indicatorX;
     m_dropBarCenterY = centerY;
     m_dropSide = side;
+    m_dropBefore = before;
+    m_dropGapWidth = gap;
     emit dropProbeChanged();
 }
 
@@ -449,6 +470,7 @@ void BarStatusOrderStore::clearDropProbe()
     if (!m_dropActive)
         return;
     m_dropActive = false;
+    m_dropGapWidth = 0;
     emit dropProbeChanged();
 }
 

@@ -14,7 +14,7 @@ Window {
         enabled: theme.isFrosted
 
         BackdropRegion {
-            item: statusPill
+            item: statusPill.surface
             enabled: statusPill.visible
             radius: statusPill.surfaceRadius
         }
@@ -63,6 +63,10 @@ Window {
         const store = window.barController ? window.barController.statusOrderStore : null
         if (!store || !store.publishBarLayout || !window.barGeometry)
             return
+        // While a gap is open the pill is wider than the slots it reports;
+        // the drop position keeps being measured against the resting layout.
+        if (statusItemLayout.gapActive)
+            return
         const slots = statusItemLayout.slotGeometry()
         const origin = statusItemLayout.mapToItem(null, 0, 0).x + window.statusLeft
         store.publishBarLayout(window.outputKey, slots.keys,
@@ -92,6 +96,7 @@ Window {
         horizontalPadding: barGeometry ? barGeometry.sidePadding : 10
         spacing: 0
         clip: true
+        leadingInset: statusItemLayout.gapPending
         fixedWidth: barGeometry
             ? barGeometry.statusWidth(outputWidth, launcherWidth, Math.round(implicitWidth))
             : 0
@@ -110,6 +115,7 @@ Window {
             outputOffsetY: window.barGeometry ? window.barGeometry.topMargin : 0
             onContextMenuRequested: anchorX => window.openBarMenu(anchorX)
             onSlotsChanged: window.publishSlots()
+            onGapActiveChanged: window.publishSlots()
 
             WorkspaceIndicator {
                 workspaceModel: window.workspaceModel

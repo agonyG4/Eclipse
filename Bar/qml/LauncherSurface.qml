@@ -50,6 +50,8 @@ Window {
     function publishSlots() {
         if (!window.store || !window.store.publishBarLayout || !window.barGeometry)
             return
+        if (leftItems.gapActive)
+            return
         const slots = leftItems.slotGeometry()
         const origin = leftItems.mapToItem(null, 0, 0).x + window.leftMargin
         window.store.publishBarLayout(window.outputKey, slots.keys,
@@ -67,7 +69,7 @@ Window {
         enabled: theme.isFrosted
 
         BackdropRegion {
-            item: launcherPill
+            item: launcherPill.surface
             enabled: launcherPill.visible
             radius: launcherPill.surfaceRadius
         }
@@ -88,6 +90,7 @@ Window {
         interactive: false
         spacing: theme.spacing
         horizontalPadding: barGeometry ? barGeometry.sidePadding : 10
+        trailingInset: leftItems.gapPending
         onWidthChanged: window.publishSlots()
 
         TopbarIndicator {
@@ -132,6 +135,7 @@ Window {
             outputOffsetY: window.barGeometry ? window.barGeometry.topMargin : 0
             onContextMenuRequested: anchorX => window.openBarMenu(anchorX)
             onSlotsChanged: window.publishSlots()
+            onGapActiveChanged: window.publishSlots()
 
             WorkspaceIndicator {
                 id: workspaceIndicator

@@ -11,6 +11,12 @@ Item {
     readonly property real surfaceRadius: theme.shellRadiusLarge - 2
     property int segmentHeight: theme.pillHeight
     property int fixedWidth: 0
+    // How much of the pill's width is not drawn yet on each side: the window is
+    // already as wide as the pill will be while a gap opens or closes, and the
+    // visible edge follows the items.
+    property real leadingInset: 0
+    property real trailingInset: 0
+    readonly property alias surface: segmentSurface
     property int horizontalPadding: 10
     property alias spacing: content.spacing
     signal clicked()
@@ -31,6 +37,8 @@ Item {
         id: segmentSurface
         objectName: "barSegmentSurface"
         anchors.fill: parent
+        anchors.leftMargin: root.leadingInset
+        anchors.rightMargin: root.trailingInset
         radius: root.surfaceRadius
         color: theme.shellBackground
         border.color: hoverHandler.hovered ? theme.shellBorderHover : theme.shellBorder

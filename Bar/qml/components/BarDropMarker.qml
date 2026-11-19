@@ -15,7 +15,10 @@ Rectangle {
     property real originX: 0
     property real barHeight: 36
 
+    // The bar opens a gap for an incoming item of known width; the marker is
+    // only the fallback for drops that cannot (the item is already in the bar).
     readonly property bool shown: !!store && store.dropActive && store.dropOutput === outputKey
+        && store.dropGapWidth <= 0
         && (store.dropSide === side || (store.dropSide === "" && side === "right"))
     visible: shown || opacity > 0.01
     opacity: shown ? 1 : 0
@@ -28,10 +31,10 @@ Rectangle {
     color: theme.shellIconAccent
     Behavior on x {
         enabled: marker.opacity > 0.01
-        SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.25 }
+        SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.25 }
     }
     Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-    Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
+    Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
     // Soft glow so the marker reads on any wallpaper.
     Rectangle {

@@ -89,16 +89,17 @@ PopupCard {
     }
 
     // Items sorted by purpose, so the sidebar and pages share one order.
-    readonly property var orderedItems: {
+    function sortedItems(items) {
         const result = []
         for (const name of root.groupOrder) {
-            for (const item of root.allItems) {
+            for (const item of items) {
                 if (root.groupOf(item) === name)
                     result.push(item)
             }
         }
         return result
     }
+    readonly property var orderedItems: root.sortedItems(root.allItems)
 
     function describe(key, variant) {
         switch (key + "/" + variant) {
@@ -124,6 +125,9 @@ PopupCard {
         }
     }
 
+    // What a tile shows of an item that never changes while it is listed; whether
+    // it is in the bar and which look is in use are read live (see the tile), so
+    // the tiles survive those changes and can animate them.
     function previewsOf(item) {
         const several = item.variants && item.variants.length > 1
         const options = several ? item.variants : [{ "id": "", "label": "" }]
@@ -131,43 +135,74 @@ PopupCard {
             "key": item.key, "title": root.itemTitle(item),
             "label": several && option.label ? option.label : root.itemTitle(item),
             "icon": item.icon, "glyph": item.glyph,
-            "inBar": item.inBar, "removable": item.removable,
-            "optionId": option.id,
-            "current": option.id === "" || item.variant === option.id
+            "optionId": option.id
         }))
     }
 
     // One section per item, titled with its name like an app in macOS's
-    // gallery; an item's own page has just its looks.
-    readonly property var sections: {
-        const needle = root.searchText.trim().toLowerCase()
-        if (root.itemPage)
-            return root.currentItem
-                ? [{ "key": root.currentItem.key, "title": "Appearance",
-                     "previews": root.previewsOf(root.currentItem) }] : []
-        const result = []
-        for (const item of root.orderedItems) {
-            if (needle !== "" && root.itemTitle(item).toLowerCase().indexOf(needle) < 0)
-                continue
-            result.push({ "key": item.key, "title": root.itemTitle(item),
-                          "previews": root.previewsOf(item) })
+    // gallery; an item's own page has just its looks. The lists are rebuilt
+    // only when what they show changes (not on every bar change), so the
+    // delegates keep their state; searching hides sections instead of
+    // recreating them.
+    property var sections: []
+    property var sidebarModel: []
+    property string modelSignature: ""
+
+    function refreshModels() {
+        const items = root.sortedItems(root.allItems)
+        let current = null
+        for (const item of root.allItems) {
+            if (item.key === root.category)
+                current = item
         }
-        return result
+        const itemPage = root.category !== "all" && root.searchText.trim() === ""
+        const nextSections = []
+        if (itemPage) {
+            if (current)
+                nextSections.push({ "key": current.key, "title": "Appearance",
+                                    "previews": root.previewsOf(current) })
+        } else {
+            for (const item of items)
+                nextSections.push({ "key": item.key, "title": root.itemTitle(item),
+                                    "previews": root.previewsOf(item) })
+        }
+        const rows = [{ "key": "all", "title": "All Items", "icon": "", "glyph": "󰕮" }]
+        for (const item of items)
+            rows.push({ "key": item.key, "title": root.itemTitle(item),
+                        "icon": item.icon, "glyph": item.glyph })
+        const signature = JSON.stringify([nextSections, rows])
+        if (signature === root.modelSignature)
+            return
+        root.modelSignature = signature
+        root.sections = nextSections
+        root.sidebarModel = rows
+    }
+    onAllItemsChanged: refreshModels()
+    Component.onCompleted: refreshModels()
+
+    // A section is listed unless the search leaves it out.
+    function sectionShown(section) {
+        const needle = root.searchText.trim().toLowerCase()
+        return root.itemPage || needle === ""
+            || section.title.toLowerCase().indexOf(needle) >= 0
     }
     readonly property int previewCount: {
         let n = 0
-        for (const section of root.sections)
-            n += section.previews.length
+        for (const section of root.sections) {
+            if (root.sectionShown(section))
+                n += section.previews.length
+        }
         return n
     }
-
-    readonly property var sidebarModel: {
-        const rows = [{ "key": "all", "title": "All Items", "icon": "", "glyph": "󰕮", "inBar": false }]
-        for (const item of root.orderedItems)
-            rows.push({ "key": item.key, "title": root.itemTitle(item),
-                        "icon": item.icon, "glyph": item.glyph, "inBar": item.inBar })
-        return rows
+    // Tiles lay out in place only once the card is up; before that a resize
+    // of the page would show every tile flying to its slot.
+    property bool layoutAnimated: false
+    Timer {
+        id: layoutAnimationDelay
+        interval: 450
+        onTriggered: root.layoutAnimated = true
     }
+
     // Drag-to-bar state (readable by tests).
     readonly property bool dragActive: ghost.active
     readonly property string dragKey: ghost.itemKey
@@ -203,9 +238,9 @@ PopupCard {
     }
 
     // Switches an item that is already in the bar to another of its looks.
-    function chooseLook(preview) {
-        if (root.store && preview.inBar && preview.optionId !== "" && !preview.current)
-            root.store.setVariant(preview.key, preview.optionId)
+    function chooseLook(key, optionId, inBar, current) {
+        if (root.store && inBar && optionId !== "" && !current)
+            root.store.setVariant(key, optionId)
     }
 
     // Draws attention to the footer's instruction (a click where a drag is
@@ -214,10 +249,20 @@ PopupCard {
         hintPulse.restart()
     }
 
-    onVisibleChanged: if (visible) forceActiveFocus()
+    onVisibleChanged: {
+        if (visible) {
+            forceActiveFocus()
+            layoutAnimationDelay.restart()
+        } else {
+            layoutAnimationDelay.stop()
+            root.layoutAnimated = false
+        }
+    }
     Keys.onEscapePressed: root.finish()
-    onCategoryChanged: pageEnter.restart()
-    onSearchTextChanged: pageEnter.restart()
+    // A new page eases in; typing in the search only hides and shows sections.
+    onCategoryChanged: { refreshModels(); pageEnter.restart() }
+    onItemPageChanged: pageEnter.restart()
+    onSearchTextChanged: refreshModels()
 
     // Text in the Settings type scale (SDK typography, settings surface).
     component GalleryText: Shared.TypographyText {
@@ -288,7 +333,7 @@ PopupCard {
                         theme: root.app
                         label: rowHost.modelData.title
                         selected: root.category === rowHost.modelData.key
-                        indicator: rowHost.modelData.inBar
+                        indicator: root.infoFor(rowHost.modelData.key).inBar === true
                         customIcon: true
                         iconComponent: Component {
                             EditItemIcon {
@@ -328,7 +373,7 @@ PopupCard {
                 x: root.pageMargin
                 y: 20 + pageShift
                 width: gridView.width - root.pageMargin * 2
-                spacing: 18
+                spacing: 0
                 property real pageShift: 0
 
                 ParallelAnimation {
@@ -345,11 +390,13 @@ PopupCard {
                     objectName: "editMenuBarHero"
                     visible: root.itemPage && !!root.currentItem
                     width: page.width
-                    height: visible ? 52 : 0
+                    // 52 px of header and the page's 18 px gap below it.
+                    height: visible ? 70 : 0
 
                     EditItemIcon {
                         id: heroIcon
                         anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: -9
                         size: 36
                         icon: root.currentItem ? root.currentItem.icon : ""
                         glyph: root.currentItem ? root.currentItem.glyph : ""
@@ -361,6 +408,7 @@ PopupCard {
                         anchors.right: statusChip.left
                         anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: -9
                         spacing: 3
                         GalleryText {
                             width: parent.width
@@ -383,6 +431,7 @@ PopupCard {
                         theme: root.app
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: -9
                         active: !!root.currentItem && root.currentItem.inBar
                         text: active ? "In Menu Bar" : "Not in Menu Bar"
                     }
@@ -393,10 +442,23 @@ PopupCard {
                 Repeater {
                     model: root.sections
 
-                    delegate: Column {
+                    delegate: Item {
+                      id: sectionBox
+                      required property var modelData
+                      required property int index
+                      readonly property bool shown: root.sectionShown(modelData)
+                      width: page.width
+                      height: shown ? section.height + page.spacing : 0
+                      opacity: shown ? 1 : 0
+                      visible: opacity > 0.01
+                      clip: height < section.height
+                      Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                      Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                      Column {
                         id: section
-                        required property var modelData
-                        required property int index
+                        property var modelData: sectionBox.modelData
+                        property int index: sectionBox.index
                         objectName: "editMenuBarSection"
                         width: page.width
                         spacing: 12
@@ -417,6 +479,7 @@ PopupCard {
                                 Layout.preferredHeight: childrenRect.height
                                 spacing: 8
                                 move: Transition {
+                                    enabled: root.layoutAnimated
                                     NumberAnimation { properties: "x,y"; duration: 260; easing.type: root.easeOut }
                                 }
 
@@ -430,27 +493,20 @@ PopupCard {
                                         objectName: "editMenuBarTile"
                                         readonly property string itemKey: modelData.key
                                         readonly property string optionId: modelData.optionId
-                                        readonly property bool inBar: modelData.inBar
-                                        readonly property bool removable: modelData.removable
-                                        readonly property bool inUse: modelData.inBar && modelData.current
-                                        readonly property bool lifted: ghost.active && ghost.itemKey === tile.itemKey
+                                        // Live state of the item (the tile itself is stable).
+                                        readonly property var live: root.infoFor(modelData.key)
+                                        readonly property bool inBar: live.inBar === true
+                                        readonly property bool removable: live.removable === true
+                                        readonly property bool current: modelData.optionId === ""
+                                            || live.variant === modelData.optionId
+                                        readonly property bool inUse: inBar && current
+                                        // The ghost is out (or on its way back or in): the
+                                        // tile keeps only a faint trace.
+                                        readonly property bool lifted: (ghost.active || ghost.returning)
+                                            && ghost.itemKey === tile.itemKey
                                             && ghost.optionId === tile.optionId
                                         width: root.cellWidth
                                         height: previewSlot.height + 6 + caption.height
-                                        opacity: 0
-                                        scale: 0.96
-
-                                        // Cards settle in one after another.
-                                        SequentialAnimation {
-                                            running: true
-                                            PauseAnimation { duration: Math.min(tile.index + section.index, 8) * 26 }
-                                            ParallelAnimation {
-                                                NumberAnimation { target: tile; property: "opacity"; to: 1
-                                                                  duration: 220; easing.type: root.easeOut }
-                                                NumberAnimation { target: tile; property: "scale"; to: 1
-                                                                  duration: 360; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-                                            }
-                                        }
 
                                         MouseArea {
                                             id: tileMouse
@@ -489,7 +545,10 @@ PopupCard {
                                                 }
                                                 const scene = scenePoint(mouse)
                                                 ghost.moveToScene(scene.x, scene.y)
-                                                root.store.probeDrop(root.outputKey, scene.x, scene.y)
+                                                // An item that is already in the bar is only moved,
+                                                // so it opens no slot.
+                                                root.store.probeDrop(root.outputKey, scene.x, scene.y,
+                                                                     tile.inBar ? 0 : ghost.barSlotWidth)
                                             }
                                             onReleased: mouse => {
                                                 if (!dragged)
@@ -497,17 +556,18 @@ PopupCard {
                                                 dragged = false
                                                 const scene = scenePoint(mouse)
                                                 const target = root.store.dropTarget(root.outputKey, scene.x, scene.y)
-                                                root.store.clearDropProbe()
                                                 if (target.inside) {
-                                                    // The model change destroys this delegate, so
-                                                    // finish with the ghost first.
+                                                    // The ghost settles where the bar opened the slot and
+                                                    // the real item appears under it in the same turn.
                                                     const key = tile.itemKey
                                                     const option = tile.optionId
-                                                    ghost.dropIn(target.indicatorX)
+                                                    ghost.dropIn()
+                                                    root.store.clearDropProbe()
                                                     if (option !== "")
                                                         root.store.setVariant(key, option)
                                                     root.store.showItemAt(key, target.before, target.side || "right")
                                                 } else {
+                                                    root.store.clearDropProbe()
                                                     ghost.flyBack()
                                                 }
                                             }
@@ -522,8 +582,9 @@ PopupCard {
                                             onClicked: {
                                                 if (wasDragged)
                                                     return
-                                                if (tile.inBar && !tile.modelData.current) {
-                                                    root.chooseLook(tile.modelData)
+                                                if (tile.inBar && !tile.current) {
+                                                    root.chooseLook(tile.itemKey, tile.optionId,
+                                                                    tile.inBar, tile.current)
                                                 } else if (!tile.inBar) {
                                                     nudge.restart()
                                                     root.teachDrag()
@@ -548,7 +609,7 @@ PopupCard {
                                                 color: root.app.rowHoverFill
                                                 opacity: tileMouse.containsMouse && !tile.lifted ? 1 : 0
                                                 scale: tileMouse.containsMouse ? 1 : 0.92
-                                                Behavior on opacity { NumberAnimation { duration: 160 } }
+                                                Behavior on opacity { NumberAnimation { duration: 160; easing.type: root.easeOut } }
                                                 Behavior on scale { NumberAnimation { duration: 220; easing.type: root.easeOut } }
                                             }
 
@@ -563,8 +624,8 @@ PopupCard {
                                                 scale: tile.lifted ? 0.9
                                                     : tileMouse.pressed ? 0.94
                                                     : tileMouse.containsMouse ? 1.08 : 1
-                                                Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.002 } }
-                                                Behavior on opacity { NumberAnimation { duration: 160 } }
+                                                Behavior on scale { SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.002 } }
+                                                Behavior on opacity { NumberAnimation { duration: 180; easing.type: root.easeOut } }
 
                                                 MenuBarItemPreview {
                                                     id: previewItem
@@ -642,6 +703,7 @@ PopupCard {
                                 }
                             }
                         }
+                      }
                     }
                 }
             }
@@ -654,7 +716,9 @@ PopupCard {
             width: gridView.width - 24
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            visible: root.previewCount === 0
+            opacity: root.previewCount === 0 ? 1 : 0
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: 180; easing.type: root.easeOut } }
             typographyRole: "title"
             text: root.searchText !== "" ? "No Results" : "Nothing Here"
             color: root.textTertiary
@@ -771,7 +835,10 @@ PopupCard {
         property point grab: Qt.point(40, 39)
         // 0 = card, 1 = bar item; follows the drop probe.
         property real morph: root.dropOverBar || landing ? 1 : 0
-        Behavior on morph { SpringAnimation { spring: 5; damping: 0.5; epsilon: 0.004 } }
+        Behavior on morph { SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.004 } }
+        // Picked up: a small lift that is given back as it becomes the bar item.
+        property real lift: 0
+        scale: 1 + 0.05 * lift * (1 - morph)
         // Over the bar it shrinks to exactly what the bar draws: the same icon
         // size as the items already there (the workspace dots, their own dot
         // size), text at the bar's label size, and the slot's padding.
@@ -783,33 +850,49 @@ PopupCard {
         function mix(tileValue, barValue) { return tileValue + (barValue - tileValue) * morph }
         width: ghostPreview.implicitWidth * previewScale
         height: ghostPreview.implicitHeight * previewScale
-        // Horizontal padding the bar gives the item inside its slot (icon-only
-        // items fill a fixed 28 px slot).
+        // What the bar will draw for this item, regardless of how far the ghost
+        // has morphed: its content width, the padding its slot gives it (icon-only
+        // items fill a fixed 28 px slot) and so the width of the gap to open.
+        readonly property real barContentWidth: gauge.implicitWidth
         readonly property real slotInset: {
             if (workspaces)
                 return 6
             if (itemKey === "builtin:clock")
                 return optionId === "time" ? 9.5 : 13.5
-            return ghostPreview.sample === "" ? Math.max(0, (28 - width) / 2) : 8
+            return gauge.sample === "" ? Math.max(0, (28 - barContentWidth) / 2) : 8
         }
+        readonly property real barSlotWidth: Math.round(barContentWidth + 2 * slotInset)
         // The grab point stays under the pointer while the shape changes.
         property real pointerX: 0
         property real pointerY: 0
         readonly property real followX: pointerX - grab.x / homeWidth * width
         readonly property real followY: pointerY - grab.y / homeHeight * height
-        // Over the bar it settles into the slot right after the insertion
-        // marker, gliding from slot to slot, instead of covering the marker.
-        readonly property real slotTarget: root.store
-            ? toHost(root.store.dropIndicatorX, 0).x + slotInset : followX
+        // Over the bar it glides into the gap the bar opened for it. The gap
+        // is measured in the bar's resting layout: on the right pill the items
+        // before it make way leftwards, so it ends at the drop position; on the
+        // left pill it starts there.
+        property real landedSlot: 0
+        readonly property bool gapOpen: !!root.store && root.store.dropGapWidth > 0
+        readonly property real slotTarget: {
+            if (landing)
+                return landedSlot
+            if (!root.store)
+                return followX
+            const edge = toHost(root.store.dropIndicatorX, 0).x
+            const gapStart = gapOpen && root.store.dropSide !== "left"
+                ? edge - root.store.dropGapWidth : edge
+            return gapStart + slotInset
+        }
         property real slotX: slotTarget
         Behavior on slotX {
-            enabled: ghost.morph > 0.05
-            SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.25 }
+            enabled: ghost.morph > 0.05 && !ghost.landing
+            SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.25 }
         }
         property real barCenterY: 0
         Binding on barCenterY {
             when: root.dropOverBar && !!root.store
             value: ghost.toHost(0, root.store ? root.store.dropBarCenterY : 0).y
+            restoreMode: Binding.RestoreNone
         }
         x: followX + (slotX - followX) * morph
         y: followY + (barCenterY - height / 2 - followY) * morph
@@ -836,8 +919,8 @@ PopupCard {
             pointerY = home.y + grab.y
             returning = false
             opacity = 1
-            scale = 1
             rotation = 0
+            lift = 0
             active = true
             pickUp.restart()
         }
@@ -848,28 +931,32 @@ PopupCard {
             pointerY = p.y
         }
 
-        // Back to the card it came from.
+        // Back to the card it came from, shrinking back to its look there.
         function flyBack() {
             landing = false
             active = false
             returning = true
             flight.toX = home.x + grab.x
             flight.toY = home.y + grab.y
-            flight.toScale = 1
-            flight.toOpacity = 0
+            flight.travel = 300
+            flight.hold = 110
+            flight.fade = 170
             flight.restart()
         }
 
-        // Into the bar at the insertion point (output x), where the real item
-        // appears.
-        function dropIn(indicatorX) {
+        // Into the slot the bar opened. The real item appears under it in the
+        // same turn, so the ghost stays exactly where it is, at full strength,
+        // and only then lets go.
+        function dropIn() {
+            landedSlot = slotX
             landing = true
             active = false
             returning = true
             flight.toX = pointerX
             flight.toY = pointerY
-            flight.toScale = 0.96
-            flight.toOpacity = 0
+            flight.travel = 1
+            flight.hold = 60
+            flight.fade = 120
             flight.restart()
         }
 
@@ -877,11 +964,30 @@ PopupCard {
         NumberAnimation {
             id: pickUp
             target: ghost
-            property: "scale"
-            from: 1
-            to: 1.05
+            property: "lift"
+            from: 0
+            to: 1
             duration: 180
-            easing.type: Easing.OutBack
+            easing.type: Easing.OutCubic
+        }
+
+        // The bar item at its final size, only to measure it.
+        MenuBarItemPreview {
+            id: gauge
+            visible: false
+            itemKey: ghost.itemKey
+            icon: ghost.info.icon || ""
+            glyph: ghost.info.glyph || ""
+            variant: ghost.optionId
+            iconSize: barTheme.barIconSize
+            textRole: "title"
+            clockService: root.clockService
+            rowSpacing: barTheme.spacingMicro
+            textPixelSize: barTheme.typography.role("label").pixelSize
+            textTypography: barTheme.typography
+            dotHeight: barTheme.workspaceDotSize
+            activeDotWidth: barTheme.workspaceActiveWidth
+            dotGap: barTheme.spacingSmall
         }
 
         MenuBarItemPreview {
@@ -919,25 +1025,22 @@ PopupCard {
             id: flight
             property real toX: 0
             property real toY: 0
-            property real toScale: 1
-            property real toOpacity: 0
+            property int travel: 300
+            property int hold: 100
+            property int fade: 160
             NumberAnimation {
                 target: ghost; property: "pointerX"; to: flight.toX
-                duration: 240; easing.type: Easing.OutQuint
+                duration: flight.travel; easing.type: Easing.OutCubic
             }
             NumberAnimation {
                 target: ghost; property: "pointerY"; to: flight.toY
-                duration: 240; easing.type: Easing.OutQuint
-            }
-            NumberAnimation {
-                target: ghost; property: "scale"; to: flight.toScale
-                duration: 240; easing.type: Easing.OutQuint
+                duration: flight.travel; easing.type: Easing.OutCubic
             }
             SequentialAnimation {
-                PauseAnimation { duration: 90 }
+                PauseAnimation { duration: flight.hold }
                 NumberAnimation {
-                    target: ghost; property: "opacity"; to: flight.toOpacity
-                    duration: 150; easing.type: Easing.OutCubic
+                    target: ghost; property: "opacity"; to: 0
+                    duration: flight.fade; easing.type: Easing.OutCubic
                 }
             }
             onFinished: {
@@ -1046,7 +1149,7 @@ PopupCard {
                 border.width: 1.5
                 border.color: root.light ? "white" : "#1c1c1e"
                 scale: pulled.live ? 1 : 0.4
-                Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
+                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
                 Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: "white"; rotation: 45 }
                 Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: "white"; rotation: -45 }
             }
@@ -1055,16 +1158,16 @@ PopupCard {
         // Out of the bar: it drops in with a little bounce.
         ParallelAnimation {
             id: popIn
-            NumberAnimation { target: pulledBody; property: "scale"; from: 0.6; to: 1; duration: 320; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+            NumberAnimation { target: pulledBody; property: "scale"; from: 0.6; to: 1; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
             NumberAnimation { target: pulledBody; property: "opacity"; from: 0; to: 1; duration: 120 }
         }
 
         // Put back: it rises into the bar and fades.
         ParallelAnimation {
             id: leave
-            NumberAnimation { target: pulled; property: "pointerY"; to: pulled.pointerY - 30; duration: 200; easing.type: Easing.InCubic }
-            NumberAnimation { target: pulledBody; property: "opacity"; to: 0; duration: 180 }
-            NumberAnimation { target: pulledBody; property: "scale"; to: 0.7; duration: 200 }
+            NumberAnimation { target: pulled; property: "pointerY"; to: pulled.pointerY - 30; duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { target: pulledBody; property: "opacity"; to: 0; duration: 180; easing.type: Easing.OutCubic }
+            NumberAnimation { target: pulledBody; property: "scale"; to: 0.7; duration: 220; easing.type: Easing.OutCubic }
             onFinished: pulled.leaving = false
         }
 

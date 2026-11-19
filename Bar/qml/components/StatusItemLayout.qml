@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 
 Item {
     id: layout
@@ -41,8 +42,8 @@ Item {
     // settles into place; ordinary relayouts (clock ticks, tray churn) snap.
     property int slideDuration: 220
     property bool settling: false
-    readonly property real liftScale: 1.12
-    readonly property real liftOpacity: 0.85
+    readonly property real liftScale: 1.06
+    readonly property real liftOpacity: 0.96
     // Pulling an item down out of the bar while editing removes it on
     // release. The overlay draws it under the pointer (see the store's
     // outbound drag), so here it only fades out of its slot.
@@ -51,6 +52,23 @@ Item {
     property real outputOffsetY: 0
     property int pullDistance: 30
     property bool pulledOut: false
+
+    // Room held open in the bar. A gallery drag opens a gap of the incoming
+    // item's width in front of `gapKey` ("" = at the end), and an item pulled
+    // out leaves one behind that closes again. The bar's window is as wide as
+    // the content and cannot grow smoothly, so the window follows the target
+    // (`gapLayout`) at once while the items and the pill's drawn edge follow the
+    // spring (`gapEff`); `gapPending` is the part not yet travelled.
+    property string gapKey: ""
+    property real gapTarget: 0
+    property real gapEff: 0
+    property real gapLayout: 0
+    readonly property real gapPending: Math.max(0, gapLayout - gapEff)
+    readonly property bool gapActive: gapLayout > 0
+    // The entry that is out of the bar (pulled down) and no longer takes room.
+    property var excludedEntry: null
+    // Newly shown items only pop in once the bar has been up for a moment.
+    property bool ready: false
 
     implicitWidth: orderedEntries.reduce((sum, entry) => sum + entry.item.width, 0)
         + Math.max(0, orderedEntries.length - 1) * itemSpacing
@@ -123,6 +141,10 @@ Item {
             entry.slide.destroy()
         if (entry.lift)
             entry.lift.destroy()
+        if (entry.shift)
+            entry.shift.destroy()
+        if (excludedEntry === entry)
+            excludedEntry = null
         entries = entries.filter(candidate => candidate !== entry)
         rebuild()
     }
@@ -199,21 +221,43 @@ Item {
             const bi = keyIndex(b.key)
             return ai === bi ? a.key.localeCompare(b.key) : ai - bi
         })
-        const membershipChanged = live.length !== orderedEntries.length
-            || live.some(entry => !orderedEntries.includes(entry))
+        const previous = orderedEntries
+        const added = live.filter(entry => !previous.includes(entry))
+        const removed = previous.filter(entry => !live.includes(entry))
+        const membershipChanged = added.length > 0 || removed.length > 0
         if (dragActive && membershipChanged) {
             draggedItem = null
             dragMoved = false
+            excludedEntry = null
+            clearGap()
             previewEntries = live.slice(0)
+        }
+        const animateChange = ready && editing && !dragActive
+        if (removed.length > 0 && excludedEntry && removed.includes(excludedEntry)) {
+            // The pulled item is gone: its room is already closing.
+            excludedEntry = null
+        } else if (removed.length > 0 && animateChange && gapLayout <= 0 && removed[0].item) {
+            leaveGap(removed[0], nextKeyAfter(removed[0], previous.filter(
+                entry => !removed.includes(entry) || entry === removed[0])))
+        }
+        if (added.length > 0 && gapLayout > 0 && !excludedEntry) {
+            // The new item takes the place that was opened for it.
+            clearGap()
+        }
+        for (const entry of added) {
+            entry.fresh = true
+            if (animateChange)
+                popIn(entry)
         }
         orderedEntries = live
         if (!dragActive)
             previewEntries = live.slice(0)
-        positionEntries()
+        positionEntries(false)
     }
 
-    function moveItem(entry, x) {
-        const animate = (dragActive || settling) && slideDuration > 0
+    function moveItem(entry, x, snap) {
+        const animate = !snap && !entry.fresh && (dragActive || settling || gapLayout > 0)
+            && slideDuration > 0
         if (!entry.slide && animate)
             entry.slide = slideComponent.createObject(layout, { target: entry.item })
         if (!animate) {
@@ -231,7 +275,7 @@ Item {
         entry.slide.start()
     }
 
-    function setLifted(entry, lifted) {
+    function setLifted(entry, lifted, pop) {
         if (!entry || !entry.item)
             return
         if (!entry.lift)
@@ -239,7 +283,17 @@ Item {
         entry.lift.stop()
         entry.lift.scaleTo = lifted ? liftScale : 1
         entry.lift.opacityTo = lifted ? liftOpacity : 1
+        entry.lift.settle = !!pop
         entry.lift.start()
+    }
+
+    // A newly placed item fades in and settles from slightly small.
+    function popIn(entry) {
+        if (!entry || !entry.item)
+            return
+        entry.item.scale = 0.88
+        entry.item.opacity = 0
+        setLifted(entry, false, true)
     }
 
     function followPointer() {
@@ -252,25 +306,147 @@ Item {
         item.x = Math.max(0, Math.min(maxX, dragPointerX - dragGrabOffset))
     }
 
-    function positionEntries() {
-        const items = dragActive ? previewEntries : orderedEntries
+    // Moves the layout's items to their slots; `snap` skips the glide (the
+    // window itself just resized, so the items must not travel with it).
+    function positionEntries(snap) {
+        let items = dragActive ? previewEntries : orderedEntries
+        if (excludedEntry)
+            items = items.filter(entry => entry !== excludedEntry)
         // The height first, so the first pass already centres the items.
         implicitHeight = items.reduce((h, entry) => Math.max(h, entry.item ? entry.item.height : 0), 0)
+        const gapWidth = gapLayout
+        let gapPlaced = gapWidth <= 0
+        let beforeGap = true
         let x = 0
         for (let i = 0; i < items.length; ++i) {
             const entry = items[i]
             if (!entry.item)
                 continue
+            if (!gapPlaced && entry.key === gapKey) {
+                x += gapWidth + itemSpacing
+                gapPlaced = true
+                beforeGap = false
+            }
             entry.slotX = x
+            entry.beforeGap = beforeGap
             entry.item.y = Math.round((implicitHeight - entry.item.height) / 2)
             entry.item.z = entry === draggedItem ? 2 : 0
             if (entry !== draggedItem || !dragMoved)
-                moveItem(entry, x)
+                moveItem(entry, x, snap)
+            entry.fresh = false
             x += entry.item.width + itemSpacing
         }
-        implicitWidth = Math.max(0, x - (items.length ? itemSpacing : 0))
+        if (!gapPlaced)
+            x += gapWidth + itemSpacing
+        implicitWidth = Math.max(0, x - ((items.length || gapWidth > 0) ? itemSpacing : 0))
+        applyGapShift()
         followPointer()
         slotsChanged()
+    }
+
+    // ── Gap ──────────────────────────────────────────────────────────────────
+    // Entries on the side of the gap that stays put on screen are carried by
+    // the part of the gap that has not opened (or closed) yet, so they never
+    // jump when the window resizes.
+    function applyGapShift() {
+        const pending = gapPending
+        const items = dragActive ? previewEntries : orderedEntries
+        for (const entry of items) {
+            if (!entry.item)
+                continue
+            let shift = 0
+            if (pending > 0 && entry !== excludedEntry)
+                shift = side === "left" ? (entry.beforeGap ? 0 : -pending)
+                                        : (entry.beforeGap ? pending : 0)
+            if (!entry.shift) {
+                if (shift === 0)
+                    continue
+                entry.shift = translateComponent.createObject(layout)
+                entry.item.transform = [entry.shift]
+            }
+            entry.shift.x = shift
+        }
+    }
+
+    function retargetGap(width) {
+        gapSpring.stop()
+        gapSpring.to = width
+        gapSpring.start()
+    }
+
+    function openGap(key, width) {
+        if (draggedItem || excludedEntry || width <= 0)
+            return
+        const resized = gapLayout !== width
+        gapKey = key
+        gapTarget = width
+        gapLayout = width
+        retargetGap(width)
+        positionEntries(resized)
+    }
+
+    function closeGap() {
+        if (gapTarget <= 0)
+            return
+        gapTarget = 0
+        retargetGap(0)
+    }
+
+    // Drops the gap at once (an item took its place, or it finished closing).
+    function clearGap() {
+        gapSpring.stop()
+        gapTarget = 0
+        gapLayout = 0
+        gapEff = 0
+        gapKey = ""
+    }
+
+    // `entry` has left the bar: its room closes like a gap that starts full.
+    function leaveGap(entry, nextKey) {
+        if (!entry.item || entry.item.width <= 0)
+            return
+        gapKey = nextKey
+        gapTarget = 0
+        gapLayout = entry.item.width
+        gapEff = gapLayout
+        retargetGap(0)
+    }
+
+    function nextKeyAfter(entry, list) {
+        const index = list.indexOf(entry)
+        for (let i = index + 1; index >= 0 && i < list.length; ++i) {
+            if (list[i] !== excludedEntry)
+                return list[i].key
+        }
+        return ""
+    }
+
+    function syncDropProbe() {
+        const store = orderStore
+        if (!menuBarEditable || !store || store.dropGapWidth === undefined)
+            return
+        const mine = store.dropActive && store.dropOutput === outputKey
+            && (store.dropSide === side || (store.dropSide === "" && side === "right"))
+            && store.dropGapWidth > 0
+        if (mine)
+            openGap(store.dropBefore, store.dropGapWidth)
+        else
+            closeGap()
+    }
+
+    onGapEffChanged: {
+        applyGapShift()
+        if (gapTarget <= 0 && gapLayout > 0 && gapEff <= 0.5) {
+            clearGap()
+            if (!dragActive)
+                excludedEntry = null
+            positionEntries(true)
+        } else if (excludedEntry && gapTarget > 0 && !pulledOut && gapEff >= gapTarget - 0.5) {
+            // The pulled item came back and its slot is open again.
+            excludedEntry = null
+            clearGap()
+            positionEntries(true)
+        }
     }
 
     // Resting slots of the visible items, in this layout's coordinates.
@@ -293,6 +469,11 @@ Item {
             && (!key || candidate.key === key))
         if (!entry || draggedItem)
             return false
+        // A gap held open for a gallery drag or a closing removal ends here.
+        if (gapLayout > 0 && !excludedEntry) {
+            clearGap()
+            positionEntries(true)
+        }
         draggedItem = entry
         dragMoved = false
         previewEntries = orderedEntries.slice(0)
@@ -330,6 +511,9 @@ Item {
         if (next.some((entry, index) => previewEntries[index] !== entry))
             previewEntries = next
         dragMoved = true
+        // An item pulled out and back keeps its slot open where it now is.
+        if (excludedEntry)
+            gapKey = nextKeyAfter(draggedItem, previewEntries)
         positionEntries()
         return true
     }
@@ -366,7 +550,22 @@ Item {
         entry.lift.stop()
         entry.lift.scaleTo = out ? 0.6 : liftScale
         entry.lift.opacityTo = out ? 0 : liftOpacity
+        entry.lift.settle = false
         entry.lift.start()
+        if (out) {
+            // The remaining items close over its slot.
+            excludedEntry = entry
+            leaveGap(entry, nextKeyAfter(entry, previewEntries))
+            positionEntries()
+        } else if (excludedEntry === entry) {
+            // Back over the bar: its slot opens again; the item rejoins once
+            // the room is there.
+            gapTarget = entry.item.width
+            gapLayout = Math.max(gapLayout, gapTarget)
+            gapKey = nextKeyAfter(entry, previewEntries)
+            retargetGap(gapTarget)
+            positionEntries()
+        }
     }
 
     function endDrag(item, key, commit) {
@@ -395,10 +594,19 @@ Item {
         const dropped = draggedItem
         if (pulledOut)
             finishPull(false)
+        // A pulled item that is let go outside stays out (the caller hides
+        // it); one that never made it back is simply put in its slot.
+        const leaving = excludedEntry === dropped && gapTarget <= 0 && !commit
         settling = true
         settleTimer.restart()
         draggedItem = null
         dragMoved = false
+        if (excludedEntry && !leaving) {
+            excludedEntry = null
+            clearGap()
+        }
+        if (leaving)
+            leavingGuard.restart()
         setLifted(dropped, false)
         rebuild()
         return committed
@@ -406,17 +614,25 @@ Item {
 
     Timer {
         id: settleTimer
-        interval: layout.slideDuration + 40
+        interval: layout.slideDuration + 120
         onTriggered: layout.settling = false
     }
 
+    // Neighbours glide on a critically damped spring: they start quickly,
+    // arrive without overshoot and can be re-aimed mid-flight.
     Component {
         id: slideComponent
-        NumberAnimation {
+        SpringAnimation {
             property: "x"
-            duration: layout.slideDuration
-            easing.type: Easing.OutCubic
+            spring: 8
+            damping: 0.55
+            epsilon: 0.2
         }
+    }
+
+    Component {
+        id: translateComponent
+        Translate {}
     }
 
     Component {
@@ -426,22 +642,54 @@ Item {
             property Item target: null
             property real scaleTo: 1
             property real opacityTo: 1
+            // A newly placed item settles with a tiny overshoot; lifting and
+            // putting down are plain decelerations.
+            property bool settle: false
             NumberAnimation {
                 target: lift.target
                 property: "scale"
                 to: lift.scaleTo
-                duration: 160
-                easing.type: Easing.OutBack
-                easing.overshoot: 2
+                duration: lift.settle ? 260 : 180
+                easing.type: lift.settle ? Easing.OutBack : Easing.OutCubic
+                easing.overshoot: 1.4
             }
             NumberAnimation {
                 target: lift.target
                 property: "opacity"
                 to: lift.opacityTo
-                duration: 140
+                duration: lift.settle ? 140 : 160
                 easing.type: Easing.OutCubic
             }
         }
+    }
+
+    SpringAnimation {
+        id: gapSpring
+        target: layout
+        property: "gapEff"
+        spring: 7
+        damping: 0.55
+        epsilon: 0.15
+    }
+
+    // Safety net: an item pulled out that never got hidden stops holding room.
+    Timer {
+        id: leavingGuard
+        interval: 600
+        onTriggered: {
+            if (!layout.dragActive && layout.excludedEntry) {
+                layout.excludedEntry = null
+                layout.clearGap()
+                layout.positionEntries(true)
+            }
+        }
+    }
+
+    Timer {
+        id: readyTimer
+        interval: 1200
+        running: true
+        onTriggered: layout.ready = true
     }
 
     onEditingChanged: {
@@ -454,13 +702,51 @@ Item {
             endDrag(draggedItem.item, draggedItem.key, false)
         }
     }
+    // Changes made while editing (an item placed or taken out) glide.
+    function noteStoreChange() {
+        if (editing && !dragActive) {
+            settling = true
+            settleTimer.restart()
+        }
+    }
     onOrderStoreChanged: rebuild()
-    onHiddenKeysChanged: rebuild()
-    onLeftKeysChanged: rebuild()
+    onHiddenKeysChanged: { noteStoreChange(); rebuild() }
+    onLeftKeysChanged: { noteStoreChange(); rebuild() }
     Connections {
         target: layout.orderStore
-        function onOrderChanged() { layout.rebuild() }
+        function onOrderChanged() { layout.noteStoreChange(); layout.rebuild() }
+        function onDropProbeChanged() { layout.syncDropProbe() }
     }
-    Item { id: itemHost; anchors.fill: parent }
+    Item {
+        id: itemHost
+        anchors.fill: parent
+
+        // Soft shadow under the lifted item while it is carried.
+        RectangularShadow {
+            id: dragShadow
+            property Item carried: null
+            readonly property bool shown: layout.dragMoved && !layout.pulledOut
+                && !!layout.draggedItem
+            visible: opacity > 0.01 && !!carried
+            opacity: shown ? 1 : 0
+            z: 1
+            width: carried ? carried.width * carried.scale - 6 : 0
+            height: carried ? carried.height * carried.scale - 6 : 0
+            x: carried ? carried.x + (carried.width - width) / 2 : 0
+            y: carried ? carried.y + (carried.height - height) / 2 + 3 : 0
+            radius: 9
+            blur: 12
+            offset.y: 2
+            color: Qt.rgba(0, 0, 0, 0.34)
+            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            Connections {
+                target: layout
+                function onDraggedItemChanged() {
+                    if (layout.draggedItem)
+                        dragShadow.carried = layout.draggedItem.item
+                }
+            }
+        }
+    }
     Item { id: hiddenHost; visible: false }
 }

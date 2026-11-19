@@ -732,11 +732,13 @@ void BarQmlSmokeTest::launcherAndStatusBackdropUseVisiblePillRadius()
     auto *launcherPill = qobject_cast<QQuickItem *>(launcher->findChild<QObject *>(
         QStringLiteral("launcherPill")));
     QVERIFY(launcherPill != nullptr);
-    auto *launcherBackdrop = backdropFor(launcher, launcherPill);
-    QVERIFY(launcherBackdrop != nullptr);
+    // The blur follows the pill's drawn surface, which trails the window while
+    // a gap opens or closes.
     auto *launcherSurface = launcherPill->findChild<QQuickItem *>(
         QStringLiteral("barSegmentSurface"));
     QVERIFY(launcherSurface != nullptr);
+    auto *launcherBackdrop = backdropFor(launcher, launcherSurface);
+    QVERIFY(launcherBackdrop != nullptr);
     QVERIFY(launcherPill->property("surfaceRadius").toReal() > 0.0);
     QCOMPARE(launcherBackdrop->radius(), launcherSurface->property("radius").toReal());
     QCOMPARE(launcherBackdrop->radius(), launcherPill->property("surfaceRadius").toReal());
@@ -754,11 +756,11 @@ void BarQmlSmokeTest::launcherAndStatusBackdropUseVisiblePillRadius()
     auto *statusPill = qobject_cast<QQuickItem *>(status->findChild<QObject *>(
         QStringLiteral("statusPill")));
     QVERIFY(statusPill != nullptr);
-    auto *statusBackdrop = backdropFor(status, statusPill);
-    QVERIFY(statusBackdrop != nullptr);
     auto *statusSurface = statusPill->findChild<QQuickItem *>(
         QStringLiteral("barSegmentSurface"));
     QVERIFY(statusSurface != nullptr);
+    auto *statusBackdrop = backdropFor(status, statusSurface);
+    QVERIFY(statusBackdrop != nullptr);
     QVERIFY(statusPill->property("surfaceRadius").toReal() > 0.0);
     QCOMPARE(statusBackdrop->radius(), statusSurface->property("radius").toReal());
     QCOMPARE(statusBackdrop->radius(), statusPill->property("surfaceRadius").toReal());

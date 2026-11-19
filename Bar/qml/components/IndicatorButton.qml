@@ -58,7 +58,7 @@ Item {
         id: jiggle
         objectName: "editJiggle"
         loops: Animation.Infinite
-        running: control.editing && control.reorderable
+        running: control.editing && control.reorderable && !mouseArea.dragging
         property real amplitude: 1.0
         NumberAnimation {
             target: control.reorderItem || control

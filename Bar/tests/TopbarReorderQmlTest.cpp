@@ -243,8 +243,15 @@ struct GalleryHarness {
     }
 
     QQuickItem *item(const QString &name) const { return findItem(gallery, name); }
+    // The listed tiles: a search folds the other sections away rather than
+    // destroying them.
     QList<QQuickItem *> tiles() const {
-        return findItems(gallery, QStringLiteral("editMenuBarTile"));
+        QList<QQuickItem *> listed;
+        for (QQuickItem *tile : findItems(gallery, QStringLiteral("editMenuBarTile"))) {
+            if (tile->isVisible())
+                listed.append(tile);
+        }
+        return listed;
     }
     QStringList tileKeys() const {
         QStringList keys;
@@ -295,6 +302,8 @@ private slots:
     void builtinItemsDoNotDragOutsideEditMode();
     void shortClickOnTrayItemDoesNotReorder();
     void dragGhostShrinksToTheBarIconSize();
+    void incomingDropOpensAGapAndClosesItAgain();
+    void pullingAnItemOutClosesItsSlot();
 };
 
 void TopbarReorderQmlTest::trayAndThemedIndicatorsUseOneImageComponent()
@@ -834,7 +843,8 @@ void TopbarReorderQmlTest::galleryTileClickNeverAddsAndFlagsItemsInTheBar()
     QVERIFY(findItem(harness.tile(network), QStringLiteral("editMenuBarTileCheck"))->isVisible());
     QVERIFY(fixture.store.setHidden(network, true));
     QTRY_VERIFY(!harness.tile(network)->property("inBar").toBool());
-    QVERIFY(!findItem(harness.tile(network), QStringLiteral("editMenuBarTileCheck"))->isVisible());
+    // The badge fades out rather than vanishing.
+    QTRY_VERIFY(!findItem(harness.tile(network), QStringLiteral("editMenuBarTileCheck"))->isVisible());
 
     // Clicking an in-bar tile does nothing.
     QTest::mouseClick(&harness.window, Qt::LeftButton, Qt::NoModifier,
@@ -1113,6 +1123,102 @@ void TopbarReorderQmlTest::dragGhostShrinksToTheBarIconSize()
     QVERIFY(ghost->width() < tileWidth);
     QTest::mouseRelease(&harness.window, Qt::LeftButton, Qt::NoModifier, QPoint(345, 20));
     QTRY_VERIFY(!harness.gallery->property("dragActive").toBool());
+}
+
+void TopbarReorderQmlTest::incomingDropOpensAGapAndClosesItAgain()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    fixture.enterEditMode();
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    auto *network = fixture.item(QStringLiteral("networkIndicator"));
+    auto *volume = fixture.item(QStringLiteral("volumeIndicator"));
+    QVERIFY(layout && network && volume);
+    QTRY_VERIFY(layout->property("editing").toBool());
+    QTest::qWait(400);
+    const qreal width = layout->property("implicitWidth").toReal();
+    const qreal networkX = network->x();
+    const qreal volumeX = volume->x();
+    QVERIFY(!layout->property("gapActive").toBool());
+
+    // A 40 px item hovers just before the volume item.
+    const qreal left = fixture.window->property("statusLeft").toReal();
+    const qreal pointer = left + volume->mapToScene(QPointF(volume->width() / 2 - 4, 0)).x();
+    fixture.store.probeDrop(QString(), pointer, 20, 40);
+    QVERIFY(fixture.store.dropActive());
+    QCOMPARE(fixture.store.dropBefore(), QStringLiteral("builtin:volume"));
+    QCOMPARE(fixture.store.dropGapWidth(), 40.0);
+    QTRY_VERIFY(layout->property("gapActive").toBool());
+    QTRY_COMPARE(layout->property("gapEff").toReal(), 40.0);
+    QCOMPARE(layout->property("implicitWidth").toReal(), width + 40);
+    // The items after the gap make way; the ones before it keep their slots.
+    QTRY_COMPARE(volume->x(), volumeX + 40);
+    QCOMPARE(network->x(), networkX);
+    // The pill's drawn edge has caught up with the window.
+    QCOMPARE(layout->property("gapPending").toReal(), 0.0);
+
+    // The pointer leaves: the room closes again.
+    fixture.store.probeDrop(QString(), pointer, 300, 40);
+    QVERIFY(!fixture.store.dropActive());
+    QTRY_VERIFY(!layout->property("gapActive").toBool());
+    QTRY_COMPARE(volume->x(), volumeX);
+    QCOMPARE(layout->property("implicitWidth").toReal(), width);
+
+    // Dropping an item takes the place of the gap without leaving the old
+    // width behind.
+    QVERIFY(fixture.store.setHidden(QStringLiteral("builtin:network"), true));
+    QTest::qWait(400);
+    const qreal withoutNetwork = layout->property("implicitWidth").toReal();
+    fixture.store.probeDrop(QString(), pointer, 20, 28);
+    QTRY_VERIFY(layout->property("gapActive").toBool());
+    QTRY_COMPARE(layout->property("gapEff").toReal(), 28.0);
+    fixture.store.clearDropProbe();
+    QVERIFY(fixture.store.showItemAt(QStringLiteral("builtin:network"), QStringLiteral("builtin:volume"),
+                                     QStringLiteral("right")));
+    QTRY_VERIFY(!layout->property("gapActive").toBool());
+    QTRY_VERIFY(network->isVisible());
+    QTest::qWait(500);
+    QVERIFY(qAbs(layout->property("implicitWidth").toReal() - withoutNetwork - network->width()) < 0.5);
+    QTRY_COMPARE(network->scale(), 1.0);
+    QTRY_COMPARE(network->opacity(), 1.0);
+}
+
+void TopbarReorderQmlTest::pullingAnItemOutClosesItsSlot()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    auto *volume = fixture.item(QStringLiteral("volumeIndicator"));
+    auto *clock = fixture.item(QStringLiteral("clock"));
+    QVERIFY(layout && volume && clock);
+    fixture.enterEditMode();
+    QTRY_VERIFY(layout->property("editing").toBool());
+    QTest::qWait(400);
+    const qreal width = layout->property("implicitWidth").toReal();
+    const qreal volumeWidth = volume->width();
+    const qreal clockX = clock->x();
+
+    const QPoint start = fixture.center(volume) + QPoint(8, 0);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, start);
+    QVERIFY(layout->property("dragActive").toBool());
+    QTest::mouseMove(fixture.window.get(), start + QPoint(0, 20), 10);
+    QTest::mouseMove(fixture.window.get(), start + QPoint(0, 60), 10);
+    QVERIFY(layout->property("pulledOut").toBool());
+    // The window keeps its width while the slot closes behind the item.
+    QCOMPARE(layout->property("implicitWidth").toReal(), width);
+    QTRY_VERIFY(layout->property("gapEff").toReal() < 1.0);
+    QTRY_COMPARE(layout->property("implicitWidth").toReal(), width - volumeWidth);
+    // Items after it did not move on screen.
+    QCOMPARE(clock->x(), clockX - volumeWidth);
+
+    // Back over the bar: its slot opens again and it rejoins.
+    QTest::mouseMove(fixture.window.get(), start + QPoint(0, 5), 10);
+    QVERIFY(!layout->property("pulledOut").toBool());
+    QTRY_COMPARE(layout->property("implicitWidth").toReal(), width);
+    QTest::mouseRelease(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, start + QPoint(0, 5));
+    QTRY_VERIFY(!layout->property("dragActive").toBool());
+    QVERIFY(!fixture.store.hidden().contains(QStringLiteral("builtin:volume")));
+    QTRY_COMPARE(clock->x(), clockX);
 }
 
 int main(int argc, char **argv)

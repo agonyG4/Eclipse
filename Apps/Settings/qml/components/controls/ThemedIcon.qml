@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Window
+import Astrea.Shared as Shared
 import ".." as Components
 
-// Shared DPI-aware monochrome SVG icon for Eclipse Settings.
-// Preserves source vector geometry and rasterizes at the actual display DPR.
+// Shared DPI-aware monochrome SVG icon for Eclipse Settings, drawn by the same
+// AstreaIcon presenter as the shell: the texture is requested at twice the
+// shown size (physical pixels) and mipmapped.
 // Application icons belong to AstreaAppIcon; they are not monochrome symbols.
 Item {
     id: root
@@ -19,31 +21,27 @@ Item {
     property bool showFallback: false
     property string fallbackGlyph: "\uf293"
     property string fallbackFontFamily: "JetBrainsMono Nerd Font"
-    readonly property real physicalDpr: Math.max(1, Screen.devicePixelRatio || 1)
     readonly property bool ready: symbolImage.status === Image.Ready
-    readonly property alias imageSource: symbolImage.source
+    readonly property url imageSource: root.controller
+        ? (root.iconSource.toString() !== ""
+            ? root.controller.tintedSymbolSource(root.iconSource, root.tint.toString())
+            : root.controller.tintedSymbolUrl(
+                root.iconKey, root.iconTheme, root.iconWeight, root.tint.toString()))
+        : root.iconSource
 
-    Image {
+    Shared.AstreaIcon {
         id: symbolImage
         objectName: "themedIconImage"
         anchors.fill: parent
-        source: {
-            if (!root.controller)
-                return root.iconSource
-            return root.iconSource.toString() !== ""
-                ? root.controller.tintedSymbolSource(root.iconSource, root.tint.toString())
-                : root.controller.tintedSymbolUrl(
-                    root.iconKey, root.iconTheme, root.iconWeight, root.tint.toString())
-        }
-        sourceSize.width: Math.max(1, Math.ceil(root.width * root.physicalDpr))
-        sourceSize.height: Math.max(1, Math.ceil(root.height * root.physicalDpr))
-        fillMode: Image.PreserveAspectFit
-        smooth: true
-        mipmap: false
+        source: root.imageSource.toString()
+        iconSize: Math.max(1, Math.ceil(Math.max(root.width, root.height)))
+        maximumPresentationScale: 2
+        // A plain tinted symbol: no Dock appearance, mask or initials.
+        appearanceOverride: "default"
+        iconRadius: 0
+        showFallbackText: false
         // Keep translucent theme colors without an additional texture layer.
         opacity: root.tint.a
-        asynchronous: true
-        cache: true
         visible: status === Image.Ready
         Accessible.ignored: true
     }

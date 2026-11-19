@@ -1100,7 +1100,6 @@ Item {
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.click_wallpaper_reveal", "Click wallpaper to reveal desktop")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.click_wallpaper_reveal", "Clicking an empty spot of the wallpaper moves every window to the screen edges. Super+D always works.")
-                isLast: true
 
                 Controls.ToggleSwitch {
                     objectName: "clickWallpaperRevealToggle"
@@ -1108,6 +1107,19 @@ Item {
                     enabled: SettingsController.animations.available && !SettingsController.animations.busy
                     checked: SettingsController.animations.clickWallpaperRevealsDesktop
                     onToggled: targetChecked => SettingsController.animations.setClickWallpaperRevealsDesktop(targetChecked)
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.follow_moved_window", "Follow window when moving to a workspace")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.follow_moved_window", "Moving the focused window to another workspace also switches to that workspace.")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "followMovedWindowToggle"
+                    accessibleName: I18n.tr("apps.settings.pages.appearance.dock.label.follow_moved_window", "Follow window when moving to a workspace")
+                    enabled: SettingsController.animations.available && !SettingsController.animations.busy
+                    checked: SettingsController.animations.followMovedWindow
+                    onToggled: targetChecked => SettingsController.animations.setFollowMovedWindow(targetChecked)
                 }
             }
         }

@@ -1188,6 +1188,8 @@
     "apps.settings.pages.appearance.dock.text.desktop": "DESKTOP",
     "apps.settings.pages.appearance.dock.label.click_wallpaper_reveal": "Click wallpaper to reveal desktop",
     "apps.settings.pages.appearance.dock.sublabel.click_wallpaper_reveal": "Clicking an empty spot of the wallpaper moves every window to the screen edges. Super+D always works.",
+    "apps.settings.pages.appearance.dock.label.follow_moved_window": "Follow window when moving to a workspace",
+    "apps.settings.pages.appearance.dock.sublabel.follow_moved_window": "Moving the focused window to another workspace also switches to that workspace.",
     "apps.settings.pages.appearance.dock.sublabel.floating": "Keep the configured edge distance when the Dock is floating",
     "apps.settings.pages.appearance.dock.label.edge_margin": "Distance from screen edge",
     "apps.settings.pages.appearance.dock.sublabel.edge_margin": "Preserved while Floating Dock is disabled",

@@ -20,6 +20,8 @@ pub struct AnimationConfiguration {
     pub slide_wallpaper: bool,
     #[serde(default = "default_true")]
     pub click_wallpaper_reveals_desktop: bool,
+    #[serde(default = "default_true")]
+    pub follow_moved_window: bool,
     pub preset: String,
     pub speed: f64,
     #[serde(default)]
@@ -35,6 +37,7 @@ impl Default for AnimationConfiguration {
             animate_maximized_window_open: true,
             slide_wallpaper: false,
             click_wallpaper_reveals_desktop: true,
+            follow_moved_window: true,
             preset: String::from("astrea"),
             speed: 1.0,
             overrides: BTreeMap::new(),
@@ -107,6 +110,7 @@ pub enum AnimationMutation {
     SetAnimateMaximizedWindowOpen(bool),
     SetSlideWallpaper(bool),
     SetClickWallpaperRevealsDesktop(bool),
+    SetFollowMovedWindow(bool),
     SetPreset(String),
     SetSlotEffect { slot_id: String, effect_id: String },
     ClearSlotOverride(String),
@@ -326,6 +330,7 @@ fn apply_mutation(configuration: &mut AnimationConfiguration, mutation: &Animati
         AnimationMutation::SetClickWallpaperRevealsDesktop(value) => {
             configuration.click_wallpaper_reveals_desktop = *value
         }
+        AnimationMutation::SetFollowMovedWindow(value) => configuration.follow_moved_window = *value,
         AnimationMutation::SetPreset(value) => configuration.preset.clone_from(value),
         AnimationMutation::SetSlotEffect { slot_id, effect_id } => {
             configuration
@@ -537,6 +542,7 @@ mod tests {
             animate_maximized_window_open: true,
             slide_wallpaper: false,
             click_wallpaper_reveals_desktop: true,
+            follow_moved_window: true,
             preset: "astrea".to_owned(),
             speed: 1.0,
             overrides: Default::default(),

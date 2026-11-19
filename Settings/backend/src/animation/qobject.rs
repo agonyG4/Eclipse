@@ -23,6 +23,7 @@ pub mod qobject {
         #[qproperty(bool, enabled, READ = enabled, NOTIFY = snapshot_changed)]
         #[qproperty(bool, animate_maximized_window_open, cxx_name = "animateMaximizedWindowOpen", READ = animate_maximized_window_open, NOTIFY = snapshot_changed)]
         #[qproperty(bool, slide_wallpaper, cxx_name = "slideWallpaper", READ = slide_wallpaper, NOTIFY = snapshot_changed)]
+        #[qproperty(bool, follow_moved_window, cxx_name = "followMovedWindow", READ = follow_moved_window, NOTIFY = snapshot_changed)]
         #[qproperty(bool, click_wallpaper_reveals_desktop, cxx_name = "clickWallpaperRevealsDesktop", READ = click_wallpaper_reveals_desktop, NOTIFY = snapshot_changed)]
         #[qproperty(QString, preset, READ = preset, NOTIFY = snapshot_changed)]
         #[qproperty(f64, speed, READ = speed, NOTIFY = snapshot_changed)]
@@ -45,6 +46,8 @@ pub mod qobject {
         fn slide_wallpaper(self: &SettingsAnimationController) -> bool;
         #[cxx_name = "clickWallpaperRevealsDesktop"]
         fn click_wallpaper_reveals_desktop(self: &SettingsAnimationController) -> bool;
+        #[cxx_name = "followMovedWindow"]
+        fn follow_moved_window(self: &SettingsAnimationController) -> bool;
         fn preset(self: &SettingsAnimationController) -> QString;
         fn speed(self: &SettingsAnimationController) -> f64;
         fn generation(self: &SettingsAnimationController) -> u64;
@@ -90,6 +93,9 @@ pub mod qobject {
             self: Pin<&mut SettingsAnimationController>,
             value: bool,
         );
+        #[qinvokable]
+        #[cxx_name = "setFollowMovedWindow"]
+        fn set_follow_moved_window(self: Pin<&mut SettingsAnimationController>, value: bool);
         #[qinvokable]
         #[cxx_name = "setPreset"]
         fn set_preset(self: Pin<&mut SettingsAnimationController>, value: &QString);
@@ -311,6 +317,10 @@ impl qobject::SettingsAnimationController {
             .click_wallpaper_reveals_desktop
     }
 
+    fn follow_moved_window(&self) -> bool {
+        self.rust().state.display_configuration().follow_moved_window
+    }
+
     fn speed(&self) -> f64 {
         self.rust().state.display_configuration().speed
     }
@@ -413,6 +423,14 @@ impl qobject::SettingsAnimationController {
             .rust_mut()
             .state
             .enqueue_mutation(AnimationMutation::SetSlideWallpaper(value));
+        self.submit_pending();
+    }
+
+    fn set_follow_moved_window(mut self: Pin<&mut Self>, value: bool) {
+        self.as_mut()
+            .rust_mut()
+            .state
+            .enqueue_mutation(AnimationMutation::SetFollowMovedWindow(value));
         self.submit_pending();
     }
 

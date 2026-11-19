@@ -65,7 +65,7 @@ PopupCard {
         }
         return null
     }
-    readonly property var groupOrder: ["Connectivity", "Sound", "Time", "Other"]
+    readonly property var groupOrder: ["Desktop", "Connectivity", "Sound", "Time", "Other"]
 
     function itemTitle(item) {
         return item.title !== "" ? item.title : item.key
@@ -111,6 +111,7 @@ PopupCard {
         case "builtin:network": return "#30b158"
         case "builtin:volume": return "#ff375f"
         case "builtin:clock": return "#ffffff"
+        case "builtin:workspaces": return "#5e5ce6"
         default: return "#636366"
         }
     }
@@ -119,6 +120,7 @@ PopupCard {
         switch (key + "/" + variant) {
         case "builtin:clock/full": return "The day, the date and the time."
         case "builtin:clock/time": return "Only the time, nothing else."
+        case "builtin:workspaces/": return "A dot for each workspace."
         case "builtin:volume/icon": return "The speaker icon."
         case "builtin:volume/value": return "The speaker icon and the volume level."
         case "builtin:network/icon": return "The connection icon."
@@ -133,6 +135,7 @@ PopupCard {
         case "builtin:bluetooth": return "Bluetooth power and connected devices."
         case "builtin:volume": return "Output volume and mute."
         case "builtin:clock": return "The date and the time."
+        case "builtin:workspaces": return "Your workspaces at a glance."
         default: return ""
         }
     }
@@ -760,7 +763,7 @@ PopupCard {
                                                 ghost.dropIn(target.indicatorX)
                                                 if (option !== "")
                                                     root.store.setVariant(key, option)
-                                                root.store.showItemAt(key, target.before)
+                                                root.store.showItemAt(key, target.before, target.side || "right")
                                             } else {
                                                 ghost.flyBack()
                                             }
@@ -785,8 +788,8 @@ PopupCard {
                                         }
                                     }
 
-                                    // The preview: the item as the bar shows it, on a
-                                    // widget-like card.
+                                    // The preview: just the item as the bar draws it, a
+                                    // little larger; a faint plate appears on hover.
                                     Item {
                                         id: previewSlot
                                         anchors.left: parent.left
@@ -794,76 +797,64 @@ PopupCard {
                                         anchors.top: parent.top
                                         height: root.previewHeight + 20
 
-                                        RectangularShadow {
-                                            anchors.fill: previewCard
-                                            radius: previewCard.radius
-                                            offset.y: tileMouse.containsMouse ? 6 : 2
-                                            blur: tileMouse.containsMouse ? 20 : 10
-                                            spread: 0
-                                            color: Qt.rgba(0, 0, 0, root.light ? 0.14 : 0.42)
-                                            scale: previewCard.scale
-                                            rotation: previewCard.rotation
-                                            opacity: previewCard.opacity
-                                            Behavior on blur { NumberAnimation { duration: 200; easing.type: root.easeOut } }
-                                            Behavior on offset.y { NumberAnimation { duration: 200; easing.type: root.easeOut } }
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: Math.min(root.cellWidth - 4, previewCard.width + 40)
+                                            height: root.previewHeight
+                                            radius: root.cardRadiusLarge
+                                            color: root.rowHover
+                                            opacity: tileMouse.containsMouse && !tile.lifted ? 1 : 0
+                                            scale: tileMouse.containsMouse ? 1 : 0.92
+                                            Behavior on opacity { NumberAnimation { duration: 160 } }
+                                            Behavior on scale { NumberAnimation { duration: 220; easing.type: root.easeOut } }
                                         }
 
-                                        Rectangle {
+                                        Item {
                                             id: previewCard
                                             objectName: "editMenuBarTileSquare"
                                             anchors.centerIn: parent
-                                            width: Math.min(root.cellWidth - 4,
-                                                            Math.max(root.previewHeight + 8, previewItem.implicitWidth + 36))
-                                            height: root.previewHeight
-                                            radius: root.cardRadiusLarge
-                                            color: root.cardFill
-                                            border.width: 1
-                                            border.color: root.cardStroke
-                                            // While its ghost is out, the card stays as a faint slot.
-                                            opacity: tile.lifted ? 0.35 : 1
-                                            scale: tile.lifted ? 0.94
-                                                : tileMouse.pressed ? 0.97
-                                                : tileMouse.containsMouse ? 1.035 : 1
+                                            width: previewItem.implicitWidth
+                                            height: previewItem.implicitHeight
+                                            // While its ghost is out, the icon stays as a faint trace.
+                                            opacity: tile.lifted ? 0.25 : 1
+                                            scale: tile.lifted ? 0.9
+                                                : tileMouse.pressed ? 0.94
+                                                : tileMouse.containsMouse ? 1.08 : 1
                                             Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.002 } }
                                             Behavior on opacity { NumberAnimation { duration: 160 } }
 
-                                            // The look in use: an accent ring around the card.
-                                            Rectangle {
-                                                anchors.fill: parent
-                                                anchors.margins: -3
-                                                radius: parent.radius + 3
-                                                color: "transparent"
-                                                border.width: 2.5
-                                                border.color: root.accent
-                                                opacity: tile.inUse ? 1 : 0
-                                                scale: tile.inUse ? 1 : 1.06
-                                                Behavior on opacity { NumberAnimation { duration: 180 } }
-                                                Behavior on scale { NumberAnimation { duration: 260; easing.type: root.easeOut } }
-                                            }
-
                                             MenuBarItemPreview {
                                                 id: previewItem
-                                                anchors.centerIn: parent
                                                 itemKey: tile.modelData.key
                                                 icon: tile.modelData.icon
                                                 glyph: tile.modelData.glyph
                                                 variant: tile.modelData.optionId
-                                                iconSize: 26
+                                                iconSize: 30
+                                                textRole: "title"
                                                 tint: root.previewInk
                                                 clockService: root.clockService
+                                                layer.enabled: true
+                                                layer.effect: MultiEffect {
+                                                    shadowEnabled: true
+                                                    shadowColor: Qt.rgba(0, 0, 0, root.light ? 0.18 : 0.45)
+                                                    shadowBlur: 0.35
+                                                    shadowVerticalOffset: 2
+                                                }
                                             }
 
-                                            // "In Menu Bar": a check badge on the card's corner.
+                                            // "In Menu Bar": a check badge on the icon's corner.
                                             Rectangle {
                                                 objectName: "editMenuBarTileCheck"
                                                 visible: opacity > 0.01
                                                 opacity: tile.inUse ? 1 : 0
                                                 scale: tile.inUse ? 1 : 0.3
-                                                x: parent.width - width + 6
-                                                y: parent.height - height + 6
-                                                width: 20
-                                                height: 20
-                                                radius: 10
+                                                // Flat previews (the workspace dots) take it beside them.
+                                                readonly property bool flat: parent.height < 16
+                                                x: flat ? parent.width + 6 : parent.width - width / 2 + 2
+                                                y: flat ? (parent.height - height) / 2 : parent.height - height / 2 + 2
+                                                width: 18
+                                                height: 18
+                                                radius: 9
                                                 color: root.accent
                                                 border.width: 2
                                                 border.color: root.light ? "white" : "#1c1c1e"
@@ -873,7 +864,7 @@ PopupCard {
                                                     anchors.centerIn: parent
                                                     text: "✓"
                                                     color: "white"
-                                                    font { pixelSize: 11; bold: true }
+                                                    font { pixelSize: 10; bold: true }
                                                 }
                                             }
 
@@ -881,9 +872,9 @@ PopupCard {
                                             // shake, as macOS does for a wrong move.
                                             SequentialAnimation {
                                                 id: nudge
-                                                NumberAnimation { target: previewCard; property: "rotation"; to: -3; duration: 60; easing.type: Easing.OutQuad }
-                                                NumberAnimation { target: previewCard; property: "rotation"; to: 3; duration: 90; easing.type: Easing.InOutQuad }
-                                                NumberAnimation { target: previewCard; property: "rotation"; to: -1.5; duration: 80; easing.type: Easing.InOutQuad }
+                                                NumberAnimation { target: previewCard; property: "rotation"; to: -6; duration: 60; easing.type: Easing.OutQuad }
+                                                NumberAnimation { target: previewCard; property: "rotation"; to: 6; duration: 90; easing.type: Easing.InOutQuad }
+                                                NumberAnimation { target: previewCard; property: "rotation"; to: -3; duration: 80; easing.type: Easing.InOutQuad }
                                                 NumberAnimation { target: previewCard; property: "rotation"; to: 0; duration: 90; easing.type: Easing.OutQuad }
                                             }
                                         }
@@ -926,79 +917,6 @@ PopupCard {
                     }
                 }
 
-                // Where the item sits in the bar.
-                Column {
-                    id: positionBlock
-                    objectName: "editMenuBarPosition"
-                    visible: root.itemPage && !!root.currentItem && root.currentItem.inBar
-                    width: page.width
-                    height: visible ? implicitHeight : 0
-                    spacing: 12
-
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: root.hairline
-                    }
-
-                    GalleryText {
-                        typographyRole: "label"
-                        text: "Position"
-                        color: root.textSecondary
-                        font.weight: Font.DemiBold
-                    }
-
-                    // A segmented "‹ Move Left | Move Right ›" control.
-                    Rectangle {
-                        width: segments.width + 4
-                        height: 30
-                        radius: 8
-                        color: root.fieldFill
-
-                        Row {
-                            id: segments
-                            x: 2
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            Repeater {
-                                model: [
-                                    { "delta": -1, "label": "‹  Move Left", "flag": "canMoveBack" },
-                                    { "delta": 1, "label": "Move Right  ›", "flag": "canMoveForward" }
-                                ]
-
-                                delegate: Rectangle {
-                                    id: moveButton
-                                    required property var modelData
-                                    objectName: "editMenuBarMove"
-                                    readonly property bool allowed: !!root.currentItem && root.currentItem[modelData.flag] === true
-                                    width: moveLabel.implicitWidth + 28
-                                    height: 26
-                                    radius: 6
-                                    color: moveMouse.pressed && allowed ? root.rowSelected
-                                        : moveMouse.containsMouse && allowed ? root.cardFill : "transparent"
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    GalleryText {
-                                        id: moveLabel
-                                        anchors.centerIn: parent
-                                        typographyRole: "label"
-                                        text: moveButton.modelData.label
-                                        opacity: moveButton.allowed ? 1 : 0.35
-                                        Behavior on opacity { NumberAnimation { duration: 160 } }
-                                    }
-                                    MouseArea {
-                                        id: moveMouse
-                                        anchors.fill: parent
-                                        enabled: moveButton.allowed
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.store.moveItem(root.currentItem.key, moveButton.modelData.delta)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
 
@@ -1187,9 +1105,10 @@ PopupCard {
         // 0 = card, 1 = bar item; follows the drop probe.
         property real morph: root.dropOverBar || landing ? 1 : 0
         Behavior on morph { SpringAnimation { spring: 5; damping: 0.5; epsilon: 0.004 } }
-        readonly property real barWidth: ghostPreview.implicitWidth * 0.78 + 22
-        width: homeWidth + (barWidth - homeWidth) * morph
-        height: homeHeight + (32 - homeHeight) * morph
+        // Over the bar it shrinks to the bar's own size.
+        readonly property real barScale: 0.62
+        width: homeWidth * (1 - (1 - barScale) * morph)
+        height: homeHeight * (1 - (1 - barScale) * morph)
         // The grab point stays under the pointer while the shape changes.
         property real pointerX: 0
         property real pointerY: 0
@@ -1206,8 +1125,8 @@ PopupCard {
         }
         property real barCenterY: 0
         Binding on barCenterY {
-            when: root.dropOverBar
-            value: ghost.toHost(0, root.store.dropBarCenterY).y
+            when: root.dropOverBar && !!root.store
+            value: ghost.toHost(0, root.store ? root.store.dropBarCenterY : 0).y
         }
         x: followX + (slotX - followX) * morph
         y: followY + (barCenterY - height / 2 - followY) * morph
@@ -1282,44 +1201,25 @@ PopupCard {
             easing.type: Easing.OutBack
         }
 
-        RectangularShadow {
-            anchors.fill: ghostCard
-            radius: ghostCard.radius
-            offset.y: 10 - 7 * ghost.morph
-            blur: 28 - 18 * ghost.morph
-            color: Qt.rgba(0, 0, 0, 0.38 - 0.18 * ghost.morph)
-        }
-
-        // The card, fading into the bar item's capsule as it morphs.
-        Rectangle {
-            id: ghostCard
-            anchors.fill: parent
-            radius: root.cardRadiusLarge + (16 - root.cardRadiusLarge) * ghost.morph
-            color: root.cardFill
-            border.width: 1
-            border.color: root.cardStroke
-
-            Rectangle {
-                anchors.fill: parent
-                radius: parent.radius
-                color: root.material.surfaceElevated
-                opacity: ghost.morph
-                border.width: 1
-                border.color: root.material.border
-            }
-        }
-
         MenuBarItemPreview {
             id: ghostPreview
             anchors.centerIn: parent
-            scale: 1 - 0.22 * ghost.morph
+            scale: 1 - (1 - ghost.barScale) * ghost.morph
             itemKey: ghost.itemKey
             icon: ghost.info.icon || ""
             glyph: ghost.info.glyph || ""
             variant: ghost.optionId
-            iconSize: 26
+            iconSize: 30
+            textRole: "title"
             tint: root.previewInk
             clockService: root.clockService
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: Qt.rgba(0, 0, 0, 0.5)
+                shadowBlur: 0.6 - 0.3 * ghost.morph
+                shadowVerticalOffset: 6 - 4 * ghost.morph
+            }
         }
 
         ParallelAnimation {
@@ -1370,8 +1270,8 @@ PopupCard {
         property real pointerY: 0
         readonly property var info: root.infoFor(pulled.shownKey)
         visible: (live || leaving) && shownKey !== ""
-        width: pulledPreview.implicitWidth * 0.78 + 26
-        height: 32
+        width: pulledPreview.implicitWidth
+        height: pulledPreview.implicitHeight
         x: pointerX - width / 2
         y: pointerY - height / 2
 
@@ -1421,27 +1321,16 @@ PopupCard {
             id: pulledBody
             anchors.fill: parent
 
-            RectangularShadow {
-                anchors.fill: capsule
-                radius: capsule.radius
-                offset.y: 6
-                blur: 18
-                color: Qt.rgba(0, 0, 0, 0.32)
-            }
-
-            Rectangle {
-                id: capsule
-                anchors.fill: parent
-                radius: height / 2
-                color: root.material.surfaceElevated
-                border.width: 1
-                border.color: root.material.border
-            }
-
             MenuBarItemPreview {
                 id: pulledPreview
                 anchors.centerIn: parent
-                scale: 0.78
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(0, 0, 0, 0.55)
+                    shadowBlur: 0.5
+                    shadowVerticalOffset: 3
+                }
                 itemKey: pulled.shownKey
                 icon: pulled.info.icon || ""
                 glyph: pulled.info.glyph || ""
@@ -1455,8 +1344,8 @@ PopupCard {
             Rectangle {
                 id: removeBadge
                 objectName: "editMenuBarRemoveBadge"
-                x: -6
-                y: -6
+                x: -12
+                y: -10
                 width: 18
                 height: 18
                 radius: 9

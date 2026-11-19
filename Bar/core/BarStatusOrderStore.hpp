@@ -9,6 +9,9 @@ class BarStatusOrderStore final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList order READ order NOTIFY orderChanged)
     Q_PROPERTY(QStringList hidden READ hidden NOTIFY hiddenChanged)
+    // Items shown on the left side of the menu bar, after the logo; every
+    // other item sits on the right. Order within a side follows `order`.
+    Q_PROPERTY(QStringList leftItems READ leftItems NOTIFY leftItemsChanged)
     // Chosen display variant per item key ({key: variantId}); items without an
     // entry use their default (see variantOptions).
     Q_PROPERTY(QVariantMap variants READ variants NOTIFY variantsChanged)
@@ -24,6 +27,8 @@ class BarStatusOrderStore final : public QObject {
     Q_PROPERTY(qreal dropIndicatorX READ dropIndicatorX NOTIFY dropProbeChanged)
     // Vertical centre of the bar the probe is over (output coordinates).
     Q_PROPERTY(qreal dropBarCenterY READ dropBarCenterY NOTIFY dropProbeChanged)
+    // "left" or "right": which side of the bar the probe is over.
+    Q_PROPERTY(QString dropSide READ dropSide NOTIFY dropProbeChanged)
     // A bar item being pulled out of the menu bar while editing (see
     // updateOutboundDrag): the gallery overlay draws it under the pointer.
     Q_PROPERTY(QString outboundKey READ outboundKey NOTIFY outboundChanged)
@@ -39,6 +44,7 @@ public:
 
     QStringList order() const { return m_order; }
     QStringList hidden() const { return m_hidden; }
+    QStringList leftItems() const { return m_left; }
     QVariantMap variants() const;
     QVariantList hiddenItems() const;
     QVariantList availableItems() const;
@@ -46,6 +52,7 @@ public:
     QString dropOutput() const { return m_dropOutput; }
     qreal dropIndicatorX() const { return m_dropIndicatorX; }
     qreal dropBarCenterY() const { return m_dropBarCenterY; }
+    QString dropSide() const { return m_dropSide; }
     QString outboundKey() const { return m_outboundKey; }
     QString outboundOutput() const { return m_outboundOutput; }
     qreal outboundX() const { return m_outboundX; }
@@ -74,14 +81,18 @@ public:
     Q_INVOKABLE void releaseItem(const QString &key);
     // Un-hides `key` (if hidden) and places it right before `beforeKey` in the
     // saved order (at the end when empty/unknown), in one write.
-    Q_INVOKABLE bool showItemAt(const QString &key, const QString &beforeKey);
+    // `side` ("left"/"right") also moves it to that side of the bar; empty
+    // keeps its side.
+    Q_INVOKABLE bool showItemAt(const QString &key, const QString &beforeKey,
+                                const QString &side = QString());
     // Each bar publishes its visible items' output-space geometry so a drag in
     // the gallery overlay can find the slot under the pointer.
     Q_INVOKABLE void publishBarLayout(const QString &outputKey, const QStringList &keys,
                                       const QVariantList &lefts, const QVariantList &rights,
                                       qreal barLeft, qreal barRight, qreal barBottom,
-                                      qreal barTop = -1);
-    // Result: {inside, before, indicatorX}. `inside` is true over the status
+                                      qreal barTop = -1,
+                                      const QString &side = QStringLiteral("right"));
+    // Result: {inside, before, indicatorX, side}. `inside` is true over the status
     // pill's band of that output; `before` is the key to insert in front of
     // (empty = at the end).
     Q_INVOKABLE QVariantMap dropTarget(const QString &outputKey, qreal x, qreal y) const;
@@ -96,6 +107,7 @@ public:
     Q_INVOKABLE QString trayKey(const QString &id, const QString &addressKey) const;
 
     static QStringList defaultOrder();
+    static QStringList defaultLeftItems();
     // [{id, label}] the item can be shown as; empty when it has only one look.
     // The first entry is the default.
     static QVariantList variantOptions(const QString &key);
@@ -109,6 +121,7 @@ public:
 signals:
     void orderChanged();
     void hiddenChanged();
+    void leftItemsChanged();
     void variantsChanged();
     void hiddenItemsChanged();
     void availableItemsChanged();
@@ -121,12 +134,14 @@ signals:
 
 private:
     void load();
-    bool persist(const QStringList &order, const QStringList &hidden);
+    bool persist(const QStringList &order, const QStringList &hidden,
+                 const QStringList *left = nullptr);
     void setLastError(const QString &error);
 
     QString m_configFilePath;
     QStringList m_order;
     QStringList m_hidden;
+    QStringList m_left = defaultLeftItems();
     QHash<QString, QString> m_variants;
     struct ItemInfo {
         QString title;
@@ -149,6 +164,7 @@ private:
     QString m_dropOutput;
     qreal m_dropIndicatorX = 0;
     qreal m_dropBarCenterY = 0;
+    QString m_dropSide;
     QString m_outboundKey;
     QString m_outboundOutput;
     qreal m_outboundX = 0;

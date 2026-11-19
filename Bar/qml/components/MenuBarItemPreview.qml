@@ -47,7 +47,27 @@ Row {
         onTriggered: root.now = new Date()
     }
 
+    // The workspace dots: the active one long, the others round.
+    Row {
+        visible: root.itemKey === "builtin:workspaces"
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Math.round(root.iconSize * 0.22)
+        Repeater {
+            model: 4
+            delegate: Rectangle {
+                required property int index
+                anchors.verticalCenter: parent.verticalCenter
+                width: index === 0 ? root.iconSize * 1.1 : root.iconSize * 0.34
+                height: root.iconSize * 0.34
+                radius: height / 2
+                color: root.tint.a > 0 ? root.tint : theme.shellTextActive
+                opacity: index === 0 ? 1 : 0.35
+            }
+        }
+    }
+
     EditItemIcon {
+        visible: root.itemKey !== "builtin:workspaces"
         anchors.verticalCenter: parent.verticalCenter
         icon: root.icon
         glyph: root.glyph

@@ -8,6 +8,11 @@ Item {
     // Keys kept out of this layout (the taskbar's hidden status icons). Their
     // items park in an invisible host so they keep their bindings.
     property var hiddenKeys: []
+    // Which side of the bar this layout is, and the builtins placed on the
+    // left (the store's leftItems). A builtin shows on exactly one side; app
+    // icons always sit on the right.
+    property string side: "right"
+    property var leftKeys: ["builtin:workspaces"]
     property var popupController: null
     // Menu bar customization (topbar only): `editing` is shared across
     // outputs through the bar controller; right-clicks ask the host for a menu.
@@ -168,7 +173,10 @@ Item {
     }
 
     function isHidden(key) {
-        return !!hiddenKeys && hiddenKeys.indexOf(key) >= 0
+        if (!!hiddenKeys && hiddenKeys.indexOf(key) >= 0)
+            return true
+        const onLeft = key.startsWith("builtin:") && !!leftKeys && leftKeys.indexOf(key) >= 0
+        return (side === "left") !== onLeft
     }
 
     function rebuild() {
@@ -241,20 +249,21 @@ Item {
 
     function positionEntries() {
         const items = dragActive ? previewEntries : orderedEntries
+        // The height first, so the first pass already centres the items.
+        implicitHeight = items.reduce((h, entry) => Math.max(h, entry.item ? entry.item.height : 0), 0)
         let x = 0
         for (let i = 0; i < items.length; ++i) {
             const entry = items[i]
             if (!entry.item)
                 continue
             entry.slotX = x
-            entry.item.y = Math.round((height - entry.item.height) / 2)
+            entry.item.y = Math.round((implicitHeight - entry.item.height) / 2)
             entry.item.z = entry === draggedItem ? 2 : 0
             if (entry !== draggedItem || !dragMoved)
                 moveItem(entry, x)
             x += entry.item.width + itemSpacing
         }
         implicitWidth = Math.max(0, x - (items.length ? itemSpacing : 0))
-        implicitHeight = items.reduce((h, entry) => Math.max(h, entry.item ? entry.item.height : 0), 0)
         followPointer()
         slotsChanged()
     }
@@ -442,6 +451,7 @@ Item {
     }
     onOrderStoreChanged: rebuild()
     onHiddenKeysChanged: rebuild()
+    onLeftKeysChanged: rebuild()
     Connections {
         target: layout.orderStore
         function onOrderChanged() { layout.rebuild() }

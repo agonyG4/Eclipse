@@ -22,6 +22,7 @@ private slots:
     void showItemAtUnhidesAndReordersInOneWrite();
     void dropTargetFindsTheInsertionSlotInTheBarBand();
     void variantsPersistValidateAndResetWithTheLayout();
+    void leftSideItemsPersistAndTakeLeftDrops();
 };
 
 void TopbarReorderTest::newItemsUseDefaultSlotsWithoutWritingConfiguration()
@@ -309,7 +310,7 @@ void TopbarReorderTest::dropTargetFindsTheInsertionSlotInTheBarBand()
     QCOMPARE(target.value(QStringLiteral("indicatorX")).toReal(), 620.0);
     // Below the pill, left or right of it, or on another output: not a drop.
     QVERIFY(!store.dropTarget(QStringLiteral("DP-1"), 530, 60).value(QStringLiteral("inside")).toBool());
-    QVERIFY(!store.dropTarget(QStringLiteral("DP-1"), 300, 20).value(QStringLiteral("inside")).toBool());
+    QVERIFY(!store.dropTarget(QStringLiteral("DP-1"), 200, 20).value(QStringLiteral("inside")).toBool());
     QVERIFY(!store.dropTarget(QStringLiteral("HDMI-1"), 530, 20).value(QStringLiteral("inside")).toBool());
 
     QSignalSpy spy(&store, &BarStatusOrderStore::dropProbeChanged);
@@ -322,6 +323,53 @@ void TopbarReorderTest::dropTargetFindsTheInsertionSlotInTheBarBand()
     store.probeDrop(QStringLiteral("DP-1"), 530, 90);
     QVERIFY(!store.dropActive());
     store.clearDropProbe();
+}
+
+void TopbarReorderTest::leftSideItemsPersistAndTakeLeftDrops()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = QDir(directory.path()).filePath(QStringLiteral("order.json"));
+    BarStatusOrderStore store(path);
+    const QString workspaces = QStringLiteral("builtin:workspaces");
+    const QString volume = QStringLiteral("builtin:volume");
+    QCOMPARE(store.leftItems(), QStringList({workspaces}));
+
+    // A builtin dropped on the left moves there; a tray item cannot.
+    QSignalSpy leftSpy(&store, &BarStatusOrderStore::leftItemsChanged);
+    QVERIFY(store.showItemAt(volume, workspaces, QStringLiteral("left")));
+    QCOMPARE(store.leftItems(), QStringList({workspaces, volume}));
+    QCOMPARE(leftSpy.count(), 1);
+    QVERIFY(store.showItemAt(QStringLiteral("tray:a:/x"), {}, QStringLiteral("left")));
+    QVERIFY(!store.leftItems().contains(QStringLiteral("tray:a:/x")));
+    BarStatusOrderStore restored(path);
+    QCOMPARE(restored.leftItems(), store.leftItems());
+
+    // Dropping it on the right takes it back; reset restores the default.
+    QVERIFY(store.showItemAt(volume, {}, QStringLiteral("right")));
+    QCOMPARE(store.leftItems(), QStringList({workspaces}));
+    QVERIFY(store.showItemAt(workspaces, {}, QStringLiteral("right")));
+    QVERIFY(store.leftItems().isEmpty());
+    store.resetToDefault();
+    QCOMPARE(store.leftItems(), QStringList({workspaces}));
+
+    // With both pills published, each answers for its own half of the bar.
+    store.publishBarLayout(QStringLiteral("DP-1"), {workspaces}, {60.0}, {120.0},
+                           50, 130, 41, -1, QStringLiteral("left"));
+    store.publishBarLayout(QStringLiteral("DP-1"), {volume}, {1700.0}, {1740.0},
+                           1690, 1750, 41, -1, QStringLiteral("right"));
+    QVariantMap target = store.dropTarget(QStringLiteral("DP-1"), 70, 20);
+    QVERIFY(target.value(QStringLiteral("inside")).toBool());
+    QCOMPARE(target.value(QStringLiteral("side")).toString(), QStringLiteral("left"));
+    QCOMPARE(target.value(QStringLiteral("before")).toString(), workspaces);
+    target = store.dropTarget(QStringLiteral("DP-1"), 300, 20);
+    QCOMPARE(target.value(QStringLiteral("side")).toString(), QStringLiteral("left"));
+    QVERIFY(target.value(QStringLiteral("before")).toString().isEmpty());
+    target = store.dropTarget(QStringLiteral("DP-1"), 1600, 20);
+    QCOMPARE(target.value(QStringLiteral("side")).toString(), QStringLiteral("right"));
+    QVERIFY(!store.dropTarget(QStringLiteral("DP-1"), 900, 20).value(QStringLiteral("inside")).toBool());
+    store.probeDrop(QStringLiteral("DP-1"), 300, 20);
+    QCOMPARE(store.dropSide(), QStringLiteral("left"));
 }
 
 QTEST_GUILESS_MAIN(TopbarReorderTest)

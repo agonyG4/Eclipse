@@ -28,6 +28,8 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupCard.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/EditItemIcon.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuBarItemPreview.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarDropMarker.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/WorkspaceIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/NetworkIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BluetoothIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeIndicator.qml"
@@ -168,6 +170,12 @@ set_source_files_properties(
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuBarItemPreview.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/MenuBarItemPreview.qml")
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarDropMarker.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/BarDropMarker.qml")
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/WorkspaceIndicator.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/WorkspaceIndicator.qml")
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/NetworkIndicator.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/NetworkIndicator.qml")

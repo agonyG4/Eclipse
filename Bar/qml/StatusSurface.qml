@@ -70,7 +70,7 @@ Window {
                                slots.rights.map(value => value + origin),
                                window.statusLeft, window.statusLeft + statusPill.width,
                                window.barGeometry.topMargin + window.barGeometry.pillHeight,
-                               window.barGeometry.topMargin)
+                               window.barGeometry.topMargin, "right")
     }
     onStatusLeftChanged: publishSlots()
     Component.onCompleted: publishSlots()
@@ -101,6 +101,8 @@ Window {
             orderStore: window.barController ? window.barController.statusOrderStore : null
             popupController: window.popupController
             hiddenKeys: orderStore ? orderStore.hidden : []
+            side: "right"
+            leftKeys: orderStore ? orderStore.leftItems : ["builtin:workspaces"]
             menuBarEditable: !!window.barController && !!orderStore && !!window.popupController
             editing: !!window.barController && !!window.barController.menuBarEditing
             outputKey: window.outputKey
@@ -109,6 +111,10 @@ Window {
             onContextMenuRequested: anchorX => window.openBarMenu(anchorX)
             onSlotsChanged: window.publishSlots()
 
+            WorkspaceIndicator {
+                workspaceModel: window.workspaceModel
+                statusLayout: statusItemLayout
+            }
             NetworkIndicator {
                 networkService: window.networkService
                 popupController: window.popupController
@@ -173,39 +179,11 @@ Window {
             statusLayout: statusItemLayout
         }
     }
-    // Insertion marker while an item is dragged in from the gallery: an
-    // accent capsule that glides between slots and fades in and out.
-    Rectangle {
-        id: dropIndicator
-        objectName: "statusDropIndicator"
-        readonly property var store: window.barController ? window.barController.statusOrderStore : null
-        readonly property bool shown: !!store && store.dropActive && store.dropOutput === window.outputKey
-        readonly property real targetX: (store ? store.dropIndicatorX : 0) - window.statusLeft - width / 2
-        visible: shown || opacity > 0.01
-        opacity: shown ? 1 : 0
-        x: targetX
-        y: (window.height - height) / 2
-        z: 10
-        width: 3
-        height: shown ? window.height - 12 : 6
-        radius: 1.5
-        color: theme.shellIconAccent
-        Behavior on x {
-            enabled: dropIndicator.opacity > 0.01
-            SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.25 }
-        }
-        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 2.2 } }
-
-        // Soft glow so the marker reads on any wallpaper.
-        Rectangle {
-            z: -1
-            anchors.centerIn: parent
-            width: parent.width + 6
-            height: parent.height + 6
-            radius: width / 2
-            color: Qt.rgba(theme.shellIconAccent.r, theme.shellIconAccent.g,
-                           theme.shellIconAccent.b, 0.28)
-        }
+    BarDropMarker {
+        store: window.barController ? window.barController.statusOrderStore : null
+        outputKey: window.outputKey
+        side: "right"
+        originX: window.statusLeft
+        barHeight: window.height
     }
 }

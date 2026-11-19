@@ -27,14 +27,14 @@ Item {
     width: size
     height: size
 
-    Image {
+    // The same presenter as the bar and the Dock, so the picture is mipmapped
+    // and stays sharp while the drag ghost shrinks.
+    BarIcon {
         id: picture
         anchors.fill: parent
+        iconSize: root.size
         visible: root.iconIsImage && !root.imageFailed
         source: root.iconIsImage ? root.icon : ""
-        sourceSize: Qt.size(root.size * 2, root.size * 2)
-        fillMode: Image.PreserveAspectFit
-        smooth: true
     }
 
     AppleIcon {

@@ -229,9 +229,10 @@ PopupCard {
     // The panel is Settings' window chrome, so the popup's own card surface
     // stays out of the way.
     // The tint is the vibrancy layer: the blur still shows the wallpaper's
-    // colour through it, but text keeps its contrast.
-    readonly property color tint: root.app.isLight ? Qt.rgba(0.97, 0.97, 0.98, 0.70)
-                                                   : Qt.rgba(0.10, 0.10, 0.12, 0.64)
+    // colour through it, but text keeps its contrast. Dark matches the
+    // terminal look (kitty's black background at 0.3 opacity).
+    readonly property color tint: root.app.isLight ? Qt.rgba(1, 1, 1, 0.30)
+                                                   : Qt.rgba(0, 0, 0, 0.30)
     backgroundColor: galleryStyle === "tinted" ? tint
         : root.translucent ? barTheme.background : "transparent"
     borderColor: "transparent"

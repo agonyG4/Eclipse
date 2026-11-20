@@ -7,7 +7,12 @@
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
+#include "Dock/core/DockSurfaceGeometry.hpp"
 #include "overview/OverviewController.hpp"
+
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(Astrea_EffectsPlugin)
 
 class OverviewQmlSmokeTest final : public QObject {
     Q_OBJECT
@@ -107,6 +112,8 @@ void OverviewQmlSmokeTest::chromeAndBackdropLoadAndFollowTheState()
     controller.applyState(openState());
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("OverviewController"), &controller);
+    DockSurfaceGeometry dockGeometry;
+    engine.rootContext()->setContextProperty(QStringLiteral("DockSurfaceGeometry"), &dockGeometry);
 
     for (const QString &name : {QStringLiteral("OverviewBackdrop"),
                                 QStringLiteral("OverviewChrome")}) {
@@ -130,6 +137,16 @@ void OverviewQmlSmokeTest::chromeAndBackdropLoadAndFollowTheState()
             auto *frame = findItem(window->contentItem(), QStringLiteral("overviewWindowFrame-17"));
             QVERIFY(frame);
             QTRY_VERIFY_WITH_TIMEOUT(frame->isVisible(), 1000);
+            // The title uses the Dock's tooltip bubble, under the window.
+            auto *bubble = findItem(window->contentItem(), QStringLiteral("overviewWindowTitle-17"));
+            QVERIFY(bubble);
+            QCOMPARE(bubble->objectName(), QStringLiteral("overviewWindowTitle-17"));
+            QCOMPARE(bubble->property("pointerEdge").toString(), QStringLiteral("top"));
+            QVERIFY(bubble->isVisible());
+            QVERIFY(bubble->y() > 250);
+            auto *title = findItem(window->contentItem(), QStringLiteral("overviewWindowTitleText-17"));
+            QVERIFY(title);
+            QCOMPARE(title->property("text").toString(), QStringLiteral("notes.txt"));
             auto *highlight =
                 findItem(window->contentItem(), QStringLiteral("overviewSpaceHighlight-2"));
             QVERIFY(highlight);

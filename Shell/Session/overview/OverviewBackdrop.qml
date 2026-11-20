@@ -74,11 +74,16 @@ Window {
         anchors.fill: parent
 
         Repeater {
-            model: root.controller.application ? [] : root.controller.spaces
+            // A counted model keeps the cards while Typhon republishes their
+            // geometry every frame of a slide.
+            model: root.controller.application ? 0 : root.controller.spaces.length
 
             delegate: Item {
                 id: card
-                required property var modelData
+                required property int index
+                readonly property var modelData: root.controller.spaces[index] || ({})
+                // The dragged card passes over the others.
+                z: modelData.highlighted ? 1 : 0
                 objectName: "overviewSpaceCard-" + modelData.workspace
                 x: modelData.x
                 y: modelData.y

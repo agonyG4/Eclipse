@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Window
+import Astrea.Effects
 import Astrea.Shared as Shared
+import "../Dock/qml/components"
 
 // Mission Control chrome, on the top layer above the live windows: desktop
 // names, card highlight, the "+" of a new desktop, and the frame and title of
@@ -24,6 +26,11 @@ Window {
     }
 
     readonly property color accent: material.tokens.value("accent", "#0a84ff")
+
+    FontMetrics {
+        id: titleMetrics
+        font: material.typography.font("label")
+    }
 
     property real presence: entered && !controller.closing ? 1 : 0
     Behavior on presence {
@@ -48,12 +55,15 @@ Window {
 
         // Spaces bar: names alone while collapsed, names under the
         // thumbnails once the pointer reaches the bar.
+        // Counted models keep the delegates while Typhon republishes the
+        // geometry every frame of a card slide.
         Repeater {
-            model: root.controller.application ? [] : root.controller.spaces
+            model: root.controller.application ? 0 : root.controller.spaces.length
 
             delegate: Item {
                 id: space
-                required property var modelData
+                required property int index
+                readonly property var modelData: root.controller.spaces[index] || ({})
                 readonly property real barTop: modelData.y - 14
                 readonly property real collapsedY: barTop + 22 - label.height / 2
                 readonly property real expandedY: modelData.y + modelData.height + 8
@@ -122,19 +132,21 @@ Window {
         }
 
         // The highlighted window: a frame in the accent colour and its title
-        // underneath, as macOS shows on hover.
+        // in the Dock's tooltip bubble underneath, as macOS shows on hover.
         Repeater {
-            model: root.controller.windows
+            model: root.controller.windows.length
 
             delegate: Item {
                 id: entry
-                required property var modelData
-                readonly property bool shown: modelData.highlighted && !root.controller.closing
+                required property int index
+                readonly property var modelData: root.controller.windows[index] || ({})
+                readonly property bool shown: !!modelData.highlighted && !root.controller.closing
+                readonly property string title: modelData.title || ""
 
-                x: modelData.x
-                y: modelData.y
-                width: modelData.width
-                height: modelData.height
+                x: modelData.x || 0
+                y: modelData.y || 0
+                width: modelData.width || 0
+                height: modelData.height || 0
                 Behavior on x { NumberAnimation { duration: root.controller.barDurationMs; easing.type: Easing.OutCubic } }
                 Behavior on y { NumberAnimation { duration: root.controller.barDurationMs; easing.type: Easing.OutCubic } }
                 Behavior on width { NumberAnimation { duration: root.controller.barDurationMs; easing.type: Easing.OutCubic } }
@@ -154,46 +166,63 @@ Window {
                     border.color: root.accent
                 }
 
-                Rectangle {
-                    id: titlePill
-                    objectName: "overviewWindowTitle-" + entry.modelData.identifier
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: parent.height + 12
-                    width: Math.min(titleRow.implicitWidth + 20, Math.max(entry.width, 220))
-                    height: titleRow.implicitHeight + 10
-                    radius: height / 2
-                    color: Qt.rgba(0.08, 0.08, 0.1, 0.78)
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.12)
+                // Same card geometry as the Dock tooltip, pointing up at the
+                // window and kept on the output.
+                readonly property int textPadding: 16
+                readonly property int cardWidth: Math.max(72, Math.min(420,
+                    Math.ceil(titleMetrics.advanceWidth(title)) + 2 * textPadding))
+                readonly property int cardHeight: Math.max(DockSurfaceGeometry.tooltipBodyHeight,
+                    Math.ceil(Math.max(titleMetrics.height, titleMetrics.font.pixelSize
+                        * material.typography.role("label").lineHeight)) + 12)
+                readonly property real cardX: Math.max(8 - x, Math.min(
+                    (width - cardWidth) / 2, root.width - 8 - x - cardWidth))
+                readonly property real cardY: height + 10 + DockSurfaceGeometry.tooltipPointerDepth
 
-                    Row {
-                        id: titleRow
-                        anchors.centerIn: parent
-                        width: Math.min(implicitWidth, titlePill.width - 20)
-                        spacing: 7
+                BackdropEffectRegions {
+                    anchors.fill: parent
+                    enabled: material.isFrosted && entry.shown
 
-                        Shared.AstreaAppIcon {
-                            width: 18
-                            height: 18
-                            anchors.verticalCenter: parent.verticalCenter
-                            iconName: entry.modelData.iconName || ""
-                            iconPath: entry.modelData.iconPath || ""
-                            appName: entry.modelData.appName || ""
-                            iconSize: 18
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, titlePill.width - 45)
-                            text: entry.modelData.title || ""
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            maximumLineCount: 1
-                            color: "white"
-                            font: material.typography.font("label")
-                            renderType: Text.NativeRendering
-                        }
+                    BackdropRegion {
+                        item: titleBubble
+                        enabled: titleBubble.visible
+                        localRectangles: titleBubble.backdropRectangles
+                        radius: 0
                     }
+                }
+
+                DockTooltipBubble {
+                    id: titleBubble
+                    objectName: "overviewWindowTitle-" + entry.modelData.identifier
+                    x: entry.cardX - renderPadding
+                    y: entry.cardY - DockSurfaceGeometry.tooltipPointerDepth - renderPadding
+                    cardWidth: entry.cardWidth
+                    bodyHeight: entry.cardHeight
+                    pointerEdge: "top"
+                    pointerCenter: Math.max(bodyRadius, Math.min(cardWidth - bodyRadius,
+                        entry.width / 2 - entry.cardX))
+                    fillColor: material.tooltipSurface
+                    borderColor: material.tooltipBorder
+                    shadowColor: material.tooltipShadow
+                    visible: entry.title.length > 0
+                }
+
+                Text {
+                    objectName: "overviewWindowTitleText-" + entry.modelData.identifier
+                    x: entry.cardX + entry.textPadding
+                    y: entry.cardY
+                    width: entry.cardWidth - 2 * entry.textPadding
+                    height: entry.cardHeight
+                    visible: titleBubble.visible
+                    text: entry.title
+                    textFormat: Text.PlainText
+                    color: material.textActive
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    maximumLineCount: 1
+                    font: titleMetrics.font
+                    renderType: Text.NativeRendering
                 }
             }
         }

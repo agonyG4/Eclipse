@@ -338,6 +338,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipBubble.qml
     )
     target_include_directories(overview-qml-smoke-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/Session"
@@ -348,6 +349,8 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         astrea-shell-runtime
         astrea-shared-coreplugin
         Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test
+        astrea-dock-runtime
+        astrea-shared-wayland-effects astrea-shared-wayland-effectsplugin
     )
     shell_enable_sanitizers(overview-qml-smoke-test)
     add_test(NAME overview-qml-smoke-test COMMAND overview-qml-smoke-test)

@@ -291,6 +291,11 @@ Window {
         anchors.fill: parent
         enabled: material.isFrosted && root.previewVisible
 
+        analyticCoverage: RoundedBackdropCoverage {
+            item: panelBackground
+            cornerRadius: panelBackground.radius
+        }
+
         BackdropRegion {
             item: panelBackground
             enabled: panelBackground.visible

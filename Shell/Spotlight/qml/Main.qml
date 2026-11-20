@@ -25,16 +25,9 @@ Window {
         enabled: typeof ThemeController !== "undefined" && ThemeController
                  && ThemeController.shellStyle === 2
 
-        // Antialiased rounded edge; the rectangle-decomposed region below
-        // stays as the fallback and leaves stair-stepped corners.
-        analyticCoverage: BackdropAnalyticCoverage {
-            readonly property var panel: window.loadedPanel
-            readonly property real panelRadius: panel && Number.isFinite(panel.radius)
-                                                && panel.radius >= 0 ? panel.radius : 0
-            item: panel
-            roundedRectEnabled: true
-            roundedRect: panel ? Qt.rect(0, 0, panel.width, panel.height) : Qt.rect(0, 0, 0, 0)
-            radius: panel ? Math.min(panelRadius, Math.min(panel.width, panel.height) / 2) : 0
+        analyticCoverage: RoundedBackdropCoverage {
+            item: window.loadedPanel
+            cornerRadius: item && Number.isFinite(item.radius) ? item.radius : 0
         }
 
         BackdropRegion {

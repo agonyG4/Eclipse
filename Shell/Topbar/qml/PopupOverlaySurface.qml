@@ -112,6 +112,12 @@ Window {
         anchors.fill: parent
         enabled: theme.isFrosted
 
+        analyticCoverage: RoundedBackdropCoverage {
+            item: blurProxy
+            cornerRadius: blurProxy.radius
+            active: blurProxy.blurred && !blurTopStrip.visible
+        }
+
         BackdropRegion {
             item: blurProxy
             enabled: blurProxy.blurred

@@ -25,6 +25,12 @@ Window {
         enabled: typeof ThemeController !== "undefined" && ThemeController
                  && ThemeController.shellStyle === 2
 
+        analyticCoverage: RoundedBackdropCoverage {
+            item: window.loadedPanel && window.loadedPanel.backdropItem
+                  ? window.loadedPanel.backdropItem : null
+            cornerRadius: item ? item.radius : 0
+        }
+
         BackdropRegion {
             item: window.loadedPanel && window.loadedPanel.backdropItem
                   ? window.loadedPanel.backdropItem : null

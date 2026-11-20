@@ -33,6 +33,25 @@ Window {
         enabled: typeof ThemeController !== "undefined" && ThemeController
                  && ThemeController.shellStyle === 2
 
+        analyticCoverage: RoundedBackdropCoverage {
+            // One rounded rectangle per surface: only a lone menu qualifies.
+            readonly property bool menuShown: menuView.visible && menuView.opacity > 0.001
+                                              && menuView.backdropItem !== null
+            readonly property bool submenuShown: menuView.submenuBackdropItem !== null
+                                                 && menuView.submenuBackdropItem.visible
+            readonly property bool trayShown: trayMenuLoader.item !== null
+                                              && trayMenuLoader.item.visible
+                                              && trayMenuLoader.opacity > 0.001
+            readonly property bool cascadeShown: trayShown
+                && trayMenuLoader.item.backdropCascadeItem !== null
+                && trayMenuLoader.item.backdropCascadeItem.visible
+            readonly property bool menuOnly: menuShown && !submenuShown && !trayShown
+            readonly property bool trayOnly: trayShown && !cascadeShown && !menuShown
+            item: menuOnly ? menuView.backdropItem : (trayOnly ? trayMenuLoader.item : null)
+            cornerRadius: item ? item.radius : 0
+            active: menuOnly || trayOnly
+        }
+
         BackdropRegion {
             item: menuView.backdropItem
             enabled: menuView.visible && menuView.opacity > 0.001

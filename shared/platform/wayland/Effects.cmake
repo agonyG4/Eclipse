@@ -132,6 +132,7 @@ qt_add_qml_module(astrea-shared-wayland-effects
     QML_FILES
         qml/effects/BackdropEffectSurface.qml
         qml/effects/GlassLayer.qml
+        qml/effects/RoundedBackdropCoverage.qml
 )
 
 astrea_shared_enable_sanitizers(astrea-shared-wayland-effects)

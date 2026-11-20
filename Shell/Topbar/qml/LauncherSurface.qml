@@ -68,6 +68,12 @@ Window {
         anchors.fill: parent
         enabled: theme.isFrosted
 
+        analyticCoverage: RoundedBackdropCoverage {
+            item: launcherPill.surface
+            cornerRadius: launcherPill.surfaceRadius
+            active: launcherPill.visible
+        }
+
         BackdropRegion {
             item: launcherPill.surface
             enabled: launcherPill.visible

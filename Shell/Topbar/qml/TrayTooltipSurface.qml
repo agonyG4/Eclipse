@@ -33,6 +33,11 @@ Window {
         anchors.fill: parent
         enabled: theme.isFrosted
 
+        analyticCoverage: RoundedBackdropCoverage {
+            item: tooltipCard
+            cornerRadius: tooltipCard.radius
+        }
+
         BackdropRegion {
             item: tooltipCard
             enabled: tooltipCard.visible

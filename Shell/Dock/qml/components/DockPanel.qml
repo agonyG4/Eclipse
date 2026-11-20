@@ -589,14 +589,9 @@ Item {
         anchors.fill: parent
         enabled: shellMaterial.isFrosted
 
-        // Antialiased rounded edge; the rectangle-decomposed region below
-        // stays as the fallback and leaves stair-stepped corners.
-        analyticCoverage: BackdropAnalyticCoverage {
+        analyticCoverage: RoundedBackdropCoverage {
             item: dockChrome
-            roundedRectEnabled: true
-            roundedRect: Qt.rect(0, 0, dockChrome.width, dockChrome.height)
-            radius: Math.max(0, Math.min(dockChrome.radius,
-                                         Math.min(dockChrome.width, dockChrome.height) / 2))
+            cornerRadius: dockChrome.radius
         }
 
         BackdropRegion {

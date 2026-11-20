@@ -48,6 +48,11 @@ Item {
                 parent: childWindow.contentItem
                 anchors.fill: parent
 
+                analyticCoverage: RoundedBackdropCoverage {
+                    item: root.glassItem
+                    cornerRadius: root.glassRadius
+                }
+
                 BackdropRegion {
                     item: root.glassItem
                     enabled: root.glassItem !== null

@@ -13,6 +13,12 @@ Window {
         anchors.fill: parent
         enabled: theme.isFrosted
 
+        analyticCoverage: RoundedBackdropCoverage {
+            item: statusPill.surface
+            cornerRadius: statusPill.surfaceRadius
+            active: statusPill.visible
+        }
+
         BackdropRegion {
             item: statusPill.surface
             enabled: statusPill.visible

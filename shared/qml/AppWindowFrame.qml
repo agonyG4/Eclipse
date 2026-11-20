@@ -19,8 +19,17 @@ Item {
     // Leaves the base unfilled (wash and borders stay) for panels drawn on a
     // translucent shell material.
     property bool baseTransparent: false
-    property color baseColor: theme.themeMode === 1
+    readonly property color defaultBaseColor: theme.themeMode === 1
         ? Qt.rgba(0.965, 0.968, 0.98, 1.0) : Qt.rgba(0.11, 0.11, 0.12, 1.0)
+    readonly property color defaultHighlightColor: theme.themeMode === 1
+        ? Qt.rgba(1, 1, 1, theme.shellStyle === 0 ? 0.22 : theme.shellStyle === 2 ? 0.30 : 0.14)
+        : Qt.rgba(1, 1, 1, theme.shellStyle === 0 ? 0.04 : 0.02)
+    property color baseColor: defaultBaseColor
+    property color borderColor: theme.windowBorder
+    property int borderWidth: 1
+    property color washColor: theme.windowWash
+    property int highlightWidth: 1
+    property color highlightColor: defaultHighlightColor
     readonly property alias baseItem: base
 
     Rectangle {
@@ -47,8 +56,8 @@ Item {
         bottomLeftRadius: root.bottomLeftRadius
         bottomRightRadius: root.bottomRightRadius
         color: root.baseTransparent ? "transparent" : root.baseColor
-        border.width: 1
-        border.color: root.theme.windowBorder
+        border.width: root.borderWidth
+        border.color: root.borderColor
         clip: false
 
         Rectangle {
@@ -58,7 +67,7 @@ Item {
             topRightRadius: parent.topRightRadius
             bottomLeftRadius: parent.bottomLeftRadius
             bottomRightRadius: parent.bottomRightRadius
-            color: root.theme.windowWash
+            color: root.washColor
         }
 
         Rectangle {
@@ -69,10 +78,8 @@ Item {
             bottomLeftRadius: parent.bottomLeftRadius
             bottomRightRadius: parent.bottomRightRadius
             color: "transparent"
-            border.width: 1
-            border.color: root.theme.themeMode === 1
-                ? Qt.rgba(1, 1, 1, root.theme.shellStyle === 0 ? 0.22 : root.theme.shellStyle === 2 ? 0.30 : 0.14)
-                : Qt.rgba(1, 1, 1, root.theme.shellStyle === 0 ? 0.04 : 0.02)
+            border.width: root.highlightWidth
+            border.color: root.highlightColor
         }
     }
 }

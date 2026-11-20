@@ -31,11 +31,10 @@ PopupCard {
     property var clockService: null
     property int maxHeight: 520
     readonly property var store: barController ? barController.statusOrderStore : null
-    // The shell theme picks the panel: the transparent and frosted styles get
-    // the blur under a light tint, the default (opaque) style gets the dark
-    // Settings window.
-    readonly property bool translucent: !barTheme.isDefault
-    blurBacked: translucent
+    // Transparent and Frosted use a tint. The default style uses a solid base.
+    readonly property bool translucent: app.tokens.value("editMenuBarTranslucent", !barTheme.isDefault)
+    blurBacked: app.tokens.value("editMenuBarBlur", translucent && barTheme.isFrosted)
+    useBackdrop: blurBacked
     readonly property var allItems: store ? store.availableItems : []
 
     // "all" (All Items) or an item key picked in the sidebar.
@@ -48,11 +47,12 @@ PopupCard {
     Shared.Typography { id: tileTypography }
     readonly property Shared.AppTheme app: appTheme
     readonly property bool light: app.isLight
-    readonly property color accent: app.accent
-    readonly property color previewInk: light ? "#1d1d1f" : "#f5f5f7"
-    readonly property color textPrimary: app.textPrimary
-    readonly property color textSecondary: app.textSecondary
-    readonly property color textTertiary: app.textTertiary
+    readonly property color accent: app.tokens.value("editMenuBarAccent", app.accent)
+    readonly property color previewInk: app.tokens.value("editMenuBarPreviewInk", light ? "#1d1d1f" : "#f5f5f7")
+    readonly property color textPrimary: app.tokens.value("editMenuBarTextPrimary", app.textPrimary)
+    readonly property color textSecondary: app.tokens.value("editMenuBarTextSecondary", app.textSecondary)
+    readonly property color textTertiary: app.tokens.value("editMenuBarTextTertiary", app.textTertiary)
+    readonly property color removeInk: app.tokens.value("editMenuBarRemoveInk", "#ffffff")
 
     readonly property bool itemPage: root.category !== "all" && root.searchText.trim() === ""
     readonly property var currentItem: {
@@ -275,13 +275,15 @@ PopupCard {
     // The tint is the vibrancy layer: the blur still shows the wallpaper's
     // colour through it, but text keeps its contrast. Dark uses the
     // terminal's black.
-    readonly property color tint: root.app.isLight ? Qt.rgba(1, 1, 1, 0.20)
-                                                   : Qt.rgba(0, 0, 0, 0.20)
+    readonly property color tint: app.tokens.value("editMenuBarTint",
+        light ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.20))
+    cardRadius: app.tokens.value("editMenuBarRadius", barTheme.shellRadiusLarge)
     backgroundColor: root.translucent ? tint : "transparent"
     borderColor: "transparent"
 
     Shared.AppWindowFrame {
         id: body
+        objectName: "editMenuBarWindowFrame"
         width: root.width
         height: root.height
         theme: root.app
@@ -290,12 +292,23 @@ PopupCard {
         topRightRadius: root.topRightRadius
         shadowEnabled: false
         baseTransparent: root.translucent
+        baseColor: root.app.tokens.value("editMenuBarBackground", defaultBaseColor)
+        borderColor: root.app.tokens.value("editMenuBarBorder", root.app.windowBorder)
+        borderWidth: root.app.tokens.value("editMenuBarBorderWidth", 1)
+        washColor: root.app.tokens.value("editMenuBarWash", root.app.windowWash)
+        highlightColor: root.app.tokens.value("editMenuBarHighlight", defaultHighlightColor)
+        highlightWidth: root.app.tokens.value("editMenuBarHighlightWidth", borderWidth)
 
         // ── Sidebar: the Settings sidebar card ───────────────────────────────
         Shared.AppSidebarFrame {
             id: sidebar
             objectName: "editMenuBarSidebar"
             theme: root.app
+            backgroundColor: root.app.tokens.value("editMenuBarSidebarBackground", root.app.sidebarBackground)
+            washColor: root.app.tokens.value("editMenuBarSidebarWash", root.app.sidebarWash)
+            borderColor: root.app.tokens.value("editMenuBarSidebarBorder", root.app.sidebarBorder)
+            borderWidth: root.app.tokens.value("editMenuBarSidebarBorderWidth", 1)
+            cornerRadius: root.app.tokens.value("editMenuBarSidebarRadius", 20)
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: footer.top
@@ -605,8 +618,8 @@ PopupCard {
                                                 anchors.centerIn: parent
                                                 width: Math.min(root.cellWidth - 4, previewCard.width + 40)
                                                 height: root.previewHeight
-                                                radius: root.app.cardRadius
-                                                color: root.app.rowHoverFill
+                                                radius: root.app.tokens.value("editMenuBarPreviewRadius", root.app.cardRadius)
+                                                color: root.app.tokens.value("editMenuBarPreviewHover", root.app.rowHoverFill)
                                                 opacity: tileMouse.containsMouse && !tile.lifted ? 1 : 0
                                                 scale: tileMouse.containsMouse ? 1 : 0.92
                                                 Behavior on opacity { NumberAnimation { duration: 160; easing.type: root.easeOut } }
@@ -739,7 +752,7 @@ PopupCard {
                 anchors.leftMargin: 10
                 anchors.rightMargin: 10
                 height: 1
-                color: root.app.hairline
+                color: root.app.tokens.value("editMenuBarSeparator", root.app.hairline)
             }
 
             // The instruction follows what the pointer is doing.
@@ -1144,14 +1157,14 @@ PopupCard {
                 y: -10
                 width: 18
                 height: 18
-                radius: 9
-                color: "#8e8e93"
+                radius: root.app.tokens.value("editMenuBarRemoveRadius", 9)
+                color: root.app.tokens.value("editMenuBarRemoveBackground", "#8e8e93")
                 border.width: 1.5
-                border.color: root.light ? "white" : "#1c1c1e"
+                border.color: root.app.tokens.value("editMenuBarRemoveBorder", root.light ? "#ffffff" : "#1c1c1e")
                 scale: pulled.live ? 1 : 0.4
                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
-                Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: "white"; rotation: 45 }
-                Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: "white"; rotation: -45 }
+                Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: root.removeInk; rotation: 45 }
+                Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: root.removeInk; rotation: -45 }
             }
         }
 
@@ -1197,7 +1210,8 @@ PopupCard {
                 x: pulled.width / 2 + Math.cos(angle) * reach * pulled.puffProgress - width / 2
                 y: pulled.height / 2 + Math.sin(angle) * reach * pulled.puffProgress - height / 2
                      - pulled.puffProgress * 6
-                color: root.light ? Qt.rgba(0.45, 0.45, 0.48, 1) : Qt.rgba(0.85, 0.85, 0.88, 1)
+                color: root.app.tokens.value("editMenuBarRemoveEffect",
+                    root.light ? Qt.rgba(0.45, 0.45, 0.48, 1) : Qt.rgba(0.85, 0.85, 0.88, 1))
                 opacity: (1 - pulled.puffProgress) * 0.75
             }
         }

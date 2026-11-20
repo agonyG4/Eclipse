@@ -2,16 +2,21 @@
 #include "core/BarPopupController.hpp"
 #include "core/BarStatusOrderStore.hpp"
 #include "core/BarController.hpp"
+#include "platform/wayland/effects/AstreaBackdropEffectRegions.hpp"
 #include "services/BarClockService.hpp"
 #include "statusnotifier/StatusNotifierItemModel.hpp"
+#include "theme/ThemeController.hpp"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIdentityProxyModel>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlExtensionPlugin>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -297,6 +302,7 @@ private slots:
     void galleryTileClickNeverAddsAndFlagsItemsInTheBar();
     void galleryDragIntoTheBarInsertsAtTheDropPosition();
     void galleryRendersToImage();
+    void themePackageCustomizesMenuBarEditing();
     void galleryItemPageHasNoPositionControls();
     void trayItemReordersByDraggingOutsideEditMode();
     void builtinItemsDoNotDragOutsideEditMode();
@@ -955,6 +961,95 @@ void TopbarReorderQmlTest::galleryRendersToImage()
         QVERIFY(page.save(path + QStringLiteral(".item.png")));
 }
 
+void TopbarReorderQmlTest::themePackageCustomizesMenuBarEditing()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    QDir dataRoot(qEnvironmentVariable("XDG_DATA_HOME"));
+    QVERIFY(dataRoot.mkpath(QStringLiteral("AstreaOS/themes/custom-bar")));
+    QFile manifest(dataRoot.filePath(QStringLiteral("AstreaOS/themes/custom-bar/theme.json")));
+    QVERIFY(manifest.open(QIODevice::WriteOnly));
+    QVERIFY(manifest.write(R"({
+        "schema": 1, "id": "custom-bar", "name": "Custom Bar",
+        "style": {
+            "colors": {
+                "editMenuBarBackground": "#283443", "editMenuBarTint": "#44336699",
+                "editMenuBarBorder": "#6999bf", "editMenuBarWash": "#22335678",
+                "editMenuBarPreviewInk": "#abcdef", "barContextMenuBackground": "#302040",
+                "barContextMenuBorder": "#654321", "appIconTint": "#123456"
+            },
+            "metrics": {
+                "editMenuBarRadius": 22, "editMenuBarBorderWidth": 0,
+                "editMenuBarPreviewRadius": 12, "barContextMenuRadius": 5,
+                "barContextMenuBorderWidth": 2
+            },
+            "flags": {"editMenuBarBlur": false, "barContextMenuBlur": true}
+        }
+    })") > 0);
+    manifest.close();
+    QFile preferences(fixture.directory.filePath(QStringLiteral("navigation-icons.json")));
+    QVERIFY(preferences.open(QIODevice::WriteOnly));
+    QVERIFY(preferences.write(R"({"visual_theme":"custom-bar"})") > 0);
+    preferences.close();
+
+    ThemeController theme(fixture.directory.filePath(QStringLiteral("theme.json")));
+    theme.applyConfig({{QStringLiteral("shell_style"), 2}});
+    fixture.engine.rootContext()->setContextProperty(QStringLiteral("ThemeController"), &theme);
+    GalleryHarness harness(fixture);
+    QVERIFY2(harness.gallery, qPrintable(harness.error));
+    QCOMPARE(harness.gallery->property("backgroundColor").value<QColor>(), QColor("#44336699"));
+    QCOMPARE(harness.gallery->property("radius").toReal(), 22.0);
+    QCOMPARE(harness.gallery->property("previewInk").value<QColor>(), QColor("#abcdef"));
+    QVERIFY(!harness.gallery->property("blurBacked").toBool());
+
+    auto *frame = harness.item(QStringLiteral("editMenuBarWindowFrame"));
+    QVERIFY(frame);
+    auto *base = frame->property("baseItem").value<QQuickItem *>();
+    QVERIFY(base);
+    QCOMPARE(base->property("color").value<QColor>(), QColor(Qt::transparent));
+    QQmlProperty borderColor(base, QStringLiteral("border.color"));
+    QQmlProperty borderWidth(base, QStringLiteral("border.width"));
+    QCOMPARE(borderColor.read().value<QColor>(), QColor("#6999bf"));
+    QCOMPARE(borderWidth.read().toReal(), 0.0);
+    theme.setShellStyle(1);
+    QCOMPARE(base->property("color").value<QColor>(), QColor("#283443"));
+
+    QQmlComponent popup(&fixture.engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+    const std::unique_ptr<QObject> overlay(popup.createWithInitialProperties({
+        {QStringLiteral("popupController"), QVariant::fromValue(&fixture.popup)},
+        {QStringLiteral("outputWidth"), 1200},
+        {QStringLiteral("outputHeight"), 700},
+    }));
+    QVERIFY2(overlay, qPrintable(popup.errorString()));
+    auto *card = overlay->findChild<QQuickItem *>(QStringLiteral("barContextMenu"));
+    auto *backdrop = overlay->findChild<AstreaBackdropEffectRegions *>();
+    QVERIFY(card && backdrop);
+    QCOMPARE(card->property("backgroundColor").value<QColor>(), QColor("#302040"));
+    QCOMPARE(card->property("borderColor").value<QColor>(), QColor("#654321"));
+    QCOMPARE(card->property("radius").toReal(), 5.0);
+    QCOMPARE(QQmlProperty::read(card, QStringLiteral("border.width")).toReal(), 2.0);
+    fixture.popup.openBarContextMenu(100);
+    QTRY_VERIFY(backdrop->enabled());
+    fixture.popup.openEditMenuBar(100);
+    QTRY_VERIFY(!backdrop->enabled());
+
+    QQmlComponent icon(&fixture.engine);
+    icon.setData("import Astrea.Shared\nAstreaAppIcon { appearanceOverride: \"tinted\" }", {});
+    const std::unique_ptr<QObject> appIcon(icon.create());
+    QVERIFY2(appIcon, qPrintable(icon.errorString()));
+    QCOMPARE(appIcon->property("effectiveTintColor").value<QColor>(), QColor("#123456"));
+
+    QVERIFY(preferences.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QVERIFY(preferences.write(R"({"visual_theme":"astrea"})") > 0);
+    preferences.close();
+    theme.reload();
+    theme.setShellStyle(2);
+    QCOMPARE(harness.gallery->property("backgroundColor").value<QColor>(), QColor("#33000000"));
+    QCOMPARE(appIcon->property("effectiveTintColor").value<QColor>(), QColor("#0a84ff"));
+    QTRY_VERIFY(backdrop->enabled());
+}
+
 void TopbarReorderQmlTest::galleryItemPageHasNoPositionControls()
 {
     ReorderFixture fixture;
@@ -1224,6 +1319,10 @@ void TopbarReorderQmlTest::pullingAnItemOutClosesItsSlot()
 
 int main(int argc, char **argv)
 {
+    QTemporaryDir dataRoot;
+    if (!dataRoot.isValid())
+        return 2;
+    qputenv("XDG_DATA_HOME", QFile::encodeName(dataRoot.path()));
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("QT_QUICK_BACKEND", "software");
     QGuiApplication application(argc, argv);

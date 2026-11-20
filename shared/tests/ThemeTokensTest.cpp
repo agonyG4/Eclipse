@@ -143,9 +143,14 @@ void ThemeTokensTest::catalogKeepsValidPartialValuesAndRejectsUnknownOrInvalidVa
         {QStringLiteral("fontFamily"), QStringLiteral("Good Font")},
         {QStringLiteral("animationFast"), 700},
         {QStringLiteral("colors"), QJsonObject{{QStringLiteral("accent"), QStringLiteral("red")},
+                                                 {QStringLiteral("editMenuBarTint"), QStringLiteral("blue")},
                                                  {QStringLiteral("invented"), QStringLiteral("#123456")}}},
         {QStringLiteral("metrics"), QJsonObject{{QStringLiteral("radiusLarge"), 257},
+                                                   {QStringLiteral("barContextMenuBorderWidth"), 1.5},
                                                    {QStringLiteral("invented"), 12}}},
+        {QStringLiteral("flags"), QJsonObject{{QStringLiteral("editMenuBarBlur"), false},
+                                                 {QStringLiteral("editMenuBarTranslucent"), "false"},
+                                                 {QStringLiteral("barContextMenuBlur"), 0}}},
         {QStringLiteral("typography"), QJsonObject{{QStringLiteral("fontFamily"), QStringLiteral("Bad/Path")},
                                                       {QStringLiteral("fontSizeHeader"), 97}}},
         {QStringLiteral("durations"), QJsonObject{{QStringLiteral("animationFast"), 1.5},
@@ -158,6 +163,11 @@ void ThemeTokensTest::catalogKeepsValidPartialValuesAndRejectsUnknownOrInvalidVa
     QVERIFY(!tokens.contains(QStringLiteral("accent")));
     QVERIFY(!tokens.contains(QStringLiteral("invented")));
     QVERIFY(!tokens.contains(QStringLiteral("radiusLarge")));
+    QVERIFY(!tokens.contains(QStringLiteral("editMenuBarTint")));
+    QVERIFY(!tokens.contains(QStringLiteral("barContextMenuBorderWidth")));
+    QVERIFY(!tokens.contains(QStringLiteral("barContextMenuBlur")));
+    QVERIFY(!tokens.contains(QStringLiteral("editMenuBarTranslucent")));
+    QCOMPARE(tokens.value(QStringLiteral("editMenuBarBlur")), QVariant(false));
     QVERIFY(!tokens.contains(QStringLiteral("fontSizeHeader")));
     QVERIFY(!tokens.contains(QStringLiteral("animationQuick")));
     QCOMPARE(tokens.value(QStringLiteral("fontFamily")).toString(), QStringLiteral("Good Font"));

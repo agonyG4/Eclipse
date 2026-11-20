@@ -42,7 +42,6 @@ Window {
     width: outputWidth
     height: outputHeight
 
-    ShellBarTheme { id: theme }
     TopbarPreferences { id: preferences }
 
     function cardProgress(card) {
@@ -91,7 +90,6 @@ Window {
         width: card ? card.width * cardScaleValue : 0
         height: card ? card.height * cardScaleValue * progress : 0
         visible: card !== null && card.visible && height >= 1
-        // The edit gallery's dark style is opaque: it takes no blur.
         readonly property bool blurred: visible && !!card && card.blurBacked !== false
         readonly property real radius: card
             ? Math.min(card.radius * cardScaleValue, width / 2, height / 2) : 0
@@ -110,7 +108,7 @@ Window {
     BackdropEffectRegions {
         id: backdropRegions
         anchors.fill: parent
-        enabled: theme.isFrosted
+        enabled: !!blurProxy.card && blurProxy.card.useBackdrop
 
         analyticCoverage: RoundedBackdropCoverage {
             item: blurProxy

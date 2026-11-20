@@ -227,7 +227,21 @@ inline QVariantMap styleTokens(const QString &id)
         QStringLiteral("shellSeparator"), QStringLiteral("shellShadow"),
         QStringLiteral("tooltipSurface"), QStringLiteral("tooltipBorder"),
         QStringLiteral("tooltipShadow"), QStringLiteral("workspaceActive"),
-        QStringLiteral("workspaceInactive")
+        QStringLiteral("workspaceInactive"),
+        QStringLiteral("appIconTint"),
+        QStringLiteral("editMenuBarBackground"), QStringLiteral("editMenuBarTint"),
+        QStringLiteral("editMenuBarBorder"), QStringLiteral("editMenuBarWash"),
+        QStringLiteral("editMenuBarHighlight"), QStringLiteral("editMenuBarAccent"),
+        QStringLiteral("editMenuBarTextPrimary"), QStringLiteral("editMenuBarTextSecondary"),
+        QStringLiteral("editMenuBarTextTertiary"), QStringLiteral("editMenuBarSeparator"),
+        QStringLiteral("editMenuBarSidebarBackground"), QStringLiteral("editMenuBarSidebarWash"),
+        QStringLiteral("editMenuBarSidebarBorder"),
+        QStringLiteral("editMenuBarPreviewInk"), QStringLiteral("editMenuBarPreviewHover"),
+        QStringLiteral("editMenuBarRemoveBackground"), QStringLiteral("editMenuBarRemoveBorder"),
+        QStringLiteral("editMenuBarRemoveInk"), QStringLiteral("editMenuBarRemoveEffect"),
+        QStringLiteral("barContextMenuBackground"), QStringLiteral("barContextMenuBorder"),
+        QStringLiteral("barContextMenuHover"), QStringLiteral("barContextMenuText"),
+        QStringLiteral("barContextMenuTextHover")
     };
     QVariantMap cleaned;
     for (const QString &key : allowedColors) {
@@ -250,7 +264,10 @@ inline QVariantMap styleTokens(const QString &id)
         QStringLiteral("spacingMedium"), QStringLiteral("spacingLarge"),
         QStringLiteral("spacingXLarge"), QStringLiteral("pageMargin"),
         QStringLiteral("dockRadius"), QStringLiteral("spotlightRadius"),
-        QStringLiteral("altTabRadius"), QStringLiteral("contextMenuRadius")
+        QStringLiteral("altTabRadius"), QStringLiteral("contextMenuRadius"),
+        QStringLiteral("editMenuBarRadius"), QStringLiteral("editMenuBarSidebarRadius"),
+        QStringLiteral("editMenuBarPreviewRadius"), QStringLiteral("editMenuBarRemoveRadius"),
+        QStringLiteral("barContextMenuRadius"), QStringLiteral("barContextMenuItemRadius")
     };
     const auto copyNumbers = [&cleaned](const QJsonObject &object,
                                         const QStringList &names, double minimum,
@@ -267,7 +284,20 @@ inline QVariantMap styleTokens(const QString &id)
                                             : QVariant(number));
         }
     };
-    copyNumbers(style.value(QStringLiteral("metrics")).toObject(), metrics, 0, 256, false);
+    const QJsonObject metricValues = style.value(QStringLiteral("metrics")).toObject();
+    copyNumbers(metricValues, metrics, 0, 256, false);
+    copyNumbers(metricValues, {QStringLiteral("editMenuBarBorderWidth"),
+                              QStringLiteral("editMenuBarHighlightWidth"),
+                              QStringLiteral("editMenuBarSidebarBorderWidth"),
+                              QStringLiteral("barContextMenuBorderWidth")}, 0, 16, true);
+
+    const QJsonObject flags = style.value(QStringLiteral("flags")).toObject();
+    for (const QString &key : {QStringLiteral("editMenuBarTranslucent"),
+                               QStringLiteral("editMenuBarBlur"), QStringLiteral("barContextMenuBlur")}) {
+        const QJsonValue value = flags.value(key);
+        if (value.isBool())
+            cleaned.insert(key, value.toBool());
+    }
 
     static const QStringList fontFamilies{
         QStringLiteral("fontFamily"), QStringLiteral("monoFontFamily"),

@@ -17,6 +17,7 @@ Item {
     property color backgroundColor: theme.sidebarBackground
     property color washColor: theme.sidebarWash
     property color borderColor: theme.sidebarBorder
+    property int borderWidth: 1
     property real contentTopPadding: 16
     property real contentBottomPadding: 16
     property real contentSpacing: 2
@@ -46,7 +47,7 @@ Item {
             anchors.fill: parent
             radius: parent.radius
             color: "transparent"
-            border.width: 1
+            border.width: root.borderWidth
             border.color: root.borderColor
         }
 

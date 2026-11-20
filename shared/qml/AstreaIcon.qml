@@ -73,8 +73,13 @@ Item {
     readonly property color effectiveTintColor: {
         if (root.hasTintColorOverride)
             return root.tintColorOverride
-        if (root.hasThemeController && ThemeController.accentHex)
-            return ThemeController.accentHex
+        if (root.hasThemeController) {
+            const tokens = ThemeController.styleTokens
+            if (root.appTileVariant.length > 0 && tokens && tokens.appIconTint)
+                return tokens.appIconTint
+            if (ThemeController.accentHex)
+                return ThemeController.accentHex
+        }
         return "#0a84ff"
     }
 

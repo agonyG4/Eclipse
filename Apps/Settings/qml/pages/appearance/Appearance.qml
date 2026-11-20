@@ -149,8 +149,6 @@ Item {
                                 iconName: modelData.icon
                                 iconRadius: 0
                                 appearanceOverride: choiceCard.choiceId
-                                hasTintColorOverride: true
-                                tintColorOverride: Components.Theme.accent
                                 showFallbackText: false
                             }
                         }

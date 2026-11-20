@@ -9,6 +9,9 @@ Rectangle {
     property string icon: ""
     property string text: ""
     property bool selected: false
+    property color hoverColor: theme.shellSeparator
+    property color textColor: theme.shellTextSecondary
+    property color hoverTextColor: theme.shellTextActive
     property bool iconIsImage: icon.indexOf("image://") === 0
         || icon.indexOf("file://") === 0
         || icon.indexOf("qrc:/") === 0
@@ -20,7 +23,7 @@ Rectangle {
     height: Math.max(36, Math.ceil(theme.typography.role("label").pixelSize * theme.typography.role("label").lineHeight) + 16)
     radius: theme.shellRadiusMedium
     color: root.selected && root.enabled ? theme.shellHover
-        : mouse.containsMouse && root.enabled ? theme.shellSeparator : "transparent"
+        : mouse.containsMouse && root.enabled ? root.hoverColor : "transparent"
     opacity: root.enabled ? 1 : theme.opacityMuted
 
     Behavior on color { ColorAnimation { duration: theme.animationFast } }
@@ -73,7 +76,7 @@ Rectangle {
             width: parent.width - x - 12
             text: root.text
             color: mouse.containsMouse && root.enabled
-                ? theme.shellTextActive : theme.shellTextSecondary
+                ? root.hoverTextColor : root.textColor
             elide: Text.ElideRight
             font: theme.typography.font("label")
             lineHeight: theme.typography.role("label").lineHeight

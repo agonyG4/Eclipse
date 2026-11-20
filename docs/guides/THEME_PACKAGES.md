@@ -101,6 +101,74 @@ SDK consumers without a `ThemeController`. By default packages remain data only.
 optional API 1 panel components below execute package QML only when the application is
 started with the explicit `ASTREA_ALLOW_THEME_QML=1` environment opt-in.
 
+## Menu bar editor and Tinted app icons
+
+The Edit Menu Bar gallery and the status area's right-click menu expose their own
+visual tokens under `style`. Each override is optional. Select the package under
+Settings → Customization → Appearance → Theme package. Theme edits apply to
+the running shell when the manifest reloads.
+
+| Surface | Colors in `style.colors` |
+| --- | --- |
+| Gallery frame | `editMenuBarBackground` for the solid base, `editMenuBarTint` for the translucent base, `editMenuBarWash` for the overlay in either mode, `editMenuBarBorder`, `editMenuBarHighlight` for the inner border |
+| Gallery content | `editMenuBarTextPrimary`, `editMenuBarTextSecondary`, `editMenuBarTextTertiary`, `editMenuBarAccent` for the footer hint, `editMenuBarSeparator` |
+| Gallery sidebar | `editMenuBarSidebarBackground`, `editMenuBarSidebarWash`, `editMenuBarSidebarBorder` |
+| Gallery previews and removal | `editMenuBarPreviewInk`, `editMenuBarPreviewHover`, `editMenuBarRemoveBackground`, `editMenuBarRemoveBorder`, `editMenuBarRemoveInk`, `editMenuBarRemoveEffect` |
+| Right-click menu | `barContextMenuBackground`, `barContextMenuBorder`, `barContextMenuHover`, `barContextMenuText`, `barContextMenuTextHover` |
+| App icons | `appIconTint` supplies the RGB color for the Tinted appearance. The system accent supplies the color when the token is omitted. |
+
+Use `#RRGGBB` for opaque colors or `#AARRGGBB` to set opacity. In
+`style.metrics`, set `editMenuBarRadius`, `editMenuBarSidebarRadius`,
+`editMenuBarPreviewRadius`, `editMenuBarRemoveRadius`, `barContextMenuRadius` or
+`barContextMenuItemRadius` in pixels from 0 to 256. Attached popups keep square
+top corners where they meet the bar. Set `editMenuBarBorderWidth`,
+`editMenuBarHighlightWidth`, `editMenuBarSidebarBorderWidth` or
+`barContextMenuBorderWidth` to an integer from 0 to 16. Zero hides the border.
+The highlight width follows the main gallery border width by default.
+
+Use JSON booleans in `style.flags`. `editMenuBarTranslucent` selects which gallery
+base to draw. By default, Transparent and Frosted use the tint and Default uses
+the solid base. `editMenuBarBlur` and `barContextMenuBlur` control the backdrop
+independently. Frosted enables blur by default for the translucent gallery and
+the right-click menu. Use a color with alpha below 100% to see through to the
+backdrop. Blur strength is controlled by the compositor.
+
+This is a complete manifest for `~/.local/share/AstreaOS/themes/menu-bar-violet/theme.json`.
+
+```json
+{
+  "schema": 1,
+  "id": "menu-bar-violet",
+  "name": "Menu Bar Violet",
+  "style": {
+    "colors": {
+      "editMenuBarBackground": "#271e35",
+      "editMenuBarTint": "#99271e35",
+      "editMenuBarBorder": "#669a7fc7",
+      "editMenuBarHighlight": "#227f69a9",
+      "editMenuBarPreviewInk": "#f5eaff",
+      "barContextMenuBackground": "#dc271e35",
+      "appIconTint": "#ba8cff"
+    },
+    "metrics": {
+      "editMenuBarRadius": 22,
+      "editMenuBarSidebarRadius": 16,
+      "editMenuBarBorderWidth": 1,
+      "barContextMenuRadius": 12
+    },
+    "flags": {
+      "editMenuBarTranslucent": true,
+      "editMenuBarBlur": true,
+      "barContextMenuBlur": true
+    }
+  }
+}
+```
+
+Nested controls such as the search field and buttons continue to use the shared
+app palette, metrics and typography. A package can style those through the
+shared tokens listed above.
+
 ## Optional QML panels (API 1)
 
 The example at `themes/examples/qml-panels` replaces only Spotlight and Alt+Tab inner

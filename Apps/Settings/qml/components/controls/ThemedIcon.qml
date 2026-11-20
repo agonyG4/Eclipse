@@ -37,9 +37,9 @@ Item {
         source: root.imageSource.toString()
         iconSize: Math.max(1, Math.ceil(Math.max(root.width, root.height)))
         maximumPresentationScale: 1
-        // Exact-size raster drawn without bilinear filtering; mipmaps stay on.
-        smooth: false
-        mipmap: true
+        // Exact-size raster with bilinear filtering, no mipmaps.
+        smooth: true
+        mipmap: false
         // A plain tinted symbol: no Dock appearance, mask or initials.
         appearanceOverride: "default"
         iconRadius: 0

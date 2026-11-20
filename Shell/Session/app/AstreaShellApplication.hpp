@@ -57,6 +57,7 @@ private:
     bool configureDockSurface();
     void syncAltTabSurface();
     void syncSpotlightSurface();
+    void syncOverviewSurfaces();
     void syncScreenshotOverlaySurface();
     void syncScreenshotThumbnailSurface();
     void syncScreenshotPreviewSurface();
@@ -81,6 +82,8 @@ private:
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotOverlaySlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotThumbnailSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotPreviewSlot;
+    std::unique_ptr<TransientQmlWindowSlot> m_overviewBackdropSlot;
+    std::unique_ptr<TransientQmlWindowSlot> m_overviewChromeSlot;
     QTimer *m_heapTrimTimer = nullptr;
     QPointer<QQuickWindow> m_dockWindow;
     QPointer<QQuickWindow> m_dockTooltipWindow;

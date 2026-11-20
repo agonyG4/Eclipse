@@ -11,6 +11,8 @@ add_library(astrea-shared-typhon STATIC
     platform/typhon/TyphonWorkspaceState.hpp
     platform/typhon/TyphonWorkspaceClient.cpp
     platform/typhon/TyphonWorkspaceClient.hpp
+    platform/typhon/TyphonOverviewClient.cpp
+    platform/typhon/TyphonOverviewClient.hpp
     platform/typhon/TyphonWaylandDisplay.cpp
     platform/typhon/TyphonWaylandDisplay.hpp
     platform/typhon/TyphonShortcutClient.cpp
@@ -76,6 +78,12 @@ if(ASTREA_TYPHON_WAYLAND_AVAILABLE)
         "${ASTREA_TYPHON_GENERATED_DIR}/astrea-screen-capture-v1-server-protocol.h")
     set(ASTREA_SCREEN_CAPTURE_SERVER_GENERATED_SOURCE
         "${ASTREA_TYPHON_GENERATED_DIR}/astrea-screen-capture-v1-server-protocol.c")
+    set(ASTREA_OVERVIEW_PROTOCOL_XML
+        "${CMAKE_CURRENT_SOURCE_DIR}/platform/typhon/protocols/astrea-overview-v1.xml")
+    set(ASTREA_OVERVIEW_GENERATED_HEADER
+        "${ASTREA_TYPHON_GENERATED_DIR}/astrea-overview-v1-client-protocol.h")
+    set(ASTREA_OVERVIEW_GENERATED_SOURCE
+        "${ASTREA_TYPHON_GENERATED_DIR}/astrea-overview-v1-client-protocol.c")
     set(ASTREA_EXT_WORKSPACE_PROTOCOL_XML
         "${CMAKE_CURRENT_SOURCE_DIR}/platform/typhon/protocols/ext-workspace-v1.xml")
     set(ASTREA_EXT_WORKSPACE_GENERATED_HEADER
@@ -92,6 +100,7 @@ if(ASTREA_TYPHON_WAYLAND_AVAILABLE)
                "${ASTREA_SCREEN_CAPTURE_GENERATED_HEADER}" "${ASTREA_SCREEN_CAPTURE_GENERATED_SOURCE}"
                "${ASTREA_SCREEN_CAPTURE_SERVER_GENERATED_HEADER}" "${ASTREA_SCREEN_CAPTURE_SERVER_GENERATED_SOURCE}"
                "${ASTREA_EXT_WORKSPACE_GENERATED_HEADER}" "${ASTREA_EXT_WORKSPACE_GENERATED_SOURCE}"
+               "${ASTREA_OVERVIEW_GENERATED_HEADER}" "${ASTREA_OVERVIEW_GENERATED_SOURCE}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${ASTREA_TYPHON_GENERATED_DIR}"
         COMMAND "${ASTREA_WAYLAND_SCANNER}" client-header
                 "${ASTREA_TYPHON_PROTOCOL_XML}" "${ASTREA_TYPHON_GENERATED_HEADER}"
@@ -129,7 +138,12 @@ if(ASTREA_TYPHON_WAYLAND_AVAILABLE)
                 "${ASTREA_EXT_WORKSPACE_PROTOCOL_XML}" "${ASTREA_EXT_WORKSPACE_GENERATED_HEADER}"
         COMMAND "${ASTREA_WAYLAND_SCANNER}" private-code
                 "${ASTREA_EXT_WORKSPACE_PROTOCOL_XML}" "${ASTREA_EXT_WORKSPACE_GENERATED_SOURCE}"
+        COMMAND "${ASTREA_WAYLAND_SCANNER}" client-header
+                "${ASTREA_OVERVIEW_PROTOCOL_XML}" "${ASTREA_OVERVIEW_GENERATED_HEADER}"
+        COMMAND "${ASTREA_WAYLAND_SCANNER}" private-code
+                "${ASTREA_OVERVIEW_PROTOCOL_XML}" "${ASTREA_OVERVIEW_GENERATED_SOURCE}"
         DEPENDS "${ASTREA_TYPHON_PROTOCOL_XML}" "${ASTREA_SHORTCUT_PROTOCOL_XML}"
+                "${ASTREA_OVERVIEW_PROTOCOL_XML}"
                 "${ASTREA_SHELL_AUTH_PROTOCOL_XML}" "${ASTREA_SCREEN_CAPTURE_PROTOCOL_XML}"
                 "${ASTREA_EXT_WORKSPACE_PROTOCOL_XML}"
         VERBATIM
@@ -143,6 +157,7 @@ if(ASTREA_TYPHON_WAYLAND_AVAILABLE)
     set_source_files_properties("${ASTREA_SCREEN_CAPTURE_GENERATED_SOURCE}" PROPERTIES LANGUAGE C)
     set_source_files_properties("${ASTREA_SCREEN_CAPTURE_SERVER_GENERATED_SOURCE}" PROPERTIES LANGUAGE C)
     set_source_files_properties("${ASTREA_EXT_WORKSPACE_GENERATED_SOURCE}" PROPERTIES LANGUAGE C)
+    set_source_files_properties("${ASTREA_OVERVIEW_GENERATED_SOURCE}" PROPERTIES LANGUAGE C)
     target_sources(astrea-shared-typhon PRIVATE
         "${ASTREA_TYPHON_GENERATED_HEADER}"
         "${ASTREA_TYPHON_GENERATED_SOURCE}"
@@ -156,6 +171,8 @@ if(ASTREA_TYPHON_WAYLAND_AVAILABLE)
         "${ASTREA_SCREEN_CAPTURE_SERVER_GENERATED_SOURCE}"
         "${ASTREA_EXT_WORKSPACE_GENERATED_HEADER}"
         "${ASTREA_EXT_WORKSPACE_GENERATED_SOURCE}"
+        "${ASTREA_OVERVIEW_GENERATED_HEADER}"
+        "${ASTREA_OVERVIEW_GENERATED_SOURCE}"
     )
     target_sources(astrea-shared-shell-auth PRIVATE
         "${ASTREA_SHELL_AUTH_GENERATED_HEADER}"

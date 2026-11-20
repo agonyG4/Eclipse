@@ -45,6 +45,8 @@ namespace Astrea::Dock {
 class TyphonDockRuntimeBackend;
 }
 class TyphonWorkspaceClient;
+class TyphonOverviewClient;
+class OverviewController;
 class TyphonWorkspaceController;
 class ThemeController;
 class WorkspaceModel;
@@ -89,6 +91,7 @@ public:
     { return m_dockWindowPreviewService.get(); }
     TyphonWorkspaceClient *workspaceClient() const { return m_workspaceClient.get(); }
     TyphonWorkspaceController *workspaceController() const { return m_workspaceController.get(); }
+    OverviewController *overviewController() const { return m_overviewController.get(); }
     CompositorBackend *windowBackend() const { return m_windowBackend.get(); }
     DockController *dockController() const { return m_dockController.get(); }
     DockSurfaceGeometry *dockSurfaceGeometry() const { return m_dockSurfaceGeometry.get(); }
@@ -150,6 +153,8 @@ private:
     std::unique_ptr<DockWindowPreviewService> m_dockWindowPreviewService;
     std::unique_ptr<TyphonWorkspaceClient> m_workspaceClient;
     std::unique_ptr<TyphonWorkspaceController> m_workspaceController;
+    std::unique_ptr<TyphonOverviewClient> m_overviewClient;
+    std::unique_ptr<OverviewController> m_overviewController;
     std::unique_ptr<CompositorBackend> m_windowBackend;
     std::unique_ptr<DockConfigPersistence> m_dockPersistence;
     std::unique_ptr<DockController> m_dockController;

@@ -45,6 +45,8 @@ add_library(astrea-shell-runtime STATIC
     Session/screenshot/ScreenshotController.hpp
     Session/windowpreview/DockWindowPreviewService.cpp
     Session/windowpreview/DockWindowPreviewService.hpp
+    Session/overview/OverviewController.cpp
+    Session/overview/OverviewController.hpp
     Session/screenshot/ScreenshotUiBarrier.cpp
     Session/screenshot/ScreenshotUiBarrier.hpp
     Session/platform/ipc/ShellIpcServer.cpp
@@ -83,6 +85,7 @@ qt_add_executable(astrea-shell
     Session/app/main.cpp
     Session/app/AstreaShellApplication.cpp
     Session/app/ScreenshotSurfaces.cpp
+    Session/app/OverviewSurfaces.cpp
     Session/app/AstreaShellApplication.hpp
     Session/platform/wayland/ContextMenuSurfaceBundle.cpp
     Session/platform/wayland/ContextMenuSurfaceBundle.hpp
@@ -150,6 +153,8 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightResultsList.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightWeatherChip.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotPreview.qml"
@@ -223,6 +228,10 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/component
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/SpotlightWeatherChip.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/AstreaAppIcon.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewBackdrop.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewChrome.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotOverlay.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"
@@ -316,6 +325,28 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     shell_enable_sanitizers(screenshot-overlay-qml-smoke-test)
     add_test(NAME screenshot-overlay-qml-smoke-test COMMAND screenshot-overlay-qml-smoke-test)
+
+    add_executable(overview-qml-smoke-test
+        Session/tests/OverviewQmlSmokeTest.cpp
+    )
+    qt_add_resources(overview-qml-smoke-test astrea_overview_test_resources
+        PREFIX "/qt/qml/Astrea/Shell"
+        FILES
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml
+    )
+    target_include_directories(overview-qml-smoke-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Session"
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    target_link_libraries(overview-qml-smoke-test PRIVATE
+        astrea-shell-runtime
+        astrea-shared-coreplugin
+        Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test
+    )
+    shell_enable_sanitizers(overview-qml-smoke-test)
+    add_test(NAME overview-qml-smoke-test COMMAND overview-qml-smoke-test)
 
     add_executable(screenshot-ui-barrier-test
         Session/tests/ScreenshotUiBarrierTest.cpp

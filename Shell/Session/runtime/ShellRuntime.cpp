@@ -54,6 +54,9 @@
 #include "AltTab/platform/typhon/TyphonWindowSource.hpp"
 #endif
 
+#include "overview/OverviewController.hpp"
+#include "platform/typhon/TyphonOverviewClient.hpp"
+
 #include <QDebug>
 #include <QScopeGuard>
 
@@ -114,6 +117,8 @@ void ShellRuntime::resetInitializationState()
     m_barClock.reset();
     m_themeController.reset();
 
+    m_overviewController.reset();
+    m_overviewClient.reset();
     m_workspaceController.reset();
     m_workspaceClient.reset();
     m_workspaceModel.reset();
@@ -157,6 +162,7 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
         m_dockPreviewCaptureClient.get());
     m_workspaceClient = std::make_unique<TyphonWorkspaceClient>(m_typhonSession.get());
     m_workspaceController = std::make_unique<TyphonWorkspaceController>(m_workspaceClient.get());
+    m_overviewClient = std::make_unique<TyphonOverviewClient>(m_typhonSession.get());
 
     if (!createBackend(backendName, errorOut))
         return false;
@@ -222,6 +228,14 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     connect(m_wallpaperService.get(), &Paper::WallpaperService::effectiveWallpaperChanged, this,
             syncDockPreviewBackdrop);
     syncDockPreviewBackdrop();
+    m_overviewController = std::make_unique<OverviewController>(m_overviewClient.get(),
+                                                                m_identityResolver.get());
+    const auto syncOverviewWallpaper = [this] {
+        m_overviewController->setWallpaperSource(m_wallpaperService->effectiveSource());
+    };
+    connect(m_wallpaperService.get(), &Paper::WallpaperService::effectiveWallpaperChanged, this,
+            syncOverviewWallpaper);
+    syncOverviewWallpaper();
     m_wallpaperControlServer = std::make_unique<Paper::WallpaperControlServer>(
         m_wallpaperService.get());
     QString wallpaperControlError;
@@ -273,6 +287,8 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
         spotlightPaths.configPath(), spotlightPaths.componentsConfigPath());
 
     if (m_typhonToplevel) {
+        connect(m_typhonToplevel.get(), &TyphonToplevelConnection::snapshotChanged,
+                m_overviewController.get(), &OverviewController::setToplevels);
         m_typhonDockBackend = std::make_unique<Astrea::Dock::TyphonDockRuntimeBackend>(
             m_typhonToplevel.get());
         m_dockController->attachRuntimeBackend(m_typhonDockBackend.get());
@@ -440,6 +456,7 @@ void ShellRuntime::start()
 #if ASTREA_HAVE_TYPHON_PROTOCOL
     m_typhonSession->start();
     m_workspaceClient->start();
+    m_overviewClient->start();
 #endif
     if (m_windowBackend)
         m_windowBackend->start();
@@ -482,6 +499,7 @@ void ShellRuntime::stop()
     m_screenCaptureClient->stop();
     m_dockPreviewCaptureClient->stop();
     m_workspaceClient->stop();
+    m_overviewClient->stop();
     if (m_barClock)
         m_barClock->stop();
     if (m_windowBackend)

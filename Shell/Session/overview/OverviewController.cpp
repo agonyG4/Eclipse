@@ -1,0 +1,141 @@
+#include "overview/OverviewController.hpp"
+
+#include "apps/ApplicationIdentity.hpp"
+#include "apps/appidentity/AppIdentityResolver.hpp"
+
+#include <QUrl>
+#include <QVariantMap>
+
+OverviewController::OverviewController(TyphonOverviewClient *client,
+                                       AppIdentityResolver *identityResolver, QObject *parent)
+    : QObject(parent), m_client(client), m_identityResolver(identityResolver)
+{
+    if (m_client)
+        connect(m_client, &TyphonOverviewClient::stateChanged, this,
+                &OverviewController::applyState);
+}
+
+bool OverviewController::closing() const
+{
+    return m_state.phase == TyphonOverviewState::Phase::Closing;
+}
+
+bool OverviewController::application() const
+{
+    return m_state.mode == TyphonOverviewState::Mode::Application;
+}
+
+void OverviewController::setWallpaperSource(const QString &source)
+{
+    QString next = source;
+    if (!next.isEmpty() && QUrl(next).scheme().isEmpty())
+        next = QUrl::fromLocalFile(next).toString();
+    if (next == m_wallpaperSource)
+        return;
+    m_wallpaperSource = next;
+    emit wallpaperSourceChanged();
+}
+
+void OverviewController::setToplevels(const Astrea::Typhon::Snapshot &snapshot)
+{
+    m_toplevels.clear();
+    for (const auto &window : snapshot.windows)
+        m_toplevels.insert(window.id, window);
+    // Titles change while the overview is open; icons rarely do.
+    for (auto it = m_windowInfo.begin(); it != m_windowInfo.end();) {
+        if (!m_toplevels.contains(it.key()))
+            it = m_windowInfo.erase(it);
+        else
+            ++it;
+    }
+    if (m_surfaceVisible)
+        rebuildWindows();
+}
+
+void OverviewController::applyState(const TyphonOverviewState &state)
+{
+    m_state = state;
+    m_spaces.clear();
+    for (const TyphonOverviewSpace &space : state.spaces) {
+        QVariantMap item;
+        item.insert(QStringLiteral("workspace"), space.workspace);
+        item.insert(QStringLiteral("x"), space.rect.x());
+        item.insert(QStringLiteral("y"), space.rect.y());
+        item.insert(QStringLiteral("width"), space.rect.width());
+        item.insert(QStringLiteral("height"), space.rect.height());
+        item.insert(QStringLiteral("active"), space.active);
+        item.insert(QStringLiteral("highlighted"), space.highlighted);
+        item.insert(QStringLiteral("isNew"), space.isNew);
+        item.insert(QStringLiteral("name"),
+                    space.isNew ? QString() : tr("Desktop %1").arg(space.workspace));
+        m_spaces.append(item);
+    }
+    rebuildWindows();
+    const bool visible = state.phase != TyphonOverviewState::Phase::Hidden;
+    emit stateChanged();
+    if (visible != m_surfaceVisible) {
+        m_surfaceVisible = visible;
+        emit surfaceVisibleChanged();
+    }
+}
+
+void OverviewController::rebuildWindows()
+{
+    m_windows.clear();
+    for (const TyphonOverviewWindow &window : std::as_const(m_state.windows)) {
+        const WindowInfo info = windowInfo(window.identifier);
+        QVariantMap item;
+        item.insert(QStringLiteral("identifier"), window.identifier);
+        item.insert(QStringLiteral("x"), window.rect.x());
+        item.insert(QStringLiteral("y"), window.rect.y());
+        item.insert(QStringLiteral("width"), window.rect.width());
+        item.insert(QStringLiteral("height"), window.rect.height());
+        item.insert(QStringLiteral("highlighted"), window.highlighted);
+        item.insert(QStringLiteral("title"),
+                    info.title.isEmpty() ? info.appName : info.title);
+        item.insert(QStringLiteral("appName"), info.appName);
+        item.insert(QStringLiteral("iconName"), info.iconName);
+        item.insert(QStringLiteral("iconPath"), info.iconPath);
+        m_windows.append(item);
+    }
+}
+
+OverviewController::WindowInfo OverviewController::windowInfo(const QString &identifier)
+{
+    const auto toplevel = m_toplevels.constFind(identifier);
+    if (toplevel == m_toplevels.cend())
+        return {};
+    auto cached = m_windowInfo.find(identifier);
+    if (cached == m_windowInfo.end()) {
+        WindowInfo info;
+        if (m_identityResolver) {
+            WindowIdentityInput input;
+            input.address = toplevel->id;
+            input.pid = toplevel->pid;
+            input.className = toplevel->appId;
+            input.initialClass = toplevel->appId;
+            input.title = toplevel->title;
+            input.initialTitle = toplevel->title;
+            input.windowIcon = toplevel->windowIcon;
+            const AppIdentity identity = m_identityResolver->resolveSync(input);
+            info.appName = identity.displayName;
+            info.iconName = identity.iconName;
+            info.iconPath = identity.iconPath;
+        }
+        if (info.appName.isEmpty())
+            info.appName = toplevel->appId;
+        cached = m_windowInfo.insert(identifier, info);
+    }
+    cached->title = toplevel->title;
+    return *cached;
+}
+
+bool OverviewController::toggleWorkspaces()
+{
+    return m_client && m_client->toggle(TyphonOverviewState::Mode::Workspaces);
+}
+
+bool OverviewController::toggleApplication()
+{
+    return m_client && m_client->toggle(TyphonOverviewState::Mode::Application);
+}

@@ -265,12 +265,21 @@ void AstreaWaylandEffects::submitState(
         const auto &shape = *analyticCoverage;
         if (shape.roundedRect) {
             const auto &roundedRect = *shape.roundedRect;
-            astrea_background_effect_coverage_v1_set_rounded_rect(
-                coverage, wl_fixed_from_double(roundedRect.rect.x()),
-                wl_fixed_from_double(roundedRect.rect.y()),
-                wl_fixed_from_double(roundedRect.rect.width()),
-                wl_fixed_from_double(roundedRect.rect.height()),
-                wl_fixed_from_double(roundedRect.radius));
+            // Typhon rejects (and disconnects) a radius above half the short
+            // side, so clamp after quantizing: rounding width, height and
+            // radius to 1/256 independently can push a pill's exact
+            // half-height radius just over the limit.
+            const wl_fixed_t width = wl_fixed_from_double(roundedRect.rect.width());
+            const wl_fixed_t height = wl_fixed_from_double(roundedRect.rect.height());
+            const wl_fixed_t radius = std::clamp<wl_fixed_t>(
+                wl_fixed_from_double(roundedRect.radius), 0, std::min(width, height) / 2);
+            if (width > 0 && height > 0) {
+                astrea_background_effect_coverage_v1_set_rounded_rect(
+                    coverage, wl_fixed_from_double(roundedRect.rect.x()),
+                    wl_fixed_from_double(roundedRect.rect.y()), width, height, radius);
+            } else {
+                astrea_background_effect_coverage_v1_unset_rounded_rect(coverage);
+            }
         } else {
             astrea_background_effect_coverage_v1_unset_rounded_rect(coverage);
         }

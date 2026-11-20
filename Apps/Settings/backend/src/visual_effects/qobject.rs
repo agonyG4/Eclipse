@@ -7,7 +7,7 @@ use crate::typhon::client::{ClientError, ClientWorker, WorkerEvent};
 use crate::typhon::material_program as wire;
 use crate::typhon::protocol::{
     ControlRejection, ControlRequest, ControlSuccess, MaterialProgramRequest, MaterialRequest,
-    ProtocolOutcome,
+    ProtocolOutcome, ShadowEdit, ShadowSnapshot,
 };
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString, QVariant};
@@ -25,6 +25,13 @@ pub mod qobject {
 
     extern "RustQt" {
         #[qobject]
+        #[qproperty(bool, shadows_available, cxx_name = "shadowsAvailable", READ = shadows_available, NOTIFY = shadows_changed)]
+        #[qproperty(bool, shadows_locked, cxx_name = "shadowsLocked", READ = shadows_locked, NOTIFY = shadows_changed)]
+        #[qproperty(bool, shadows_enabled, cxx_name = "shadowsEnabled", READ = shadows_enabled, NOTIFY = shadows_changed)]
+        #[qproperty(i32, shadow_intensity, cxx_name = "shadowIntensity", READ = shadow_intensity, NOTIFY = shadows_changed)]
+        #[qproperty(i32, shadow_range, cxx_name = "shadowRange", READ = shadow_range, NOTIFY = shadows_changed)]
+        #[qproperty(i32, shadow_offset, cxx_name = "shadowOffset", READ = shadow_offset, NOTIFY = shadows_changed)]
+        #[qproperty(QString, shadow_error, cxx_name = "shadowError", READ = shadow_error, NOTIFY = shadows_changed)]
         #[qproperty(bool, available, READ = available, NOTIFY = availability_changed)]
         #[qproperty(bool, busy, READ = busy, NOTIFY = busy_changed)]
         #[qproperty(f64, material_position, cxx_name = "materialPosition", READ = material_position, NOTIFY = snapshot_changed)]
@@ -68,6 +75,42 @@ pub mod qobject {
     }
 
     unsafe extern "RustQt" {
+        #[cxx_name = "shadowsAvailable"]
+        fn shadows_available(self: &SettingsVisualEffectsController) -> bool;
+        #[cxx_name = "shadowsLocked"]
+        fn shadows_locked(self: &SettingsVisualEffectsController) -> bool;
+        #[cxx_name = "shadowsEnabled"]
+        fn shadows_enabled(self: &SettingsVisualEffectsController) -> bool;
+        #[cxx_name = "shadowIntensity"]
+        fn shadow_intensity(self: &SettingsVisualEffectsController) -> i32;
+        #[cxx_name = "shadowRange"]
+        fn shadow_range(self: &SettingsVisualEffectsController) -> i32;
+        #[cxx_name = "shadowOffset"]
+        fn shadow_offset(self: &SettingsVisualEffectsController) -> i32;
+        #[cxx_name = "shadowError"]
+        fn shadow_error(self: &SettingsVisualEffectsController) -> QString;
+        #[qsignal]
+        #[cxx_name = "shadowsChanged"]
+        fn shadows_changed(self: Pin<&mut SettingsVisualEffectsController>);
+        #[qinvokable]
+        #[cxx_name = "refreshShadows"]
+        fn refresh_shadows(self: Pin<&mut SettingsVisualEffectsController>);
+        #[qinvokable]
+        #[cxx_name = "setShadowsEnabled"]
+        fn set_shadows_enabled(self: Pin<&mut SettingsVisualEffectsController>, enabled: bool);
+        #[qinvokable]
+        #[cxx_name = "setShadowIntensity"]
+        fn set_shadow_intensity(self: Pin<&mut SettingsVisualEffectsController>, value: i32);
+        #[qinvokable]
+        #[cxx_name = "setShadowRange"]
+        fn set_shadow_range(self: Pin<&mut SettingsVisualEffectsController>, value: i32);
+        #[qinvokable]
+        #[cxx_name = "setShadowOffset"]
+        fn set_shadow_offset(self: Pin<&mut SettingsVisualEffectsController>, value: i32);
+        #[qinvokable]
+        #[cxx_name = "resetShadows"]
+        fn reset_shadows(self: Pin<&mut SettingsVisualEffectsController>);
+
         fn available(self: &SettingsVisualEffectsController) -> bool;
         fn busy(self: &SettingsVisualEffectsController) -> bool;
         #[cxx_name = "materialPosition"]
@@ -246,6 +289,9 @@ pub mod qobject {
 }
 
 pub struct SettingsVisualEffectsControllerRust {
+    shadows: Option<ShadowSnapshot>,
+    shadow_error: String,
+    shadow_refresh_pending: bool,
     state: VisualEffectsState,
     material_program: MaterialProgramState,
     worker: Option<ClientWorker>,
@@ -265,6 +311,8 @@ pub struct SettingsVisualEffectsControllerRust {
 
 #[derive(Clone)]
 enum ActiveRequest {
+    ShadowRefresh,
+    ShadowSet(ShadowEdit),
     Phase2ARefresh,
     Phase2ASet(MaterialConfiguration),
     MaterialProgramStateRefresh,
@@ -279,6 +327,8 @@ enum ActiveRequest {
 
 fn control_request_for(active: &ActiveRequest) -> ControlRequest {
     match active {
+        ActiveRequest::ShadowRefresh => ControlRequest::ShadowGet,
+        ActiveRequest::ShadowSet(edit) => ControlRequest::ShadowSet(*edit),
         ActiveRequest::Phase2ARefresh => ControlRequest::Material(MaterialRequest::Get),
         ActiveRequest::Phase2ASet(configuration) => {
             ControlRequest::Material(MaterialRequest::Set(configuration.clone()))
@@ -330,6 +380,9 @@ impl RequestState {
 impl Default for SettingsVisualEffectsControllerRust {
     fn default() -> Self {
         Self {
+            shadows: None,
+            shadow_error: String::new(),
+            shadow_refresh_pending: false,
             state: VisualEffectsState::default(),
             material_program: MaterialProgramState::default(),
             worker: None,
@@ -354,6 +407,7 @@ impl Default for SettingsVisualEffectsControllerRust {
 
 #[derive(Default)]
 struct EventChanges {
+    shadows: bool,
     availability: bool,
     material_program_availability: bool,
     busy: bool,
@@ -391,6 +445,15 @@ impl SettingsVisualEffectsControllerRust {
             changes.busy = true;
         }
 
+        if matches!(
+            active,
+            ActiveRequest::ShadowRefresh | ActiveRequest::ShadowSet(_)
+        ) {
+            self.finish_shadow_request(&active, result);
+            changes.shadows = true;
+            return changes;
+        }
+
         match result {
             Ok(ProtocolOutcome::Success(success)) => {
                 self.apply_success(active, success, &mut changes);
@@ -402,6 +465,32 @@ impl SettingsVisualEffectsControllerRust {
         }
 
         changes
+    }
+
+    fn finish_shadow_request(
+        &mut self,
+        active: &ActiveRequest,
+        result: Result<ProtocolOutcome, ClientError>,
+    ) {
+        let error = match result {
+            Ok(ProtocolOutcome::Success(ControlSuccess::Shadow(snapshot))) => {
+                self.shadows = Some(snapshot);
+                self.shadow_error.clear();
+                return;
+            }
+            Ok(ProtocolOutcome::Success(_)) => String::from("Unexpected window shadow response"),
+            Ok(ProtocolOutcome::ServerRejected(rejection)) => rejection.message,
+            Err(error) => {
+                if is_transport_error(&error) {
+                    self.shadows = None;
+                }
+                error.to_string()
+            }
+        };
+        if matches!(active, ActiveRequest::ShadowRefresh) {
+            self.shadows = None;
+        }
+        self.shadow_error = bounded_error(&error);
     }
 
     fn apply_success(
@@ -529,6 +618,7 @@ impl SettingsVisualEffectsControllerRust {
         changes: &mut EventChanges,
     ) {
         match active {
+            ActiveRequest::ShadowRefresh | ActiveRequest::ShadowSet(_) => {}
             ActiveRequest::Phase2ASet(configuration) => {
                 self.state.reject_if_current(&configuration);
                 changes.snapshot = true;
@@ -578,6 +668,7 @@ impl SettingsVisualEffectsControllerRust {
                 | ActiveRequest::MaterialProgramDescribe { .. }
         );
         match active {
+            ActiveRequest::ShadowRefresh | ActiveRequest::ShadowSet(_) => {}
             ActiveRequest::Phase2ASet(configuration) => {
                 self.state.reject_if_current(&configuration);
                 changes.snapshot = true;
@@ -694,6 +785,9 @@ impl SettingsVisualEffectsControllerRust {
         if self.busy || self.requests.active_id.is_some() {
             return None;
         }
+        if std::mem::take(&mut self.shadow_refresh_pending) {
+            return Some(ActiveRequest::ShadowRefresh);
+        }
         if self.phase2a_refresh_pending {
             self.phase2a_refresh_pending = false;
             return Some(ActiveRequest::Phase2ARefresh);
@@ -743,6 +837,82 @@ impl SettingsVisualEffectsControllerRust {
 }
 
 impl qobject::SettingsVisualEffectsController {
+    fn shadows_available(&self) -> bool {
+        self.rust().shadows.is_some()
+    }
+
+    fn shadows_locked(&self) -> bool {
+        self.rust().shadows.is_some_and(|snapshot| snapshot.locked)
+    }
+
+    fn shadows_enabled(&self) -> bool {
+        self.rust().shadows.is_some_and(|snapshot| snapshot.enabled)
+    }
+
+    fn shadow_intensity(&self) -> i32 {
+        self.rust()
+            .shadows
+            .map_or(35, |snapshot| i32::from(snapshot.intensity))
+    }
+
+    fn shadow_range(&self) -> i32 {
+        self.rust()
+            .shadows
+            .map_or(28, |snapshot| i32::from(snapshot.range))
+    }
+
+    fn shadow_offset(&self) -> i32 {
+        self.rust()
+            .shadows
+            .map_or(8, |snapshot| i32::from(snapshot.offset_y))
+    }
+
+    fn shadow_error(&self) -> QString {
+        QString::from(self.rust().shadow_error.as_str())
+    }
+
+    fn refresh_shadows(mut self: Pin<&mut Self>) {
+        if !matches!(
+            self.rust().requests.active,
+            Some(ActiveRequest::ShadowRefresh)
+        ) {
+            self.as_mut().rust_mut().shadow_refresh_pending = true;
+            self.submit_pending();
+        }
+    }
+
+    fn set_shadows_enabled(self: Pin<&mut Self>, enabled: bool) {
+        self.edit_shadows(ShadowEdit::Enabled(enabled));
+    }
+
+    fn set_shadow_intensity(self: Pin<&mut Self>, value: i32) {
+        if (0..=100).contains(&value) {
+            self.edit_shadows(ShadowEdit::Intensity(value as u8));
+        }
+    }
+
+    fn set_shadow_range(self: Pin<&mut Self>, value: i32) {
+        if (4..=64).contains(&value) {
+            self.edit_shadows(ShadowEdit::Range(value as u8));
+        }
+    }
+
+    fn set_shadow_offset(self: Pin<&mut Self>, value: i32) {
+        if (0..=24).contains(&value) {
+            self.edit_shadows(ShadowEdit::OffsetY(value as u8));
+        }
+    }
+
+    fn reset_shadows(self: Pin<&mut Self>) {
+        self.edit_shadows(ShadowEdit::Reset);
+    }
+
+    fn edit_shadows(self: Pin<&mut Self>, edit: ShadowEdit) {
+        if self.shadows_available() && !self.shadows_locked() && !self.busy() {
+            self.start_request(ActiveRequest::ShadowSet(edit));
+        }
+    }
+
     fn available(&self) -> bool {
         self.rust().state.available()
     }
@@ -1195,6 +1365,9 @@ impl qobject::SettingsVisualEffectsController {
 
     fn handle_worker_event(mut self: Pin<&mut Self>, event: WorkerEvent) {
         let changes = self.as_mut().rust_mut().handle_event(event);
+        if changes.shadows {
+            self.as_mut().shadows_changed();
+        }
         if changes.availability {
             self.as_mut().availability_changed();
         }
@@ -1267,6 +1440,23 @@ impl qobject::SettingsVisualEffectsController {
         active: ActiveRequest,
         error: ClientError,
     ) {
+        if matches!(
+            active,
+            ActiveRequest::ShadowRefresh | ActiveRequest::ShadowSet(_)
+        ) {
+            let changes = self
+                .as_mut()
+                .rust_mut()
+                .handle_request_finished(id, Err(error));
+            if changes.shadows {
+                self.as_mut().shadows_changed();
+            }
+            if changes.busy {
+                self.as_mut().busy_changed();
+            }
+            self.as_mut().submit_pending();
+            return;
+        }
         let material_program_request = is_material_program_request(&active);
         let mut rust = self.as_mut().rust_mut();
         let _ = rust.requests.finish(id);

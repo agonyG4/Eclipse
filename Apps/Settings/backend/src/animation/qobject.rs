@@ -241,16 +241,9 @@ impl SettingsAnimationControllerRust {
                     }
                 }
             }
-            Ok(ProtocolOutcome::Success(
-                ControlSuccess::Material(_)
-                | ControlSuccess::MaterialProgramState(_)
-                | ControlSuccess::MaterialProgramDescription(_)
-                | ControlSuccess::MaterialProgramSelection(_)
-                | ControlSuccess::MaterialProgramParameters(_)
-                | ControlSuccess::Outputs(_),
-            )) => {
+            Ok(ProtocolOutcome::Success(_)) => {
                 effects.error_changed = self.set_error_value(String::from(
-                    "Typhon returned a material snapshot to the animation controller.",
+                    "Typhon returned an unexpected snapshot to the animation controller.",
                 ));
             }
             Ok(ProtocolOutcome::ServerRejected(error)) => {

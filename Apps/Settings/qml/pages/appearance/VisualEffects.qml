@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Effects
 import QtQuick.Layouts
 import "../../components" as Components
 import "../../components/controls" as Controls
@@ -38,6 +39,11 @@ Item {
             || root.programFallbackActive || root.programError.length > 0
             || (root.available && !root.controller.materialProgramAvailable))
     property bool advancedExpanded: false
+    property bool shadowFineTuneExpanded: false
+    readonly property bool shadowAvailable: root.controller?.shadowsAvailable === true
+    readonly property bool shadowLocked: root.controller?.shadowsLocked === true
+    readonly property bool shadowEnabled: root.controller?.shadowsEnabled === true
+    readonly property bool shadowEditable: shadowAvailable && !shadowLocked && !root.controller.busy
 
     function percentText(value) {
         return Math.round(Number(value) * 100) + "%"
@@ -164,9 +170,80 @@ Item {
         }
     }
 
+    component ShadowSlider: Controls.Slider {
+        id: slider
+        signal committed(int amount)
+        property real draftValue: modelValue
+        property string unit: ""
+        width: 224
+        stepSize: 1
+        snapMode: QQC2.Slider.SnapAlways
+        modelValueEnabled: true
+        showEndpointGlyphs: false
+        showValueLabel: true
+        showValueTooltip: false
+        valueText: Math.round(draftValue) + unit
+
+        onValueEdited: amount => {
+            draftValue = amount
+            if (!pressed)
+                commit()
+        }
+        onPressedChanged: if (!pressed) commit()
+        onModelValueChanged: if (!pressed) draftValue = modelValue
+        Connections {
+            target: root.controller
+            ignoreUnknownSignals: true
+            function onShadowsChanged() {
+                slider.draftValue = slider.modelValue
+                slider.syncNativeValueFromModel()
+            }
+        }
+        function commit() {
+            if (enabled && Math.round(draftValue) !== modelValue)
+                committed(Math.round(draftValue))
+        }
+    }
+
+    component PreviewWindow: Rectangle {
+        id: previewWindow
+        required property real shadowStrength
+        width: Math.min(152, parent.width * 0.47)
+        height: 70
+        radius: 8
+        color: Components.Theme.isLight ? "#fafafa" : "#37383d"
+        border.color: Components.Theme.cardBorder
+        layer.enabled: root.shadowEnabled && shadowStrength > 0
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 1)
+            shadowOpacity: previewWindow.shadowStrength
+            blurMax: Math.round(shadowRangeSlider.draftValue * 0.65)
+            shadowBlur: 1.0
+            shadowVerticalOffset: shadowOffsetSlider.draftValue * 0.67
+        }
+
+        Row {
+            anchors { left: parent.left; top: parent.top; margins: 9 }
+            spacing: 4
+            Repeater {
+                model: 3
+                delegate: Rectangle {
+                    width: 5
+                    height: 5
+                    radius: 2.5
+                    color: Components.Theme.textTertiary
+                    opacity: 0.5
+                }
+            }
+        }
+    }
+
     Component.onCompleted: {
         if (root.controller)
             root.controller.refresh()
+        if (root.controller?.refreshShadows)
+            root.controller.refreshShadows()
         if (root.wallpaperController && !root.wallpaperController.busy)
             root.wallpaperController.refresh()
     }
@@ -178,7 +255,7 @@ Item {
 
         Form.PageHeader {
             title: I18n.tr("apps.settings.pages.visual_effects.title", "Visual Effects")
-            subtitle: I18n.tr("apps.settings.pages.visual_effects.subtitle", "Tune the material behind panels, menus and the Dock.")
+            subtitle: I18n.tr("apps.settings.pages.visual_effects.subtitle", "Tune window shadows and the material behind panels, menus and the Dock.")
         }
 
         Text {
@@ -411,6 +488,125 @@ Item {
             lineHeightMode: Text.ProportionalHeight
             font.letterSpacing: Components.Theme.typography.role("caption").letterSpacing
             wrapMode: Text.WordWrap
+        }
+
+        Item { Layout.preferredHeight: 16 }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.visual_effects.window_shadows", "WINDOW SHADOWS")
+            Layout.bottomMargin: 12
+        }
+
+        Form.FormCard {
+            objectName: "windowShadowsCard"
+            Layout.bottomMargin: 8
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 152
+                Layout.margins: Components.Theme.spacingMedium
+                color: Components.Theme.isLight ? "#dfe3ea" : "#22242c"
+                radius: Components.Theme.controlRadius
+                clip: true
+                Accessible.ignored: true
+
+                PreviewWindow {
+                    x: Math.round(parent.width / 2 - width * 0.65)
+                    y: 26
+                    shadowStrength: shadowIntensitySlider.draftValue * (0.22 / 35)
+                }
+                PreviewWindow {
+                    x: Math.round(parent.width / 2 - width * 0.35)
+                    y: 50
+                    shadowStrength: shadowIntensitySlider.draftValue / 100
+                }
+            }
+
+            Form.SettingRow {
+                id: shadowToggleRow
+                label: I18n.tr("apps.settings.pages.visual_effects.enable_shadows", "Enable shadows")
+                Controls.ToggleSwitch {
+                    objectName: "windowShadowsToggle"
+                    accessibleName: shadowToggleRow.label
+                    checked: root.shadowEnabled
+                    enabled: root.shadowEditable
+                    onToggled: value => root.controller.setShadowsEnabled(value)
+                }
+            }
+            Form.SettingRow {
+                id: shadowIntensityRow
+                label: I18n.tr("apps.settings.pages.visual_effects.shadow_intensity", "Intensity")
+                ShadowSlider {
+                    id: shadowIntensitySlider
+                    objectName: "windowShadowIntensity"
+                    Accessible.name: shadowIntensityRow.label
+                    modelValue: root.controller?.shadowIntensity ?? 35
+                    enabled: root.shadowEditable && root.shadowEnabled
+                    from: 0
+                    to: 100
+                    unit: "%"
+                    onCommitted: amount => root.controller.setShadowIntensity(amount)
+                }
+            }
+            Form.SettingRow {
+                id: shadowRangeRow
+                label: I18n.tr("apps.settings.pages.visual_effects.shadow_range", "Spread")
+                ShadowSlider {
+                    id: shadowRangeSlider
+                    objectName: "windowShadowRange"
+                    Accessible.name: shadowRangeRow.label
+                    modelValue: root.controller?.shadowRange ?? 28
+                    enabled: root.shadowEditable && root.shadowEnabled
+                    from: 4
+                    to: 64
+                    unit: " px"
+                    onCommitted: amount => root.controller.setShadowRange(amount)
+                }
+            }
+            Form.SettingRow {
+                objectName: "windowShadowFineTune"
+                label: I18n.tr("apps.settings.pages.visual_effects.fine_tune", "Fine-tune")
+                clickable: true
+                isLast: !root.shadowFineTuneExpanded
+                onClicked: root.shadowFineTuneExpanded = !root.shadowFineTuneExpanded
+            }
+            Form.SettingRow {
+                id: shadowOffsetRow
+                visible: root.shadowFineTuneExpanded
+                label: I18n.tr("apps.settings.pages.visual_effects.shadow_offset", "Vertical offset")
+                ShadowSlider {
+                    id: shadowOffsetSlider
+                    objectName: "windowShadowOffset"
+                    Accessible.name: shadowOffsetRow.label
+                    modelValue: root.controller?.shadowOffset ?? 8
+                    enabled: root.shadowEditable && root.shadowEnabled
+                    from: 0
+                    to: 24
+                    unit: " px"
+                    onCommitted: amount => root.controller.setShadowOffset(amount)
+                }
+            }
+            Form.SettingRow {
+                objectName: "windowShadowReset"
+                visible: root.shadowFineTuneExpanded
+                label: I18n.tr("apps.settings.pages.visual_effects.restore_defaults", "Restore Defaults")
+                clickable: root.shadowEditable
+                isLast: true
+                onClicked: root.controller.resetShadows()
+            }
+            Form.SettingRow {
+                visible: root.shadowLocked || !!root.controller?.shadowError
+                label: root.shadowLocked
+                    ? I18n.tr("apps.settings.pages.visual_effects.shadow_locked", "Shadows are disabled by the Typhon launch environment.")
+                    : (root.controller?.shadowError ?? "")
+                isLast: true
+                LinkButton {
+                    visible: !root.shadowLocked
+                    enabled: !root.controller?.busy
+                    text: I18n.tr("apps.settings.pages.visual_effects.shadow_retry", "Retry")
+                    onClicked: root.controller.refreshShadows()
+                }
+            }
         }
 
         Item { Layout.preferredHeight: 16; visible: root.showProgramSection }

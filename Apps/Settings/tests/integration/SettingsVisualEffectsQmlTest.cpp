@@ -22,6 +22,14 @@ QVariantMap program(const QString &name) {
 class FakeVisualEffectsController final : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool available READ available CONSTANT)
+  Q_PROPERTY(bool busy READ falseValue CONSTANT)
+  Q_PROPERTY(bool shadowsAvailable READ available CONSTANT)
+  Q_PROPERTY(bool shadowsLocked READ falseValue CONSTANT)
+  Q_PROPERTY(bool shadowsEnabled MEMBER shadowsEnabled NOTIFY shadowsChanged)
+  Q_PROPERTY(int shadowIntensity MEMBER shadowIntensity NOTIFY shadowsChanged)
+  Q_PROPERTY(int shadowRange MEMBER shadowRange NOTIFY shadowsChanged)
+  Q_PROPERTY(int shadowOffset MEMBER shadowOffset NOTIFY shadowsChanged)
+  Q_PROPERTY(QString shadowError READ empty CONSTANT)
   Q_PROPERTY(double materialPosition READ materialPosition NOTIFY snapshotChanged)
   Q_PROPERTY(double defaultMaterialPosition READ defaultMaterialPosition CONSTANT)
   Q_PROPERTY(double effectiveBlur READ blurValue NOTIFY snapshotChanged)
@@ -76,6 +84,30 @@ public:
   }
 
   Q_INVOKABLE void refresh() {}
+  Q_INVOKABLE void refreshShadows() { ++shadowRefreshes; }
+  Q_INVOKABLE void setShadowsEnabled(bool enabled) {
+    shadowsEnabled = enabled;
+    emit shadowsChanged();
+  }
+  Q_INVOKABLE void setShadowIntensity(int intensity) {
+    shadowIntensity = intensity;
+    emit shadowsChanged();
+  }
+  Q_INVOKABLE void setShadowRange(int range) {
+    shadowRange = range;
+    emit shadowsChanged();
+  }
+  Q_INVOKABLE void setShadowOffset(int offset) {
+    shadowOffset = offset;
+    emit shadowsChanged();
+  }
+  Q_INVOKABLE void resetShadows() {
+    shadowsEnabled = true;
+    shadowIntensity = 35;
+    shadowRange = 28;
+    shadowOffset = 8;
+    emit shadowsChanged();
+  }
   Q_INVOKABLE void flush() { ++flushes; }
   Q_INVOKABLE void setMaterialPosition(double value) { change(m_position, value); }
   Q_INVOKABLE void setBlurOverride(double value) { change(m_blur, value); }
@@ -98,8 +130,14 @@ public:
   Q_INVOKABLE void resetMaterialProgramParameters() {}
 
   int flushes = 0;
+  int shadowRefreshes = 0;
+  bool shadowsEnabled = true;
+  int shadowIntensity = 35;
+  int shadowRange = 28;
+  int shadowOffset = 8;
 
 signals:
+  void shadowsChanged();
   void snapshotChanged();
 
 private:
@@ -233,6 +271,7 @@ class SettingsVisualEffectsQmlTest final : public QObject {
 private slots:
   void fineTuneExpandsIntoPerValueRows();
   void programSectionAppearsOnlyWithAChoice();
+  void windowShadowControlsApplyAndRestore();
 };
 
 void SettingsVisualEffectsQmlTest::fineTuneExpandsIntoPerValueRows() {
@@ -281,6 +320,40 @@ void SettingsVisualEffectsQmlTest::programSectionAppearsOnlyWithAChoice() {
   QVERIFY(selector != nullptr);
   QVERIFY(selector->property("enabled").toBool());
   QCOMPARE(selector->property("label").toString(), QStringLiteral("Background Blur"));
+}
+
+void SettingsVisualEffectsQmlTest::windowShadowControlsApplyAndRestore() {
+  VisualEffectsPageFixture fixture;
+  QVERIFY2(fixture.createPage() != nullptr, qPrintable(fixture.errors()));
+  auto &controller = fixture.controller();
+  QCOMPARE(controller.shadowRefreshes, 1);
+
+  QObject *toggle = fixture.object(QStringLiteral("windowShadowsToggle"));
+  QObject *intensity = fixture.object(QStringLiteral("windowShadowIntensity"));
+  QObject *range = fixture.object(QStringLiteral("windowShadowRange"));
+  QObject *offset = fixture.object(QStringLiteral("windowShadowOffset"));
+  QObject *fineTune = fixture.object(QStringLiteral("windowShadowFineTune"));
+  QObject *reset = fixture.object(QStringLiteral("windowShadowReset"));
+  QVERIFY(toggle && intensity && range && offset && fineTune && reset);
+  QVERIFY(!offset->property("visible").toBool());
+  QVERIFY(QMetaObject::invokeMethod(fineTune, "clicked"));
+  QVERIFY(offset->property("visible").toBool());
+
+  QVERIFY(QMetaObject::invokeMethod(intensity, "valueEdited", Q_ARG(qreal, 60)));
+  QVERIFY(QMetaObject::invokeMethod(range, "valueEdited", Q_ARG(qreal, 40)));
+  QVERIFY(QMetaObject::invokeMethod(offset, "valueEdited", Q_ARG(qreal, 12)));
+  QCOMPARE(controller.shadowIntensity, 60);
+  QCOMPARE(controller.shadowRange, 40);
+  QCOMPARE(controller.shadowOffset, 12);
+
+  QVERIFY(QMetaObject::invokeMethod(toggle, "toggled", Q_ARG(bool, false)));
+  QVERIFY(!controller.shadowsEnabled);
+  QVERIFY(!intensity->property("enabled").toBool());
+  QVERIFY(QMetaObject::invokeMethod(reset, "clicked"));
+  QVERIFY(controller.shadowsEnabled);
+  QCOMPARE(controller.shadowIntensity, 35);
+  QCOMPARE(controller.shadowRange, 28);
+  QCOMPARE(controller.shadowOffset, 8);
 }
 
 QTEST_MAIN(SettingsVisualEffectsQmlTest)

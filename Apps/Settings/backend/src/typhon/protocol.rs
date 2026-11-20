@@ -8,7 +8,7 @@ use crate::typhon::output::{
     OutputConfigureRequest, OutputListSnapshot, OutputRequest, OutputTransactionRequest,
 };
 use crate::visual_effects::{MaterialConfiguration, MaterialSnapshot};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Number;
 
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
@@ -27,6 +27,26 @@ pub enum MaterialRequest {
     Set(MaterialConfiguration),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(tag = "field", content = "value", rename_all = "camelCase")]
+pub enum ShadowEdit {
+    Enabled(bool),
+    Intensity(u8),
+    Range(u8),
+    OffsetY(u8),
+    Reset,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ShadowSnapshot {
+    pub enabled: bool,
+    pub intensity: u8,
+    pub range: u8,
+    pub offset_y: u8,
+    pub locked: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum MaterialProgramRequest {
     StateGet,
@@ -39,6 +59,8 @@ pub enum MaterialProgramRequest {
 pub enum ControlRequest {
     Animation(AnimationRequest),
     Material(MaterialRequest),
+    ShadowGet,
+    ShadowSet(ShadowEdit),
     MaterialProgram(MaterialProgramRequest),
     Output(OutputRequest),
 }
@@ -72,6 +94,7 @@ pub enum ProtocolError {
 pub enum ControlSuccess {
     Animation(AnimationSnapshot),
     Material(MaterialSnapshot),
+    Shadow(ShadowSnapshot),
     MaterialProgramState(MaterialProgramStateSnapshot),
     MaterialProgramDescription(MaterialProgramDescriptionSnapshot),
     MaterialProgramSelection(crate::typhon::material_program::MaterialProgramSelectionSnapshot),
@@ -107,6 +130,7 @@ enum WireArguments {
     Get(GetArguments),
     AnimationSet(AnimationSetArguments),
     MaterialSet(MaterialConfiguration),
+    ShadowSet(ShadowEdit),
     MaterialProgramName(MaterialProgramNameArguments),
     MaterialProgramSelection(MaterialProgramConfiguration),
     MaterialProgramParameters(MaterialProgramParameterConfiguration),
@@ -140,6 +164,8 @@ pub fn encode_request(id: u64, request: AnimationRequest) -> Result<Vec<u8>, Pro
 
 pub fn encode_control_request(id: u64, request: ControlRequest) -> Result<Vec<u8>, ProtocolError> {
     let (command, args) = match request {
+        ControlRequest::ShadowGet => ("window.shadow.get", WireArguments::Get(GetArguments {})),
+        ControlRequest::ShadowSet(edit) => ("window.shadow.set", WireArguments::ShadowSet(edit)),
         ControlRequest::Animation(AnimationRequest::Get) => {
             ("animation.config.get", WireArguments::Get(GetArguments {}))
         }
@@ -281,6 +307,18 @@ pub fn decode_control_response(
             return Err(ProtocolError::MissingResult);
         };
         let success = match request {
+            ControlRequest::ShadowGet | ControlRequest::ShadowSet(_) => {
+                let snapshot: ShadowSnapshot = serde_json::from_value(result.clone())
+                    .map_err(|_| ProtocolError::InvalidJson)?;
+                if snapshot.intensity > 100
+                    || !(4..=64).contains(&snapshot.range)
+                    || snapshot.offset_y > 24
+                    || (snapshot.locked && snapshot.enabled)
+                {
+                    return Err(ProtocolError::InvalidJson);
+                }
+                ControlSuccess::Shadow(snapshot)
+            }
             ControlRequest::Animation(_) => ControlSuccess::Animation(
                 serde_json::from_value(result.clone()).map_err(|_| ProtocolError::InvalidJson)?,
             ),

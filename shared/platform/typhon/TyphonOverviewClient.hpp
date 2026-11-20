@@ -32,13 +32,37 @@ struct TyphonOverviewWindow {
     bool highlighted = false;
 };
 
+// One of Typhon's overview springs (astrea_overview_v1.track). sample()
+// reproduces Typhon's value at a CLOCK_MONOTONIC time, so shell chrome moves
+// with the windows frame for frame.
+struct TyphonOverviewTrack {
+    double start = 0.0;
+    double target = 0.0;
+    double velocity = 0.0;
+    quint64 startedAtNs = 0;
+    double stiffness = 0.0;
+    double damping = 0.0;
+    double displacementEpsilon = 0.0;
+    double velocityEpsilon = 0.0;
+
+    struct Sample {
+        double value = 0.0;
+        bool settled = true;
+    };
+    Sample sample(quint64 atNs) const;
+};
+
 // One committed astrea_overview_v1 batch. Rectangles are output-local.
 struct TyphonOverviewState {
     enum class Mode { None = 0, Workspaces = 1, Application = 2 };
     enum class Phase { Hidden = 0, Opening = 1, Closing = 2 };
+    enum class Style { None = 0, Fade = 1, Motion = 2 };
 
     Mode mode = Mode::None;
+    Style style = Style::Fade;
     Phase phase = Phase::Hidden;
+    TyphonOverviewTrack open;
+    TyphonOverviewTrack bar;
     int durationMs = 0;
     QRect output;
     bool barExpanded = false;

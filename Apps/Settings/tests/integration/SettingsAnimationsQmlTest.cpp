@@ -69,6 +69,10 @@ public:
                        QStringLiteral("special.slide.hyprland")),
         slotCapability(QStringLiteral("workspace.window-move"), {QStringLiteral("none")},
                        QStringLiteral("none")),
+        slotCapability(QStringLiteral("workspace.overview"),
+                       {QStringLiteral("none"), QStringLiteral("overview.motion"),
+                        QStringLiteral("overview.fade")},
+                       QStringLiteral("overview.motion")),
     };
   }
 

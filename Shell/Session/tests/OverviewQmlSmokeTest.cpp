@@ -7,6 +7,8 @@
 #include <QSignalSpy>
 #include <QtTest/QtTest>
 
+#include <cmath>
+
 #include "Dock/core/DockSurfaceGeometry.hpp"
 #include "overview/OverviewController.hpp"
 
@@ -21,6 +23,8 @@ private slots:
     void controllerJoinsTyphonGeometryWithToplevels();
     void chromeAndBackdropLoadAndFollowTheState();
     void desktopMenuOpensOnACardAndEditsItsName();
+    void trackSampleMatchesTyphonSpring();
+    void motionStyleFollowsTheSpringTracks();
 };
 
 namespace {
@@ -220,6 +224,71 @@ void OverviewQmlSmokeTest::desktopMenuOpensOnACardAndEditsItsName()
     controller.applyState(closing);
     QVERIFY(!controller.menuVisible());
     QVERIFY(menu.count() >= 4);
+}
+
+void OverviewQmlSmokeTest::trackSampleMatchesTyphonSpring()
+{
+    // Values from Typhon's workspace_progress_curve_reference_values test.
+    TyphonOverviewTrack track;
+    track.start = 0.0;
+    track.target = 1.0;
+    track.startedAtNs = 1'000'000'000;
+    track.stiffness = 300.0;
+    track.damping = 38.1051;
+    track.displacementEpsilon = 0.002;
+    track.velocityEpsilon = 0.05;
+    const auto at = [&](quint64 ms) { return track.sample(1'000'000'000 + ms * 1'000'000); };
+    QVERIFY(std::abs(at(50).value - 0.206322027) < 1e-6);
+    QVERIFY(std::abs(at(100).value - 0.487646583) < 1e-6);
+    QVERIFY(std::abs(at(200).value - 0.819076490) < 1e-6);
+    QVERIFY(!at(100).settled);
+    QCOMPARE(at(2000).value, 1.0);
+    QVERIFY(at(2000).settled);
+
+    TyphonOverviewTrack instant;
+    instant.target = 1.0;
+    QCOMPARE(instant.sample(0).value, 1.0);
+    QVERIFY(instant.sample(0).settled);
+}
+
+void OverviewQmlSmokeTest::motionStyleFollowsTheSpringTracks()
+{
+    // Zero stiffness publishes the target at once, so the test needs no clock.
+    TyphonOverviewState state = openState();
+    state.style = TyphonOverviewState::Style::Motion;
+    state.open.target = 1.0;
+    state.bar.target = 1.0;
+    OverviewController controller(nullptr, nullptr);
+    controller.setToplevels(toplevels());
+    controller.applyState(state);
+    QCOMPARE(controller.style(), QStringLiteral("motion"));
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("OverviewController"), &controller);
+    DockSurfaceGeometry dockGeometry;
+    engine.rootContext()->setContextProperty(QStringLiteral("DockSurfaceGeometry"), &dockGeometry);
+
+    QQmlComponent component(
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Overview/OverviewBackdrop.qml")));
+    QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    window->resize(1440, 900);
+    window->show();
+    QTRY_COMPARE_WITH_TIMEOUT(window->property("presence").toReal(), 1.0, 1000);
+    auto *card = findItem(window->contentItem(), QStringLiteral("overviewSpaceCard-1"));
+    QVERIFY(card);
+    QCOMPARE(card->y(), 46.0);
+
+    // Closing: the bar slides back above the output with the open track.
+    TyphonOverviewState closing = state;
+    closing.phase = TyphonOverviewState::Phase::Closing;
+    closing.open.target = 0.0;
+    closing.bar.target = 0.0;
+    controller.applyState(closing);
+    QTRY_COMPARE_WITH_TIMEOUT(window->property("presence").toReal(), 0.0, 1000);
+    QVERIFY(card->y() + card->height() < 0.0);
 }
 
 QTEST_MAIN(OverviewQmlSmokeTest)

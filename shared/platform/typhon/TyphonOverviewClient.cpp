@@ -9,6 +9,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 struct TyphonOverviewClient::Private {
@@ -21,17 +22,41 @@ struct TyphonOverviewClient::Private {
 
 #if ASTREA_HAVE_TYPHON_PROTOCOL
 struct TyphonOverviewCallbacks {
-    static void state(void *data, astrea_overview_v1 *, uint32_t mode, uint32_t phase,
-                      uint32_t durationMs, int32_t x, int32_t y, int32_t width, int32_t height)
+    static void state(void *data, astrea_overview_v1 *, uint32_t mode, uint32_t style,
+                      uint32_t phase, uint32_t durationMs, int32_t x, int32_t y, int32_t width,
+                      int32_t height)
     {
         auto *client = static_cast<TyphonOverviewClient *>(data);
         auto &pending = client->m_pending;
         pending.mode = mode <= 2 ? static_cast<TyphonOverviewState::Mode>(mode)
                                  : TyphonOverviewState::Mode::None;
+        pending.style = style <= 2 ? static_cast<TyphonOverviewState::Style>(style)
+                                   : TyphonOverviewState::Style::Fade;
         pending.phase = phase <= 2 ? static_cast<TyphonOverviewState::Phase>(phase)
                                    : TyphonOverviewState::Phase::Hidden;
         pending.durationMs = static_cast<int>(std::min<uint32_t>(durationMs, 5000));
         pending.output = QRect(x, y, width, height);
+    }
+
+    static void track(void *data, astrea_overview_v1 *, uint32_t which, int32_t start,
+                      int32_t target, int32_t velocity, uint32_t startedAtHi,
+                      uint32_t startedAtLo, uint32_t stiffness, uint32_t damping,
+                      uint32_t displacementEpsilon, uint32_t velocityEpsilon)
+    {
+        auto &pending = static_cast<TyphonOverviewClient *>(data)->m_pending;
+        TyphonOverviewTrack track;
+        track.start = start / 1e6;
+        track.target = target / 1e6;
+        track.velocity = velocity / 1e6;
+        track.startedAtNs = (quint64(startedAtHi) << 32) | startedAtLo;
+        track.stiffness = stiffness / 1e3;
+        track.damping = damping / 1e3;
+        track.displacementEpsilon = displacementEpsilon / 1e6;
+        track.velocityEpsilon = velocityEpsilon / 1e6;
+        if (which == ASTREA_OVERVIEW_V1_TRACK_OPEN)
+            pending.open = track;
+        else if (which == ASTREA_OVERVIEW_V1_TRACK_BAR)
+            pending.bar = track;
     }
 
     static void bar(void *data, astrea_overview_v1 *, uint32_t expanded, uint32_t durationMs,
@@ -100,6 +125,7 @@ struct TyphonOverviewCallbacks {
 
 const astrea_overview_v1_listener TyphonOverviewCallbacks::kOverviewListener{
     &TyphonOverviewCallbacks::state,
+    &TyphonOverviewCallbacks::track,
     &TyphonOverviewCallbacks::bar,
     &TyphonOverviewCallbacks::space,
     &TyphonOverviewCallbacks::window,
@@ -112,6 +138,57 @@ const wl_registry_listener TyphonOverviewCallbacks::kRegistryListener{
     &TyphonOverviewCallbacks::registryGlobalRemove,
 };
 #endif
+
+// Port of Typhon's spring_scalar and sample_slide_motion
+// (presentation_animation/curve.rs, workspace_presentation.rs).
+TyphonOverviewTrack::Sample TyphonOverviewTrack::sample(quint64 atNs) const
+{
+    if (stiffness <= 0.0 || damping <= 0.0)
+        return {std::clamp(target, 0.0, 1.0), true};
+    const double elapsed =
+        atNs > startedAtNs ? double(atNs - startedAtNs) / 1e9 : 0.0;
+    const double displacement0 = start - target;
+    const double alpha = damping / 2.0;
+    const double discriminant = alpha * alpha - stiffness;
+    double displacement = 0.0;
+    double speed = 0.0;
+    if (discriminant < -1e-12) {
+        const double omega = std::sqrt(-discriminant);
+        const double a = displacement0;
+        const double b = (velocity + alpha * displacement0) / omega;
+        const double decay = std::exp(-alpha * elapsed);
+        const double base = a * std::cos(omega * elapsed) + b * std::sin(omega * elapsed);
+        const double derivative = -a * omega * std::sin(omega * elapsed)
+                                  + b * omega * std::cos(omega * elapsed);
+        displacement = decay * base;
+        speed = decay * (derivative - alpha * base);
+    } else if (std::abs(discriminant) <= 1e-12) {
+        const double b = velocity + alpha * displacement0;
+        const double decay = std::exp(-alpha * elapsed);
+        const double base = displacement0 + b * elapsed;
+        displacement = decay * base;
+        speed = decay * (b - alpha * base);
+    } else {
+        const double root = std::sqrt(discriminant);
+        const double r1 = -alpha + root;
+        const double r2 = -alpha - root;
+        const double c1 = (velocity - r2 * displacement0) / (r1 - r2);
+        const double c2 = displacement0 - c1;
+        const double first = c1 * std::exp(r1 * elapsed);
+        const double second = c2 * std::exp(r2 * elapsed);
+        displacement = first + second;
+        speed = r1 * first + r2 * second;
+    }
+    const double position = target + displacement;
+    const bool settled = std::abs(displacement) <= displacementEpsilon
+                         && std::abs(speed) <= velocityEpsilon;
+    const bool crossed = target > start   ? position >= target
+                         : target < start ? position <= target
+                                          : true;
+    if (settled || crossed)
+        return {std::clamp(target, 0.0, 1.0), true};
+    return {std::clamp(position, 0.0, 1.0), false};
+}
 
 TyphonOverviewClient::TyphonOverviewClient(TyphonSharedConnection *sharedConnection,
                                            QObject *parent)

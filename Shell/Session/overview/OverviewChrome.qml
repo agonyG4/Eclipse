@@ -32,26 +32,74 @@ Window {
         font: material.typography.font("label")
     }
 
-    property real presence: entered && !controller.closing ? 1 : 0
-    Behavior on presence {
+    // Animation style from the workspace.overview effect. With "motion" the
+    // chrome samples Typhon's own springs every frame, so the backdrop and
+    // the Spaces bar move with the windows; "fade" fades it over Typhon's
+    // duration; "none" shows it at once.
+    readonly property bool motion: controller.style === "motion"
+    readonly property real frameLeadMs: 1000 / Math.max(30, Screen.refreshRate || 60)
+    property real openProgress: 0
+    property real barProgress: 0
+    property bool sampling: true
+
+    function sampleTracks() {
+        const open = root.controller.sampleOpen(root.frameLeadMs)
+        const bar = root.controller.sampleBar(root.frameLeadMs)
+        root.openProgress = open[0]
+        root.barProgress = bar[0]
+        if (open[1] && bar[1])
+            root.sampling = false
+    }
+
+    FrameAnimation {
+        running: root.motion && root.sampling
+        onTriggered: root.sampleTracks()
+    }
+
+    Connections {
+        target: root.controller
+        function onStateChanged() {
+            root.sampling = true
+            if (root.motion)
+                root.sampleTracks()
+        }
+    }
+
+    property real fadePresence: entered && !controller.closing ? 1 : 0
+    Behavior on fadePresence {
         NumberAnimation {
             duration: Math.max(1, root.controller.durationMs)
             easing.type: Easing.OutCubic
         }
     }
-    property real barPresence: controller.barExpanded ? 1 : 0
-    Behavior on barPresence {
+    property real fadeBarPresence: controller.barExpanded && !controller.application ? 1 : 0
+    Behavior on fadeBarPresence {
         NumberAnimation {
             duration: Math.max(1, root.controller.barDurationMs)
             easing.type: Easing.OutCubic
         }
     }
+    // 0 → 1 as Typhon opens the overview, back to 0 as it closes.
+    readonly property real presence: motion ? openProgress
+        : controller.style === "none" ? (controller.closing ? 0 : 1) : fadePresence
+    readonly property real barPresence: controller.application ? 0
+        : motion ? barProgress
+        : controller.style === "none" ? (controller.barExpanded ? 1 : 0) : fadeBarPresence
+    // How far the Spaces bar sits above its place (Typhon's bar_slide_offset).
+    function barSlideOffset(cardY, cardHeight) {
+        return root.motion ? -(1 - root.presence) * (cardY + cardHeight + 40) : 0
+    }
 
-    Component.onCompleted: Qt.callLater(function() { root.entered = true })
+    Component.onCompleted: {
+        Qt.callLater(function() { root.entered = true })
+        if (root.motion)
+            root.sampleTracks()
+    }
 
     Item {
         anchors.fill: parent
-        opacity: root.presence
+        // With motion the bar slides instead of fading.
+        opacity: root.motion ? 1 : root.presence
 
         // Spaces bar: names alone while collapsed, names under the
         // thumbnails once the pointer reaches the bar.
@@ -68,9 +116,9 @@ Window {
                 readonly property real collapsedY: barTop + 22 - label.height / 2
                 readonly property real expandedY: modelData.y + modelData.height + 8
 
-                x: modelData.x
-                y: 0
-                width: modelData.width
+                x: modelData.x || 0
+                y: root.barSlideOffset(modelData.y || 0, modelData.height || 0)
+                width: modelData.width || 0
                 height: root.height
 
                 Rectangle {
@@ -152,9 +200,11 @@ Window {
                 Behavior on width { NumberAnimation { duration: root.controller.barDurationMs; easing.type: Easing.OutCubic } }
                 Behavior on height { NumberAnimation { duration: root.controller.barDurationMs; easing.type: Easing.OutCubic } }
 
-                opacity: shown ? 1 : 0
+                property real hover: shown ? 1 : 0
+                Behavior on hover { NumberAnimation { duration: 110 } }
+                // Titles come in once the windows have arrived.
+                opacity: hover * (root.motion ? Math.max(0, root.presence * 5 - 4) : 1)
                 visible: opacity > 0.001
-                Behavior on opacity { NumberAnimation { duration: 110 } }
 
                 Rectangle {
                     objectName: "overviewWindowFrame-" + entry.modelData.identifier

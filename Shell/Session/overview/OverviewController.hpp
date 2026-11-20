@@ -22,6 +22,9 @@ class OverviewController final : public QObject {
     Q_PROPERTY(bool closing READ closing NOTIFY stateChanged)
     Q_PROPERTY(bool application READ application NOTIFY stateChanged)
     Q_PROPERTY(int durationMs READ durationMs NOTIFY stateChanged)
+    // workspace.overview effect: "none", "fade" or "motion". With motion the
+    // surfaces sample Typhon's springs every frame (sampleOpen/sampleBar).
+    Q_PROPERTY(QString style READ style NOTIFY stateChanged)
     Q_PROPERTY(QRect output READ output NOTIFY stateChanged)
     Q_PROPERTY(bool barExpanded READ barExpanded NOTIFY stateChanged)
     Q_PROPERTY(int barDurationMs READ barDurationMs NOTIFY stateChanged)
@@ -45,6 +48,7 @@ public:
     bool closing() const;
     bool application() const;
     int durationMs() const { return m_state.durationMs; }
+    QString style() const;
     QRect output() const { return m_state.output; }
     bool barExpanded() const { return m_state.barExpanded; }
     int barDurationMs() const { return m_state.barDurationMs; }
@@ -64,6 +68,13 @@ public:
     void applyState(const TyphonOverviewState &state);
     // Public for tests.
     void openMenu(quint32 workspace, QPoint position);
+
+    // [value, settled] of Typhon's open/bar track, leadMs after now: a frame
+    // drawn now reaches the screen about one refresh later, when Typhon
+    // presents the windows sampled for that same instant.
+    Q_INVOKABLE QVariantList sampleOpen(qreal leadMs) const;
+    Q_INVOKABLE QVariantList sampleBar(qreal leadMs) const;
+    static quint64 monotonicNowNs();
 
     Q_INVOKABLE bool toggleWorkspaces();
     Q_INVOKABLE bool toggleApplication();

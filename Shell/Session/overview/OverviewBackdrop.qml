@@ -18,28 +18,76 @@ Window {
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
 
-    // 0 → 1 as Typhon opens the overview, back to 0 as it closes.
-    property real presence: entered && !controller.closing ? 1 : 0
-    Behavior on presence {
+    // Animation style from the workspace.overview effect. With "motion" the
+    // chrome samples Typhon's own springs every frame, so the backdrop and
+    // the Spaces bar move with the windows; "fade" fades it over Typhon's
+    // duration; "none" shows it at once.
+    readonly property bool motion: controller.style === "motion"
+    readonly property real frameLeadMs: 1000 / Math.max(30, Screen.refreshRate || 60)
+    property real openProgress: 0
+    property real barProgress: 0
+    property bool sampling: true
+
+    function sampleTracks() {
+        const open = root.controller.sampleOpen(root.frameLeadMs)
+        const bar = root.controller.sampleBar(root.frameLeadMs)
+        root.openProgress = open[0]
+        root.barProgress = bar[0]
+        if (open[1] && bar[1])
+            root.sampling = false
+    }
+
+    FrameAnimation {
+        running: root.motion && root.sampling
+        onTriggered: root.sampleTracks()
+    }
+
+    Connections {
+        target: root.controller
+        function onStateChanged() {
+            root.sampling = true
+            if (root.motion)
+                root.sampleTracks()
+        }
+    }
+
+    property real fadePresence: entered && !controller.closing ? 1 : 0
+    Behavior on fadePresence {
         NumberAnimation {
             duration: Math.max(1, root.controller.durationMs)
             easing.type: Easing.OutCubic
         }
     }
-    property real barPresence: controller.barExpanded && !controller.application ? 1 : 0
-    Behavior on barPresence {
+    property real fadeBarPresence: controller.barExpanded && !controller.application ? 1 : 0
+    Behavior on fadeBarPresence {
         NumberAnimation {
             duration: Math.max(1, root.controller.barDurationMs)
             easing.type: Easing.OutCubic
         }
     }
+    // 0 → 1 as Typhon opens the overview, back to 0 as it closes.
+    readonly property real presence: motion ? openProgress
+        : controller.style === "none" ? (controller.closing ? 0 : 1) : fadePresence
+    readonly property real barPresence: controller.application ? 0
+        : motion ? barProgress
+        : controller.style === "none" ? (controller.barExpanded ? 1 : 0) : fadeBarPresence
+    // How far the Spaces bar sits above its place (Typhon's bar_slide_offset).
+    function barSlideOffset(cardY, cardHeight) {
+        return root.motion ? -(1 - root.presence) * (cardY + cardHeight + 40) : 0
+    }
 
-    Component.onCompleted: Qt.callLater(function() { root.entered = true })
+    Component.onCompleted: {
+        Qt.callLater(function() { root.entered = true })
+        if (root.motion)
+            root.sampleTracks()
+    }
 
     Item {
         id: desktop
         anchors.fill: parent
-        opacity: root.presence
+        // With motion the blur and dim grow with the spring; the copy of
+        // the wallpaper only needs to cover the first frames.
+        opacity: root.motion ? Math.min(1, root.presence * 4) : root.presence
 
         Image {
             id: wallpaper
@@ -56,15 +104,16 @@ Window {
             anchors.fill: parent
             source: wallpaper
             blurEnabled: true
-            blur: 1.0
+            blur: root.motion ? root.presence : 1.0
             blurMax: 48
-            saturation: -0.1
-            brightness: -0.08
+            saturation: -0.1 * (root.motion ? root.presence : 1)
+            brightness: -0.08 * (root.motion ? root.presence : 1)
             autoPaddingEnabled: false
         }
 
         Rectangle {
             anchors.fill: parent
+            opacity: root.motion ? root.presence : 1
             color: Qt.rgba(0, 0, 0, root.controller.application ? 0.38 : 0.24)
         }
     }
@@ -86,10 +135,11 @@ Window {
                 z: modelData.highlighted ? 1 : 0
                 objectName: "overviewSpaceCard-" + modelData.workspace
                 x: modelData.x
-                y: modelData.y
+                y: (modelData.y || 0)
+                   + root.barSlideOffset(modelData.y || 0, modelData.height || 0)
                 width: modelData.width
                 height: modelData.height
-                opacity: root.presence * root.barPresence
+                opacity: root.motion ? root.barPresence : root.presence * root.barPresence
                 visible: opacity > 0.001
 
                 RectangularShadow {

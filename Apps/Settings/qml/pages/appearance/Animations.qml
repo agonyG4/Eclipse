@@ -36,7 +36,9 @@ Item {
             "minimize.squash": I18n.tr("apps.settings.pages.animations.effect.squash", "Squash"),
             "workspace.slide": I18n.tr("apps.settings.pages.animations.effect.slide", "Slide"),
             "special.slide": I18n.tr("apps.settings.pages.animations.effect.special_drop", "Drop"),
-            "special.slide.hyprland": I18n.tr("apps.settings.pages.animations.effect.slide", "Slide")
+            "special.slide.hyprland": I18n.tr("apps.settings.pages.animations.effect.slide", "Slide"),
+            "overview.motion": I18n.tr("apps.settings.pages.animations.effect.overview_motion", "Spring Slide"),
+            "overview.fade": I18n.tr("apps.settings.pages.animations.effect.overview_fade", "Fade")
         }
         return labels[id] || id || I18n.tr("apps.settings.pages.animations.effect.unavailable", "Unavailable")
     }
@@ -495,7 +497,8 @@ Item {
             Repeater {
                 model: [
                     { id: "workspace.special", description: I18n.tr("apps.settings.pages.animations.slot.special_workspace_description", "Effect when the special workspace slides in or out"), title: I18n.tr("apps.settings.pages.animations.slot.special_workspace", "Special workspace") },
-                    { id: "workspace.window-move", description: I18n.tr("apps.settings.pages.animations.slot.move_workspace_description", "Effect when a window moves to another workspace"), title: I18n.tr("apps.settings.pages.animations.slot.move_workspace", "Move window between workspaces") }
+                    { id: "workspace.window-move", description: I18n.tr("apps.settings.pages.animations.slot.move_workspace_description", "Effect when a window moves to another workspace"), title: I18n.tr("apps.settings.pages.animations.slot.move_workspace", "Move window between workspaces") },
+                    { id: "workspace.overview", description: I18n.tr("apps.settings.pages.animations.slot.overview_description", "How Mission Control and App Exposé open and close"), title: I18n.tr("apps.settings.pages.animations.slot.overview", "Mission Control") }
                 ]
                 delegate: SlotRow {
                     required property var modelData
@@ -503,7 +506,7 @@ Item {
                     slotId: modelData.id
                     title: modelData.title
                     description: modelData.description || ""
-                    last: index === 1
+                    last: index === 2
                     minimumChoices: 1
                 }
             }

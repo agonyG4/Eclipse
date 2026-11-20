@@ -4,6 +4,9 @@
 #include "apps/appidentity/AppIdentityResolver.hpp"
 
 #include <QUrl>
+
+#include <algorithm>
+#include <ctime>
 #include <QVariantMap>
 
 OverviewController::OverviewController(TyphonOverviewClient *client,
@@ -78,6 +81,48 @@ bool OverviewController::renameMenuWorkspace(const QString &name)
     const QString trimmed = name.trimmed();
     const QString stored = trimmed == defaultDesktopName(workspace) ? QString() : trimmed;
     return m_client && m_client->rename(workspace, stored);
+}
+
+QString OverviewController::style() const
+{
+    switch (m_state.style) {
+    case TyphonOverviewState::Style::None:
+        return QStringLiteral("none");
+    case TyphonOverviewState::Style::Motion:
+        return QStringLiteral("motion");
+    case TyphonOverviewState::Style::Fade:
+        break;
+    }
+    return QStringLiteral("fade");
+}
+
+quint64 OverviewController::monotonicNowNs()
+{
+    timespec now {};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return quint64(now.tv_sec) * 1'000'000'000ull + quint64(now.tv_nsec);
+}
+
+namespace {
+
+QVariantList sampleTrack(const TyphonOverviewTrack &track, qreal leadMs)
+{
+    const quint64 at = OverviewController::monotonicNowNs()
+                       + quint64(std::max<qreal>(0.0, leadMs) * 1e6);
+    const TyphonOverviewTrack::Sample sample = track.sample(at);
+    return {sample.value, sample.settled};
+}
+
+} // namespace
+
+QVariantList OverviewController::sampleOpen(qreal leadMs) const
+{
+    return sampleTrack(m_state.open, leadMs);
+}
+
+QVariantList OverviewController::sampleBar(qreal leadMs) const
+{
+    return sampleTrack(m_state.bar, leadMs);
 }
 
 bool OverviewController::closing() const

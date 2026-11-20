@@ -30,6 +30,8 @@ struct TyphonOverviewWindow {
     QString identifier;
     QRect rect;
     bool highlighted = false;
+    // Where the window sits on its desktop, output-local.
+    QRect source;
 };
 
 // One of Typhon's overview springs (astrea_overview_v1.track). sample()

@@ -44,7 +44,8 @@ TyphonOverviewState openState()
         {3, QStringLiteral("Music"), QRect(788, 46, 160, 100), false, false, false},
         {2, QString(), QRect(976, 46, 160, 100), false, true, true},
     };
-    state.windows = {{QStringLiteral("17"), QRect(200, 300, 400, 250), true}};
+    state.windows = {
+        {QStringLiteral("17"), QRect(200, 300, 400, 250), true, QRect(180, 90, 720, 450)}};
     return state;
 }
 
@@ -94,6 +95,8 @@ void OverviewQmlSmokeTest::controllerJoinsTyphonGeometryWithToplevels()
     QCOMPARE(controller.spaces().at(1).toMap().value(QStringLiteral("name")).toString(),
              QStringLiteral("Music"));
     QVERIFY(controller.spaces().last().toMap().value(QStringLiteral("isNew")).toBool());
+    QCOMPARE(controller.cardWindows().size(), 1);
+    QCOMPARE(controller.cardWindows().first().toMap().value(QStringLiteral("width")).toInt(), 720);
     const QVariantMap window = controller.windows().first().toMap();
     QCOMPARE(window.value(QStringLiteral("title")).toString(), QStringLiteral("notes.txt"));
     QCOMPARE(window.value(QStringLiteral("appName")).toString(),
@@ -101,8 +104,11 @@ void OverviewQmlSmokeTest::controllerJoinsTyphonGeometryWithToplevels()
 
     TyphonOverviewState closing = openState();
     closing.phase = TyphonOverviewState::Phase::Closing;
+    closing.windows.clear();
     controller.applyState(closing);
     QVERIFY(controller.closing());
+    // Typhon stops listing windows while closing; the card keeps them.
+    QCOMPARE(controller.cardWindows().size(), 1);
     QVERIFY(controller.surfaceVisible());
     controller.applyState({});
     QVERIFY(!controller.surfaceVisible());
@@ -157,6 +163,20 @@ void OverviewQmlSmokeTest::chromeAndBackdropLoadAndFollowTheState()
             QTRY_COMPARE_WITH_TIMEOUT(highlight->opacity(), 1.0, 1000);
         } else {
             QVERIFY(findItem(window->contentItem(), QStringLiteral("overviewSpaceCard-1")));
+            // The shown desktop's card draws its windows at their place,
+            // scaled from the output (1440 wide) to the card (160 wide).
+            auto *shown = findItem(window->contentItem(), QStringLiteral("overviewSpaceWindows-1"));
+            QVERIFY(shown);
+            QVERIFY(shown->isVisible());
+            auto *thumb = findItem(window->contentItem(), QStringLiteral("overviewSpaceWindow-17"));
+            QVERIFY(thumb);
+            QCOMPARE(thumb->x(), 20.0);
+            QCOMPARE(thumb->y(), 10.0);
+            QCOMPARE(thumb->width(), 80.0);
+            QCOMPARE(thumb->height(), 50.0);
+            auto *other = findItem(window->contentItem(), QStringLiteral("overviewSpaceWindows-3"));
+            QVERIFY(other);
+            QVERIFY(!other->isVisible());
             QVERIFY(findItem(window->contentItem(), QStringLiteral("overviewSpaceCard-2")));
         }
 

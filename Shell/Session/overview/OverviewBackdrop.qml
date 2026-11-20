@@ -184,6 +184,37 @@ Window {
                     }
                 }
 
+                // The shown desktop's windows live in the main area, so its
+                // card draws them as captures at their place on the desktop.
+                Item {
+                    id: cardWindows
+                    objectName: "overviewSpaceWindows-" + card.modelData.workspace
+                    anchors.fill: parent
+                    visible: card.modelData.active === true && !card.modelData.isNew
+                    clip: true
+                    readonly property real windowScale: card.width / Math.max(1, root.controller.output.width)
+
+                    Repeater {
+                        model: cardWindows.visible ? root.controller.cardWindows.length : 0
+                        delegate: Image {
+                            required property int index
+                            readonly property var entry: root.controller.cardWindows[index] || ({})
+                            readonly property real cardScale: cardWindows.windowScale
+                            objectName: "overviewSpaceWindow-" + entry.identifier
+                            x: (entry.x || 0) * cardScale
+                            y: (entry.y || 0) * cardScale
+                            width: (entry.width || 0) * cardScale
+                            height: (entry.height || 0) * cardScale
+                            source: entry.image || ""
+                            visible: source !== ""
+                            fillMode: Image.Stretch
+                            asynchronous: true
+                            smooth: true
+                            mipmap: true
+                        }
+                    }
+                }
+
                 // macOS offers a new desktop as a translucent "+" tile.
                 Rectangle {
                     anchors.fill: parent

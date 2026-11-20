@@ -2,6 +2,7 @@
 
 #include "apps/ApplicationIdentity.hpp"
 #include "apps/appidentity/AppIdentityResolver.hpp"
+#include "windowpreview/DockWindowPreviewService.hpp"
 
 #include <QUrl>
 
@@ -184,6 +185,12 @@ void OverviewController::applyState(const TyphonOverviewState &state)
     }
     rebuildWindows();
     const bool visible = state.phase != TyphonOverviewState::Phase::Hidden;
+    if (!visible)
+        m_capturedWindows.clear();
+    // Typhon stops listing windows once the overview closes; the card keeps
+    // the last ones while it slides away.
+    if (!visible || !closing())
+        rebuildCardWindows();
     emit stateChanged();
     if (m_menuWorkspace != 0) {
         if (!visible || closing() || !space(m_menuWorkspace))
@@ -216,6 +223,53 @@ void OverviewController::rebuildWindows()
         item.insert(QStringLiteral("iconPath"), info.iconPath);
         m_windows.append(item);
     }
+}
+
+void OverviewController::setPreviewService(DockWindowPreviewService *service)
+{
+    if (m_previewService == service)
+        return;
+    if (m_previewService)
+        disconnect(m_previewService, nullptr, this, nullptr);
+    m_previewService = service;
+    if (m_previewService) {
+        connect(m_previewService, &DockWindowPreviewService::imageChanged, this,
+                [this](const QString &windowId) {
+                    for (const TyphonOverviewWindow &window : std::as_const(m_state.windows)) {
+                        if (window.identifier == windowId) {
+                            rebuildCardWindows();
+                            return;
+                        }
+                    }
+                });
+    }
+}
+
+void OverviewController::rebuildCardWindows()
+{
+    QVariantList windows;
+    for (const TyphonOverviewWindow &window : std::as_const(m_state.windows)) {
+        if (window.source.isEmpty())
+            continue;
+        if (m_previewService && !m_capturedWindows.contains(window.identifier)) {
+            m_capturedWindows.insert(window.identifier);
+            m_previewService->requestWindowPreview(window.identifier, true);
+        }
+        QVariantMap item;
+        item.insert(QStringLiteral("identifier"), window.identifier);
+        item.insert(QStringLiteral("x"), window.source.x());
+        item.insert(QStringLiteral("y"), window.source.y());
+        item.insert(QStringLiteral("width"), window.source.width());
+        item.insert(QStringLiteral("height"), window.source.height());
+        item.insert(QStringLiteral("image"),
+                    m_previewService ? m_previewService->imageUrl(window.identifier)
+                                     : QString());
+        windows.append(item);
+    }
+    if (windows == m_cardWindows)
+        return;
+    m_cardWindows = windows;
+    emit cardWindowsChanged();
 }
 
 OverviewController::WindowInfo OverviewController::windowInfo(const QString &identifier)

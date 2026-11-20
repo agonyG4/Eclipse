@@ -83,13 +83,16 @@ struct TyphonOverviewCallbacks {
     }
 
     static void window(void *data, astrea_overview_v1 *, const char *identifier, int32_t x,
-                       int32_t y, int32_t width, int32_t height, uint32_t flags)
+                       int32_t y, int32_t width, int32_t height, uint32_t flags,
+                       int32_t sourceX, int32_t sourceY, int32_t sourceWidth,
+                       int32_t sourceHeight)
     {
         auto &pending = static_cast<TyphonOverviewClient *>(data)->m_pending;
         TyphonOverviewWindow window;
         window.identifier = QString::fromUtf8(identifier ? identifier : "");
         window.rect = QRect(x, y, width, height);
         window.highlighted = (flags & ASTREA_OVERVIEW_V1_WINDOW_FLAGS_HIGHLIGHTED) != 0;
+        window.source = QRect(sourceX, sourceY, sourceWidth, sourceHeight);
         pending.windows.append(window);
     }
 

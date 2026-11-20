@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QPointer>
+#include <QSet>
+
 #include "platform/typhon/TyphonOverviewClient.hpp"
 #include "platform/typhon/TyphonProtocolTypes.hpp"
 
@@ -11,6 +14,7 @@
 #include <QVariantList>
 
 class AppIdentityResolver;
+class DockWindowPreviewService;
 
 // Shell side of Mission Control and App Exposé. Typhon moves the live
 // windows and owns input; this controller turns its published geometry into
@@ -38,6 +42,9 @@ class OverviewController final : public QObject {
     Q_PROPERTY(QPoint menuPosition READ menuPosition NOTIFY menuChanged)
     Q_PROPERTY(QString menuName READ menuName NOTIFY menuChanged)
     Q_PROPERTY(QRect menuCard READ menuCard NOTIFY menuChanged)
+    // The shown desktop's windows at their place on it, drawn as captures in
+    // its Spaces card; kept while the overview closes.
+    Q_PROPERTY(QVariantList cardWindows READ cardWindows NOTIFY cardWindowsChanged)
 
 public:
     explicit OverviewController(TyphonOverviewClient *client,
@@ -55,6 +62,7 @@ public:
     int barHeight() const { return m_state.barHeight; }
     QVariantList spaces() const { return m_spaces; }
     QVariantList windows() const { return m_windows; }
+    QVariantList cardWindows() const { return m_cardWindows; }
     QString wallpaperSource() const { return m_wallpaperSource; }
     bool menuVisible() const { return m_menuWorkspace != 0; }
     int menuWorkspace() const { return static_cast<int>(m_menuWorkspace); }
@@ -63,6 +71,7 @@ public:
     QRect menuCard() const;
 
     void setWallpaperSource(const QString &source);
+    void setPreviewService(DockWindowPreviewService *service);
     void setToplevels(const Astrea::Typhon::Snapshot &snapshot);
     // Applies one Typhon batch; public for tests.
     void applyState(const TyphonOverviewState &state);
@@ -87,6 +96,7 @@ signals:
     void stateChanged();
     void wallpaperSourceChanged();
     void menuChanged();
+    void cardWindowsChanged();
 
 private:
     struct WindowInfo {
@@ -97,6 +107,7 @@ private:
     };
 
     void rebuildWindows();
+    void rebuildCardWindows();
     const TyphonOverviewSpace *space(quint32 workspace) const;
     WindowInfo windowInfo(const QString &identifier);
 
@@ -105,6 +116,10 @@ private:
     TyphonOverviewState m_state;
     QVariantList m_spaces;
     QVariantList m_windows;
+    QVariantList m_cardWindows;
+    QPointer<DockWindowPreviewService> m_previewService;
+    // Windows captured since the overview opened; each opening recaptures.
+    QSet<QString> m_capturedWindows;
     QString m_wallpaperSource;
     bool m_surfaceVisible = false;
     quint32 m_menuWorkspace = 0;

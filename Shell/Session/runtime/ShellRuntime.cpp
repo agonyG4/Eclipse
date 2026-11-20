@@ -230,6 +230,7 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     syncDockPreviewBackdrop();
     m_overviewController = std::make_unique<OverviewController>(m_overviewClient.get(),
                                                                 m_identityResolver.get());
+    m_overviewController->setPreviewService(m_dockWindowPreviewService.get());
     const auto syncOverviewWallpaper = [this] {
         m_overviewController->setWallpaperSource(m_wallpaperService->effectiveSource());
     };

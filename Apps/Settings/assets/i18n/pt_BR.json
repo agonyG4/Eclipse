@@ -959,6 +959,7 @@
     "apps.settings.pages.animations.effect.window_slide": "Deslizar da borda",
     "apps.settings.pages.animations.effect.unfold": "Desdobrar",
     "apps.settings.pages.animations.effect.slide_vertical": "Deslizar na vertical",
+    "apps.settings.pages.animations.effect.carry": "Carregar",
     "apps.settings.pages.animations.effect.lamp": "Lâmpada",
     "apps.settings.pages.animations.effect.none": "Nenhum",
     "apps.settings.pages.animations.effect.popin": "Surgir",

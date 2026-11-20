@@ -1086,6 +1086,7 @@
     "apps.settings.pages.animations.effect.window_slide": "Slide from Edge",
     "apps.settings.pages.animations.effect.unfold": "Unfold",
     "apps.settings.pages.animations.effect.slide_vertical": "Vertical Slide",
+    "apps.settings.pages.animations.effect.carry": "Carry",
     "apps.settings.pages.animations.effect.squash": "Squash",
     "apps.settings.pages.animations.effect.slide": "Slide",
     "apps.settings.pages.animations.effect.special_drop": "Drop",

@@ -48,6 +48,7 @@ Item {
             "minimize.squash": I18n.tr("apps.settings.pages.animations.effect.squash", "Squash"),
             "workspace.slide": I18n.tr("apps.settings.pages.animations.effect.slide", "Slide"),
             "workspace.slide.vertical": I18n.tr("apps.settings.pages.animations.effect.slide_vertical", "Vertical Slide"),
+            "workspace.carry": I18n.tr("apps.settings.pages.animations.effect.carry", "Carry"),
             "special.drop": I18n.tr("apps.settings.pages.animations.effect.special_drop", "Drop"),
             "special.swipe": I18n.tr("apps.settings.pages.animations.effect.special_swipe", "Swipe"),
             "overview.motion": I18n.tr("apps.settings.pages.animations.effect.overview_motion", "Spring Slide"),

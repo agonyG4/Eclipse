@@ -9,6 +9,8 @@ Item {
     property bool showFallbackText: true
     property size sourceSize: Qt.size(effectiveSourcePixelSize, effectiveSourcePixelSize)
     property bool retainWhileLoading: false
+    // Filtering of the loaded art; on by default (Dock, app icons).
+    property bool mipmap: true
     property bool imageVisible: true
     readonly property int status: iconImage.status
 
@@ -182,8 +184,8 @@ Item {
         source: root.resolvedSource
         sourceSize: root.sourceSize
         fillMode: Image.PreserveAspectFit
-        smooth: true
-        mipmap: true
+        smooth: root.smooth
+        mipmap: root.mipmap
         asynchronous: root.asynchronous
         cache: true
         retainWhileLoading: root.retainWhileLoading

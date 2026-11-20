@@ -407,13 +407,14 @@ QUrl SettingsController::tintedSymbolSource(const QUrl &source, const QString &h
             // its stems cover whole pixels (measured: solid pixels 4% -> 18%).
             // The width is in screen px, converted to viewBox units for an
             // 18 px icon.
-            constexpr double kStemBoldPx = 0.4;
+            constexpr double kStemBoldPx = 0.0;
             constexpr double kNavIconPx = 18.0;
             const double stemUnits = kStemBoldPx * std::max(paddedWidth, paddedHeight) / kNavIconPx;
             static const QRegularExpression pathTag(QStringLiteral(R"svg(<path\b[^>]*>)svg"));
             static const QRegularExpression noFill(QStringLiteral(R"svg(fill\s*=\s*["']none)svg"));
             static const QRegularExpression fillOpacity(
                 QStringLiteral(R"svg(fill-opacity\s*=\s*["']([\d.]+)["'])svg"));
+            if (kStemBoldPx > 0.0) {
             QString bolded = QString::fromUtf8(svg);
             auto pathIt = pathTag.globalMatch(bolded);
             QList<std::pair<qsizetype, QString>> edits;
@@ -432,6 +433,7 @@ QUrl SettingsController::tintedSymbolSource(const QUrl &source, const QString &h
             for (auto it = edits.crbegin(); it != edits.crend(); ++it)
                 bolded.insert(it->first, it->second);
             svg = bolded.toUtf8();
+            }
         }
     }
     const QUrl result(QStringLiteral("data:image/svg+xml;base64,")

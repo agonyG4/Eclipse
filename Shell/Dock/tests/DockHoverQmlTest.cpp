@@ -1316,9 +1316,11 @@ void DockHoverQmlTest::closingDownToOneWindowDismissesThePreview()
     first.id = QStringLiteral("window-one");
     first.appId = QStringLiteral("one");
     first.title = QStringLiteral("One window");
+    first.minimized = true;
     Astrea::Dock::DockRuntimeWindow second = first;
     second.id = QStringLiteral("window-two");
-    Astrea::Dock::DockRuntimeWindow third = first;
+    second.minimized = false;
+    Astrea::Dock::DockRuntimeWindow third = second;
     third.id = QStringLiteral("window-three");
     Astrea::Dock::DockRuntimeSnapshot snapshot;
     snapshot.authoritative = true;
@@ -1367,6 +1369,26 @@ void DockHoverQmlTest::closingDownToOneWindowDismissesThePreview()
         Q_ARG(QVariant, QVariant(QRect(400, 550, 48, 48))), Q_ARG(QVariant, QStringLiteral("bottom")),
         Q_ARG(QVariant, 1200), Q_ARG(QVariant, 820), Q_ARG(QVariant, 0), Q_ARG(QVariant, 0)));
     QVERIFY(preview->property("previewVisible").toBool());
+
+    const QString cardName = QStringLiteral("window-preview-card-window-one");
+    const QString tileName = QStringLiteral("minimized-window-window-one");
+    const QString titleName = QStringLiteral("window-preview-title-window-one");
+    const QPointer<QQuickItem> card = childWithObjectName(preview->contentItem(), cardName);
+    const QPointer<QQuickItem> tile = childWithObjectName(panel, tileName);
+    QVERIFY(card);
+    QVERIFY(tile);
+    first.title = QStringLiteral("Renamed window");
+    snapshot.windows[0] = first;
+    runtimeBackend.publishSnapshot(snapshot);
+    const auto previewTitle = [&] {
+        const auto *label = childWithObjectName(preview->contentItem(), titleName);
+        return label ? label->property("text").toString() : QString{};
+    };
+    QTRY_COMPARE(previewTitle(), first.title);
+    QCOMPARE(childWithObjectName(preview->contentItem(), cardName), card.data());
+    QCOMPARE(childWithObjectName(panel, tileName), tile.data());
+    QCOMPARE(tile->property("modelData").toMap().value(QStringLiteral("title")).toString(),
+             first.title);
 
     // Three to two: the selector stays, without the closed window.
     snapshot.generation = 5;

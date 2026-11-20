@@ -35,6 +35,7 @@ Item {
     readonly property bool tilesEnabled: DockController.usesMinimizedTiles
     readonly property var minimizedEntries: tilesEnabled
         ? DockController.minimizedWindowEntries : []
+    readonly property var minimizedEntriesById: DockLayout.entriesByWindowId(minimizedEntries)
     readonly property int minimizedCount: minimizedEntries ? minimizedEntries.length : 0
     // Minimized windows still captured for the window preview popover, whether
     // or not they have a tile of their own.
@@ -535,11 +536,13 @@ Item {
 
             Repeater {
                 id: minimizedRepeater
-                model: root.minimizedEntries
+                model: ListModel { id: minimizedRows }
                 onItemAdded: root.updateHoverEffect()
                 onItemRemoved: root.updateHoverEffect()
 
                 delegate: DockMinimizedWindowDelegate {
+                    required property string windowId
+                    modelData: root.minimizedEntriesById[windowId] ?? ({ windowId })
                     dockPanel: root
                     controller: DockController
                 }
@@ -1250,8 +1253,7 @@ Item {
             tearOut.drop(windowId, index >= 0 ? minimizedEntries[index] : null)
             minimizedDragTargetIndex = minimizedDragSourceIndex
         }
-        // Commit on the next turn. The move rebuilds the minimized repeater, and
-        // the handler reporting this release belongs to one of its delegates.
+        // Let the drag handler finish releasing its grab before moving the tile.
         Qt.callLater(root.commitMinimizedReorder, windowId)
     }
 
@@ -1345,7 +1347,10 @@ Item {
     function animationsOn() { return DockController.animationsEnabled }
 
     onMinimizedEntriesChanged: {
+        if (DockLayout.windowRowsMatch(minimizedRows, minimizedEntries))
+            return
         slotLayout.reconcileSlots(minimizedEntries, tilesEnabled)
+        DockLayout.updateWindowRows(minimizedRows, minimizedEntries)
         if (minimizedRestoringWindowId.length > 0
                 && minimizedIndexForWindow(minimizedRestoringWindowId) < 0) {
             tearOut.clearRestoringWindow()
@@ -1355,6 +1360,7 @@ Item {
     Component.onCompleted: {
         root.noteAbsorbedWindows()
         slotLayout.reconcileSlots(minimizedEntries, tilesEnabled)
+        DockLayout.updateWindowRows(minimizedRows, minimizedEntries)
         slotLayout.armArrivals()
         Qt.callLater(function() {
             if (root)

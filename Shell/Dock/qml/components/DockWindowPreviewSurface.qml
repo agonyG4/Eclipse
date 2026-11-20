@@ -3,6 +3,7 @@ import QtQuick.Effects
 import QtQuick.Window
 import Astrea.Effects
 import Astrea.Shared as Shared
+import "DockPanelLayout.js" as DockLayout
 
 Window {
     id: root
@@ -19,6 +20,11 @@ Window {
     property int outputOriginY: 0
     property string outputKey: ""
     property var entries: []
+    readonly property var entriesById: DockLayout.entriesByWindowId(entries)
+    onEntriesChanged: {
+        if (!DockLayout.windowRowsMatch(windowRows, entries))
+            DockLayout.updateWindowRows(windowRows, entries)
+    }
     property var dockPanel: null
     property var previewService: null
     property var dockSurfaceGeometry: null
@@ -111,8 +117,8 @@ Window {
     onSurfaceWidthChanged: updateInputRegion()
     onSurfaceHeightChanged: updateInputRegion()
 
-    // Cards cascade in only when the popup opens; cards rebuilt while it is
-    // already showing (a title changed) appear in place.
+    // Cards cascade in when the popup opens. Windows added to an open popup
+    // after the entrance has settled appear in place.
     property bool cardsSettled: false
     Timer {
         id: cardsSettledTimer
@@ -128,26 +134,13 @@ Window {
             cardsSettledTimer.stop()
     }
 
-    function sameEntries(left, right) {
-        if (left.length !== right.length)
-            return false
-        for (var i = 0; i < left.length; ++i) {
-            if (left[i].windowId !== right[i].windowId || left[i].title !== right[i].title)
-                return false
-        }
-        return true
-    }
-
     function showPreview(key, windowEntries, visualAnchor, position, widthIn, heightIn,
                          originX, originY) {
         const nextEntries = windowEntries || []
-        // Runtime snapshots re-announce the same windows on every focus or
-        // title change. Keep the cards (and their images) instead of
-        // rebuilding them, which flashed the app icon and replayed the entrance.
-        const unchanged = previewVisible && key === taskKey && sameEntries(entries, nextEntries)
+        const unchanged = previewVisible && key === taskKey
+            && DockLayout.windowRowsMatch(windowRows, nextEntries)
         taskKey = key
-        if (!unchanged)
-            entries = nextEntries
+        entries = nextEntries
         anchorRect = visualAnchor
         dockPosition = position
         outputWidth = Math.max(1, widthIn)
@@ -363,12 +356,13 @@ Window {
             columnSpacing: root.cardSpacing
 
             Repeater {
-                model: root.entries
+                model: ListModel { id: windowRows }
                 delegate: Item {
                     id: card
-                    required property var modelData
+                    required property string windowId
                     required property int index
-                    objectName: "window-preview-card-" + modelData.windowId
+                    readonly property var modelData: root.entriesById[windowId] ?? ({ windowId })
+                    objectName: "window-preview-card-" + windowId
                     width: root.cardWidth
                     height: root.cardHeight
                     readonly property bool hovered: cardHover.hovered
@@ -509,7 +503,7 @@ Window {
                             objectName: "window-preview-title-" + card.modelData.windowId
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 22
-                            text: card.modelData.title || card.modelData.displayName
+                            text: card.modelData.title || card.modelData.displayName || ""
                             textFormat: Text.PlainText
                             color: material.textActive
                             elide: Text.ElideRight

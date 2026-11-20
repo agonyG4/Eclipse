@@ -1,5 +1,43 @@
 .pragma library
 
+function entriesByWindowId(entries) {
+    const byId = Object.create(null)
+    for (const entry of entries)
+        byId[entry.windowId] = entry
+    return byId
+}
+
+function windowRowsMatch(rows, entries) {
+    if (rows.count !== entries.length)
+        return false
+    for (var index = 0; index < entries.length; ++index) {
+        if (rows.get(index).windowId !== entries[index].windowId)
+            return false
+    }
+    return true
+}
+
+// Keep delegates attached to their window when a snapshot changes metadata
+// or moves a window to a different position.
+function updateWindowRows(rows, entries) {
+    const byId = entriesByWindowId(entries)
+    for (var index = rows.count - 1; index >= 0; --index) {
+        const windowId = rows.get(index).windowId
+        if (byId[windowId] === undefined)
+            rows.remove(index)
+    }
+    for (var row = 0; row < entries.length; ++row) {
+        const windowId = entries[row].windowId
+        var current = row
+        while (current < rows.count && rows.get(current).windowId !== windowId)
+            ++current
+        if (current === rows.count)
+            rows.insert(row, { windowId })
+        else if (current !== row)
+            rows.move(current, row, 1)
+    }
+}
+
 // Lays the trailing group (tiles in slotOrder, then the Trash) out for the
 // given growths. Each cell sits behind the spacing it owns, which grows
 // with it, so a half-open slot costs half a slot. Returns the cell starts,

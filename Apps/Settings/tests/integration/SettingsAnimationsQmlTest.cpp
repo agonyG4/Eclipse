@@ -43,9 +43,9 @@ class FakeAnimationController final : public QObject {
 
 public:
   FakeAnimationController() {
-    const QStringList geometry{QStringLiteral("none"), QStringLiteral("geometry.kde"),
-                               QStringLiteral("geometry.macos"),
-                               QStringLiteral("geometry.hyprland")};
+    const QStringList geometry{QStringLiteral("none"), QStringLiteral("geometry.ease"),
+                               QStringLiteral("geometry.spring"),
+                               QStringLiteral("geometry.snap")};
     const QStringList window{QStringLiteral("none"), QStringLiteral("window.scale"),
                              QStringLiteral("window.glide"), QStringLiteral("window.popin")};
     const QStringList lifecycle{QStringLiteral("none"), QStringLiteral("minimize.lamp"),
@@ -55,18 +55,18 @@ public:
         slotCapability(QStringLiteral("window.close"), window, QStringLiteral("window.popin"), 1.5),
         slotCapability(QStringLiteral("window.minimize"), lifecycle, QStringLiteral("minimize.lamp")),
         slotCapability(QStringLiteral("window.restore"), lifecycle, QStringLiteral("minimize.lamp")),
-        slotCapability(QStringLiteral("window.move"), geometry, QStringLiteral("geometry.hyprland")),
-        slotCapability(QStringLiteral("window.resize"), geometry, QStringLiteral("geometry.hyprland")),
-        slotCapability(QStringLiteral("layout.reflow"), geometry, QStringLiteral("geometry.hyprland")),
-        slotCapability(QStringLiteral("window.maximize"), geometry, QStringLiteral("geometry.hyprland")),
+        slotCapability(QStringLiteral("window.move"), geometry, QStringLiteral("geometry.snap")),
+        slotCapability(QStringLiteral("window.resize"), geometry, QStringLiteral("geometry.snap")),
+        slotCapability(QStringLiteral("layout.reflow"), geometry, QStringLiteral("geometry.snap")),
+        slotCapability(QStringLiteral("window.maximize"), geometry, QStringLiteral("geometry.snap")),
         slotCapability(QStringLiteral("window.fullscreen"), geometry, QStringLiteral("none")),
         slotCapability(QStringLiteral("workspace.switch"),
                        {QStringLiteral("none"), QStringLiteral("workspace.slide")},
                        QStringLiteral("workspace.slide"), 0.75),
         slotCapability(QStringLiteral("workspace.special"),
-                       {QStringLiteral("none"), QStringLiteral("special.slide"),
-                        QStringLiteral("special.slide.hyprland")},
-                       QStringLiteral("special.slide.hyprland")),
+                       {QStringLiteral("none"), QStringLiteral("special.drop"),
+                        QStringLiteral("special.swipe")},
+                       QStringLiteral("special.swipe")),
         slotCapability(QStringLiteral("workspace.window-move"), {QStringLiteral("none")},
                        QStringLiteral("none")),
         slotCapability(QStringLiteral("workspace.overview"),
@@ -81,13 +81,13 @@ public:
   bool enabled() const { return true; }
   bool animateMaximizedWindowOpen() const { return true; }
   bool slideWallpaper() const { return m_slideWallpaper; }
-  QString preset() const { return QStringLiteral("hyprland"); }
+  QString preset() const { return QStringLiteral("snappy"); }
   double speed() const { return m_speed; }
   bool hasOverrides() const { return true; }
   QVariantList slotList() const { return m_slots; }
   QVariantList presets() const {
-    return {QStringLiteral("astrea"), QStringLiteral("kde"), QStringLiteral("macos"),
-            QStringLiteral("hyprland")};
+    return {QStringLiteral("astrea"), QStringLiteral("classic"), QStringLiteral("fluid"),
+            QStringLiteral("snappy")};
   }
   QString lastError() const { return {}; }
 

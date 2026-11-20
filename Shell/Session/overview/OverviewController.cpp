@@ -10,9 +10,74 @@ OverviewController::OverviewController(TyphonOverviewClient *client,
                                        AppIdentityResolver *identityResolver, QObject *parent)
     : QObject(parent), m_client(client), m_identityResolver(identityResolver)
 {
-    if (m_client)
+    if (m_client) {
         connect(m_client, &TyphonOverviewClient::stateChanged, this,
                 &OverviewController::applyState);
+        connect(m_client, &TyphonOverviewClient::menuRequested, this,
+                &OverviewController::openMenu);
+    }
+}
+
+namespace {
+
+QString defaultDesktopName(quint32 workspace)
+{
+    return OverviewController::tr("Desktop %1").arg(workspace);
+}
+
+} // namespace
+
+const TyphonOverviewSpace *OverviewController::space(quint32 workspace) const
+{
+    for (const TyphonOverviewSpace &space : m_state.spaces) {
+        if (space.workspace == workspace)
+            return &space;
+    }
+    return nullptr;
+}
+
+QString OverviewController::menuName() const
+{
+    const TyphonOverviewSpace *menuSpace = space(m_menuWorkspace);
+    if (!menuSpace)
+        return {};
+    return menuSpace->name.isEmpty() ? defaultDesktopName(m_menuWorkspace) : menuSpace->name;
+}
+
+QRect OverviewController::menuCard() const
+{
+    const TyphonOverviewSpace *menuSpace = space(m_menuWorkspace);
+    return menuSpace ? menuSpace->rect : QRect();
+}
+
+void OverviewController::openMenu(quint32 workspace, QPoint position)
+{
+    const TyphonOverviewSpace *menuSpace = space(workspace);
+    if (!m_surfaceVisible || closing() || application() || !menuSpace || menuSpace->isNew)
+        return;
+    m_menuWorkspace = workspace;
+    m_menuPosition = position;
+    emit menuChanged();
+}
+
+void OverviewController::closeMenu()
+{
+    if (m_menuWorkspace == 0)
+        return;
+    m_menuWorkspace = 0;
+    emit menuChanged();
+}
+
+bool OverviewController::renameMenuWorkspace(const QString &name)
+{
+    const quint32 workspace = m_menuWorkspace;
+    if (workspace == 0)
+        return false;
+    // Typing the default name back keeps the default, so it follows the
+    // desktop's number.
+    const QString trimmed = name.trimmed();
+    const QString stored = trimmed == defaultDesktopName(workspace) ? QString() : trimmed;
+    return m_client && m_client->rename(workspace, stored);
 }
 
 bool OverviewController::closing() const
@@ -67,12 +132,20 @@ void OverviewController::applyState(const TyphonOverviewState &state)
         item.insert(QStringLiteral("highlighted"), space.highlighted);
         item.insert(QStringLiteral("isNew"), space.isNew);
         item.insert(QStringLiteral("name"),
-                    space.isNew ? QString() : tr("Desktop %1").arg(space.workspace));
+                    space.isNew ? QString()
+                    : space.name.isEmpty() ? defaultDesktopName(space.workspace)
+                                           : space.name);
         m_spaces.append(item);
     }
     rebuildWindows();
     const bool visible = state.phase != TyphonOverviewState::Phase::Hidden;
     emit stateChanged();
+    if (m_menuWorkspace != 0) {
+        if (!visible || closing() || !space(m_menuWorkspace))
+            closeMenu();
+        else
+            emit menuChanged();
+    }
     if (visible != m_surfaceVisible) {
         m_surfaceVisible = visible;
         emit surfaceVisibleChanged();

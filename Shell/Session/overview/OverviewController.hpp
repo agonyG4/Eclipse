@@ -5,6 +5,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QPoint>
 #include <QRect>
 #include <QString>
 #include <QVariantList>
@@ -28,6 +29,12 @@ class OverviewController final : public QObject {
     Q_PROPERTY(QVariantList spaces READ spaces NOTIFY stateChanged)
     Q_PROPERTY(QVariantList windows READ windows NOTIFY stateChanged)
     Q_PROPERTY(QString wallpaperSource READ wallpaperSource NOTIFY wallpaperSourceChanged)
+    // The desktop menu opened by a secondary click on a card.
+    Q_PROPERTY(bool menuVisible READ menuVisible NOTIFY menuChanged)
+    Q_PROPERTY(int menuWorkspace READ menuWorkspace NOTIFY menuChanged)
+    Q_PROPERTY(QPoint menuPosition READ menuPosition NOTIFY menuChanged)
+    Q_PROPERTY(QString menuName READ menuName NOTIFY menuChanged)
+    Q_PROPERTY(QRect menuCard READ menuCard NOTIFY menuChanged)
 
 public:
     explicit OverviewController(TyphonOverviewClient *client,
@@ -45,19 +52,30 @@ public:
     QVariantList spaces() const { return m_spaces; }
     QVariantList windows() const { return m_windows; }
     QString wallpaperSource() const { return m_wallpaperSource; }
+    bool menuVisible() const { return m_menuWorkspace != 0; }
+    int menuWorkspace() const { return static_cast<int>(m_menuWorkspace); }
+    QPoint menuPosition() const { return m_menuPosition; }
+    QString menuName() const;
+    QRect menuCard() const;
 
     void setWallpaperSource(const QString &source);
     void setToplevels(const Astrea::Typhon::Snapshot &snapshot);
     // Applies one Typhon batch; public for tests.
     void applyState(const TyphonOverviewState &state);
+    // Public for tests.
+    void openMenu(quint32 workspace, QPoint position);
 
     Q_INVOKABLE bool toggleWorkspaces();
     Q_INVOKABLE bool toggleApplication();
+    // Renames the menu's desktop; an empty name restores the default.
+    Q_INVOKABLE bool renameMenuWorkspace(const QString &name);
+    Q_INVOKABLE void closeMenu();
 
 signals:
     void surfaceVisibleChanged();
     void stateChanged();
     void wallpaperSourceChanged();
+    void menuChanged();
 
 private:
     struct WindowInfo {
@@ -68,6 +86,7 @@ private:
     };
 
     void rebuildWindows();
+    const TyphonOverviewSpace *space(quint32 workspace) const;
     WindowInfo windowInfo(const QString &identifier);
 
     TyphonOverviewClient *m_client = nullptr;
@@ -77,6 +96,8 @@ private:
     QVariantList m_windows;
     QString m_wallpaperSource;
     bool m_surfaceVisible = false;
+    quint32 m_menuWorkspace = 0;
+    QPoint m_menuPosition;
     QHash<QString, Astrea::Typhon::Toplevel> m_toplevels;
     QHash<QString, WindowInfo> m_windowInfo;
 };

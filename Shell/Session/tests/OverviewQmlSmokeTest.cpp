@@ -15,6 +15,7 @@ class OverviewQmlSmokeTest final : public QObject {
 private slots:
     void controllerJoinsTyphonGeometryWithToplevels();
     void chromeAndBackdropLoadAndFollowTheState();
+    void desktopMenuOpensOnACardAndEditsItsName();
 };
 
 namespace {
@@ -30,8 +31,9 @@ TyphonOverviewState openState()
     state.barDurationMs = 1;
     state.barHeight = 150;
     state.spaces = {
-        {1, QRect(600, 46, 160, 100), true, false, false},
-        {2, QRect(788, 46, 160, 100), false, true, true},
+        {1, QString(), QRect(600, 46, 160, 100), true, false, false},
+        {3, QStringLiteral("Music"), QRect(788, 46, 160, 100), false, false, false},
+        {2, QString(), QRect(976, 46, 160, 100), false, true, true},
     };
     state.windows = {{QStringLiteral("17"), QRect(200, 300, 400, 250), true}};
     return state;
@@ -77,9 +79,11 @@ void OverviewQmlSmokeTest::controllerJoinsTyphonGeometryWithToplevels()
     controller.applyState(openState());
     QVERIFY(controller.surfaceVisible());
     QCOMPARE(visible.count(), 1);
-    QCOMPARE(controller.spaces().size(), 2);
+    QCOMPARE(controller.spaces().size(), 3);
     const QVariantMap first = controller.spaces().first().toMap();
     QCOMPARE(first.value(QStringLiteral("name")).toString(), QStringLiteral("Desktop 1"));
+    QCOMPARE(controller.spaces().at(1).toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Music"));
     QVERIFY(controller.spaces().last().toMap().value(QStringLiteral("isNew")).toBool());
     const QVariantMap window = controller.windows().first().toMap();
     QCOMPARE(window.value(QStringLiteral("title")).toString(), QStringLiteral("notes.txt"));
@@ -141,6 +145,64 @@ void OverviewQmlSmokeTest::chromeAndBackdropLoadAndFollowTheState()
         QTRY_COMPARE_WITH_TIMEOUT(window->property("presence").toReal(), 0.0, 2000);
         controller.applyState(openState());
     }
+}
+
+void OverviewQmlSmokeTest::desktopMenuOpensOnACardAndEditsItsName()
+{
+    OverviewController controller(nullptr, nullptr);
+    QSignalSpy menu(&controller, &OverviewController::menuChanged);
+    controller.openMenu(3, QPoint(800, 120));
+    QVERIFY(!controller.menuVisible()); // nothing shown yet
+
+    controller.applyState(openState());
+    controller.openMenu(2, QPoint(980, 120));
+    QVERIFY(!controller.menuVisible()); // the new desktop has no menu
+    controller.openMenu(3, QPoint(800, 120));
+    QVERIFY(controller.menuVisible());
+    QCOMPARE(controller.menuName(), QStringLiteral("Music"));
+    QCOMPARE(controller.menuCard(), QRect(788, 46, 160, 100));
+
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("OverviewController"), &controller);
+    QQmlComponent component(
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Overview/OverviewMenu.qml")));
+    QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
+    std::unique_ptr<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    window->resize(1440, 900);
+    window->show();
+
+    auto *card = findItem(window->contentItem(), QStringLiteral("overviewMenuCard"));
+    QVERIFY(card);
+    QVERIFY(card->isVisible());
+    QCOMPARE(card->x(), 800.0);
+    auto *editor = findItem(window->contentItem(), QStringLiteral("overviewMenuEditor"));
+    QVERIFY(editor);
+    QVERIFY(!editor->isVisible());
+
+    QVERIFY(QMetaObject::invokeMethod(window, "beginRename"));
+    QVERIFY(editor->isVisible());
+    QVERIFY(!card->isVisible());
+    auto *input = findItem(window->contentItem(), QStringLiteral("overviewMenuNameInput"));
+    QVERIFY(input);
+    QCOMPARE(input->property("text").toString(), QStringLiteral("Music"));
+    // Under the card, where its label is.
+    QCOMPARE(editor->y(), 46.0 + 100.0 + 4.0);
+
+    controller.closeMenu();
+    QVERIFY(!controller.menuVisible());
+    QVERIFY(!window->property("editing").toBool());
+
+    // Closing the overview takes the menu with it.
+    controller.openMenu(1, QPoint(600, 120));
+    QVERIFY(controller.menuVisible());
+    TyphonOverviewState closing = openState();
+    closing.phase = TyphonOverviewState::Phase::Closing;
+    controller.applyState(closing);
+    QVERIFY(!controller.menuVisible());
+    QVERIFY(menu.count() >= 4);
 }
 
 QTEST_MAIN(OverviewQmlSmokeTest)

@@ -285,10 +285,14 @@ bool AstreaShellApplication::initializeQml()
         QStringLiteral("overviewBackdrop"));
     m_overviewChromeSlot = std::make_unique<TransientQmlWindowSlot>(
         QStringLiteral("overviewChrome"));
+    m_overviewMenuSlot = std::make_unique<TransientQmlWindowSlot>(
+        QStringLiteral("overviewMenu"));
     context->setContextProperty(QStringLiteral("OverviewController"),
                                 static_cast<QObject *>(m_runtime->overviewController()));
     connect(m_runtime->overviewController(), &OverviewController::surfaceVisibleChanged,
             this, &AstreaShellApplication::syncOverviewSurfaces, Qt::DirectConnection);
+    connect(m_runtime->overviewController(), &OverviewController::menuChanged,
+            this, &AstreaShellApplication::syncOverviewMenu, Qt::DirectConnection);
     // Tearing down a transient surface (Spotlight, Alt-Tab, screenshot UI)
     // frees its QML tree and scene graph; return that memory too.
     for (TransientQmlWindowSlot *slot : {m_altTabSlot.get(), m_spotlightSlot.get(),
@@ -296,7 +300,8 @@ bool AstreaShellApplication::initializeQml()
                                          m_screenshotThumbnailSlot.get(),
                                          m_screenshotPreviewSlot.get(),
                                          m_overviewBackdropSlot.get(),
-                                         m_overviewChromeSlot.get()}) {
+                                         m_overviewChromeSlot.get(),
+                                         m_overviewMenuSlot.get()}) {
         connect(slot, &TransientQmlWindowSlot::windowDestroyed, this,
                 [this] { scheduleHeapTrim(std::chrono::seconds(2)); });
     }

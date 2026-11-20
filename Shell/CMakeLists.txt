@@ -155,6 +155,7 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotPreview.qml"
@@ -232,6 +233,8 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/Overvi
     PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewBackdrop.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewChrome.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewMenu.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotOverlay.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"
@@ -334,6 +337,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         FILES
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml
     )
     target_include_directories(overview-qml-smoke-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/Session"

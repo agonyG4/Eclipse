@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPoint>
 #include <QRect>
 #include <QString>
 #include <QVector>
@@ -17,6 +18,8 @@ struct wl_registry;
 
 struct TyphonOverviewSpace {
     quint32 workspace = 0;
+    // The user's name for the desktop; empty for the default.
+    QString name;
     QRect rect;
     bool active = false;
     bool highlighted = false;
@@ -62,9 +65,12 @@ public:
     const TyphonOverviewState &state() const { return m_state; }
     bool available() const;
     bool toggle(TyphonOverviewState::Mode mode);
+    bool rename(quint32 workspace, const QString &name);
 
 signals:
     void stateChanged(TyphonOverviewState state);
+    // Secondary click on a desktop card, at an output-local position.
+    void menuRequested(quint32 workspace, QPoint position);
 
 private:
 #if ASTREA_HAVE_TYPHON_PROTOCOL

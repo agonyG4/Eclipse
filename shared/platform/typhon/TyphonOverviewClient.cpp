@@ -43,12 +43,13 @@ struct TyphonOverviewCallbacks {
         pending.barHeight = height;
     }
 
-    static void space(void *data, astrea_overview_v1 *, uint32_t workspace, int32_t x, int32_t y,
-                      int32_t width, int32_t height, uint32_t flags)
+    static void space(void *data, astrea_overview_v1 *, uint32_t workspace, const char *name,
+                      int32_t x, int32_t y, int32_t width, int32_t height, uint32_t flags)
     {
         auto &pending = static_cast<TyphonOverviewClient *>(data)->m_pending;
         TyphonOverviewSpace space;
         space.workspace = workspace;
+        space.name = QString::fromUtf8(name ? name : "");
         space.rect = QRect(x, y, width, height);
         space.active = (flags & ASTREA_OVERVIEW_V1_SPACE_FLAGS_ACTIVE) != 0;
         space.highlighted = (flags & ASTREA_OVERVIEW_V1_SPACE_FLAGS_HIGHLIGHTED) != 0;
@@ -65,6 +66,11 @@ struct TyphonOverviewCallbacks {
         window.rect = QRect(x, y, width, height);
         window.highlighted = (flags & ASTREA_OVERVIEW_V1_WINDOW_FLAGS_HIGHLIGHTED) != 0;
         pending.windows.append(window);
+    }
+
+    static void menu(void *data, astrea_overview_v1 *, uint32_t workspace, int32_t x, int32_t y)
+    {
+        emit static_cast<TyphonOverviewClient *>(data)->menuRequested(workspace, QPoint(x, y));
     }
 
     static void done(void *data, astrea_overview_v1 *)
@@ -97,6 +103,7 @@ const astrea_overview_v1_listener TyphonOverviewCallbacks::kOverviewListener{
     &TyphonOverviewCallbacks::bar,
     &TyphonOverviewCallbacks::space,
     &TyphonOverviewCallbacks::window,
+    &TyphonOverviewCallbacks::menu,
     &TyphonOverviewCallbacks::done,
 };
 
@@ -162,6 +169,20 @@ bool TyphonOverviewClient::toggle(TyphonOverviewState::Mode mode)
     return m_sharedConnection->flush();
 #else
     Q_UNUSED(mode)
+    return false;
+#endif
+}
+
+bool TyphonOverviewClient::rename(quint32 workspace, const QString &name)
+{
+#if ASTREA_HAVE_TYPHON_PROTOCOL
+    if (!available())
+        return false;
+    astrea_overview_v1_rename(m_private->overview, workspace, name.toUtf8().constData());
+    return m_sharedConnection->flush();
+#else
+    Q_UNUSED(workspace)
+    Q_UNUSED(name)
     return false;
 #endif
 }

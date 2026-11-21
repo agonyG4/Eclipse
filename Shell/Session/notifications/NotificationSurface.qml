@@ -12,6 +12,27 @@ Window {
     required property int availableHeight
     property bool surfaceReady: false
 
+    property double now: Date.now()
+
+    function relativeTime(stamp, current) {
+        if (!stamp)
+            return ""
+        const minutes = Math.floor(Math.max(0, current - stamp) / 60000)
+        if (minutes < 1)
+            return qsTr("now")
+        if (minutes < 60)
+            return qsTr("%1 min ago").arg(minutes)
+        const hours = Math.floor(minutes / 60)
+        return hours < 24 ? qsTr("%1 h ago").arg(hours) : qsTr("%1 d ago").arg(Math.floor(hours / 24))
+    }
+
+    Timer {
+        interval: 30000
+        running: window.visible
+        repeat: true
+        onTriggered: window.now = Date.now()
+    }
+
     readonly property var cards: showHistory ? notifications.history : notifications.banners
 
     objectName: showHistory ? "notificationHistory" : "notificationBanners"
@@ -74,6 +95,8 @@ Window {
                 Shared.AppButton {
                     theme: buttonTheme
                     activeFocusOnTab: enabled
+                    flat: true
+                    controlHeight: 28
                     text: qsTr("Clear")
                     enabled: window.cards.length > 0
                     onClicked: window.notifications.clearHistory()
@@ -81,7 +104,10 @@ Window {
                 Shared.AppButton {
                     theme: buttonTheme
                     activeFocusOnTab: enabled
-                    text: "×"
+                    flat: true
+                    controlHeight: 28
+                    controlWidth: 28
+                    text: "\u00d7"
                     Accessible.name: qsTr("Close notifications")
                     onClicked: window.notifications.historyOpen = false
                 }
@@ -104,78 +130,143 @@ Window {
                 delegate: Shared.ShellCard {
                     id: card
                     required property var modelData
+                    readonly property bool critical: modelData.critical
+                    readonly property bool hasIcon: iconView.ready
 
                     width: content.width
-                    height: details.implicitHeight + 24
+                    height: details.implicitHeight + 28
+                    cardRadius: 18
                     material: theme
-                    color: window.showHistory ? theme.surfaceElevated : theme.tooltipSurface
-                    border.color: modelData.critical ? theme.iconWarning : theme.border
+                    color: window.showHistory ? theme.surfaceElevated
+                                              : Qt.rgba(theme.tooltipSurface.r, theme.tooltipSurface.g,
+                                                        theme.tooltipSurface.b, Math.max(0.92, theme.tooltipSurface.a))
+                    border.color: theme.border
+                    opacity: modelData.active || window.showHistory ? 1 : 0.72
+
+                    HoverHandler { id: cardHover }
+
+                    // Urgent notifications get a quiet accent edge instead of a loud outline.
+                    Rectangle {
+                        visible: card.critical
+                        x: 2
+                        y: 16
+                        width: 3
+                        height: parent.height - 32
+                        radius: 2
+                        color: theme.iconWarning
+                    }
 
                     ColumnLayout {
                         id: details
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 4
+                        anchors.margins: 14
+                        anchors.leftMargin: card.critical ? 17 : 14
+                        spacing: 8
 
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: 10
 
-                            Shared.AstreaIcon {
-                                Layout.preferredWidth: iconSize
-                                Layout.preferredHeight: iconSize
-                                iconSize: 20
-                                iconRadius: 0
-                                showFallbackText: false
-                                source: /^[a-zA-Z0-9_.-]+$/.test(card.modelData.appIcon)
-                                    ? card.modelData.appIcon : ""
-                                visible: ready
+                            Rectangle {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                Layout.alignment: Qt.AlignTop
+                                radius: 8
+                                color: card.hasIcon ? "transparent" : theme.hover
+                                border.width: card.hasIcon ? 0 : 1
+                                border.color: theme.border
+
+                                Shared.AstreaIcon {
+                                    id: iconView
+                                    anchors.fill: parent
+                                    iconSize: 32
+                                    iconRadius: 7
+                                    showFallbackText: false
+                                    source: /^[a-zA-Z0-9_.-]+$/.test(card.modelData.appIcon)
+                                        ? card.modelData.appIcon : ""
+                                    visible: ready
+                                }
+                                Shared.LabelText {
+                                    anchors.centerIn: parent
+                                    visible: !card.hasIcon
+                                    text: (card.modelData.appName || "?").charAt(0).toUpperCase()
+                                    textFormat: Text.PlainText
+                                    typography: theme.typography
+                                    color: card.critical ? theme.iconWarning : theme.textSecondary
+                                }
                             }
-                            Shared.CaptionText {
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                text: card.modelData.appName || qsTr("Notification")
-                                textFormat: Text.PlainText
-                                typography: theme.typography
-                                elide: Text.ElideRight
-                                color: theme.textSecondary
-                            }
-                            Shared.AppButton {
-                                theme: buttonTheme
-                                activeFocusOnTab: enabled
-                                visible: card.modelData.active
-                                text: "×"
-                                Accessible.name: qsTr("Dismiss notification")
-                                onClicked: window.notifications.dismiss(card.modelData.notificationId)
-                            }
-                        }
+                                Layout.alignment: Qt.AlignTop
+                                spacing: 2
 
-                        Shared.LabelText {
-                            Layout.fillWidth: true
-                            visible: text.length > 0
-                            text: card.modelData.summary
-                            textFormat: Text.PlainText
-                            typography: theme.typography
-                            color: theme.textMain
-                            wrapMode: Text.Wrap
-                            maximumLineCount: 2
-                            elide: Text.ElideRight
-                        }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
 
-                        Shared.BodyText {
-                            Layout.fillWidth: true
-                            visible: text.length > 0
-                            text: card.modelData.body
-                            textFormat: Text.PlainText
-                            typography: theme.typography
-                            color: theme.textSecondary
-                            wrapMode: Text.Wrap
-                            maximumLineCount: window.showHistory ? 10 : 3
-                            elide: Text.ElideRight
+                                    Shared.CaptionText {
+                                        Layout.fillWidth: true
+                                        text: (card.modelData.appName || qsTr("Notification")).toUpperCase()
+                                        textFormat: Text.PlainText
+                                        typography: theme.typography
+                                        font.letterSpacing: 0.6
+                                        elide: Text.ElideRight
+                                        color: card.critical ? theme.iconWarning : theme.textSecondary
+                                    }
+                                    Shared.CaptionText {
+                                        visible: !(card.modelData.active && cardHover.hovered)
+                                        text: window.relativeTime(card.modelData.timestamp, window.now)
+                                        typography: theme.typography
+                                        color: theme.textDim
+                                    }
+                                    Shared.AppButton {
+                                        id: dismissButton
+                                        theme: buttonTheme
+                                        visible: card.modelData.active && cardHover.hovered
+                                        flat: true
+                                        controlWidth: 22
+                                        controlHeight: 22
+                                        minWidth: 22
+                                        horizontalPadding: 0
+                                        text: "\u00d7"
+                                        Accessible.name: qsTr("Dismiss notification")
+                                        onClicked: window.notifications.dismiss(card.modelData.notificationId)
+                                    }
+                                }
+
+                                Shared.LabelText {
+                                    Layout.fillWidth: true
+                                    visible: text.length > 0
+                                    text: card.modelData.summary
+                                    textFormat: Text.PlainText
+                                    typography: theme.typography
+                                    font.weight: Font.DemiBold
+                                    color: theme.textMain
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+
+                                Shared.BodyText {
+                                    Layout.fillWidth: true
+                                    visible: text.length > 0
+                                    text: card.modelData.body
+                                    textFormat: Text.PlainText
+                                    typography: theme.typography
+                                    color: theme.textSecondary
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: window.showHistory ? 10 : 3
+                                    elide: Text.ElideRight
+                                }
+                            }
                         }
 
                         Flow {
                             Layout.fillWidth: true
+                            Layout.leftMargin: 42
                             visible: card.modelData.active && card.modelData.actions.length > 0
                             spacing: 6
 
@@ -184,12 +275,16 @@ Window {
 
                                 delegate: Shared.AppButton {
                                     required property var modelData
+                                    required property int index
 
                                     objectName: "notificationAction"
                                     theme: buttonTheme
                                     activeFocusOnTab: enabled
                                     textFormat: Text.PlainText
-                                    width: Math.min(implicitWidth, details.width)
+                                    primary: index === 0
+                                    controlHeight: 28
+                                    horizontalPadding: 14
+                                    width: Math.min(implicitWidth, details.width - 42)
                                     text: modelData.label || qsTr("Open")
                                     onClicked: window.notifications.invokeAction(
                                         card.modelData.notificationId, modelData.key)

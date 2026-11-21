@@ -1,5 +1,7 @@
 #include "NotificationService.hpp"
 
+#include <QDateTime>
+
 #include <QDBusMessage>
 #include <QTimer>
 
@@ -96,6 +98,7 @@ uint NotificationService::Notify(const QString &appName, uint replacesId, const 
         {QStringLiteral("actions"), buttons},
         {QStringLiteral("critical"), urgency == 2},
         {QStringLiteral("active"), true},
+        {QStringLiteral("timestamp"), QDateTime::currentMSecsSinceEpoch()},
     };
     const int timeout = expireTimeout < 0 ? (urgency == 2 ? 0 : 5000) : expireTimeout;
     entry.timer->stop();

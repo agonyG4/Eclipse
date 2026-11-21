@@ -1040,6 +1040,8 @@
     "apps.settings.pages.appearance.dock.sublabel.click_wallpaper_reveal": "Clicar numa área vazia do papel de parede leva todas as janelas para as bordas da tela. Super+D sempre funciona.",
     "apps.settings.pages.appearance.dock.label.follow_moved_window": "Seguir a janela ao movê-la para um workspace",
     "apps.settings.pages.appearance.dock.sublabel.follow_moved_window": "Mover a janela focada para outro workspace também troca para esse workspace.",
+    "apps.settings.pages.appearance.dock.label.window_slide_back": "Afastar janelas sobrepostas",
+    "apps.settings.pages.appearance.dock.sublabel.window_slide_back": "Ao levantar uma janela, as que a cobriam deslizam para o lado e depois voltam por baixo dela.",
     "apps.settings.pages.appearance.dock.label.hover_effect": "Efeito ao passar o mouse",
     "apps.settings.pages.appearance.dock.label.icon_size": "Tamanho dos ícones",
     "apps.settings.pages.appearance.dock.label.icon_spacing": "Espaçamento dos ícones",

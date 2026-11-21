@@ -1196,6 +1196,8 @@
     "apps.settings.pages.appearance.dock.sublabel.click_wallpaper_reveal": "Clicking an empty spot of the wallpaper moves every window to the screen edges. Super+D always works.",
     "apps.settings.pages.appearance.dock.label.follow_moved_window": "Follow window when moving to a workspace",
     "apps.settings.pages.appearance.dock.sublabel.follow_moved_window": "Moving the focused window to another workspace also switches to that workspace.",
+    "apps.settings.pages.appearance.dock.label.window_slide_back": "Slide back overlapping windows",
+    "apps.settings.pages.appearance.dock.sublabel.window_slide_back": "Raising a window slides the windows that covered it out of the way, then back underneath it.",
     "apps.settings.pages.appearance.dock.sublabel.floating": "Keep the configured edge distance when the Dock is floating",
     "apps.settings.pages.appearance.dock.label.edge_margin": "Distance from screen edge",
     "apps.settings.pages.appearance.dock.sublabel.edge_margin": "Preserved while Floating Dock is disabled",

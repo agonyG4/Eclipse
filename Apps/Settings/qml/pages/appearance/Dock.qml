@@ -1112,7 +1112,6 @@ Item {
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.follow_moved_window", "Follow window when moving to a workspace")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.follow_moved_window", "Moving the focused window to another workspace also switches to that workspace.")
-                isLast: true
 
                 Controls.ToggleSwitch {
                     objectName: "followMovedWindowToggle"
@@ -1120,6 +1119,19 @@ Item {
                     enabled: SettingsController.animations.available && !SettingsController.animations.busy
                     checked: SettingsController.animations.followMovedWindow
                     onToggled: targetChecked => SettingsController.animations.setFollowMovedWindow(targetChecked)
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.window_slide_back", "Slide back overlapping windows")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.window_slide_back", "Raising a window slides the windows that covered it out of the way, then back underneath it.")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "windowSlideBackToggle"
+                    accessibleName: I18n.tr("apps.settings.pages.appearance.dock.label.window_slide_back", "Slide back overlapping windows")
+                    enabled: SettingsController.animations.available && !SettingsController.animations.busy
+                    checked: SettingsController.animations.windowSlideBack
+                    onToggled: targetChecked => SettingsController.animations.setWindowSlideBack(targetChecked)
                 }
             }
         }

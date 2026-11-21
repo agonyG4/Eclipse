@@ -3114,7 +3114,7 @@ void DockHoverQmlTest::mainSurfaceUsesExplicitOutputGeometryWithoutWindowScreen(
                                               &contextMenuController);
     engine.rootContext()->setContextProperty(QStringLiteral("DockSurfaceGeometry"),
                                               &surfaceGeometry);
-    engine.rootContext()->setContextProperty(QStringLiteral("DockInputRegion"),
+    engine.rootContext()->setContextProperty(QStringLiteral("DockInputRegionBridge"),
                                               &inputRegionBridge);
     engine.rootContext()->setContextProperty(QStringLiteral("ThemeController"), &theme);
 

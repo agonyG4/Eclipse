@@ -255,7 +255,7 @@ bool AstreaShellApplication::initializeQml()
     context->setContextProperty(QStringLiteral("DockSurfaceGeometry"),
                                 static_cast<QObject *>(m_runtime->dockSurfaceGeometry()));
     m_dockInputRegion = std::make_unique<DockInputRegionBridge>();
-    context->setContextProperty(QStringLiteral("DockInputRegion"),
+    context->setContextProperty(QStringLiteral("DockInputRegionBridge"),
                                 static_cast<QObject *>(m_dockInputRegion.get()));
     m_dockWindowPreviewInputRegion = std::make_unique<ScreenshotInputRegionBridge>();
     context->setContextProperty(QStringLiteral("DockWindowPreviewInputRegion"),

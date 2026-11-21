@@ -43,7 +43,7 @@ Window {
             dockTooltipSurface: tooltipSurface
             dockWindowPreviewSurface: windowPreviewSurface
             dockWindowPreviewService: window.windowPreviewService
-            inputRegionBridge: DockInputRegion
+            inputRegionBridge: DockInputRegionBridge
             outputKey: window.outputKey
             outputWidth: window.outputWidth
             outputHeight: window.outputHeight
@@ -73,7 +73,7 @@ Window {
             dockWindowPreviewSurface: windowPreviewSurface
             dockWindowPreviewService: window.windowPreviewService
             dockSurfaceGeometry: DockSurfaceGeometry
-            inputRegionBridge: DockInputRegion
+            inputRegionBridge: DockInputRegionBridge
             outputKey: window.outputKey
             outputWidth: window.outputWidth
             outputHeight: window.outputHeight

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick Network Core5Compat)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Qml Quick Network Core5Compat DBus)
 
 function(shell_enable_sanitizers target)
     if(MSVC)
@@ -37,6 +37,8 @@ add_library(astrea-shell-runtime STATIC
     Session/core/ContextMenuSurfaceMapping.hpp
     Session/core/ContextMenuSurfacePolicy.cpp
     Session/core/ContextMenuSurfacePolicy.hpp
+    Session/notifications/NotificationService.cpp
+    Session/notifications/NotificationService.hpp
     Session/runtime/ShellRuntime.cpp
     Session/runtime/ShellRuntime.hpp
     Session/platform/shortcut/ShellShortcutDispatcher.cpp
@@ -78,7 +80,9 @@ target_link_libraries(astrea-shell-runtime PUBLIC
     astrea-shared-wayland-effects
     astrea-spotlight-runtime
 )
-target_link_libraries(astrea-shell-runtime PRIVATE astrea-dock-typhon)
+target_link_libraries(astrea-shell-runtime PRIVATE astrea-dock-typhon Qt6::DBus)
+target_compile_definitions(astrea-shell-runtime PRIVATE
+    ASTREA_NOTIFICATION_SERVER_VERSION="${CMAKE_PROJECT_VERSION}")
 shell_enable_sanitizers(astrea-shell-runtime)
 
 qt_add_executable(astrea-shell
@@ -86,6 +90,7 @@ qt_add_executable(astrea-shell
     Session/app/AstreaShellApplication.cpp
     Session/app/ScreenshotSurfaces.cpp
     Session/app/OverviewSurfaces.cpp
+    Session/app/NotificationSurfaces.cpp
     Session/app/AstreaShellApplication.hpp
     Session/platform/wayland/ContextMenuSurfaceBundle.cpp
     Session/platform/wayland/ContextMenuSurfaceBundle.hpp
@@ -153,6 +158,7 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightResultsList.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/SpotlightWeatherChip.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/notifications/NotificationSurface.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml"
@@ -229,6 +235,8 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/component
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/SpotlightWeatherChip.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Spotlight/qml/components/AstreaAppIcon.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Spotlight/qml/components/AstreaAppIcon.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/notifications/NotificationSurface.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Notifications/NotificationSurface.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewBackdrop.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
@@ -278,6 +286,23 @@ qt_import_qml_plugins(astrea-shell)
 
 if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     find_package(Qt6 6.6 REQUIRED COMPONENTS Test)
+    find_program(ASTREA_DBUS_RUN_SESSION dbus-run-session)
+    if(ASTREA_DBUS_RUN_SESSION)
+        add_executable(notification-service-test Session/tests/NotificationServiceTest.cpp)
+        qt_add_resources(notification-service-test astrea_notification_test_resources
+            PREFIX "/qt/qml/Astrea/Shell"
+            FILES ${CMAKE_CURRENT_SOURCE_DIR}/Session/notifications/NotificationSurface.qml
+        )
+        target_link_libraries(notification-service-test PRIVATE
+            astrea-shell-runtime astrea-shared-coreplugin
+            Qt6::DBus Qt6::Quick Qt6::Test
+        )
+        shell_enable_sanitizers(notification-service-test)
+        add_test(NAME notification-service-test
+            COMMAND "${ASTREA_DBUS_RUN_SESSION}" -- $<TARGET_FILE:notification-service-test>)
+        set_tests_properties(notification-service-test PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    endif()
     add_executable(context-menu-qml-smoke-test
         Session/tests/ContextMenuQmlSmokeTest.cpp
     )

@@ -31,6 +31,7 @@
 #include "icons/AstreaIconTheme.hpp"
 #include "statusnotifier/StatusNotifierIconProvider.hpp"
 #include "statusnotifier/StatusNotifierService.hpp"
+#include "notifications/NotificationService.hpp"
 #include "overview/OverviewController.hpp"
 #include "screenshot/ScreenshotController.hpp"
 #include "screenshot/ScreenshotInputRegionBridge.hpp"
@@ -445,6 +446,7 @@ bool AstreaShellApplication::initializeQml()
         return false;
     }
 
+    initializeNotifications();
     syncAltTabSurface();
     syncSpotlightSurface();
     syncScreenshotOverlaySurface();

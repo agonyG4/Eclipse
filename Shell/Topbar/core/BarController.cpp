@@ -50,6 +50,20 @@ bool BarController::findSettingsEntry() const
         || m_catalog->findByDesktopId(QStringLiteral("astrea-settings")).has_value();
 }
 
+void BarController::setNotificationHistoryAvailable(bool available)
+{
+    if (m_notificationHistoryAvailable == available)
+        return;
+    m_notificationHistoryAvailable = available;
+    emit capabilitiesChanged();
+}
+
+void BarController::toggleNotificationHistory(QWindow *window)
+{
+    if (m_notificationHistoryAvailable)
+        emit notificationHistoryRequested(window);
+}
+
 bool BarController::settingsAvailable() const
 {
     return m_launcher != nullptr && findSettingsEntry();

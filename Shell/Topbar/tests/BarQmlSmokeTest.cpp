@@ -1,4 +1,5 @@
 #include "services/BarClockService.hpp"
+#include "core/BarController.hpp"
 #include "core/BarLayoutMetrics.hpp"
 #include "core/BarPopupController.hpp"
 #include "core/WorkspaceModel.hpp"
@@ -1367,6 +1368,22 @@ void BarQmlSmokeTest::clockUsesReferenceHorizontalStructure()
              static_cast<int>(QFont::Normal));
     QVERIFY(clockObject->property("implicitWidth").toInt()
             > clockObject->property("implicitHeight").toInt());
+    BarController bar(nullptr, nullptr);
+    QSignalSpy historyRequested(&bar, &BarController::notificationHistoryRequested);
+    status->setProperty("barController", QVariant::fromValue(&bar));
+    bar.setNotificationHistoryAvailable(true);
+    QVERIFY(clockButton->property("interactive").toBool());
+
+    auto *statusWindow = qobject_cast<QQuickWindow *>(status);
+    auto *clockItem = qobject_cast<QQuickItem *>(clockObject);
+    QVERIFY(statusWindow && clockItem);
+    statusWindow->show();
+    QTest::qWait(20);
+    const QPointF point = clockItem->mapToItem(statusWindow->contentItem(),
+        QPointF(clockItem->width() / 2, clockItem->height() / 2));
+    QTest::mouseClick(statusWindow, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+    QCOMPARE(historyRequested.size(), 1);
+    QCOMPARE(qvariant_cast<QWindow *>(historyRequested.first().first()), statusWindow);
     delete status;
 }
 

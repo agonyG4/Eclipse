@@ -7,6 +7,8 @@ Item {
 
     property var clockService: null
     property var statusLayout: null
+    property bool notificationHistoryAvailable: false
+    signal notificationHistoryRequested()
     // "full" (date and time) or "time".
     property string variant: "full"
     readonly property bool showDate: variant !== "time"
@@ -27,7 +29,8 @@ Item {
         id: clockButton
         objectName: "clockButton"
         anchors.centerIn: parent
-        interactive: false
+        interactive: root.notificationHistoryAvailable
+        onActivated: root.notificationHistoryRequested()
         reorderable: !!root.statusLayout
         statusLayout: root.statusLayout
         orderKey: "builtin:clock"

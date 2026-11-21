@@ -169,6 +169,9 @@ Window {
             Clock {
                 id: clock
                 clockService: window.clockService
+                notificationHistoryAvailable: !!window.barController
+                    && !!window.barController.notificationHistoryAvailable
+                onNotificationHistoryRequested: window.barController.toggleNotificationHistory(window)
                 variant: statusItemLayout.variantFor("builtin:clock")
                 statusLayout: statusItemLayout
             }

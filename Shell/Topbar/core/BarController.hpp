@@ -4,6 +4,7 @@
 #include "core/BarStatusOrderStore.hpp"
 
 #include <QObject>
+#include <QWindow>
 
 class ApplicationLauncher;
 class DesktopEntryCatalog;
@@ -16,7 +17,7 @@ class BarController final : public QObject {
     Q_PROPERTY(bool forceQuitAvailable READ forceQuitAvailable CONSTANT)
     Q_PROPERTY(bool lockscreenAvailable READ lockscreenAvailable CONSTANT)
     Q_PROPERTY(bool powerAvailable READ powerAvailable CONSTANT)
-    Q_PROPERTY(bool notificationHistoryAvailable READ notificationHistoryAvailable CONSTANT)
+    Q_PROPERTY(bool notificationHistoryAvailable READ notificationHistoryAvailable NOTIFY capabilitiesChanged)
     Q_PROPERTY(WorkspaceModel *workspaceModel READ workspaceModel CONSTANT)
     Q_PROPERTY(BarStatusOrderStore *statusOrderStore READ statusOrderStore CONSTANT)
     // True while the user customizes the menu bar; shared by every output's bar.
@@ -39,7 +40,8 @@ public:
     bool forceQuitAvailable() const { return false; }
     bool lockscreenAvailable() const { return false; }
     bool powerAvailable() const { return false; }
-    bool notificationHistoryAvailable() const { return false; }
+    bool notificationHistoryAvailable() const { return m_notificationHistoryAvailable; }
+    void setNotificationHistoryAvailable(bool available);
     WorkspaceModel *workspaceModel() const { return m_workspaceModel; }
     BarStatusOrderStore *statusOrderStore() const { return m_statusOrderStore; }
     bool menuBarEditing() const { return m_menuBarEditing; }
@@ -47,6 +49,7 @@ public:
     QObject *workspaceController() const { return m_workspaceController; }
     void setWorkspaceController(QObject *controller);
 
+    Q_INVOKABLE void toggleNotificationHistory(QWindow *window);
     Q_INVOKABLE bool showSearch();
     Q_INVOKABLE bool launchSettings();
 
@@ -54,6 +57,7 @@ signals:
     void enabledChanged();
     void capabilitiesChanged();
     void searchRequested();
+    void notificationHistoryRequested(QWindow *window);
     void workspaceControllerChanged();
     void menuBarEditingChanged();
 
@@ -68,4 +72,5 @@ private:
     bool m_enabled = true;
     bool m_menuBarEditing = false;
     bool m_searchAvailable = false;
+    bool m_notificationHistoryAvailable = false;
 };

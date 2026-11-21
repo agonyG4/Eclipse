@@ -16,6 +16,7 @@ class AstreaI18n;
 class QGuiApplication;
 class QJsonObject;
 class QQmlApplicationEngine;
+class NotificationService;
 class QQuickWindow;
 class QScreen;
 class ShellRuntime;
@@ -57,6 +58,9 @@ private:
     bool configureDockSurface();
     void syncAltTabSurface();
     void syncSpotlightSurface();
+    void initializeNotifications();
+    void syncNotificationSurfaces();
+    void syncNotificationSurface(TransientQmlWindowSlot &slot, bool history, QScreen *screen);
     void syncOverviewSurfaces();
     void syncOverviewMenu();
     void syncScreenshotOverlaySurface();
@@ -78,6 +82,10 @@ private:
     std::unique_ptr<ScreenshotInputRegionBridge> m_screenshotInputRegion;
     std::unique_ptr<ScreenshotInputRegionBridge> m_dockWindowPreviewInputRegion;
     std::unique_ptr<ScreenshotWaylandUiBarrier> m_screenshotUiBarrier;
+    std::unique_ptr<NotificationService> m_notifications;
+    QPointer<QScreen> m_notificationHistoryScreen;
+    std::unique_ptr<TransientQmlWindowSlot> m_notificationBannerSlot;
+    std::unique_ptr<TransientQmlWindowSlot> m_notificationHistorySlot;
     std::unique_ptr<TransientQmlWindowSlot> m_altTabSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_spotlightSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotOverlaySlot;

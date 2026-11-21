@@ -273,7 +273,8 @@ public:
         image.fill(QColor(40, 120, 220));
         if (size)
             *size = image.size();
-        return requestedSize.isValid() ? image.scaled(requestedSize, Qt::KeepAspectRatio) : image;
+        return !id.startsWith(QStringLiteral("minimized-")) && !requestedSize.isEmpty()
+            ? image.scaled(requestedSize, Qt::KeepAspectRatio) : image;
     }
 };
 
@@ -284,6 +285,8 @@ public:
     Q_INVOKABLE void requestWindowPreview(const QString &, bool = false) {}
     Q_INVOKABLE QString imageUrl(const QString &windowId) const
     { return QStringLiteral("image://fake-window-capture/") + windowId; }
+    Q_INVOKABLE QString minimizedImageUrl(const QString &windowId) const
+    { return QStringLiteral("image://fake-window-capture/minimized-") + windowId; }
     Q_INVOKABLE QSize imageSize(const QString &) const { return QSize(160, 100); }
     Q_INVOKABLE QSize windowSize(const QString &) const { return QSize(400, 250); }
     Q_INVOKABLE void requestDetailImage(const QString &windowId)
@@ -5388,6 +5391,13 @@ void DockHoverQmlTest::minimizedTileTornOutGrowsAndRestoresWhereDropped()
         panel.get(), QStringLiteral("minimized-window-tile-window-a"));
     QVERIFY(tileImage);
     QTRY_VERIFY_WITH_TIMEOUT(tileImage->property("imageReady").toBool(), 1000);
+    QCOMPARE(tileImage->property("source").toUrl(),
+             QUrl(QStringLiteral("image://fake-window-capture/minimized-window-a")));
+    const auto *capture = childWithObjectName(tileImage,
+        QStringLiteral("minimized-window-tile-window-a-image"));
+    QVERIFY(capture);
+    QCOMPARE(capture->property("sourceSize").toSize(), QSize(160, 100));
+    QVERIFY(!capture->property("mipmap").toBool());
 
     const QPoint start = itemCenter(window, card);
     QTest::mouseMove(&window, start);

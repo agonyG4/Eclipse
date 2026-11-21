@@ -191,7 +191,7 @@ Item {
             objectName: "minimized-window-tile-" + minimizedWindowDelegate.modelData.windowId
             anchors.fill: parent
             source: dockPanel.dockWindowPreviewService
-                ? dockPanel.dockWindowPreviewService.imageUrl(
+                ? dockPanel.dockWindowPreviewService.minimizedImageUrl(
                       minimizedWindowDelegate.modelData.windowId) : ""
             sourceSize: dockPanel.dockWindowPreviewService
                 ? dockPanel.dockWindowPreviewService.imageSize(
@@ -229,14 +229,14 @@ Item {
                     minimizedWindowTile.sourceSize =
                         dockPanel.dockWindowPreviewService.imageSize(windowId)
                     minimizedWindowTile.source =
-                        dockPanel.dockWindowPreviewService.imageUrl(windowId)
+                        dockPanel.dockWindowPreviewService.minimizedImageUrl(windowId)
                 }
                 function onGenerationChanged() {
                     minimizedWindowTile.sourceSize =
                         dockPanel.dockWindowPreviewService.imageSize(
                             minimizedWindowDelegate.modelData.windowId)
                     minimizedWindowTile.source =
-                        dockPanel.dockWindowPreviewService.imageUrl(
+                        dockPanel.dockWindowPreviewService.minimizedImageUrl(
                             minimizedWindowDelegate.modelData.windowId)
                     dockPanel.dockWindowPreviewService.requestWindowPreview(
                         minimizedWindowDelegate.modelData.windowId, false)

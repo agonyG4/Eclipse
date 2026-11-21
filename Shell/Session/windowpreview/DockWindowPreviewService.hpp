@@ -20,6 +20,7 @@ public:
 
     Q_INVOKABLE void requestWindowPreview(const QString &windowId, bool refresh = false);
     Q_INVOKABLE QString imageUrl(const QString &windowId) const;
+    Q_INVOKABLE QString minimizedImageUrl(const QString &windowId) const;
     Q_INVOKABLE QSize imageSize(const QString &windowId) const;
     // The window's logical size, known once a capture from a v3 compositor
     // has arrived; empty otherwise.
@@ -32,10 +33,9 @@ public:
     Q_INVOKABLE void reconcileLiveWindowIds(const QStringList &windowIds);
     Q_INVOKABLE void setMinimizedWindowIds(const QStringList &windowIds);
     Q_INVOKABLE void setPopupWindowIds(const QStringList &windowIds);
-    // Translucent windows are previewed over this image, blurred, the way they
-    // read on the desktop instead of over an empty dark card.
+    // Backdrop for window previews presented inside a card.
     void setBackdropSource(const QString &source);
-    QImage imageForWindow(const QString &windowId);
+    QImage imageForWindow(const QString &windowId, bool includeBackdrop);
     QImage detailImageForWindow(const QString &windowId);
 
 signals:
@@ -60,7 +60,7 @@ private:
                     quint64 generation);
     void evictToLimit();
     void cancelRequestsWithoutVisibleDemand();
-    QImage composeOverBackdrop(const QImage &image) const;
+    static QImage composeOverBackdrop(const QImage &image, const QImage &backdrop);
 
     TyphonScreenCaptureClient *m_client = nullptr;
     mutable QMutex m_mutex;

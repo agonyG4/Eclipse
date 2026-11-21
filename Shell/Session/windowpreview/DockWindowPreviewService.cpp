@@ -105,6 +105,12 @@ QString DockWindowPreviewService::imageUrl(const QString &windowId) const
         .arg(encoded).arg(m_currentGeneration).arg(revision);
 }
 
+QString DockWindowPreviewService::minimizedImageUrl(const QString &windowId) const
+{
+    const QString url = imageUrl(windowId);
+    return url.isEmpty() ? url : url + QStringLiteral("&minimized=1");
+}
+
 QSize DockWindowPreviewService::imageSize(const QString &windowId) const
 {
     QMutexLocker lock(&m_mutex);
@@ -248,6 +254,7 @@ void DockWindowPreviewService::cancelRequestsWithoutVisibleDemand()
 
 void DockWindowPreviewService::setBackdropSource(const QString &source)
 {
+    QMutexLocker lock(&m_mutex);
     const QUrl url(source);
     const QString path = url.isLocalFile() ? url.toLocalFile() : source;
     if (path == m_backdropSource)
@@ -273,32 +280,39 @@ void DockWindowPreviewService::setBackdropSource(const QString &source)
     m_backdrop = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
-QImage DockWindowPreviewService::composeOverBackdrop(const QImage &image) const
+QImage DockWindowPreviewService::composeOverBackdrop(const QImage &image, const QImage &backdrop)
 {
-    if (m_backdrop.isNull() || !image.hasAlphaChannel())
+    if (backdrop.isNull() || !image.hasAlphaChannel())
         return image;
     QImage composed(image.size(), QImage::Format_ARGB32_Premultiplied);
     composed.fill(Qt::transparent);
     QPainter painter(&composed);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    const QSize cover = m_backdrop.size().scaled(image.size(), Qt::KeepAspectRatioByExpanding);
+    const QSize cover = backdrop.size().scaled(image.size(), Qt::KeepAspectRatioByExpanding);
     painter.drawImage(QRect(QPoint((image.width() - cover.width()) / 2,
                                    (image.height() - cover.height()) / 2),
                             cover),
-                      m_backdrop);
+                      backdrop);
     painter.drawImage(0, 0, image);
     painter.end();
     return composed;
 }
 
-QImage DockWindowPreviewService::imageForWindow(const QString &windowId)
+QImage DockWindowPreviewService::imageForWindow(const QString &windowId, bool includeBackdrop)
 {
-    QMutexLocker lock(&m_mutex);
-    auto it = m_cache.find(windowId);
-    if (it == m_cache.end() || it->generation != m_currentGeneration)
-        return {};
-    it->lastUse = ++m_useSerial;
-    return it->image;
+    QImage image;
+    QImage backdrop;
+    {
+        QMutexLocker lock(&m_mutex);
+        auto it = m_cache.find(windowId);
+        if (it == m_cache.end() || it->generation != m_currentGeneration)
+            return {};
+        it->lastUse = ++m_useSerial;
+        image = it->image;
+        if (includeBackdrop)
+            backdrop = m_backdrop;
+    }
+    return composeOverBackdrop(image, backdrop);
 }
 
 void DockWindowPreviewService::requestNext()
@@ -394,7 +408,7 @@ void DockWindowPreviewService::finishRequest(const QString &reason, QImage image
         }
         emit detailImageChanged(completedWindow);
     } else if (succeeded) {
-        cacheImage(completedWindow, composeOverBackdrop(image), windowSize, generation);
+        cacheImage(completedWindow, image, windowSize, generation);
     }
     requestNext();
 }

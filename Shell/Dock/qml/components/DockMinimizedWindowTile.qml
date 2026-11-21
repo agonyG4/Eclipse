@@ -6,10 +6,8 @@ import Astrea.Shared as Shared
 // window scaled into the icon square, badged with its app icon. No frame,
 // shadow or extra rounding around the window image.
 //
-// It renders through the same AstreaAppIcon path as the Dock's app icons:
-// the source is decoded at the magnified size for the screen's DPR and
-// sampled directly by the rounded-corner shader, and shadows are analytic.
-// No offscreen layers, so it stays as sharp as its neighbours when magnified.
+// Sample the capture directly at the tile's physical size, using the same
+// linear filtering as the Genie. The badge follows the usual app icon path.
 Item {
     id: root
 
@@ -42,8 +40,8 @@ Item {
         width: Math.max(1, root.paintedWidth)
         height: Math.max(1, root.paintedHeight)
         iconUrl: root.fitScale > 0 ? String(root.source) : ""
-        iconSize: Math.max(root.width, root.height)
-        maximumPresentationScale: root.maximumPresentationScale
+        sourceSize: root.sourceSize
+        mipmap: false
         iconRadius: root.cornerRadius
         showFallbackText: false
         appearanceOverride: "default"

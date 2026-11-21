@@ -72,10 +72,10 @@ QtObject {
         const service = previewService
         if (!sourceItem || !service || !previewSurface || !geometryAvailable)
             return false
-        const thumbnail = service.imageUrl(windowId)
         const windowTile = sourceItem.windowTile
-        if (thumbnail.length === 0 || !windowTile || !windowTile.imageReady)
+        if (!windowTile || !windowTile.imageReady)
             return false
+        const thumbnail = windowTile.source
         const paintedWidth = Math.max(1, windowTile.paintedWidth)
         const paintedHeight = Math.max(1, windowTile.paintedHeight)
         const left = (windowTile.width - paintedWidth) / 2

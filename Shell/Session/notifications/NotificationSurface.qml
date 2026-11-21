@@ -28,34 +28,16 @@ Window {
         typographySurface: "topbar"
     }
 
-    component NotificationButton: Controls.Button {
-        id: button
-
-        font: theme.typography.font("caption")
-        horizontalPadding: 8
-        verticalPadding: 4
-        contentItem: Text {
-            text: button.text
-            textFormat: Text.PlainText
-            font: button.font
-            color: theme.textActive
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            radius: theme.radiusSmall
-            color: button.down ? theme.pressed : button.hovered || button.activeFocus
-                ? theme.hover : theme.surfaceElevated
-        }
+    Shared.AppTheme {
+        id: buttonTheme
+        typographySurface: "topbar"
     }
 
-    Rectangle {
+    Shared.ShellCard {
         anchors.fill: parent
         visible: window.showHistory
-        radius: theme.radiusLarge
+        material: theme
         color: theme.tooltipSurface
-        border.color: theme.border
     }
 
     Flickable {
@@ -82,46 +64,50 @@ Window {
                 width: content.width
                 visible: window.showHistory
 
-                Text {
+                Shared.TitleText {
                     Layout.fillWidth: true
                     text: qsTr("Notifications")
-                    font: theme.typography.font("title")
+                    typography: theme.typography
                     color: theme.textMain
                     elide: Text.ElideRight
                 }
-                NotificationButton {
+                Shared.AppButton {
+                    theme: buttonTheme
+                    activeFocusOnTab: enabled
                     text: qsTr("Clear")
                     enabled: window.cards.length > 0
                     onClicked: window.notifications.clearHistory()
                 }
-                NotificationButton {
+                Shared.AppButton {
+                    theme: buttonTheme
+                    activeFocusOnTab: enabled
                     text: "×"
                     Accessible.name: qsTr("Close notifications")
                     onClicked: window.notifications.historyOpen = false
                 }
             }
 
-            Text {
+            Shared.BodyText {
                 width: content.width
                 topPadding: 12
                 bottomPadding: 12
                 visible: window.showHistory && window.cards.length === 0
                 text: qsTr("No notifications")
                 horizontalAlignment: Text.AlignHCenter
-                font: theme.typography.font("body")
+                typography: theme.typography
                 color: theme.textSecondary
             }
 
             Repeater {
                 model: window.cards
 
-                delegate: Rectangle {
+                delegate: Shared.ShellCard {
                     id: card
                     required property var modelData
 
                     width: content.width
                     height: details.implicitHeight + 24
-                    radius: theme.radiusLarge
+                    material: theme
                     color: window.showHistory ? theme.surfaceElevated : theme.tooltipSurface
                     border.color: modelData.critical ? theme.iconWarning : theme.border
 
@@ -136,24 +122,27 @@ Window {
                         RowLayout {
                             Layout.fillWidth: true
 
-                            Image {
-                                Layout.preferredWidth: 20
-                                Layout.preferredHeight: 20
+                            Shared.AstreaIcon {
+                                Layout.preferredWidth: iconSize
+                                Layout.preferredHeight: iconSize
+                                iconSize: 20
+                                iconRadius: 0
+                                showFallbackText: false
                                 source: /^[a-zA-Z0-9_.-]+$/.test(card.modelData.appIcon)
-                                    ? "image://astrea-icons/theme/"
-                                        + encodeURIComponent(card.modelData.appIcon) + "?size=20"
-                                    : ""
-                                visible: status === Image.Ready
+                                    ? card.modelData.appIcon : ""
+                                visible: ready
                             }
-                            Text {
+                            Shared.CaptionText {
                                 Layout.fillWidth: true
                                 text: card.modelData.appName || qsTr("Notification")
                                 textFormat: Text.PlainText
-                                font: theme.typography.font("caption")
+                                typography: theme.typography
                                 elide: Text.ElideRight
                                 color: theme.textSecondary
                             }
-                            NotificationButton {
+                            Shared.AppButton {
+                                theme: buttonTheme
+                                activeFocusOnTab: enabled
                                 visible: card.modelData.active
                                 text: "×"
                                 Accessible.name: qsTr("Dismiss notification")
@@ -161,24 +150,24 @@ Window {
                             }
                         }
 
-                        Text {
+                        Shared.LabelText {
                             Layout.fillWidth: true
                             visible: text.length > 0
                             text: card.modelData.summary
                             textFormat: Text.PlainText
-                            font: theme.typography.font("label")
+                            typography: theme.typography
                             color: theme.textMain
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
                         }
 
-                        Text {
+                        Shared.BodyText {
                             Layout.fillWidth: true
                             visible: text.length > 0
                             text: card.modelData.body
                             textFormat: Text.PlainText
-                            font: theme.typography.font("body")
+                            typography: theme.typography
                             color: theme.textSecondary
                             wrapMode: Text.Wrap
                             maximumLineCount: window.showHistory ? 10 : 3
@@ -193,9 +182,13 @@ Window {
                             Repeater {
                                 model: card.modelData.actions || []
 
-                                delegate: NotificationButton {
+                                delegate: Shared.AppButton {
                                     required property var modelData
 
+                                    objectName: "notificationAction"
+                                    theme: buttonTheme
+                                    activeFocusOnTab: enabled
+                                    textFormat: Text.PlainText
                                     width: Math.min(implicitWidth, details.width)
                                     text: modelData.label || qsTr("Open")
                                     onClicked: window.notifications.invokeAction(

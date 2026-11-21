@@ -6,6 +6,7 @@
 #include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -34,6 +35,17 @@ QDBusMessage notify(uint replaces, const QString &summary, int timeout,
     return call(QStringLiteral("Notify"),
         {QStringLiteral("Test App"), replaces, QString{}, summary, QStringLiteral("Body"),
          QStringList{QStringLiteral("default"), QStringLiteral("Open")}, hints, timeout});
+}
+
+QQuickItem *findAction(QQuickItem *item)
+{
+    if (item->objectName() == QStringLiteral("notificationAction"))
+        return item;
+    for (auto *child : item->childItems()) {
+        if (auto *action = findAction(child))
+            return action;
+    }
+    return nullptr;
 }
 }
 
@@ -94,6 +106,22 @@ private slots:
         service.setHistoryOpen(false);
         QVERIFY(!history->isVisible());
         QVERIFY(!banner->isVisible());
+
+        QSignalSpy invoked(&service, &NotificationService::ActionInvoked);
+        const auto actionable = notify(0, QStringLiteral("With action"), 0);
+        QCOMPARE(actionable.type(), QDBusMessage::ReplyMessage);
+        service.setHistoryOpen(true);
+        QTRY_VERIFY(history->isVisible());
+        QTRY_VERIFY(findAction(history->contentItem()));
+        history->requestActivate();
+        QTRY_VERIFY(history->isActive());
+        auto *action = findAction(history->contentItem());
+        action->forceActiveFocus();
+        QVERIFY(action->hasActiveFocus());
+        QTest::keyClick(history, Qt::Key_Space);
+        QCOMPARE(invoked.size(), 1);
+        QCOMPARE(invoked.first(), (QVariantList{actionable.arguments().first(),
+                                               QStringLiteral("default")}));
         QCOMPARE(warnings.size(), 0);
     }
 

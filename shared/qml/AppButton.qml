@@ -7,6 +7,7 @@ Rectangle {
 
     property string label: ""
     property string text: label
+    property int textFormat: Text.AutoText
     property string iconSource: ""
     property string iconText: ""
     property string iconFontFamily: root.theme.iconFontFamily
@@ -33,9 +34,26 @@ Rectangle {
     readonly property color hoverBg: root.theme.controlHoverFill
     readonly property color pressedBg: root.theme.controlPressedFill
 
+    readonly property real iconContentWidth: iconText !== "" || iconSource !== ""
+        ? iconSize + labelRow.spacing : 0
+
     signal clicked()
 
-    implicitWidth: controlWidth > 0 ? controlWidth : Math.max(minWidth, labelRow.implicitWidth + horizontalPadding * 2)
+    Accessible.role: Accessible.Button
+    Accessible.name: root.text
+    Accessible.onPressAction: if (root.enabled) root.clicked()
+
+    Keys.onPressed: event => {
+        if (root.enabled && (event.key === Qt.Key_Space || event.key === Qt.Key_Return
+                             || event.key === Qt.Key_Enter)) {
+            event.accepted = true
+            if (!event.isAutoRepeat)
+                root.clicked()
+        }
+    }
+
+    implicitWidth: controlWidth > 0 ? controlWidth : Math.max(minWidth,
+        (text !== "" ? labelText.implicitWidth : 0) + iconContentWidth + horizontalPadding * 2)
     implicitHeight: Math.max(controlHeight, labelRow.implicitHeight + root.theme.spacingMedium)
     radius: root.theme.controlRadius
     opacity: enabled ? 1 : root.theme.opacityDisabled
@@ -45,8 +63,8 @@ Rectangle {
         if (primary)
             return accentColor
         if (flat)
-            return hovered ? flatHoverBg : "transparent"
-        return hovered ? hoverBg : root.theme.cardBg
+            return hovered || activeFocus ? flatHoverBg : "transparent"
+        return hovered || activeFocus ? hoverBg : root.theme.cardBg
     }
     border.width: flat ? 0 : 1
     border.color: primary ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.55) : root.theme.cardBorder
@@ -92,8 +110,12 @@ Rectangle {
         }
 
         Text {
+            id: labelText
             visible: root.text !== ""
+            width: Math.min(implicitWidth, Math.max(0,
+                root.width - root.iconContentWidth - root.horizontalPadding * 2))
             text: root.text
+            textFormat: root.textFormat
             color: root.enabled ? root.foregroundColor : root.theme.textTertiary
             font.family: root.theme.typography.role("label").family
             font.letterSpacing: root.theme.typography.role("label").letterSpacing

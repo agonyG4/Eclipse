@@ -377,6 +377,7 @@ Window {
             // Horizontal travel of the card: entrance, swipe and exit.
             property real offset: enter ? window.cardWidth + window.alignRight : 0
             property bool entered: false
+            property bool optionsOpen: false
             readonly property real exitOffset: window.cardWidth + window.alignRight + 8
 
             function maybeEnter() {
@@ -449,13 +450,12 @@ Window {
                 objectName: slot.active && slot.card.defaultAction ? "notificationDefaultAction" : ""
                 x: slot.offset
                 width: parent.width
-                height: Math.max(62, content.implicitHeight + 24)
+                height: Math.max(62, content.implicitHeight + 22)
                 material: theme
                 cardRadius: slot.inPanel ? theme.radiusLarge : window.cardRadius
                 color: slot.inPanel ? (cardHover.hovered ? window.controlHoverFill : window.controlFill)
                                     : theme.background
-                border.color: slot.critical ? Qt.rgba(1, 0.27, 0.23, 0.55)
-                            : slot.inPanel ? window.controlBorder : theme.border
+                border.color: slot.inPanel ? window.controlBorder : theme.border
                 opacity: slot.active || !slot.inPanel ? 1 : 0.78
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
@@ -476,14 +476,15 @@ Window {
                 HoverHandler { id: cardHover }
 
                 TapHandler {
-                    enabled: !slot.leaving && !closeHover.hovered
+                    enabled: !slot.leaving && !closeHover.hovered && !pillHover.hovered
+                             && !optionsHover.hovered
                     gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: window.activate(slot.card)
                 }
 
                 // Swipe right to dismiss; a short pull springs back.
                 DragHandler {
-                    enabled: !slot.leaving && !closeHover.hovered
+                    enabled: !slot.leaving && !closeHover.hovered && !pillHover.hovered
                     target: null
                     yAxis.enabled: false
                     property real startOffset: 0
@@ -509,124 +510,300 @@ Window {
                     }
                 }
 
-                RowLayout {
+                // Pointer left the card: fold the options list back.
+                Timer {
+                    id: foldTimer
+                    interval: 700
+                    onTriggered: slot.optionsOpen = false
+                }
+                Connections {
+                    target: cardHover
+                    function onHoveredChanged() {
+                        if (cardHover.hovered)
+                            foldTimer.stop()
+                        else if (slot.optionsOpen)
+                            foldTimer.restart()
+                    }
+                }
+
+                Column {
                     id: content
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.leftMargin: 12
                     anchors.rightMargin: 14
-                    anchors.topMargin: 12
-                    spacing: 11
+                    anchors.topMargin: 11
+                    spacing: 8
 
-                    // App icon, or the hint image with the app icon as a badge.
-                    Item {
-                        Layout.preferredWidth: 38
-                        Layout.preferredHeight: 38
-                        Layout.alignment: Qt.AlignTop
+                    RowLayout {
+                        id: mainRow
+                        width: parent.width
+                        spacing: 11
 
-                        Shared.AstreaAppIcon {
-                            visible: !slot.hasImage
-                            anchors.fill: parent
-                            iconSize: 38
-                            fallbackRadius: 9
-                            fallbackFontSize: 15
-                            fallbackColor: window.controlFill
-                            fallbackTextColor: theme.textSecondary
-                            appName: slot.card.appName || ""
-                            iconSource: slot.hasImage ? "" : (slot.card.appIcon || "")
+                        // App icon, or the hint image with the app icon as a badge;
+                        // centred on the text like macOS.
+                        Item {
+                            Layout.preferredWidth: 36
+                            Layout.preferredHeight: 36
+                            Layout.alignment: Qt.AlignVCenter
+
+                            Shared.AstreaAppIcon {
+                                visible: !slot.hasImage
+                                anchors.fill: parent
+                                iconSize: 36
+                                fallbackRadius: 9
+                                fallbackFontSize: 15
+                                fallbackColor: window.controlFill
+                                fallbackTextColor: theme.textSecondary
+                                appName: slot.card.appName || ""
+                                iconSource: slot.hasImage ? "" : (slot.card.appIcon || "")
+                            }
+
+                            Shared.AstreaIcon {
+                                visible: slot.hasImage
+                                anchors.fill: parent
+                                iconSize: 36
+                                iconRadius: 18
+                                mipmap: false
+                                showFallbackText: false
+                                source: slot.card.image || ""
+                            }
+
+                            Shared.AstreaAppIcon {
+                                visible: slot.hasImage
+                                width: 17
+                                height: 17
+                                x: parent.width - width + 3
+                                y: parent.height - height + 3
+                                iconSize: 17
+                                showFallbackText: false
+                                appName: slot.card.appName || ""
+                                iconSource: slot.hasImage ? (slot.card.appIcon || "") : ""
+                            }
                         }
 
-                        Shared.AstreaIcon {
-                            visible: slot.hasImage
-                            anchors.fill: parent
-                            iconSize: 38
-                            iconRadius: 9
-                            mipmap: false
-                            showFallbackText: false
-                            source: slot.card.image || ""
-                        }
-
-                        Shared.AstreaAppIcon {
-                            visible: slot.hasImage
-                            width: 18
-                            height: 18
-                            x: parent.width - width + 4
-                            y: parent.height - height + 4
-                            iconSize: 18
-                            showFallbackText: false
-                            appName: slot.card.appName || ""
-                            iconSource: slot.hasImage ? (slot.card.appIcon || "") : ""
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignTop
-                        spacing: 1
-
-                        RowLayout {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 8
+                            Layout.alignment: Qt.AlignVCenter
+                            spacing: 1
+
+                            // Urgent notifications carry a small header, like
+                            // "Time Sensitive" on macOS.
+                            Shared.CaptionText {
+                                Layout.fillWidth: true
+                                visible: slot.critical
+                                typography: theme.typography
+                                text: window.tr("URGENT", "URGENTE")
+                                font.weight: Font.Medium
+                                font.letterSpacing: 0.4
+                                color: theme.iconWarning
+                                elide: Text.ElideRight
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Shared.TypographyText {
+                                    Layout.fillWidth: true
+                                    typography: theme.typography
+                                    typographyRole: "label"
+                                    font.weight: Font.DemiBold
+                                    text: slot.title
+                                    textFormat: Text.PlainText
+                                    color: theme.textActive
+                                    elide: Text.ElideRight
+                                }
+                                Shared.CaptionText {
+                                    // The panel's close button takes this corner on hover.
+                                    opacity: slot.inPanel && cardHover.hovered ? 0 : 1
+                                    Layout.rightMargin: slot.inPanel ? 2 : 0
+                                    typography: theme.typography
+                                    text: window.relativeTime(slot.card.timestamp, window.now)
+                                    color: theme.textDim
+                                }
+                            }
 
                             Shared.TypographyText {
                                 Layout.fillWidth: true
+                                visible: text.length > 0
                                 typography: theme.typography
                                 typographyRole: "label"
-                                font.weight: Font.DemiBold
-                                text: slot.title
+                                text: slot.bodyText
                                 textFormat: Text.PlainText
-                                color: theme.textActive
+                                color: theme.textMain
+                                // The options pill sits on the last line's right end.
+                                rightPadding: slot.actions.length > 0 ? optionsPill.width + 8 : 0
+                                wrapMode: Text.Wrap
+                                maximumLineCount: slot.inPanel ? 8 : 4
                                 elide: Text.ElideRight
                             }
-                            Shared.CaptionText {
-                                // The panel's close button takes this corner on hover.
-                                opacity: slot.inPanel && cardHover.hovered ? 0 : 1
-                                Layout.rightMargin: slot.inPanel ? 2 : 0
-                                typography: theme.typography
-                                text: window.relativeTime(slot.card.timestamp, window.now)
-                                color: theme.textDim
+
+                            // Room for the pill when there is no body line.
+                            Item {
+                                Layout.preferredHeight: optionsPill.height
+                                visible: slot.actions.length > 0 && slot.bodyText.length === 0
                             }
                         }
+                    }
 
-                        Shared.TypographyText {
-                            Layout.fillWidth: true
-                            visible: text.length > 0
-                            typography: theme.typography
-                            typographyRole: "label"
-                            text: slot.bodyText
-                            textFormat: Text.PlainText
-                            color: theme.textMain
-                            opacity: 0.86
-                            wrapMode: Text.Wrap
-                            maximumLineCount: slot.inPanel ? 8 : 4
-                            elide: Text.ElideRight
+                    // Actions unfold inside the card, like the macOS Options menu.
+                    Column {
+                        id: optionsList
+                        width: parent.width
+                        visible: slot.optionsOpen
+                        spacing: 2
+
+                        HoverHandler { id: optionsHover }
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: theme.separator
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: 8
-                            visible: slot.actions.length > 0
-                            spacing: 6
+                        Repeater {
+                            model: slot.optionsOpen ? slot.actions : []
 
-                            Repeater {
-                                model: slot.actions
+                            delegate: Rectangle {
+                                id: option
+                                required property var modelData
 
-                                delegate: Shared.AppButton {
-                                    required property var modelData
+                                objectName: "notificationAction"
+                                width: optionsList.width
+                                height: 28
+                                radius: theme.radiusMedium
+                                color: optionHover.hovered ? theme.hover : "transparent"
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.MenuItem
+                                Accessible.name: optionLabel.text
+                                Keys.onPressed: event => {
+                                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                                        window.notifications.invokeAction(
+                                            slot.card.notificationId, option.modelData.key)
+                                        event.accepted = true
+                                    }
+                                }
 
-                                    objectName: "notificationAction"
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    controlHeight: 28
-                                    horizontalPadding: 10
-                                    activeFocusOnTab: true
-                                    text: modelData.label || window.tr("Open", "Abrir")
-                                    onClicked: window.notifications.invokeAction(
-                                        slot.card.notificationId, modelData.key)
+                                Shared.LabelText {
+                                    id: optionLabel
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    typography: theme.typography
+                                    text: option.modelData.label || window.tr("Open", "Abrir")
+                                    textFormat: Text.PlainText
+                                    color: theme.textActive
+                                    elide: Text.ElideRight
+                                }
+                                Shared.AppPressTint {
+                                    anchors.fill: parent
+                                    radius: parent.radius
+                                    pressed: optionTap.pressed
+                                }
+                                HoverHandler { id: optionHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler {
+                                    id: optionTap
+                                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                                    onTapped: window.notifications.invokeAction(
+                                        slot.card.notificationId, option.modelData.key)
                                 }
                             }
                         }
+                    }
+                }
+
+                // macOS "Options" pill: a single action shows its own label.
+                Rectangle {
+                    id: optionsPill
+                    readonly property bool single: slot.actions.length === 1
+                    readonly property bool shown: slot.actions.length > 0 && !slot.leaving
+                        && (cardHover.hovered || slot.optionsOpen || slot.inPanel)
+                    anchors.right: content.right
+                    y: content.y + mainRow.y + mainRow.height - height + 1
+                    width: pillRow.implicitWidth + 20
+                    height: 22
+                    radius: height / 2
+                    color: pillHover.hovered || slot.optionsOpen ? window.controlHoverFill : window.controlFill
+                    border.width: 1
+                    border.color: window.controlBorder
+                    opacity: shown ? 1 : 0
+                    visible: opacity > 0 && slot.actions.length > 0
+                    activeFocusOnTab: slot.actions.length > 0
+                    Accessible.role: Accessible.Button
+                    Accessible.name: pillLabel.text
+
+                    function trigger() {
+                        if (single)
+                            window.notifications.invokeAction(slot.card.notificationId, slot.actions[0].key)
+                        else
+                            slot.optionsOpen = !slot.optionsOpen
+                    }
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
+                            trigger()
+                            event.accepted = true
+                        }
+                    }
+
+                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                    Row {
+                        id: pillRow
+                        anchors.centerIn: parent
+                        spacing: 5
+
+                        Shared.CaptionText {
+                            id: pillLabel
+                            anchors.verticalCenter: parent.verticalCenter
+                            typography: theme.typography
+                            font.weight: Font.Medium
+                            text: optionsPill.single
+                                ? (slot.actions[0].label || window.tr("Open", "Abrir"))
+                                : window.tr("Options", "Opções")
+                            textFormat: Text.PlainText
+                            color: theme.textActive
+                        }
+                        // Chevron, flipped while the list is open.
+                        Item {
+                            visible: !optionsPill.single
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.verticalCenterOffset: slot.optionsOpen ? -1 : 1
+                            width: 7
+                            height: 4
+                            rotation: slot.optionsOpen ? 180 : 0
+                            Behavior on rotation { NumberAnimation { duration: 160 } }
+                            Repeater {
+                                model: 2
+                                Rectangle {
+                                    required property int index
+                                    x: index === 0 ? 0 : 3
+                                    y: 1
+                                    width: 4.6
+                                    height: 1.4
+                                    radius: 0.7
+                                    rotation: index === 0 ? 40 : -40
+                                    color: theme.textActive
+                                    antialiasing: true
+                                }
+                            }
+                        }
+                    }
+
+                    Shared.AppPressTint {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        pressed: pillTap.pressed
+                    }
+                    HoverHandler { id: pillHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        id: pillTap
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: optionsPill.trigger()
                     }
                 }
 

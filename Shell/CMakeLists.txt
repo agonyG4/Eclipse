@@ -295,6 +295,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         )
         target_link_libraries(notification-service-test PRIVATE
             astrea-shell-runtime astrea-shared-coreplugin
+            astrea-shared-wayland-effects astrea-shared-wayland-effectsplugin
             Qt6::DBus Qt6::Quick Qt6::Test
         )
         shell_enable_sanitizers(notification-service-test)

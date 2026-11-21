@@ -1,13 +1,16 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import Astrea.Effects
 import Astrea.Shared as Shared
 
-// Notification banners and history. Visual language follows the Topbar popups
-// (PopupCard): shell material background and hairline border, the large shell
-// radius, 14-18 px insets, rgba control fills, NativeRendering text and the
-// compositor blur whenever the frosted style is active.
+// Notification banners and history, built from the Eclipse SDK (Astrea.Shared):
+// ShellCard material, AstreaAppIcon, AppButton and the typography roles.
+// Banners follow macOS: a glass card per notification that slides in from the
+// screen edge, pauses its expiry under the pointer, swipes right to dismiss and
+// slides back out when it ends. The model is kept by notification id so a card
+// survives updates and can play its exit after the service has dropped it.
 Window {
     id: window
 
@@ -18,62 +21,166 @@ Window {
     property bool surfaceReady: false
     property double now: Date.now()
 
+    // The surface spans from the bar's reserved band to the output's right
+    // edge. The cards line up with the Topbar: their right edge with the
+    // status pill's, their top with the Topbar popovers.
+    property int alignRight: 6
+    property int alignTop: 9
+
     readonly property var cards: showHistory ? notifications.history : notifications.banners
-    readonly property int panelInset: 14
+    // Room left of and below the cards for the shadow and the close button.
+    readonly property int edge: 14
+    readonly property int cardWidth: Math.max(1, Math.min(356, availableWidth - 24 - edge - alignRight))
+    readonly property int stackSpacing: 8
+    readonly property int panelInset: 12
+    // A banner window stays up while any card is on screen, leaving ones included.
+    readonly property bool presenting: !showHistory && stackModel.count > 0
+    // Card snapshots by id; leaving cards keep theirs until their exit ends.
+    property var cardData: ({})
+    // Removals animate only after the first sync has populated the stack.
+    property bool settled: false
+    property real heldExtent: 0
+
+    readonly property bool portuguese: Qt.locale().name.startsWith("pt")
+    function tr(english, portuguese) {
+        return window.portuguese ? portuguese : english
+    }
 
     function relativeTime(stamp, current) {
         if (!stamp)
             return ""
         const minutes = Math.floor(Math.max(0, current - stamp) / 60000)
         if (minutes < 1)
-            return qsTr("now")
+            return tr("now", "agora")
         if (minutes < 60)
-            return qsTr("%1 min ago").arg(minutes)
+            return tr("%1m ago", "há %1 min").arg(minutes)
         const hours = Math.floor(minutes / 60)
-        return hours < 24 ? qsTr("%1 h ago").arg(hours) : qsTr("%1 d ago").arg(Math.floor(hours / 24))
+        if (hours < 24)
+            return tr("%1h ago", "há %1 h").arg(hours)
+        return tr("%1d ago", "há %1 d").arg(Math.floor(hours / 24))
     }
 
-    // Typography role at a given weight (a grouped `font.weight` cannot follow `font:`).
-    function role(name, weight) {
-        const f = theme.typography.font(name)
-        f.weight = weight
-        return f
+    function rowOf(id) {
+        for (let i = 0; i < stackModel.count; ++i) {
+            if (stackModel.get(i).nid === id)
+                return i
+        }
+        return -1
+    }
+
+    function syncCards() {
+        const incoming = window.cards || []
+        const animate = window.visible && window.settled
+        const data = {}
+        for (const card of incoming)
+            data[card.notificationId] = card
+
+        for (let i = stackModel.count - 1; i >= 0; --i) {
+            const row = stackModel.get(i)
+            if (data[row.nid] !== undefined)
+                continue
+            if (animate && window.cardData[row.nid] !== undefined) {
+                data[row.nid] = window.cardData[row.nid]
+                if (!row.leaving)
+                    stackModel.setProperty(i, "leaving", true)
+            } else {
+                stackModel.remove(i)
+            }
+        }
+
+        for (let j = 0; j < incoming.length; ++j) {
+            const id = incoming[j].notificationId
+            const existing = rowOf(id)
+            if (existing >= 0) {
+                if (stackModel.get(existing).leaving)
+                    stackModel.setProperty(existing, "leaving", false)
+                continue
+            }
+            const at = j === 0 ? 0 : rowOf(incoming[j - 1].notificationId) + 1
+            // Banners always slide in; history cards only when added while open.
+            stackModel.insert(Math.max(0, at),
+                { nid: id, leaving: false, enter: !window.showHistory || animate })
+        }
+        window.cardData = data
+    }
+
+    function finishLeave(id) {
+        const row = rowOf(id)
+        if (row >= 0 && stackModel.get(row).leaving)
+            stackModel.remove(row)
+        if (rowOf(id) < 0 && window.cardData[id] !== undefined) {
+            const data = Object.assign({}, window.cardData)
+            delete data[id]
+            window.cardData = data
+        }
+    }
+
+    function closeCard(card) {
+        if (card.active)
+            window.notifications.dismiss(card.notificationId)
+        else
+            window.notifications.removeFromHistory(card.notificationId)
+    }
+
+    function activate(card) {
+        if (!card.active)
+            return
+        if (card.defaultAction)
+            window.notifications.invokeAction(card.notificationId, "default")
+        else if (!window.showHistory)
+            window.notifications.dismiss(card.notificationId)
     }
 
     objectName: showHistory ? "notificationHistory" : "notificationBanners"
     flags: Qt.FramelessWindowHint
     color: "transparent"
-    width: Math.max(1, Math.min(360, availableWidth - 24))
-    height: Math.max(1, Math.min(availableHeight - 72,
-        showHistory ? Math.min(620, content.implicitHeight + panelInset * 2) : content.implicitHeight))
+    width: cardWidth + edge + alignRight
+    height: Math.max(1, showHistory
+        ? Math.min(availableHeight - 72, Math.min(640, historyColumn.implicitHeight + panelInset * 2) + alignTop + edge)
+        : Math.ceil(Math.max(stack.implicitHeight, heldExtent)) + alignTop + edge)
     visible: surfaceReady && (showHistory ? notifications.historyOpen
-                                          : !notifications.historyOpen && cards.length > 0)
+                                          : !notifications.historyOpen && presenting)
+
+    onCardsChanged: syncCards()
+    Component.onCompleted: {
+        syncCards()
+        Qt.callLater(() => window.settled = true)
+    }
+    Component.onDestruction: {
+        if (!showHistory)
+            notifications.holdBanners(false)
+    }
+
+    ListModel { id: stackModel }
 
     Shared.ShellMaterialTheme {
         id: theme
         typographySurface: "topbar"
     }
 
-    readonly property color controlFill: theme.isLight ? Qt.rgba(0, 0, 0, 0.05) : Qt.rgba(1, 1, 1, 0.07)
-    readonly property color controlHoverFill: theme.isLight ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.12)
-    readonly property color controlBorder: theme.isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.08)
+    readonly property color controlFill: theme.isLight ? Qt.rgba(0, 0, 0, 0.045) : Qt.rgba(1, 1, 1, 0.06)
+    readonly property color controlHoverFill: theme.isLight ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color controlBorder: theme.isLight ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.07)
+    readonly property real cardRadius: theme.radiusLarge + 4
 
     Timer {
         interval: 30000
         running: window.visible
         repeat: true
+        triggeredOnStart: true
         onTriggered: window.now = Date.now()
+    }
+
+    // Shrinking waits for the cards below a removed one to glide up first.
+    Timer {
+        id: shrinkTimer
+        interval: 340
+        onTriggered: window.heldExtent = stack.implicitHeight
     }
 
     BackdropEffectRegions {
         anchors.fill: parent
         enabled: theme.isFrosted
-
-        analyticCoverage: RoundedBackdropCoverage {
-            item: historyPanel
-            cornerRadius: historyPanel.radius
-            active: window.showHistory
-        }
 
         BackdropRegion {
             item: historyPanel
@@ -81,84 +188,104 @@ Window {
             radius: historyPanel.radius
         }
         BackdropRegion {
-            readonly property Item card: bannerCards.itemAt(0)
-            item: card
-            enabled: !window.showHistory && card !== null
-            radius: theme.radiusLarge
+            readonly property Item slot: bannerRepeater.count > 0 ? bannerRepeater.itemAt(0) : null
+            item: slot ? slot.cardItem : null
+            enabled: !window.showHistory && item !== null
+            radius: window.cardRadius
         }
         BackdropRegion {
-            readonly property Item card: bannerCards.itemAt(1)
-            item: card
-            enabled: !window.showHistory && card !== null
-            radius: theme.radiusLarge
+            readonly property Item slot: bannerRepeater.count > 1 ? bannerRepeater.itemAt(1) : null
+            item: slot ? slot.cardItem : null
+            enabled: !window.showHistory && item !== null
+            radius: window.cardRadius
         }
         BackdropRegion {
-            readonly property Item card: bannerCards.itemAt(2)
-            item: card
-            enabled: !window.showHistory && card !== null
-            radius: theme.radiusLarge
+            readonly property Item slot: bannerRepeater.count > 2 ? bannerRepeater.itemAt(2) : null
+            item: slot ? slot.cardItem : null
+            enabled: !window.showHistory && item !== null
+            radius: window.cardRadius
+        }
+        BackdropRegion {
+            readonly property Item slot: bannerRepeater.count > 3 ? bannerRepeater.itemAt(3) : null
+            item: slot ? slot.cardItem : null
+            enabled: !window.showHistory && item !== null
+            radius: window.cardRadius
         }
     }
 
-    Rectangle {
-        id: historyPanel
-        anchors.fill: parent
-        visible: window.showHistory
-        radius: theme.radiusLarge
-        color: theme.background
-        border.width: 1
-        border.color: theme.border
-    }
+    // ---- Banners ---------------------------------------------------------
 
-    // Small flat control used for dismiss/close/clear, like the popup header buttons.
-    component GlyphButton: Rectangle {
-        id: glyph
-        property string label: ""
-        property string accessibleName: ""
-        signal clicked()
+    Item {
+        id: bannerArea
+        visible: !window.showHistory
+        x: window.edge
+        y: window.alignTop
+        width: window.cardWidth
+        height: stack.implicitHeight
 
-        implicitWidth: Math.max(24, text.implicitWidth + 16)
-        implicitHeight: 24
-        radius: theme.controlRadius
-        color: glyphMouse.containsMouse ? window.controlHoverFill : window.controlFill
-        border.width: 1
-        border.color: window.controlBorder
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Button
-        Accessible.name: accessibleName || label
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                glyph.clicked()
-                event.accepted = true
+        HoverHandler {
+            enabled: !window.showHistory
+            onHoveredChanged: window.notifications.holdBanners(hovered)
+        }
+
+        Column {
+            id: stack
+            width: parent.width
+            spacing: window.stackSpacing
+
+            onImplicitHeightChanged: {
+                if (implicitHeight >= window.heldExtent) {
+                    shrinkTimer.stop()
+                    window.heldExtent = implicitHeight
+                } else {
+                    shrinkTimer.restart()
+                }
+            }
+
+            move: Transition {
+                NumberAnimation { properties: "y"; duration: 320; easing.type: Easing.OutCubic }
+            }
+
+            Repeater {
+                id: bannerRepeater
+                model: window.showHistory ? null : stackModel
+                delegate: cardDelegate
             }
         }
-        Behavior on color { ColorAnimation { duration: 120 } }
+    }
 
-        Text {
-            id: text
-            anchors.centerIn: parent
-            text: glyph.label
-            color: theme.textActive
-            font: theme.typography.font("caption")
-            renderType: Text.NativeRendering
-        }
-        MouseArea {
-            id: glyphMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: glyph.clicked()
-        }
+    // ---- History ---------------------------------------------------------
+
+    RectangularShadow {
+        visible: window.showHistory
+        anchors.fill: historyPanel
+        radius: historyPanel.radius
+        offset.y: 6
+        blur: 26
+        spread: -4
+        color: theme.shadow
+        opacity: 0.55
+    }
+
+    Shared.ShellCard {
+        id: historyPanel
+        visible: window.showHistory
+        x: window.edge
+        y: window.alignTop
+        width: window.cardWidth
+        height: window.height - window.alignTop - window.edge
+        material: theme
+        cardRadius: window.cardRadius
     }
 
     Flickable {
         id: scroller
-
-        anchors.fill: parent
-        anchors.margins: window.showHistory ? window.panelInset : 0
-        contentHeight: content.implicitHeight
+        visible: window.showHistory
+        anchors.fill: historyPanel
+        anchors.margins: window.panelInset
+        contentHeight: historyColumn.implicitHeight
         clip: true
-        focus: true
+        focus: window.showHistory
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
         interactive: contentHeight > height
@@ -167,240 +294,385 @@ Window {
         Keys.onEscapePressed: window.notifications.historyOpen = false
 
         Column {
-            id: content
+            id: historyColumn
             width: scroller.width
-            spacing: window.showHistory ? 8 : 8
+            spacing: window.stackSpacing
+
+            move: Transition {
+                NumberAnimation { properties: "y"; duration: 280; easing.type: Easing.OutCubic }
+            }
 
             RowLayout {
-                width: content.width
-                height: 28
-                visible: window.showHistory
-                spacing: 8
+                width: historyColumn.width
+                height: 30
+                spacing: 4
 
-                Text {
+                Shared.TypographyText {
                     Layout.fillWidth: true
-                    text: qsTr("Notifications")
+                    Layout.leftMargin: 4
+                    typography: theme.typography
+                    typographyRole: "title"
+                    text: window.tr("Notifications", "Notificações")
                     color: theme.textActive
-                    opacity: 0.85
                     elide: Text.ElideRight
-                    font: theme.typography.font("title")
-                    renderType: Text.NativeRendering
                 }
-                GlyphButton {
-                    label: qsTr("Clear")
-                    visible: window.cards.length > 0
+                Shared.AppButton {
+                    visible: stackModel.count > 0
+                    flat: true
+                    controlHeight: 26
+                    horizontalPadding: 10
+                    text: window.tr("Clear", "Limpar")
                     onClicked: window.notifications.clearHistory()
                 }
-                GlyphButton {
-                    label: "×"
-                    accessibleName: qsTr("Close notifications")
+                Shared.AppButton {
+                    flat: true
+                    controlHeight: 26
+                    controlWidth: 26
+                    text: "✕"
+                    mutedForegroundColor: theme.textSecondary
+                    Accessible.name: window.tr("Close notifications", "Fechar notificações")
                     onClicked: window.notifications.historyOpen = false
                 }
             }
 
-            Text {
-                width: content.width
-                height: 56
-                visible: window.showHistory && window.cards.length === 0
-                text: qsTr("No notifications")
+            Shared.CaptionText {
+                width: historyColumn.width
+                height: 64
+                visible: stackModel.count === 0
+                typography: theme.typography
+                text: window.tr("No notifications", "Nenhuma notificação")
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: theme.textSecondary
-                font: theme.typography.font("caption")
-                renderType: Text.NativeRendering
             }
 
             Repeater {
-                id: bannerCards
-                model: window.cards
+                model: window.showHistory ? stackModel : null
+                delegate: cardDelegate
+            }
+        }
+    }
 
-                delegate: Rectangle {
-                    id: card
-                    required property var modelData
-                    readonly property bool critical: modelData.critical
-                    readonly property bool inactive: !modelData.active
+    // ---- Card ------------------------------------------------------------
 
-                    width: content.width
-                    height: details.implicitHeight + window.panelInset * 2
-                    radius: window.showHistory ? theme.radiusMedium + 2 : theme.radiusLarge
-                    color: window.showHistory ? window.controlFill : theme.background
-                    border.width: 1
-                    border.color: window.showHistory ? window.controlBorder : theme.border
-                    opacity: inactive ? 0.72 : 1
+    Component {
+        id: cardDelegate
 
-                    HoverHandler { id: cardHover }
+        Item {
+            id: slot
+
+            required property int nid
+            required property bool leaving
+            required property bool enter
+
+            readonly property var card: window.cardData[nid] || ({})
+            readonly property bool active: card.active === true
+            readonly property bool critical: card.critical === true
+            readonly property bool inPanel: window.showHistory
+            readonly property bool hasImage: !!card.image
+            readonly property var actions: active && card.actions ? card.actions : []
+            readonly property string title: card.summary || card.appName || window.tr("Notification", "Notificação")
+            readonly property string bodyText: card.summary ? (card.body || "") : ""
+            readonly property Item cardItem: body
+            // Horizontal travel of the card: entrance, swipe and exit.
+            property real offset: enter ? window.cardWidth + window.alignRight : 0
+            property bool entered: false
+            readonly property real exitOffset: window.cardWidth + window.alignRight + 8
+
+            function maybeEnter() {
+                if (!enter || entered || !window.visible)
+                    return
+                entered = true
+                enterAnimation.start()
+            }
+
+            width: inPanel ? historyColumn.width : window.cardWidth
+            height: body.height
+
+            Component.onCompleted: maybeEnter()
+            onLeavingChanged: {
+                if (!leaving)
+                    return
+                enterAnimation.stop()
+                settleAnimation.stop()
+                exitAnimation.from = offset
+                exitAnimation.start()
+            }
+
+            Connections {
+                target: window
+                function onVisibleChanged() { slot.maybeEnter() }
+            }
+
+            NumberAnimation {
+                id: enterAnimation
+                target: slot
+                property: "offset"
+                to: 0
+                duration: 520
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.7
+            }
+            NumberAnimation {
+                id: settleAnimation
+                target: slot
+                property: "offset"
+                to: 0
+                duration: 360
+                easing.type: Easing.OutBack
+                easing.overshoot: 1.1
+            }
+            NumberAnimation {
+                id: exitAnimation
+                target: slot
+                property: "offset"
+                to: slot.exitOffset
+                duration: 260
+                easing.type: Easing.InCubic
+                onFinished: window.finishLeave(slot.nid)
+            }
+
+            RectangularShadow {
+                visible: !slot.inPanel
+                anchors.fill: body
+                radius: body.radius
+                offset.y: 5
+                blur: 22
+                spread: -3
+                color: theme.shadow
+                opacity: 0.5
+            }
+
+            Shared.ShellCard {
+                id: body
+
+                objectName: slot.active && slot.card.defaultAction ? "notificationDefaultAction" : ""
+                x: slot.offset
+                width: parent.width
+                height: Math.max(62, content.implicitHeight + 24)
+                material: theme
+                cardRadius: slot.inPanel ? theme.radiusLarge : window.cardRadius
+                color: slot.inPanel ? (cardHover.hovered ? window.controlHoverFill : window.controlFill)
+                                    : theme.background
+                border.color: slot.critical ? Qt.rgba(1, 0.27, 0.23, 0.55)
+                            : slot.inPanel ? window.controlBorder : theme.border
+                opacity: slot.active || !slot.inPanel ? 1 : 0.78
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: slot.title
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
+                            || event.key === Qt.Key_Enter) {
+                        window.activate(slot.card)
+                        event.accepted = true
+                    } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+                        window.closeCard(slot.card)
+                        event.accepted = true
+                    }
+                }
+
+                Behavior on color { ColorAnimation { duration: 120 } }
+
+                HoverHandler { id: cardHover }
+
+                TapHandler {
+                    enabled: !slot.leaving && !closeHover.hovered
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: window.activate(slot.card)
+                }
+
+                // Swipe right to dismiss; a short pull springs back.
+                DragHandler {
+                    enabled: !slot.leaving && !closeHover.hovered
+                    target: null
+                    yAxis.enabled: false
+                    property real startOffset: 0
+                    onActiveChanged: {
+                        if (active) {
+                            enterAnimation.stop()
+                            settleAnimation.stop()
+                            startOffset = slot.offset
+                            return
+                        }
+                        const fling = centroid.velocity.x > 700
+                        if (slot.offset > body.width * 0.32 || (fling && slot.offset > 12))
+                            window.closeCard(slot.card)
+                        else
+                            settleAnimation.start()
+                    }
+                    onTranslationChanged: {
+                        if (!active)
+                            return
+                        const next = startOffset + translation.x
+                        // Pulls to the left resist like a rubber band.
+                        slot.offset = next >= 0 ? next : -Math.sqrt(-next) * 2.2
+                    }
+                }
+
+                RowLayout {
+                    id: content
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 14
+                    anchors.topMargin: 12
+                    spacing: 11
+
+                    // App icon, or the hint image with the app icon as a badge.
+                    Item {
+                        Layout.preferredWidth: 38
+                        Layout.preferredHeight: 38
+                        Layout.alignment: Qt.AlignTop
+
+                        Shared.AstreaAppIcon {
+                            visible: !slot.hasImage
+                            anchors.fill: parent
+                            iconSize: 38
+                            fallbackRadius: 9
+                            fallbackFontSize: 15
+                            fallbackColor: window.controlFill
+                            fallbackTextColor: theme.textSecondary
+                            appName: slot.card.appName || ""
+                            iconSource: slot.hasImage ? "" : (slot.card.appIcon || "")
+                        }
+
+                        Shared.AstreaIcon {
+                            visible: slot.hasImage
+                            anchors.fill: parent
+                            iconSize: 38
+                            iconRadius: 9
+                            mipmap: false
+                            showFallbackText: false
+                            source: slot.card.image || ""
+                        }
+
+                        Shared.AstreaAppIcon {
+                            visible: slot.hasImage
+                            width: 18
+                            height: 18
+                            x: parent.width - width + 4
+                            y: parent.height - height + 4
+                            iconSize: 18
+                            showFallbackText: false
+                            appName: slot.card.appName || ""
+                            iconSource: slot.hasImage ? (slot.card.appIcon || "") : ""
+                        }
+                    }
 
                     ColumnLayout {
-                        id: details
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: window.panelInset
-                        spacing: 8
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 1
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 10
+                            spacing: 8
 
-                            Rectangle {
-                                Layout.preferredWidth: 30
-                                Layout.preferredHeight: 30
-                                Layout.alignment: Qt.AlignTop
-                                radius: theme.radiusMedium
-                                color: card.critical ? Qt.rgba(1, 0.23, 0.19, 0.25)
-                                                     : iconView.ready ? "transparent" : window.controlFill
-                                border.width: iconView.ready ? 0 : 1
-                                border.color: card.critical ? Qt.rgba(1, 0.23, 0.19, 0.40)
-                                                            : window.controlBorder
-
-                                Shared.AstreaIcon {
-                                    id: iconView
-                                    anchors.fill: parent
-                                    iconSize: 30
-                                    iconRadius: 7
-                                    showFallbackText: false
-                                    source: /^[a-zA-Z0-9_.-]+$/.test(card.modelData.appIcon)
-                                        ? card.modelData.appIcon : ""
-                                    visible: ready
-                                }
-                                Text {
-                                    anchors.centerIn: parent
-                                    visible: !iconView.ready
-                                    text: (card.modelData.appName || "?").charAt(0).toUpperCase()
-                                    textFormat: Text.PlainText
-                                    color: card.critical ? theme.iconWarning : theme.textSecondary
-                                    font: theme.typography.font("label")
-                                    renderType: Text.NativeRendering
-                                }
-                            }
-
-                            ColumnLayout {
+                            Shared.TypographyText {
                                 Layout.fillWidth: true
-                                Layout.alignment: Qt.AlignTop
-                                spacing: 2
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: card.modelData.appName || qsTr("Notification")
-                                        textFormat: Text.PlainText
-                                        elide: Text.ElideRight
-                                        color: card.critical ? theme.iconWarning : theme.textSecondary
-                                        font: theme.typography.font("caption")
-                                        renderType: Text.NativeRendering
-                                    }
-                                    Text {
-                                        visible: !(card.modelData.active && cardHover.hovered)
-                                        text: window.relativeTime(card.modelData.timestamp, window.now)
-                                        color: theme.textDim
-                                        font: theme.typography.font("caption")
-                                        renderType: Text.NativeRendering
-                                    }
-                                    GlyphButton {
-                                        visible: card.modelData.active && cardHover.hovered
-                                        Layout.preferredHeight: 18
-                                        implicitHeight: 18
-                                        label: "×"
-                                        accessibleName: qsTr("Dismiss notification")
-                                        onClicked: window.notifications.dismiss(card.modelData.notificationId)
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: text.length > 0
-                                    text: card.modelData.summary
-                                    textFormat: Text.PlainText
-                                    color: theme.textActive
-                                    font: window.role("label", Font.DemiBold)
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                    renderType: Text.NativeRendering
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: text.length > 0
-                                    text: card.modelData.body
-                                    textFormat: Text.PlainText
-                                    color: theme.textSecondary
-                                    font: theme.typography.font("caption")
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: window.showHistory ? 10 : 3
-                                    elide: Text.ElideRight
-                                    renderType: Text.NativeRendering
-                                }
+                                typography: theme.typography
+                                typographyRole: "label"
+                                font.weight: Font.DemiBold
+                                text: slot.title
+                                textFormat: Text.PlainText
+                                color: theme.textActive
+                                elide: Text.ElideRight
+                            }
+                            Shared.CaptionText {
+                                // The panel's close button takes this corner on hover.
+                                opacity: slot.inPanel && cardHover.hovered ? 0 : 1
+                                Layout.rightMargin: slot.inPanel ? 2 : 0
+                                typography: theme.typography
+                                text: window.relativeTime(slot.card.timestamp, window.now)
+                                color: theme.textDim
                             }
                         }
 
-                        Flow {
+                        Shared.TypographyText {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 40
-                            visible: card.modelData.active && card.modelData.actions.length > 0
+                            visible: text.length > 0
+                            typography: theme.typography
+                            typographyRole: "label"
+                            text: slot.bodyText
+                            textFormat: Text.PlainText
+                            color: theme.textMain
+                            opacity: 0.86
+                            wrapMode: Text.Wrap
+                            maximumLineCount: slot.inPanel ? 8 : 4
+                            elide: Text.ElideRight
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            visible: slot.actions.length > 0
                             spacing: 6
 
                             Repeater {
-                                model: card.modelData.actions || []
+                                model: slot.actions
 
-                                delegate: Rectangle {
-                                    id: action
+                                delegate: Shared.AppButton {
                                     required property var modelData
-                                    required property int index
-                                    readonly property bool primary: index === 0
 
                                     objectName: "notificationAction"
-                                    width: Math.min(label.implicitWidth + 24, details.width - 40)
-                                    height: 26
-                                    radius: theme.controlRadius
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    controlHeight: 28
+                                    horizontalPadding: 10
                                     activeFocusOnTab: true
-                                    color: primary ? Qt.rgba(0.20, 0.60, 1.0, actionMouse.containsMouse ? 0.42 : 0.30)
-                                                   : actionMouse.containsMouse ? window.controlHoverFill
-                                                                               : window.controlFill
-                                    border.width: 1
-                                    border.color: primary ? Qt.rgba(0.20, 0.60, 1.0, 0.50) : window.controlBorder
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: label.text
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    function trigger() {
-                                        window.notifications.invokeAction(
-                                            card.modelData.notificationId, modelData.key)
-                                    }
-                                    Keys.onPressed: event => {
-                                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return) {
-                                            trigger()
-                                            event.accepted = true
-                                        }
-                                    }
-
-                                    Text {
-                                        id: label
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 12
-                                        anchors.rightMargin: 12
-                                        text: action.modelData.label || qsTr("Open")
-                                        textFormat: Text.PlainText
-                                        color: theme.textActive
-                                        font: window.role("caption", Font.Medium)
-                                        elide: Text.ElideRight
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        renderType: Text.NativeRendering
-                                    }
-                                    MouseArea {
-                                        id: actionMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: action.trigger()
-                                    }
+                                    text: modelData.label || window.tr("Open", "Abrir")
+                                    onClicked: window.notifications.invokeAction(
+                                        slot.card.notificationId, modelData.key)
                                 }
                             }
                         }
+                    }
+                }
+
+                // Close button: overhangs the top-left corner of a banner, sits
+                // in the top-right corner inside the panel; shown on hover.
+                Rectangle {
+                    id: closeButton
+                    readonly property bool shown: (cardHover.hovered || closeHover.hovered)
+                                                  && !slot.leaving
+                    x: slot.inPanel ? body.width - width - 8 : -7
+                    y: slot.inPanel ? 9 : -7
+                    width: 20
+                    height: 20
+                    radius: 10
+                    color: closeHover.hovered ? theme.surfaceElevated
+                                              : Qt.tint(theme.surfaceElevated, Qt.rgba(0, 0, 0, 0.10))
+                    border.width: 1
+                    border.color: theme.border
+                    opacity: shown ? 1 : 0
+                    scale: shown ? 1 : 0.6
+                    visible: opacity > 0
+                    Accessible.role: Accessible.Button
+                    Accessible.name: slot.active ? window.tr("Dismiss notification", "Dispensar notificação")
+                                                 : window.tr("Remove notification", "Remover notificação")
+
+                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+
+                    Repeater {
+                        model: 2
+                        Rectangle {
+                            required property int index
+                            anchors.centerIn: parent
+                            width: 8
+                            height: 1.5
+                            radius: 0.75
+                            rotation: index === 0 ? 45 : -45
+                            color: theme.textSecondary
+                            antialiasing: true
+                        }
+                    }
+
+                    HoverHandler { id: closeHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: window.closeCard(slot.card)
                     }
                 }
             }

@@ -1,5 +1,7 @@
+#include "icons/AstreaIconProvider.hpp"
 #include "notifications/NotificationService.hpp"
 
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -37,15 +39,20 @@ QDBusMessage notify(uint replaces, const QString &summary, int timeout,
          QStringList{QStringLiteral("default"), QStringLiteral("Open")}, hints, timeout});
 }
 
-QQuickItem *findAction(QQuickItem *item)
+QQuickItem *findNamed(QQuickItem *item, const QString &name)
 {
-    if (item->objectName() == QStringLiteral("notificationAction"))
+    if (item->objectName() == name)
         return item;
     for (auto *child : item->childItems()) {
-        if (auto *action = findAction(child))
-            return action;
+        if (auto *found = findNamed(child, name))
+            return found;
     }
     return nullptr;
+}
+
+QQuickItem *findAction(QQuickItem *item)
+{
+    return findNamed(item, QStringLiteral("notificationDefaultAction"));
 }
 }
 
@@ -53,6 +60,58 @@ class NotificationServiceTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void hintsHoldAndHistoryRemoval()
+    {
+        NotificationService service;
+        QVERIFY(service.start());
+        service.setAppResolver([](const QString &desktopEntry, const QString &, qint64) {
+            return desktopEntry == QStringLiteral("org.example.Chat")
+                ? NotificationService::AppInfo{QStringLiteral("Chat"), QStringLiteral("chat-icon")}
+                : NotificationService::AppInfo{};
+        });
+
+        QDBusArgument pixels;
+        pixels.beginStructure();
+        pixels << 2 << 2 << 8 << true << 8 << 4 << QByteArray(16, char(0x7f));
+        pixels.endStructure();
+        const auto message = call(QStringLiteral("Notify"),
+            {QString{}, 0u, QString{}, QStringLiteral("Hello"), QStringLiteral("Body"),
+             QStringList{QStringLiteral("default"), QStringLiteral("Open"),
+                         QStringLiteral("reply"), QStringLiteral("Reply")},
+             QVariantMap{{QStringLiteral("desktop-entry"), QStringLiteral("org.example.Chat")},
+                         {QStringLiteral("image-data"), QVariant::fromValue(pixels)}},
+             0});
+        QCOMPARE(message.type(), QDBusMessage::ReplyMessage);
+        const uint id = message.arguments().value(0).toUInt();
+        const auto card = service.banners().first().toMap();
+        QCOMPARE(card.value(QStringLiteral("appName")).toString(), QStringLiteral("Chat"));
+        QCOMPARE(card.value(QStringLiteral("appIcon")).toString(), QStringLiteral("chat-icon"));
+        QVERIFY(card.value(QStringLiteral("defaultAction")).toBool());
+        QCOMPARE(card.value(QStringLiteral("actions")).toList().size(), 1);
+        const QString image = card.value(QStringLiteral("image")).toString();
+        QVERIFY(image.startsWith(QStringLiteral("image://astrea-notification/")));
+        NotificationImageProvider provider(service.imageStore());
+        QSize size;
+        QCOMPARE(provider.requestImage(image.section(QLatin1Char('/'), 3), &size, {}).size(),
+                 QSize(2, 2));
+
+        // Expiry pauses while held and resumes afterwards.
+        QSignalSpy closed(&service, &NotificationService::NotificationClosed);
+        const uint expiring = notify(0, QStringLiteral("Short"), 40).arguments().value(0).toUInt();
+        service.holdBanners(true);
+        QTest::qWait(120);
+        QCOMPARE(closed.size(), 0);
+        service.holdBanners(false);
+        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 4000);
+        QCOMPARE(closed.first().first().toUInt(), expiring);
+
+        service.removeFromHistory(expiring);
+        service.removeFromHistory(id);
+        QCOMPARE(closed.size(), 2);
+        QVERIFY(service.history().isEmpty());
+        QVERIFY(service.imageStore()->image(image.section(QLatin1Char('/'), 3)).isNull());
+    }
+
     void notifySendReachesTheBannerAndHistory()
     {
         const QString executable = QStandardPaths::findExecutable(QStringLiteral("notify-send"));
@@ -63,6 +122,7 @@ private slots:
         QVERIFY(service.start());
 
         QQmlEngine engine;
+        engine.addImageProvider(QStringLiteral("astrea-icon"), new AstreaIconProvider);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQmlComponent component(&engine, QUrl(QStringLiteral(
             "qrc:/qt/qml/Astrea/Shell/Notifications/NotificationSurface.qml")));

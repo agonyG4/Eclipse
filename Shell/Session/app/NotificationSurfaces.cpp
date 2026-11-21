@@ -1,6 +1,8 @@
 #include "app/AstreaShellApplication.hpp"
 
 #include "Topbar/core/BarController.hpp"
+#include "Topbar/core/BarLayoutPolicy.hpp"
+#include "apps/appidentity/AppIdentityResolver.hpp"
 #include "notifications/NotificationService.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 #include "platform/wayland/TransientQmlWindowSlot.hpp"
@@ -14,10 +16,49 @@
 void AstreaShellApplication::initializeNotifications()
 {
     m_notifications = std::make_unique<NotificationService>();
+    // Same identity pipeline as the Dock, so a notification shows the app's
+    // Dock icon. The sender pid is only a last resort: notify-send and other
+    // helpers would otherwise stand in for the app.
+    if (auto *resolver = m_runtime->identityResolver()) {
+        m_notifications->setAppResolver([resolver](const QString &desktopEntry,
+                                                   const QString &appName, qint64 pid) {
+            const auto resolve = [resolver](const QString &name, qint64 processId) {
+                WindowIdentityInput input;
+                input.address = QStringLiteral("notification:") + name;
+                input.pid = processId;
+                input.className = name;
+                input.initialClass = name;
+                input.themeRevision = resolver->themeRevision();
+                input.desktopIndexRevision = resolver->desktopIndexRevision();
+                input.steamIndexRevision = resolver->steamIndexRevision();
+                return resolver->resolveSync(input);
+            };
+            const auto iconOf = [](const AppIdentity &identity) {
+                return identity.iconPath.isEmpty() ? identity.iconName : identity.iconPath;
+            };
+            NotificationService::AppInfo info;
+            for (const QString &name : {desktopEntry, appName}) {
+                if (name.isEmpty())
+                    continue;
+                const AppIdentity identity = resolve(name, 0);
+                if (!iconOf(identity).isEmpty() && !identity.desktopId.isEmpty())
+                    return NotificationService::AppInfo{identity.displayName, iconOf(identity)};
+                if (info.icon.isEmpty())
+                    info = {identity.displayName, iconOf(identity)};
+            }
+            if (info.icon.isEmpty() && pid > 0) {
+                const AppIdentity identity = resolve(QString{}, pid);
+                info = {identity.displayName, iconOf(identity)};
+            }
+            return info;
+        });
+    }
     if (!m_notifications->start()) {
         qWarning("Eclipse could not register org.freedesktop.Notifications on the session bus");
         return;
     }
+    m_engine->addImageProvider(QLatin1String(NotificationService::imageProviderId),
+                               new NotificationImageProvider(m_notifications->imageStore()));
 
     m_notificationBannerSlot = std::make_unique<TransientQmlWindowSlot>(
         QStringLiteral("notificationBanners"));
@@ -49,8 +90,12 @@ void AstreaShellApplication::initializeNotifications()
 void AstreaShellApplication::syncNotificationSurfaces()
 {
     const bool historyOpen = m_notifications->historyOpen();
+    // The banner surface outlives its last card until the card has slid away.
+    auto *bannerWindow = m_notificationBannerSlot->window();
+    const bool presenting = bannerWindow && bannerWindow->property("presenting").toBool();
     syncNotificationSurface(*m_notificationBannerSlot, false,
-        !historyOpen && !m_notifications->banners().isEmpty() ? QGuiApplication::primaryScreen() : nullptr);
+        !historyOpen && (presenting || !m_notifications->banners().isEmpty())
+            ? QGuiApplication::primaryScreen() : nullptr);
     syncNotificationSurface(*m_notificationHistorySlot, true,
         historyOpen ? m_notificationHistoryScreen.data() : nullptr);
 }
@@ -73,7 +118,8 @@ void AstreaShellApplication::syncNotificationSurface(TransientQmlWindowSlot &slo
                                            : AstreaLayerShellConfig::KeyboardInteractivity::None;
     config.anchorTop = true;
     config.anchorRight = true;
-    config.margins = QMargins(0, 8, 12, 0);
+    // The surface carries its own edge around the cards (shadow, close button).
+    config.margins = QMargins();
     config.screen = screen;
 
     TransientQmlWindowSlot::CreateRequest request;
@@ -86,11 +132,19 @@ void AstreaShellApplication::syncNotificationSurface(TransientQmlWindowSlot &slo
         {QStringLiteral("showHistory"), history},
         {QStringLiteral("availableWidth"), screen->geometry().width()},
         {QStringLiteral("availableHeight"), screen->geometry().height()},
+        // The surface sits under the bar's exclusive band at the output edge.
+        {QStringLiteral("alignRight"), BarLayoutPolicy::kStatusRightMargin},
+        {QStringLiteral("alignTop"), BarLayoutPolicy::kPopupTopOffset - BarLayoutPolicy::kBarHeight},
     };
     request.configure = [config](QQuickWindow *window, QString *error) {
         return AstreaLayerShellHelper::configure(window, config, error);
     };
-    request.install = [screen](QQuickWindow *window, QString *) {
+    request.install = [this, screen](QQuickWindow *window, QString *) {
+        const int presenting = window->metaObject()->indexOfSignal("presentingChanged()");
+        if (presenting >= 0) {
+            const int sync = metaObject()->indexOfMethod("syncNotificationSurfaces()");
+            QMetaObject::connect(window, presenting, this, sync, Qt::QueuedConnection);
+        }
         connect(screen, &QScreen::geometryChanged, window, [window](const QRect &geometry) {
             window->setProperty("availableWidth", geometry.width());
             window->setProperty("availableHeight", geometry.height());

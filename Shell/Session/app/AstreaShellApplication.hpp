@@ -48,6 +48,10 @@ private slots:
     // Follows the QML surfaceOrigin of the bubble-sized Dock tooltip.
     void syncDockTooltipOrigin();
 
+private slots:
+    // A slot so the banner window's presentingChanged signal can reach it.
+    void syncNotificationSurfaces();
+
 private:
     bool initializeRuntime();
     void scheduleHeapTrim(std::chrono::milliseconds delay);
@@ -59,7 +63,6 @@ private:
     void syncAltTabSurface();
     void syncSpotlightSurface();
     void initializeNotifications();
-    void syncNotificationSurfaces();
     void syncNotificationSurface(TransientQmlWindowSlot &slot, bool history, QScreen *screen);
     void syncOverviewSurfaces();
     void syncOverviewMenu();

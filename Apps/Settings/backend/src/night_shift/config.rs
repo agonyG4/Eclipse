@@ -24,7 +24,7 @@ pub fn config_path() -> Result<PathBuf, String> {
 fn defaults() -> Map<String, Value> {
     let Value::Object(map) = json!({
         "enabled": false,
-        "schedule": "sunset_sunrise",
+        "schedule": "custom",
         "latitude": null,
         "longitude": null,
         "from": "22:00",
@@ -171,6 +171,7 @@ mod tests {
         assert!(validate(&config).is_err());
         let mut config = valid();
         config["enabled"] = json!(true);
+        config["schedule"] = json!("sunset_sunrise");
         assert!(validate(&config).is_err(), "solar schedule needs coordinates");
         config["latitude"] = json!(-23.5);
         config["longitude"] = json!(-46.6);

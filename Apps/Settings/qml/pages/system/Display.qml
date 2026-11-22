@@ -48,9 +48,54 @@ FocusScope {
     readonly property bool noOutputs:
         Boolean(!root.backendUnavailable && !root.refreshFailed && !root.loading
             && root.outputs.length === 0)
-    // Night Shift rows only make sense once the backend can adjust color.
+    // Night Shift is driven by Typhon's astrea-nightshift daemon through a
+    // dedicated controller; the display backend need not expose color control.
+    readonly property var nightShiftController:
+        typeof SettingsController !== "undefined" && SettingsController
+            ? (SettingsController.nightShift || null) : null
+    readonly property bool nightShiftLive: Boolean(root.nightShiftController)
+    property var nightConfig: ({})
+    readonly property bool nightEnabled: nightConfig.enabled === true
+    readonly property string nightSchedule: nightConfig.schedule || "custom"
+    readonly property var nightScheduleKeys: ["custom", "sunset_sunrise", "always"]
+    readonly property var nightScheduleOptions: [
+        I18n.tr("settings.display.night_shift.schedule.custom", "Custom"),
+        I18n.tr("settings.display.night_shift.schedule.sunset_sunrise", "Sunset to sunrise"),
+        I18n.tr("settings.display.night_shift.schedule.always", "Always on")
+    ]
+    // Strength 0-100 maps linearly onto 6500 K (none) .. 1900 K (warmest).
+    readonly property real nightStrength:
+        Math.max(0, Math.min(100, (6500 - (typeof nightConfig.kelvin === "number"
+            ? nightConfig.kelvin : 3400)) / 46))
     readonly property bool colorControlAvailable:
-        Boolean(root.controller && root.controller.colorControlAvailable === true)
+        root.nightShiftLive
+        || Boolean(root.controller && root.controller.colorControlAvailable === true)
+
+    function reloadNightShift() {
+        if (!root.nightShiftController)
+            return
+        try {
+            nightConfig = JSON.parse(root.nightShiftController.stateJson)
+        } catch (error) {
+            nightConfig = ({})
+        }
+    }
+    // Send the full configuration with one field changed.
+    function changeNightShift(key, value) {
+        if (!root.nightShiftController)
+            return
+        var next = JSON.parse(JSON.stringify(nightConfig))
+        next[key] = value
+        root.nightShiftController.apply(JSON.stringify(next))
+    }
+    function nightCoordinate(text) {
+        var trimmed = String(text).trim()
+        return trimmed === "" ? null : Number(trimmed.replace(",", "."))
+    }
+    Connections {
+        target: root.nightShiftController
+        function onStateChanged() { root.reloadNightShift() }
+    }
     readonly property bool showDisplayContent:
         Boolean(!root.backendUnavailable && !root.refreshFailed
             && root.selectedOutput !== null)
@@ -205,6 +250,7 @@ FocusScope {
 
     Component.onCompleted: {
         root.reconcileSelection()
+        root.reloadNightShift()
         if (root.controller)
             root.controller.refresh()
         if (root.wallpaper && !root.wallpaper.busy)
@@ -1347,12 +1393,19 @@ FocusScope {
                             isLast: false
                             DisplaySelector {
                                 objectName: "displayNightShiftControl"
+                                visible: !root.nightShiftLive
                                 controlWidth: 130
                                 label: I18n.tr("settings.display.unavailable", "Unavailable")
                                 enabled: false
                                 showChevron: false
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
+                            }
+                            Controls.ToggleSwitch {
+                                objectName: "displayNightShiftToggle"
+                                visible: root.nightShiftLive
+                                checked: root.nightEnabled
+                                onToggled: targetChecked => root.changeNightShift("enabled", targetChecked)
                             }
                         }
                         Form.SettingRow {
@@ -1361,12 +1414,33 @@ FocusScope {
                             isLast: false
                             DisplaySelector {
                                 objectName: "displayNightShiftStrengthControl"
+                                visible: !root.nightShiftLive
                                 controlWidth: 130
                                 label: I18n.tr("settings.display.unavailable", "Unavailable")
                                 enabled: false
                                 showChevron: false
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
+                            }
+                            Controls.Slider {
+                                objectName: "displayNightShiftStrengthSlider"
+                                visible: root.nightShiftLive
+                                enabled: root.nightEnabled
+                                width: 260
+                                from: 0
+                                to: 100
+                                stepSize: 1
+                                value: root.nightStrength
+                                showValueLabel: true
+                                valueText: Math.round(root.nightStrength) + "%"
+                                onMoved: strengthCommit.restart()
+                                onPressedChanged: if (!pressed) strengthCommit.restart()
+                                Timer {
+                                    id: strengthCommit
+                                    interval: 350
+                                    onTriggered: root.changeNightShift("kelvin",
+                                        Math.round(6500 - parent.value * 46))
+                                }
                             }
                         }
                         Form.SettingRow {
@@ -1375,12 +1449,23 @@ FocusScope {
                             isLast: false
                             DisplaySelector {
                                 objectName: "displayNightShiftScheduleControl"
+                                visible: !root.nightShiftLive
                                 controlWidth: 130
                                 label: I18n.tr("settings.display.unavailable", "Unavailable")
                                 enabled: false
                                 showChevron: false
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
+                            }
+                            Controls.SelectButton {
+                                objectName: "displayNightShiftScheduleSelect"
+                                visible: root.nightShiftLive
+                                enabled: root.nightEnabled
+                                width: 180
+                                label: root.nightScheduleOptions[Math.max(0, root.nightScheduleKeys.indexOf(root.nightSchedule))]
+                                options: root.nightScheduleOptions
+                                selectedIndex: Math.max(0, root.nightScheduleKeys.indexOf(root.nightSchedule))
+                                onSelected: index => root.changeNightShift("schedule", root.nightScheduleKeys[index])
                             }
                         }
                         Form.SettingRow {
@@ -1389,12 +1474,21 @@ FocusScope {
                             isLast: false
                             DisplaySelector {
                                 objectName: "displayNightShiftStartControl"
+                                visible: !root.nightShiftLive
                                 controlWidth: 130
                                 label: I18n.tr("settings.display.unavailable", "Unavailable")
                                 enabled: false
                                 showChevron: false
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
+                            }
+                            Controls.FormTextField {
+                                objectName: "displayNightShiftFrom"
+                                visible: root.nightShiftLive
+                                enabled: root.nightEnabled && root.nightSchedule === "custom"
+                                width: 120
+                                text: root.nightConfig.from || ""
+                                onEditingFinished: root.changeNightShift("from", text.trim())
                             }
                         }
                         Form.SettingRow {
@@ -1403,12 +1497,47 @@ FocusScope {
                             isLast: false
                             DisplaySelector {
                                 objectName: "displayNightShiftEndControl"
+                                visible: !root.nightShiftLive
                                 controlWidth: 130
                                 label: I18n.tr("settings.display.unavailable", "Unavailable")
                                 enabled: false
                                 showChevron: false
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
+                            }
+                            Controls.FormTextField {
+                                objectName: "displayNightShiftTo"
+                                visible: root.nightShiftLive
+                                enabled: root.nightEnabled && root.nightSchedule === "custom"
+                                width: 120
+                                text: root.nightConfig.to || ""
+                                onEditingFinished: root.changeNightShift("to", text.trim())
+                            }
+                        }
+                        Form.SettingRow {
+                            visible: root.nightShiftLive && root.nightEnabled && root.nightSchedule === "sunset_sunrise"
+                            label: I18n.tr("settings.display.night_shift.latitude", "Latitude")
+                            sublabel: I18n.tr("settings.display.night_shift.degrees_north", "Degrees north, for example -23.55")
+                            isLast: false
+                            Controls.FormTextField {
+                                objectName: "displayNightShiftLatitude"
+                                width: 120
+                                text: root.nightConfig.latitude === null || root.nightConfig.latitude === undefined
+                                    ? "" : String(root.nightConfig.latitude)
+                                onEditingFinished: root.changeNightShift("latitude", root.nightCoordinate(text))
+                            }
+                        }
+                        Form.SettingRow {
+                            visible: root.nightShiftLive && root.nightEnabled && root.nightSchedule === "sunset_sunrise"
+                            label: I18n.tr("settings.display.night_shift.longitude", "Longitude")
+                            sublabel: I18n.tr("settings.display.night_shift.degrees_east", "Degrees east, for example -46.63")
+                            isLast: false
+                            Controls.FormTextField {
+                                objectName: "displayNightShiftLongitude"
+                                width: 120
+                                text: root.nightConfig.longitude === null || root.nightConfig.longitude === undefined
+                                    ? "" : String(root.nightConfig.longitude)
+                                onEditingFinished: root.changeNightShift("longitude", root.nightCoordinate(text))
                             }
                         }
                         Form.SettingRow {
@@ -1426,6 +1555,20 @@ FocusScope {
                             }
                         }
                     }
+                }
+
+                Text {
+                    objectName: "displayNightShiftError"
+                    visible: root.nightShiftLive && Boolean(root.nightShiftController)
+                        && root.nightShiftController.lastError !== ""
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 24
+                    text: root.nightShiftController ? root.nightShiftController.lastError : ""
+                    textFormat: Text.PlainText
+                    color: Components.Theme.errorColor
+                    font.family: Components.Theme.typography.role("caption").family
+                    font.pixelSize: Components.Theme.typography.role("caption").pixelSize
+                    wrapMode: Text.WordWrap
                 }
 
                 Form.FormCard {
@@ -1529,7 +1672,6 @@ FocusScope {
                 }
             }
 
-            NightShiftSection {}
         }
     }
 }

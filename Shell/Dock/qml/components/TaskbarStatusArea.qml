@@ -26,6 +26,25 @@ Item {
     implicitWidth: layout.width * iconScale
     implicitHeight: layout.height * iconScale
 
+    function publishSlots() {
+        const store = layout.orderStore
+        if (!store || !store.publishBarLayout || !root.outputKey || layout.gapActive)
+            return
+        const slots = layout.slotGeometry()
+        store.publishBarLayout(root.outputKey, [], [], [], 0, 0, 0, 0, "left")
+        store.publishBarLayout(root.outputKey, slots.keys,
+            slots.lefts.map(value => root.originX + value * root.iconScale),
+            slots.rights.map(value => root.originX + value * root.iconScale),
+            root.originX, root.originX + root.width, root.originY + root.height,
+            root.originY, "right")
+    }
+    onOriginXChanged: publishSlots()
+    onOriginYChanged: publishSlots()
+    onOutputKeyChanged: publishSlots()
+    onWidthChanged: publishSlots()
+    onHeightChanged: publishSlots()
+    onIconScaleChanged: publishSlots()
+
     Bar.StatusItemLayout {
         id: layout
         objectName: "taskbarStatusLayout"
@@ -34,7 +53,20 @@ Item {
         orderStore: typeof BarController !== "undefined" && BarController
             ? BarController.statusOrderStore : null
         popupController: root.popupController
-        hiddenKeys: root.hiddenKeys
+        hiddenKeys: root.hiddenKeys.concat(orderStore ? orderStore.hidden : [])
+        menuBarEditable: !!orderStore && !!root.popupController
+        editing: typeof BarController !== "undefined" && BarController.menuBarEditing
+        outputKey: root.outputKey
+        // Scene coordinates already belong to the full-width Dock window.
+        outputOffsetX: 0
+        outputOffsetY: root.outputHeight - root.bottomInset
+        pullDirection: -1
+        onSlotsChanged: root.publishSlots()
+        onGapActiveChanged: root.publishSlots()
+        onContextMenuRequested: anchorX => {
+            root.popupController.setBottomInset(root.bottomInset)
+            root.popupController.openBarContextMenu(Math.round(anchorX))
+        }
 
         Bar.NetworkIndicator {
             networkService: typeof NetworkService === "undefined" ? null : NetworkService
@@ -45,6 +77,9 @@ Item {
             anchorOffset: root.originX
             statusLayout: layout
             orderKey: "builtin:network"
+            variant: layout.variantFor("builtin:network")
+            editTitle: "Network"
+            editGlyph: "󰖩"
             reorderable: true
         }
         Bar.BluetoothIndicator {
@@ -56,6 +91,8 @@ Item {
             anchorOffset: root.originX
             statusLayout: layout
             orderKey: "builtin:bluetooth"
+            editTitle: "Bluetooth"
+            editGlyph: "󰂯"
             reorderable: true
         }
         Bar.VolumeIndicator {
@@ -67,6 +104,9 @@ Item {
             anchorOffset: root.originX
             statusLayout: layout
             orderKey: "builtin:volume"
+            variant: layout.variantFor("builtin:volume")
+            editTitle: "Volume"
+            editGlyph: "󰕾"
             reorderable: true
         }
     }
@@ -80,6 +120,9 @@ Item {
         surfaceContentItem: root
         outputKey: root.outputKey
         outputWidth: root.outputWidth
+        outputHeight: root.outputHeight
+        bottomInset: root.bottomInset
+        menusAbove: true
         statusLeft: root.originX
         statusTop: root.originY
         outputOriginX: root.outputOriginX

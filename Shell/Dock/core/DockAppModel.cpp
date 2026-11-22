@@ -212,6 +212,19 @@ void DockAppModel::clearRuntimeProjection()
     reconcileRows();
 }
 
+bool DockAppModel::moveUnpinned(const QString &taskKey, int targetIndex)
+{
+    const int source = m_dynamicOrder.indexOf(taskKey);
+    if (source < 0 || m_dynamicOrder.isEmpty())
+        return false;
+    const int target = qBound(0, targetIndex, m_dynamicOrder.size() - 1);
+    if (source == target)
+        return false;
+    m_dynamicOrder.move(source, target);
+    reconcileRows();
+    return true;
+}
+
 void DockAppModel::reconcileRows()
 {
     QStringList desired;

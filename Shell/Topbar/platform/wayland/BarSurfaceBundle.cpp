@@ -143,7 +143,7 @@ void BarSurfaceBundle::map()
     if (m_barEnabled) {
         if (m_reserveWindow)
             m_reserveWindow->show();
-        if (m_launcherWindow)
+        if (m_launcherWindow && !m_launcherHidden)
             m_launcherWindow->show();
         if (m_statusWindow && !m_statusHidden)
             m_statusWindow->show();
@@ -173,13 +173,26 @@ void BarSurfaceBundle::setBarEnabled(bool enabled)
     } else if (m_mapped) {
         if (m_reserveWindow)
             m_reserveWindow->show();
-        if (m_launcherWindow)
+        if (m_launcherWindow && !m_launcherHidden)
             m_launcherWindow->show();
         if (m_statusWindow && !m_statusHidden)
             m_statusWindow->show();
         syncPopupMapping();
         syncTooltipMapping();
     }
+}
+
+void BarSurfaceBundle::setLauncherHidden(bool hidden)
+{
+    if (m_launcherHidden == hidden)
+        return;
+    m_launcherHidden = hidden;
+    if (!m_launcherWindow)
+        return;
+    if (hidden)
+        m_launcherWindow->hide();
+    else if (m_mapped && m_barEnabled)
+        m_launcherWindow->show();
 }
 
 void BarSurfaceBundle::setStatusHidden(bool hidden)
@@ -420,9 +433,15 @@ void BarSurfaceBundle::syncPopupMapping()
     const bool editGallery =
         m_popupController->kind() == BarPopupController::PopupKind::EditMenuBar;
     if (editGallery) {
-        const int barBottom = BarLayoutPolicy::kPillTopMargin + BarLayoutPolicy::kPillHeight;
-        window->setMask(QRegion(0, barBottom, window->width(),
-                                qMax(1, window->height() - barBottom)));
+        const int bottomInset = m_popupController->bottomInset();
+        if (bottomInset > 0) {
+            window->setMask(QRegion(0, 0, window->width(),
+                                    qMax(1, window->height() - bottomInset)));
+        } else {
+            const int barBottom = BarLayoutPolicy::kPillTopMargin + BarLayoutPolicy::kPillHeight;
+            window->setMask(QRegion(0, barBottom, window->width(),
+                                    qMax(1, window->height() - barBottom)));
+        }
     } else {
         window->setMask(QRegion());
     }

@@ -51,6 +51,7 @@ Item {
     property real outputOffsetX: 0
     property real outputOffsetY: 0
     property int pullDistance: 30
+    property int pullDirection: 1
     property bool pulledOut: false
 
     // Room held open in the bar. A gallery drag opens a gap of the incoming
@@ -523,7 +524,7 @@ Item {
         if (!draggedItem || draggedItem.item !== item || (key && draggedItem.key !== key))
             return false
         const out = editing && isRemovable(draggedItem.key)
-            && sceneY - pressSceneY > pullDistance
+            && (sceneY - pressSceneY) * pullDirection > pullDistance
         if (out !== pulledOut) {
             pulledOut = out
             setPulled(draggedItem, out)

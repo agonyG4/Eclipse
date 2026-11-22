@@ -1877,6 +1877,8 @@
     "apps.settings.pages.appearance.dock.sublabel.taskbar_click_animation": "Como o ícone reage quando você clica nele",
     "apps.settings.pages.appearance.dock.label.taskbar_launch_animation": "Ao abrir um app",
     "apps.settings.pages.appearance.dock.sublabel.taskbar_launch_animation": "O ícone se mexe até o app mostrar a janela",
+    "apps.settings.pages.appearance.dock.label.taskbar_workspaces": "Mostrar workspaces",
+    "apps.settings.pages.appearance.dock.sublabel.taskbar_workspaces": "Pontos dos workspaces ao lado do botão Astrea",
     "apps.settings.pages.appearance.dock.label.taskbar_height": "Altura da barra de tarefas",
     "apps.settings.pages.appearance.dock.sublabel.taskbar_height": "48 px é igual ao Windows 11",
     "apps.settings.pages.appearance.dock.sublabel.taskbar_icon_size": "Tamanho dos ícones dos apps, independente da altura da barra",

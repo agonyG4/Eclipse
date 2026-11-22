@@ -26,6 +26,7 @@ private slots:
     void surfaceManagerUnwindsBundleCreationFailure();
     void popupOwnershipIsLocalToEachSurfaceBundle();
     void transientPopupFollowsCloseAndReopenLifetime();
+    void taskbarHidesLauncherAcrossBarEnablement();
 };
 
 namespace {
@@ -95,10 +96,16 @@ private:
 class TestableBarSurfaceBundle final : public BarSurfaceBundle {
 public:
     using BarSurfaceBundle::BarSurfaceBundle;
+    QPointer<QQuickWindow> launcherWindow;
+    QPointer<QQuickWindow> popupWindow;
 
 protected:
-    bool configureSurface(QQuickWindow *window, BarSurfaceKind, QString *errorOut) override
+    bool configureSurface(QQuickWindow *window, BarSurfaceKind kind, QString *errorOut) override
     {
+        if (kind == BarSurfaceKind::Launcher)
+            launcherWindow = window;
+        if (kind == BarSurfaceKind::PopupOverlay)
+            popupWindow = window;
         if (window && !window->isVisible())
             return true;
         if (errorOut)
@@ -108,6 +115,41 @@ protected:
 };
 
 } // namespace
+
+void BarWaylandTest::taskbarHidesLauncherAcrossBarEnablement()
+{
+    QQmlApplicationEngine engine;
+    TestableBarSurfaceBundle bundle(QGuiApplication::primaryScreen(), &engine,
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    QString error;
+    QVERIFY2(bundle.initialize(&error), qPrintable(error));
+    QVERIFY(bundle.launcherWindow);
+    bundle.setLauncherHidden(true);
+    bundle.map();
+    QVERIFY(!bundle.launcherWindow->isVisible());
+    bundle.setBarEnabled(false);
+    bundle.setBarEnabled(true);
+    QVERIFY(!bundle.launcherWindow->isVisible());
+    bundle.setLauncherHidden(false);
+    QVERIFY(bundle.launcherWindow->isVisible());
+    bundle.setLauncherHidden(true);
+    QVERIFY(!bundle.launcherWindow->isVisible());
+    bundle.setBarEnabled(false);
+    bundle.setLauncherHidden(false);
+    QVERIFY(!bundle.launcherWindow->isVisible());
+    bundle.setBarEnabled(true);
+    QVERIFY(bundle.launcherWindow->isVisible());
+
+    bundle.popupController()->setBottomInset(48);
+    bundle.popupController()->openEditMenuBar(100);
+    QTRY_VERIFY(bundle.popupWindow);
+    QCOMPARE(bundle.popupWindow->mask().boundingRect(),
+        QRect(0, 0, bundle.popupWindow->width(), bundle.popupWindow->height() - 48));
+    bundle.popupController()->setBottomInset(0);
+    const int top = BarLayoutPolicy::kPillTopMargin + BarLayoutPolicy::kPillHeight;
+    QCOMPARE(bundle.popupWindow->mask().boundingRect(),
+        QRect(0, top, bundle.popupWindow->width(), bundle.popupWindow->height() - top));
+}
 
 void BarWaylandTest::reservePolicyUsesTransparentTopReservation()
 {

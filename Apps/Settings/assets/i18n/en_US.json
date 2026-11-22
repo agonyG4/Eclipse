@@ -1909,6 +1909,8 @@
     "apps.settings.pages.appearance.dock.sublabel.taskbar_click_animation": "How an icon reacts when you click it",
     "apps.settings.pages.appearance.dock.label.taskbar_launch_animation": "While an app opens",
     "apps.settings.pages.appearance.dock.sublabel.taskbar_launch_animation": "The icon moves until the app shows its window",
+    "apps.settings.pages.appearance.dock.label.taskbar_workspaces": "Show workspaces",
+    "apps.settings.pages.appearance.dock.sublabel.taskbar_workspaces": "Workspace dots next to the Astrea button",
     "apps.settings.pages.appearance.dock.label.taskbar_height": "Taskbar height",
     "apps.settings.pages.appearance.dock.sublabel.taskbar_height": "48 px matches Windows 11",
     "apps.settings.pages.appearance.dock.sublabel.taskbar_icon_size": "Size of the app icons, independent of the bar height",

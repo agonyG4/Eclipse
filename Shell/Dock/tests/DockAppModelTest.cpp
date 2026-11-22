@@ -23,6 +23,7 @@ private slots:
     void multipleWindowsRemainOneDockRow();
     void minimizedRuntimeApplicationRemainsVisible();
     void runtimeOrderSurvivesFocusChanges();
+    void manualRuntimeOrderSurvivesFocusChanges();
     void newlyObservedRuntimeApplicationAppends();
     void runtimeOnlyApplicationBecomesPinnedWithoutDuplication();
     void runningPinnedApplicationBecomesRuntimeOnly();
@@ -254,6 +255,23 @@ void DockAppModelTest::stableKeyRetainsItemStateAfterReorder()
     const QModelIndex oneIndex = model.index(1, 0);
     QCOMPARE(oneIndex.data(DockAppModel::DesktopFileNameRole).toString(), QStringLiteral("one.desktop"));
     QVERIFY(oneIndex.data(DockAppModel::LaunchingRole).toBool());
+}
+
+void DockAppModelTest::manualRuntimeOrderSurvivesFocusChanges()
+{
+    DockAppModel model;
+    model.setPins({QStringLiteral("pinned.desktop")});
+    const auto projection = runtimeProjection({runtimeState(QStringLiteral("one.desktop")),
+                                               runtimeState(QStringLiteral("two.desktop"))});
+    model.applyRuntimeProjection(projection);
+    QVERIFY(model.moveUnpinned(QStringLiteral("desktop:one.desktop"), 1));
+    QCOMPARE(model.desktopFileNameAt(0), QStringLiteral("pinned.desktop"));
+    QCOMPARE(model.desktopFileNameAt(1), QStringLiteral("two.desktop"));
+    QCOMPARE(model.desktopFileNameAt(2), QStringLiteral("one.desktop"));
+    model.applyRuntimeProjection(projection);
+    QCOMPARE(model.desktopFileNameAt(1), QStringLiteral("two.desktop"));
+    QVERIFY(!model.moveUnpinned(QStringLiteral("desktop:pinned.desktop"), 1));
+    QVERIFY(!model.moveUnpinned(QStringLiteral("missing"), 1));
 }
 
 void DockAppModelTest::runtimeOnlyApplicationAppearsAfterPins()

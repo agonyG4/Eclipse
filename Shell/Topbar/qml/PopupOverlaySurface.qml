@@ -317,7 +317,9 @@ Window {
             outputKey: window.outputKey
             ghostHost: dragGhostHost
             clockService: window.clockService
-            maxHeight: Math.max(280, window.outputHeight - window.topOffset - window.sidePadding)
+            maxHeight: Math.max(280, window.fromBottom
+                ? window.outputHeight - window.bottomInset - 2 * window.sidePadding
+                : window.outputHeight - window.topOffset - window.sidePadding)
             y: window.cardY(editMenuBarGallery)
             attachedTop: window.attachedStyle
             transformOrigin: window.fromBottom ? Item.Bottom : Item.Top

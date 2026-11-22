@@ -164,7 +164,8 @@ bool ContextMenuController::presentDockTrash(int x, int y, int width, int height
 }
 
 bool ContextMenuController::presentTray(const QString &itemKey, int x, int y, int width,
-                                        int height, int preferredTop, const QString &outputKey)
+                                        int height, int preferredTop, const QString &outputKey,
+                                        bool preferAbove)
 {
     if (!m_trayProvider)
         return false;
@@ -172,6 +173,7 @@ bool ContextMenuController::presentTray(const QString &itemKey, int x, int y, in
     anchor.kind = ContextMenuAnchor::Kind::Rectangle;
     anchor.rectangle = QRect(x, y, qMax(0, width), qMax(0, height));
     anchor.preferredTop = preferredTop;
+    anchor.preferAbove = preferAbove;
     return m_trayProvider->present(this, itemKey, anchor, outputKey);
 }
 
@@ -194,7 +196,8 @@ QPoint ContextMenuController::menuPosition(int outputWidth, int outputHeight,
     request.edgeMargin = edgeMargin;
     if (m_anchor.kind == ContextMenuAnchor::Kind::Rectangle
         && m_target.kind == ContextMenuTarget::Kind::TrayItem)
-        request.kind = ContextMenuPlacement::Kind::CenteredRectangle;
+        request.kind = m_anchor.preferAbove ? ContextMenuPlacement::Kind::Dock
+                                           : ContextMenuPlacement::Kind::CenteredRectangle;
     const auto result = ContextMenuPlacement::place(request);
     logContextMenuDebug(QStringLiteral("placement"), {
         {QStringLiteral("targetKind"), static_cast<int>(m_target.kind)},

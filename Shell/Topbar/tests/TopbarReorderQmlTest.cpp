@@ -666,8 +666,10 @@ void TopbarReorderQmlTest::rightClickOnIndicatorsAndEmptySpaceOpensTheBarMenu()
     auto *network = fixture.item(QStringLiteral("networkIndicator"));
     auto *clock = fixture.item(QStringLiteral("clock"));
     QVERIFY(network && clock);
+    fixture.popup.setBottomInset(48);
     QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, fixture.center(network));
     QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::BarContextMenu);
+    QCOMPARE(fixture.popup.bottomInset(), 0);
     fixture.popup.clearForOutput();
     QTest::mouseClick(fixture.window.get(), Qt::RightButton, Qt::NoModifier, fixture.center(clock));
     QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::BarContextMenu);

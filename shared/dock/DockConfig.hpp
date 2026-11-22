@@ -20,6 +20,7 @@ struct DockConfig {
     // The top bar's status icons (network, Bluetooth, volume, tray) live in
     // the taskbar instead of the top bar.
     bool taskbarShowStatus = true;
+    bool taskbarShowWorkspaces = true;
     QStringList taskbarHiddenStatus;
     int iconSize = 56;
     // Deprecated source compatibility field. New code uses edgeMargin.

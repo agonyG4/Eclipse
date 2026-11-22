@@ -1,0 +1,237 @@
+#include "Dock/core/DockController.hpp"
+#include "Dock/services/DockConfigPersistence.hpp"
+#include "Topbar/core/BarPopupController.hpp"
+#include "Topbar/core/BarController.hpp"
+#include "Topbar/core/BarStatusOrderStore.hpp"
+
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQmlExtensionPlugin>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStandardItemModel>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QJsonArray>
+#include <QTest>
+
+Q_IMPORT_QML_PLUGIN(Astrea_EffectsPlugin)
+
+static QQuickItem *visualItem(QQuickItem *parent, const QString &name)
+{
+    if (parent->objectName() == name)
+        return parent;
+    for (auto *child : parent->childItems()) {
+        if (auto *found = visualItem(child, name))
+            return found;
+    }
+    return nullptr;
+}
+
+class TaskbarQmlTest final : public QObject {
+    Q_OBJECT
+private slots:
+    void astreaButtonAndOptionalWorkspaces();
+    void draggingAppsPersistsPinOrderWithoutLaunching();
+};
+
+void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    DockController dock;
+    auto config = DockConfig::defaults();
+    config.style = QStringLiteral("taskbar");
+    config.taskbarShowStatus = false;
+    dock.applyConfig(config);
+    BarPopupController popup;
+    BarController bar(nullptr, nullptr);
+    QSignalSpy launches(&dock, &DockController::launcherRequested);
+
+    QStandardItemModel workspaces;
+    workspaces.setItemRoleNames({{Qt::UserRole, "id"}, {Qt::UserRole + 1, "protocolId"},
+        {Qt::UserRole + 2, "active"}, {Qt::UserRole + 3, "occupied"},
+        {Qt::UserRole + 4, "urgent"}});
+    for (int i = 0; i < 2; ++i) {
+        auto *item = new QStandardItem;
+        item->setData(QString::number(i), Qt::UserRole);
+        item->setData(QString::number(i), Qt::UserRole + 1);
+        item->setData(i == 0, Qt::UserRole + 2);
+        item->setData(false, Qt::UserRole + 3);
+        item->setData(false, Qt::UserRole + 4);
+        workspaces.appendRow(item);
+    }
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("DockController", &dock);
+    engine.rootContext()->setContextProperty("WorkspaceModel", &workspaces);
+    engine.rootContext()->setContextProperty("BarController", &bar);
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/Astrea/Shell/Dock/qml/components/TaskbarPanel.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(
+        component.createWithInitialProperties({{"outputWidth", 800}, {"outputHeight", 600},
+            {"outputKey", QStringLiteral("test-output")},
+            {"barPopupController", QVariant::fromValue(&popup)}})));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(800, dock.taskbarHeight());
+    panel->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    auto *button = panel->findChild<QQuickItem *>("taskbarStartButton");
+    auto *logo = panel->findChild<QQuickItem *>("taskbarAstreaLogo");
+    auto *loader = panel->findChild<QQuickItem *>("taskbarWorkspaceLoader");
+    QVERIFY(button && logo && loader);
+    QTRY_COMPARE(logo->property("status").toInt(), 1);
+    QObject *strip = loader->property("item").value<QObject *>();
+    QVERIFY(strip);
+    QTRY_COMPARE(strip->property("workspaceCount").toInt(), 2);
+    QVERIFY(loader->width() > 0);
+    const QPoint center = button->mapToItem(window.contentItem(),
+        button->width() / 2, button->height() / 2).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
+    QCOMPARE(launches.count(), 1);
+    QVERIFY(!popup.isOpen());
+    QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, center);
+    QCOMPARE(launches.count(), 1);
+    QVERIFY(popup.isOpen());
+    QCOMPARE(popup.kind(), BarPopupController::PopupKind::AstreaMenu);
+    QCOMPARE(popup.bottomInset(), dock.taskbarHeight());
+    QCOMPARE(popup.anchorX(), center.x());
+
+    config.taskbarShowWorkspaces = false;
+    dock.applyConfig(config);
+    QTRY_VERIFY(!loader->property("item").value<QObject *>());
+    QTRY_COMPARE(loader->width(), 0);
+    config.taskbarShowWorkspaces = true;
+    dock.applyConfig(config);
+    QTRY_VERIFY(loader->property("item").value<QObject *>());
+
+    popup.clearForOutput();
+    QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, QPoint(4, window.height() / 2));
+    QCOMPARE(popup.kind(), BarPopupController::PopupKind::BarContextMenu);
+    QCOMPARE(popup.bottomInset(), dock.taskbarHeight());
+
+    QQmlComponent overlayComponent(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+    QVERIFY2(overlayComponent.isReady(), qPrintable(overlayComponent.errorString()));
+    std::unique_ptr<QQuickWindow> overlay(qobject_cast<QQuickWindow *>(
+        overlayComponent.createWithInitialProperties({{"outputWidth", 800}, {"outputHeight", 480},
+            {"barController", QVariant::fromValue(&bar)},
+            {"popupController", QVariant::fromValue(&popup)}})));
+    QVERIFY2(overlay, qPrintable(overlayComponent.errorString()));
+    overlay->show();
+    QVERIFY(QTest::qWaitForWindowExposed(overlay.get()));
+    auto *action = overlay->findChild<QQuickItem *>("editMenuBarAction");
+    QVERIFY(action);
+    QTRY_COMPARE(overlay->property("presentation").toReal(), 1.0);
+    const QPoint editCenter = action->mapToItem(overlay->contentItem(),
+        action->width() / 2, action->height() / 2).toPoint();
+    QTest::mouseClick(overlay.get(), Qt::LeftButton, Qt::NoModifier, editCenter);
+    QCOMPARE(popup.kind(), BarPopupController::PopupKind::EditMenuBar);
+    QVERIFY(bar.menuBarEditing());
+    auto *gallery = overlay->findChild<QQuickItem *>("editMenuBarGallery");
+    QVERIFY(gallery && gallery->isVisible());
+    QTRY_COMPARE(overlay->property("presentation").toReal(), 1.0);
+    QCOMPARE(gallery->property("maxHeight").toInt(), 480 - dock.taskbarHeight() - 16);
+    QCOMPARE(qRound(gallery->y() + gallery->height()), 480 - dock.taskbarHeight() - 8);
+    QVERIFY(gallery->y() >= 8);
+    overlay->hide();
+    popup.clearForOutput();
+    bar.setMenuBarEditing(false);
+    config.taskbarShowStatus = true;
+    dock.applyConfig(config);
+    auto *statusLoader = panel->findChild<QQuickItem *>("taskbarStatusLoader");
+    QVERIFY(statusLoader);
+    QTRY_VERIFY(statusLoader->property("item").value<QObject *>());
+    QObject *statusArea = statusLoader->property("item").value<QObject *>();
+    auto *network = statusArea->findChild<QQuickItem *>("networkIndicator");
+    auto *statusLayout = statusArea->findChild<QQuickItem *>("taskbarStatusLayout");
+    QVERIFY(network && statusLayout);
+    QTRY_VERIFY(network->isVisible());
+    QTest::qWait(300);
+    const QPoint networkCenter = network->mapToItem(window.contentItem(),
+        network->width() / 2, network->height() / 2).toPoint();
+    QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, networkCenter);
+    QCOMPARE(popup.kind(), BarPopupController::PopupKind::BarContextMenu);
+    QCOMPARE(popup.bottomInset(), dock.taskbarHeight());
+    QCOMPARE(popup.anchorX(), qRound(network->mapToItem(window.contentItem(),
+        network->width() / 2, network->height() / 2).x()));
+    QTRY_VERIFY(bar.statusOrderStore()->dropTarget(QStringLiteral("test-output"),
+        networkCenter.x(), 580).value("inside").toBool());
+    QVERIFY(!bar.statusOrderStore()->dropTarget(QStringLiteral("test-output"),
+        networkCenter.x(), 200).value("inside").toBool());
+    bar.setMenuBarEditing(true);
+    QVERIFY(statusLayout->property("editing").toBool());
+    QCOMPARE(statusLayout->property("pullDirection").toInt(), -1);
+    config.taskbarHeight = 32;
+    dock.applyConfig(config);
+    QTRY_COMPARE(statusLayout->scale(), 32.0 / 48.0);
+    config.taskbarHeight = 72;
+    dock.applyConfig(config);
+    QTRY_COMPARE(statusLayout->scale(), 72.0 / 48.0);
+    panel->setParentItem(nullptr);
+}
+
+void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath("dock.json");
+    DockConfigPersistence persistence(path);
+    DockController dock(nullptr, nullptr, &persistence);
+    auto catalog = std::make_shared<DesktopEntrySnapshot>();
+    for (const QString &name : {QStringLiteral("one"), QStringLiteral("two"), QStringLiteral("three")}) {
+        DesktopEntryRecord entry;
+        entry.desktopFileName = name + ".desktop";
+        entry.id = name;
+        entry.name = name;
+        entry.exec = name;
+        const int row = catalog->entries.size();
+        catalog->entries.append(entry);
+        catalog->byDesktopFileName.insert(entry.desktopFileName, row);
+        catalog->byDesktopId.insert(entry.id, row);
+    }
+    dock.setCatalogSnapshot(catalog);
+    auto config = DockConfig::defaults();
+    config.style = "taskbar";
+    config.taskbarShowStatus = false;
+    config.taskbarShowWorkspaces = false;
+    config.pins = {"one.desktop", "two.desktop", "three.desktop"};
+    dock.applyConfig(config);
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("DockController", &dock);
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/Astrea/Shell/Dock/qml/components/TaskbarPanel.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(
+        component.createWithInitialProperties({{"outputWidth", 800}, {"outputHeight", 600}})));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(800, dock.taskbarHeight());
+    panel->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto center = [&](const QString &file) {
+        auto *item = visualItem(panel.get(), "taskbarApp-desktop:" + file);
+        return item ? item->mapToItem(window.contentItem(), item->width() / 2, item->height() / 2).toPoint()
+                    : QPoint();
+    };
+    const QPoint from = center("one.desktop");
+    const QPoint to = center("three.desktop");
+    QVERIFY(!from.isNull() && !to.isNull());
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mouseMove(&window, from + QPoint(12, 0), 30);
+    QTest::mouseMove(&window, to, 30);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, to);
+    QTRY_COMPARE(dock.appModel()->desktopFileNameAt(2), QStringLiteral("one.desktop"));
+    QCOMPARE(DockConfigCodec::readJsonObject(path).object.value("pins").toArray(),
+        QJsonArray({"two.desktop", "three.desktop", "one.desktop"}));
+    QVERIFY(dock.lastError().isEmpty());
+    panel->setParentItem(nullptr);
+}
+
+QTEST_MAIN(TaskbarQmlTest)
+#include "TaskbarQmlTest.moc"

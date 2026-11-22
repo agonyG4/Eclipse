@@ -160,6 +160,7 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus
+        && left.taskbarShowWorkspaces == right.taskbarShowWorkspaces
         && left.taskbarHiddenStatus == right.taskbarHiddenStatus
         && left.animationsEnabled == right.animationsEnabled
         && equalReal(left.animationSpeed, right.animationSpeed);
@@ -231,6 +232,7 @@ void SettingsDockController::applyLocalConfig(const DockConfig &config)
         || previous.taskbarShowClock != m_config.taskbarShowClock
         || previous.taskbarShowDate != m_config.taskbarShowDate
         || previous.taskbarShowStatus != m_config.taskbarShowStatus
+        || previous.taskbarShowWorkspaces != m_config.taskbarShowWorkspaces
         || previous.taskbarHiddenStatus != m_config.taskbarHiddenStatus)
         emit taskbarChanged();
     if (previous.animationsEnabled != m_config.animationsEnabled)
@@ -555,6 +557,13 @@ void SettingsDockController::setTaskbarShowDate(bool value)
 {
     DockConfig next = m_config;
     next.taskbarShowDate = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setTaskbarShowWorkspaces(bool value)
+{
+    DockConfig next = m_config;
+    next.taskbarShowWorkspaces = value;
     setFieldConfig(next);
 }
 

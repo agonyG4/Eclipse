@@ -42,8 +42,9 @@ public:
     virtual bool initialize(QString *errorOut = nullptr);
     virtual void map();
     virtual void setBarEnabled(bool enabled);
-    // The status pill moves to the taskbar: the top bar keeps its launcher.
+    // Hide top-bar surfaces hosted by the taskbar.
     void setStatusHidden(bool hidden);
+    void setLauncherHidden(bool hidden);
     virtual void destroySurfaces();
     virtual void updateForScreen();
 
@@ -94,4 +95,5 @@ private:
     bool m_mapped = false;
     bool m_barEnabled = true;
     bool m_statusHidden = false;
+    bool m_launcherHidden = false;
 };

@@ -44,6 +44,7 @@ struct ContextMenuAnchor {
     QPoint point;
     QRect rectangle;
     int preferredTop = 0;
+    bool preferAbove = false;
 };
 
 class ContextMenuController final : public QObject {
@@ -114,7 +115,7 @@ public:
                                       const QString &outputKey);
     Q_INVOKABLE bool presentTray(const QString &itemKey, int x, int y,
                                  int width, int height, int preferredTop,
-                                 const QString &outputKey);
+                                 const QString &outputKey, bool preferAbove = false);
     Q_INVOKABLE QPoint menuPosition(int outputWidth, int outputHeight,
                                     int menuWidth, int menuHeight,
                                     int edgeMargin = 8) const;

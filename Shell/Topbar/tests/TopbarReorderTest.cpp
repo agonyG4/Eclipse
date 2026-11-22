@@ -323,6 +323,11 @@ void TopbarReorderTest::dropTargetFindsTheInsertionSlotInTheBarBand()
     store.probeDrop(QStringLiteral("DP-1"), 530, 90);
     QVERIFY(!store.dropActive());
     store.clearDropProbe();
+    // A bottom taskbar accepts drops only near its own band.
+    store.publishBarLayout(QStringLiteral("DP-1"), {QStringLiteral("a")},
+                           {500.0}, {540.0}, 490, 550, 600, 552);
+    QVERIFY(store.dropTarget(QStringLiteral("DP-1"), 530, 580).value(QStringLiteral("inside")).toBool());
+    QVERIFY(!store.dropTarget(QStringLiteral("DP-1"), 530, 300).value(QStringLiteral("inside")).toBool());
 }
 
 void TopbarReorderTest::leftSideItemsPersistAndTakeLeftDrops()

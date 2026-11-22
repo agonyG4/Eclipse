@@ -384,7 +384,8 @@ QVariantMap BarStatusOrderStore::dropTarget(const QString &outputKey, qreal x, q
     const BarLayout *chosen = nullptr;
     QString side;
     const auto within = [&](const BarLayout &layout, qreal from, qreal to) {
-        return y >= 0 && y < layout.barBottom + kBelowSlack && x >= from && x <= to;
+        return y >= qMax<qreal>(0, layout.barTop - kBelowSlack)
+            && y < layout.barBottom + kBelowSlack && x >= from && x <= to;
     };
     const bool inRight = right != m_layouts.constEnd()
         && within(*right, right->barLeft - kReach, right->barRight);

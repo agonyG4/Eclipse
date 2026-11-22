@@ -111,6 +111,15 @@ void BarSurfaceManager::shutdown()
     }
 }
 
+void BarSurfaceManager::setLauncherHidden(bool hidden)
+{
+    m_launcherHidden = hidden;
+    for (BarSurfaceBundle *bundle : std::as_const(m_bundles)) {
+        if (bundle)
+            bundle->setLauncherHidden(hidden);
+    }
+}
+
 void BarSurfaceManager::setStatusHidden(bool hidden)
 {
     m_statusHidden = hidden;
@@ -229,6 +238,7 @@ bool BarSurfaceManager::addScreen(QScreen *screen, QString *errorOut)
     m_bundles.insert(screen, bundle);
     bundle->setBarEnabled(!m_barController || m_barController->enabled());
     bundle->setStatusHidden(m_statusHidden);
+    bundle->setLauncherHidden(m_launcherHidden);
     bundle->map();
     emit bundleCountChanged();
     emit popupStateChanged();

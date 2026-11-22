@@ -29,6 +29,7 @@ bool sameConfig(const DockConfig &left, const DockConfig &right)
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus
+        && left.taskbarShowWorkspaces == right.taskbarShowWorkspaces
         && left.taskbarHiddenStatus == right.taskbarHiddenStatus
         && left.position == right.position
         && left.floating == right.floating
@@ -748,6 +749,22 @@ bool DockController::pinAt(const QString &desktopFileName, int targetPinIndex)
     emit configChanged();
     emit modelChanged();
     updateVisibility();
+    return true;
+}
+
+bool DockController::moveTask(const QString &taskKey, int targetIndex)
+{
+    const DockAppInfo *item = m_model.itemAt(m_model.rowForTaskKey(taskKey));
+    if (!item)
+        return false;
+    const int pinned = m_model.pinnedRowCount();
+    if (item->pinned)
+        return movePinned(item->desktopFileName, qBound(0, targetIndex, pinned - 1));
+    if (targetIndex < pinned && !item->desktopFileName.isEmpty())
+        return pinAt(item->desktopFileName, qMax(0, targetIndex));
+    if (!m_model.moveUnpinned(taskKey, qMax(0, targetIndex - pinned)))
+        return false;
+    emit modelChanged();
     return true;
 }
 

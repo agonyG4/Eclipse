@@ -43,12 +43,13 @@ Window {
         if (!window.popupController || !window.barController
                 || window.barController.menuBarEditing)
             return
+        window.popupController.setBottomInset(0)
         window.popupController.openBarContextMenu(window.leftMargin + Math.round(anchorX))
     }
 
     // Shares the left items' output-space slots with the edit gallery.
     function publishSlots() {
-        if (!window.store || !window.store.publishBarLayout || !window.barGeometry)
+        if (!window.visible || !window.store || !window.store.publishBarLayout || !window.barGeometry)
             return
         if (leftItems.gapActive)
             return
@@ -62,6 +63,7 @@ Window {
                                       window.barGeometry.topMargin, "left")
     }
     Component.onCompleted: publishSlots()
+    onVisibleChanged: if (visible) publishSlots()
 
     BackdropEffectRegions {
         id: backdropRegions

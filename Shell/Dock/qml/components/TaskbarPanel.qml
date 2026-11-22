@@ -59,6 +59,63 @@ Item {
         return Math.round(base / Math.max(0.25, DockController.animationSpeed))
     }
 
+    property string draggedTaskKey: ""
+    property int dragSourceIndex: -1
+    property int dragTargetIndex: -1
+    property real dragTranslation: 0
+
+    function beginReorder(button) {
+        if (root.draggedTaskKey !== "")
+            return
+        root.dismissHover()
+        root.hoveredButton = null
+        root.draggedTaskKey = button.taskKey
+        root.dragSourceIndex = button.index
+        root.dragTargetIndex = button.index
+        root.dragTranslation = 0
+    }
+
+    function updateReorder(translation) {
+        root.dragTranslation = translation
+        const slot = root.dragSourceIndex + Math.round(translation / (root.buttonSize + root.buttonSpacing))
+        const last = root.dragSourceIndex < DockController.appModel.pinnedRowCount
+            ? DockController.appModel.pinnedRowCount - 1 : appRepeater.count - 1
+        root.dragTargetIndex = Math.max(0, Math.min(last, slot))
+    }
+
+    function reorderOffset(index) {
+        if (root.draggedTaskKey === "")
+            return 0
+        if (index === root.dragSourceIndex)
+            return root.dragTranslation
+        const pitch = root.buttonSize + root.buttonSpacing
+        if (index > root.dragSourceIndex && index <= root.dragTargetIndex)
+            return -pitch
+        if (index < root.dragSourceIndex && index >= root.dragTargetIndex)
+            return pitch
+        return 0
+    }
+
+    function finishReorder(commit) {
+        const key = root.draggedTaskKey
+        const target = root.dragTargetIndex
+        const source = root.dragSourceIndex
+        root.draggedTaskKey = ""
+        root.dragSourceIndex = -1
+        root.dragTargetIndex = -1
+        root.dragTranslation = 0
+        if (commit && key !== "" && source !== target)
+            DockController.moveTask(key, target)
+    }
+
+    function openBarMenu(anchorX) {
+        if (!root.barPopupController)
+            return
+        root.dismissHover()
+        root.barPopupController.setBottomInset(root.barHeight)
+        root.barPopupController.openBarContextMenu(Math.round(anchorX))
+    }
+
     // Output-local rect of an item, for context menus.
     function outputRect(item) {
         const topLeft = item.mapToItem(root, 0, 0)
@@ -88,6 +145,8 @@ Item {
     property string previewTaskKey: ""
 
     function setButtonHovered(button, hovered) {
+        if (root.draggedTaskKey !== "")
+            return
         if (hovered) {
             root.hoveredButton = button
             previewDismissDelay.stop()
@@ -228,6 +287,8 @@ Item {
         target: DockController
         function onConfigChanged() { root.scheduleRefresh() }
         function onModelChanged() {
+            if (root.draggedTaskKey !== "")
+                root.finishReorder(false)
             root.scheduleRefresh()
             Qt.callLater(root.reconcileWindowPreviewCache)
         }
@@ -266,6 +327,13 @@ Item {
             NumberAnimation { duration: root.animationDuration(200); easing.type: Easing.OutCubic }
         }
 
+        MouseArea {
+            objectName: "taskbarContextArea"
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton
+            onClicked: mouse => root.openBarMenu(mouse.x)
+        }
+
         // Hairline along the top edge.
         Rectangle {
             width: parent.width
@@ -288,21 +356,37 @@ Item {
                 objectName: "taskbarStartButton"
                 tooltipText: root.translated("shell.taskbar.start", "Start")
                 onClicked: DockController.requestLauncher()
-
-                Grid {
-                    anchors.centerIn: parent
-                    columns: 3
-                    spacing: Math.round(root.iconSize / 8)
-                    Repeater {
-                        model: 9
-                        Rectangle {
-                            width: Math.round(root.iconSize / 5)
-                            height: width
-                            radius: width / 2
-                            color: root.accent
-                        }
-                    }
+                onContextRequested: {
+                    root.dismissHover()
+                    if (!root.barPopupController)
+                        return
+                    root.barPopupController.setBottomInset(root.barHeight)
+                    const rect = root.outputRect(startButton)
+                    root.barPopupController.toggleAstreaMenu(Math.round(rect.x + rect.width / 2))
                 }
+
+                Image {
+                    objectName: "taskbarAstreaLogo"
+                    anchors.centerIn: parent
+                    source: "qrc:/qt/qml/Astrea/Shell/Bar/assets/astrea.png"
+                    sourceSize.width: root.iconSize
+                    sourceSize.height: root.iconSize
+                    width: root.iconSize
+                    height: root.iconSize
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                }
+            }
+
+            Loader {
+                id: workspaceLoader
+                objectName: "taskbarWorkspaceLoader"
+                anchors.verticalCenter: parent.verticalCenter
+                active: DockController.taskbarShowWorkspaces
+                visible: active
+                width: item ? item.implicitWidth : 0
+                height: item ? item.implicitHeight : 0
+                source: "qrc:/qt/qml/Astrea/Shell/Bar/qml/components/WorkspaceStrip.qml"
             }
 
             Repeater {
@@ -311,6 +395,8 @@ Item {
                 onCountChanged: root.scheduleRefresh()
                 onItemAdded: Qt.callLater(root.reconcileWindowPreviewCache)
                 onItemRemoved: function(index, item) {
+                    if (item && item.taskKey === root.draggedTaskKey)
+                        root.finishReorder(false)
                     if (root.hoveredButton === item)
                         root.hoveredButton = null
                     if (item && item.taskKey)
@@ -330,6 +416,17 @@ Item {
                     required property bool running
                     required property bool active
                     required property bool launching
+                    readonly property bool dragging: root.draggedTaskKey === taskKey
+                    property real reorderOffset: root.reorderOffset(index)
+                    transform: Translate { x: appButton.reorderOffset }
+                    z: dragging ? 10 : 0
+                    scale: dragging ? 1.06 : 1
+                    Behavior on reorderOffset {
+                        NumberAnimation {
+                            duration: appButton.dragging ? 0 : root.animationDuration(180)
+                            easing.type: Easing.OutCubic
+                        }
+                    }
                     readonly property alias iconItem: appIcon
                     objectName: "taskbarApp-" + taskKey
                     selected: active
@@ -357,6 +454,23 @@ Item {
                         const rect = root.outputRect(appButton)
                         root.contextMenuController.presentDock(taskKey, rect.x, rect.y,
                             rect.width, rect.height, root.outputKey)
+                    }
+
+                    DragHandler {
+                        target: null
+                        acceptedButtons: Qt.LeftButton
+                        dragThreshold: 8
+                        enabled: root.draggedTaskKey === "" || appButton.dragging
+                        onGrabChanged: transition => {
+                            if (transition === PointerDevice.GrabExclusive)
+                                root.beginReorder(appButton)
+                            else if (transition === PointerDevice.UngrabExclusive && appButton.dragging)
+                                root.finishReorder(true)
+                            else if (transition === PointerDevice.CancelGrabExclusive && appButton.dragging)
+                                root.finishReorder(false)
+                        }
+                        onTranslationChanged: if (active && appButton.dragging)
+                            root.updateReorder(activeTranslation.x)
                     }
 
                     Shared.AstreaAppIcon {
@@ -466,6 +580,10 @@ Item {
             TaskbarButton {
                 id: clockButton
                 objectName: "taskbarClock"
+                onContextRequested: {
+                    const rect = root.outputRect(clockButton)
+                    root.openBarMenu(rect.x + rect.width / 2)
+                }
                 visible: DockController.taskbarShowClock
                 anchors.verticalCenter: parent.verticalCenter
                 width: clockColumn.implicitWidth + 20
@@ -504,8 +622,8 @@ Item {
         }
     }
 
-    // Text and status icons grow a little with the configured icon size.
-    readonly property real textScale: Math.max(1, Math.min(1.25, barHeight / 48))
+    // Text, SVG status icons and tray cells follow the taskbar's height.
+    readonly property real textScale: barHeight / 48
 
     function syncStatusArea() {
         const area = statusLoader.item
@@ -532,6 +650,26 @@ Item {
     Connections {
         target: DockController
         function onConfigChanged() { Qt.callLater(root.syncStatusArea) }
+    }
+    Connections {
+        target: workspaceLoader.item
+        function onWorkspaceActivated(workspaceId) {
+            if (typeof BarController !== "undefined" && BarController.workspaceController)
+                BarController.workspaceController.activateWorkspace(workspaceId)
+        }
+    }
+    Binding {
+        target: workspaceLoader.item
+        property: "workspaceModel"
+        value: typeof WorkspaceModel === "undefined" ? null : WorkspaceModel
+        when: !!workspaceLoader.item
+    }
+    Binding {
+        target: workspaceLoader.item
+        property: "activationAvailable"
+        value: typeof BarController !== "undefined" && !!BarController.workspaceController
+            && BarController.workspaceController.activationAvailable
+        when: !!workspaceLoader.item
     }
     Connections {
         target: statusLoader.item

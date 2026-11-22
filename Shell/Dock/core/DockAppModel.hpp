@@ -47,6 +47,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void setPins(const QStringList &pins);
+    bool moveUnpinned(const QString &taskKey, int targetIndex);
     void setCatalogSnapshot(std::shared_ptr<const DesktopEntrySnapshot> snapshot);
 
     QString desktopFileNameAt(int row) const;

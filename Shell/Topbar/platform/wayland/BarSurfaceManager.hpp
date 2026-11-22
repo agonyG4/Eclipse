@@ -50,6 +50,7 @@ public:
     void shutdown();
     void closePopups();
     void setStatusHidden(bool hidden);
+    void setLauncherHidden(bool hidden);
     BarPopupController *popupControllerFor(QScreen *screen) const;
 
     int bundleCount() const { return m_bundles.size(); }
@@ -80,6 +81,7 @@ private:
     QPointer<QObject> m_contextMenuController;
     QHash<QScreen *, BarSurfaceBundle *> m_bundles;
     bool m_statusHidden = false;
+    bool m_launcherHidden = false;
     BundleFactory m_bundleFactory;
     bool m_initialized = false;
     bool m_stopped = false;

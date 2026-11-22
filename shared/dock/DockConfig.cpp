@@ -215,6 +215,8 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
                                           result.taskbarShowDate, diagnostics);
     result.taskbarShowStatus = booleanField(object, QStringLiteral("taskbarShowStatus"),
                                             result.taskbarShowStatus, diagnostics);
+    result.taskbarShowWorkspaces = booleanField(object, QStringLiteral("taskbarShowWorkspaces"),
+                                                result.taskbarShowWorkspaces, diagnostics);
     const QJsonValue hiddenValue = object.value(QStringLiteral("taskbarHiddenStatus"));
     if (hiddenValue.isArray()) {
         const QJsonArray hidden = hiddenValue.toArray();
@@ -389,6 +391,7 @@ QJsonObject patchKnownFields(const QJsonObject &source, const DockConfig &config
     object.insert(QStringLiteral("taskbarShowClock"), config.taskbarShowClock);
     object.insert(QStringLiteral("taskbarShowDate"), config.taskbarShowDate);
     object.insert(QStringLiteral("taskbarShowStatus"), config.taskbarShowStatus);
+    object.insert(QStringLiteral("taskbarShowWorkspaces"), config.taskbarShowWorkspaces);
     object.insert(QStringLiteral("taskbarHiddenStatus"),
                   QJsonArray::fromStringList(config.taskbarHiddenStatus));
     object.insert(QStringLiteral("position"), config.position);

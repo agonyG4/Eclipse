@@ -17,6 +17,7 @@ class SettingsDockController final : public QObject {
     Q_PROPERTY(QString taskbarLaunchAnimation READ taskbarLaunchAnimation WRITE setTaskbarLaunchAnimation NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock WRITE setTaskbarShowClock NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate WRITE setTaskbarShowDate NOTIFY taskbarChanged)
+    Q_PROPERTY(bool taskbarShowWorkspaces READ taskbarShowWorkspaces WRITE setTaskbarShowWorkspaces NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowStatus READ taskbarShowStatus WRITE setTaskbarShowStatus NOTIFY taskbarChanged)
     Q_PROPERTY(QStringList taskbarHiddenStatus READ taskbarHiddenStatus NOTIFY taskbarChanged)
     Q_PROPERTY(int defaultTaskbarHeight READ defaultTaskbarHeight CONSTANT)
@@ -100,6 +101,7 @@ public:
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }
     bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }
+    bool taskbarShowWorkspaces() const { return m_config.taskbarShowWorkspaces; }
     QStringList taskbarHiddenStatus() const { return m_config.taskbarHiddenStatus; }
     int defaultTaskbarHeight() const { return DockConfig::defaults().taskbarHeight; }
     int defaultTaskbarIconSize() const { return DockConfig::defaults().taskbarIconSize; }
@@ -154,6 +156,7 @@ public slots:
     void setTaskbarShowClock(bool value);
     void setTaskbarShowDate(bool value);
     void setTaskbarShowStatus(bool value);
+    void setTaskbarShowWorkspaces(bool value);
     Q_INVOKABLE void setStatusItemHidden(const QString &key, bool hidden);
     Q_INVOKABLE void refreshStatusItems();
     void setAnimationsEnabled(bool value);

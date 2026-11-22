@@ -482,6 +482,26 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     shell_enable_sanitizers(shell-runtime-test)
     add_test(NAME shell-runtime-test COMMAND shell-runtime-test)
 
+    add_executable(taskbar-qml-test Session/tests/TaskbarQmlTest.cpp)
+    astrea_add_bar_qml_resources(taskbar-qml-test)
+    qt_add_resources(taskbar-qml-test astrea_taskbar_test_resources
+        PREFIX "/qt/qml/Astrea/Shell"
+        FILES
+            ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarPanel.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarStatusArea.qml
+    )
+    target_include_directories(taskbar-qml-test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}")
+    target_link_libraries(taskbar-qml-test PRIVATE
+        astrea-shell-runtime astrea-shared-coreplugin
+        astrea-shared-system-qtplugin astrea-shared-wayland-effectsplugin
+        Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+    qt_import_qml_plugins(taskbar-qml-test)
+    shell_enable_sanitizers(taskbar-qml-test)
+    add_test(NAME taskbar-qml-test COMMAND taskbar-qml-test)
+    set_tests_properties(taskbar-qml-test PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}")
+
     add_executable(context-menu-test
         Session/tests/ContextMenuTest.cpp
     )

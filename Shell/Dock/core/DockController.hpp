@@ -51,6 +51,7 @@ class DockController final : public QObject {
     Q_PROPERTY(QString taskbarLaunchAnimation READ taskbarLaunchAnimation NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate NOTIFY configChanged)
+    Q_PROPERTY(bool taskbarShowWorkspaces READ taskbarShowWorkspaces NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowStatus READ taskbarShowStatus NOTIFY configChanged)
     Q_PROPERTY(QStringList taskbarHiddenStatus READ taskbarHiddenStatus NOTIFY configChanged)
     Q_PROPERTY(bool floating READ floating NOTIFY configChanged)
@@ -141,6 +142,7 @@ public:
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }
     bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }
+    bool taskbarShowWorkspaces() const { return m_config.taskbarShowWorkspaces; }
     QStringList taskbarHiddenStatus() const { return m_config.taskbarHiddenStatus; }
     // The top bar hands its status icons to the taskbar.
     bool statusInTaskbar() const { return taskbar() && m_config.taskbarShowStatus; }
@@ -217,6 +219,7 @@ public:
     Q_INVOKABLE void activateOrLaunchTask(const QString &taskKey);
     Q_INVOKABLE bool setPinned(const QString &desktopFileName, bool pinned);
     Q_INVOKABLE bool movePinned(const QString &desktopFileName, int targetPinIndex);
+    Q_INVOKABLE bool moveTask(const QString &taskKey, int targetIndex);
     // Pins an app at a position in one config write (drag from the unpinned group).
     Q_INVOKABLE bool pinAt(const QString &desktopFileName, int targetPinIndex);
     // Moves a minimized window tile to a new slot, clamped to the minimized

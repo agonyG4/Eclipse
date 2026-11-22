@@ -16,6 +16,7 @@ class SettingsDockControllerTest final : public QObject {
 
 private slots:
     void readsDefaultsFromInjectedPath();
+    void taskbarWorkspacesPersistRestoreAndUndo();
     void windowPreviewPreferencesPersistRestoreAndUndo();
     void layoutPreferencesPersistRestoreAndUndo();
     void defaultPropertiesMatchSharedConfig();
@@ -56,6 +57,26 @@ static QJsonObject readObject(const QString &path)
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return {};
     return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+void SettingsDockControllerTest::taskbarWorkspacesPersistRestoreAndUndo()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SettingsDockController controller(configPath(directory));
+    QCOMPARE(controller.property("taskbarShowWorkspaces"), QVariant(true));
+    QSignalSpy changed(&controller, &SettingsDockController::taskbarChanged);
+    QVERIFY(controller.setProperty("taskbarShowWorkspaces", false));
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(!controller.isDefault());
+    controller.flush();
+    QCOMPARE(readObject(configPath(directory)).value("taskbarShowWorkspaces"), QJsonValue(false));
+    SettingsDockController reloaded(configPath(directory));
+    QCOMPARE(reloaded.property("taskbarShowWorkspaces"), QVariant(false));
+    controller.restoreDefaults();
+    QCOMPARE(controller.property("taskbarShowWorkspaces"), QVariant(true));
+    controller.undoRestore();
+    QCOMPARE(controller.property("taskbarShowWorkspaces"), QVariant(false));
 }
 
 static void comparePersonalization(const SettingsDockController &controller,

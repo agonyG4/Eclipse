@@ -276,13 +276,15 @@ public:
     int presentCount = 0;
     QString lastItemKey;
     QRect lastAnchor;
+    bool lastPreferAbove = false;
 
     Q_INVOKABLE bool presentTray(const QString &itemKey, int x, int y,
-                                 int width, int height, int, const QString &)
+                                 int width, int height, int, const QString &, bool preferAbove = false)
     {
         ++presentCount;
         lastItemKey = itemKey;
         lastAnchor = QRect(x, y, width, height);
+        lastPreferAbove = preferAbove;
         return acceptPresent;
     }
 };
@@ -1002,6 +1004,19 @@ void ContextMenuQmlInteractionTest::trayAnchorUsesStatusSurfaceContentCoordinate
         QCOMPARE(contextMenuController.lastAnchor.x(), qRound(111 + surfaceLocal.x()));
         QCOMPARE(contextMenuController.lastAnchor.y(), qRound(7 + surfaceLocal.y()));
     }
+
+    tray->setScale(1.5);
+    tray->setProperty("menusAbove", true);
+    tray->setProperty("bottomInset", 48);
+    tray->setProperty("outputHeight", 600);
+    tray->setProperty("statusTop", 552);
+    auto *item = trayItems.first();
+    const QPointF point = item->mapToItem(window.contentItem(),
+        QPointF(item->width() / 2, item->height() / 2));
+    QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, point.toPoint());
+    QVERIFY(contextMenuController.lastPreferAbove);
+    QCOMPARE(contextMenuController.lastAnchor.y(), 544);
+    QCOMPARE(contextMenuController.lastAnchor.size(), QSize(42, 42));
 
     delete tray;
     delete surfaceRoot;

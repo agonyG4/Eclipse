@@ -317,6 +317,12 @@ void ContextMenuTest::trayAdapterRejectsLazySubmenuActions()
     QVERIFY(controller.activate(currentGeneration, QStringLiteral("tray.node.10")));
     QCOMPARE(activationSpy.count(), 1);
     QCOMPARE(activationSpy.at(0).at(0).toInt(), 10);
+    anchor.preferAbove = true;
+    anchor.rectangle = QRect(100, 252, 28, 28);
+    QVERIFY(adapter.present(&controller, key, anchor, QStringLiteral("output-1")));
+    const QPoint bottomMenu = controller.menuPosition(400, 300, 120, 80);
+    QCOMPARE(bottomMenu.y(), 172);
+    QVERIFY(bottomMenu.x() >= 0 && bottomMenu.x() + 120 <= 400);
 }
 
 void ContextMenuTest::controllerClosesWhenTargetValidatorRejects()

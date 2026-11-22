@@ -410,6 +410,7 @@ bool AstreaShellApplication::initializeQml()
             return;
         const auto *dock = m_runtime->dockController();
         m_barSurfaceManager->setStatusHidden(dock->statusInTaskbar());
+        m_barSurfaceManager->setLauncherHidden(dock->enabled() && dock->taskbar());
         if (m_dockWindow) {
             QScreen *screen = m_dockWindow->screen() ? m_dockWindow->screen()
                                                      : QGuiApplication::primaryScreen();
@@ -418,6 +419,7 @@ bool AstreaShellApplication::initializeQml()
         }
     };
     connect(m_runtime->dockController(), &DockController::configChanged, this, syncTaskbarStatus);
+    connect(m_runtime->dockController(), &DockController::enabledChanged, this, syncTaskbarStatus);
     connect(m_barSurfaceManager.get(), &BarSurfaceManager::bundleCountChanged,
             this, syncTaskbarStatus);
     syncTaskbarStatus();

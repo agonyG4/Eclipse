@@ -15,6 +15,9 @@ Item {
     property var barGeometry: null
     property var statusLayout: null
     property int outputWidth: 1
+    property int outputHeight: 1
+    property int bottomInset: 0
+    property bool menusAbove: false
     property int statusLeft: 0
     property int outputOriginX: 0
     property int outputOriginY: 0
@@ -47,12 +50,18 @@ Item {
         const topLeft = root.surfaceContentItem
             ? delegate.mapToItem(root.surfaceContentItem, 0, 0)
             : delegate.mapToItem(root, 0, 0)
+        const bottomRight = root.surfaceContentItem
+            ? delegate.mapToItem(root.surfaceContentItem, delegate.width, delegate.height)
+            : delegate.mapToItem(root, delegate.width, delegate.height)
+        const anchorY = root.menusAbove && root.bottomInset > 0
+            ? Math.min(root.statusTop + topLeft.y, root.outputHeight - root.bottomInset - 8)
+            : root.statusTop + topLeft.y
         return root.contextMenuController.presentTray(delegate.key,
             Math.round(root.statusLeft + topLeft.x),
-            Math.round(root.statusTop + topLeft.y),
-            Math.round(delegate.width), Math.round(delegate.height),
+            Math.round(anchorY),
+            Math.round(bottomRight.x - topLeft.x), Math.round(bottomRight.y - topLeft.y),
             root.barGeometry ? root.barGeometry.popupTop : 54,
-            root.outputKey)
+            root.outputKey, root.menusAbove)
     }
 
     Row {

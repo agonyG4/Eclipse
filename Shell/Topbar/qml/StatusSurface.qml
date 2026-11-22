@@ -60,6 +60,7 @@ Window {
         if (!window.popupController || !window.barController
                 || window.barController.menuBarEditing)
             return
+        window.popupController.setBottomInset(0)
         window.popupController.openBarContextMenu(window.statusLeft + Math.round(anchorX))
     }
 
@@ -67,7 +68,7 @@ Window {
     // lives in another window and needs them to place a dragged-in item.
     function publishSlots() {
         const store = window.barController ? window.barController.statusOrderStore : null
-        if (!store || !store.publishBarLayout || !window.barGeometry)
+        if (!window.visible || !store || !store.publishBarLayout || !window.barGeometry)
             return
         // While a gap is open the pill is wider than the slots it reports;
         // the drop position keeps being measured against the resting layout.
@@ -84,6 +85,7 @@ Window {
     }
     onStatusLeftChanged: publishSlots()
     Component.onCompleted: publishSlots()
+    onVisibleChanged: if (visible) publishSlots()
 
     // Right-click on the pill's empty space opens the menu bar menu. Items sit
     // above it and handle their own clicks.

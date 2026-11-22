@@ -537,6 +537,23 @@ Item {
             }
         }
 
+        Form.FormCard {
+            visible: root.taskbarSelected
+            Layout.bottomMargin: 24
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.taskbar_workspaces", "Show workspaces")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.taskbar_workspaces", "Workspace dots next to the Astrea button")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "taskbarWorkspacesToggle"
+                    checked: root.controller.taskbarShowWorkspaces
+                    onToggled: targetChecked => { root.controller.setTaskbarShowWorkspaces(targetChecked); root.controller.flush() }
+                }
+            }
+        }
+
         Form.SectionHeader {
             text: I18n.tr("apps.settings.pages.appearance.dock.text.taskbar_animations", "ANIMATIONS")
             Layout.bottomMargin: 12

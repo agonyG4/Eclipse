@@ -1427,6 +1427,12 @@ FocusScope {
                             label: I18n.tr("settings.display.night_shift", "Night Shift")
                             sublabel: I18n.tr("settings.display.warm_screen_colors_to_reduce_blue_light_at_n", "Warm screen colors to reduce blue light at night")
                             isLast: root.nightShiftLive && !root.nightEnabled
+                            Controls.ToggleSwitch {
+                                objectName: "displayNightShiftToggle"
+                                visible: root.nightShiftLive
+                                checked: root.nightEnabled
+                                onToggled: targetChecked => root.changeNightShift("enabled", targetChecked)
+                            }
                             DisplaySelector {
                                 objectName: "displayNightShiftControl"
                                 visible: !root.nightShiftLive
@@ -1437,28 +1443,12 @@ FocusScope {
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
                             }
-                            Controls.ToggleSwitch {
-                                objectName: "displayNightShiftToggle"
-                                visible: root.nightShiftLive
-                                checked: root.nightEnabled
-                                onToggled: targetChecked => root.changeNightShift("enabled", targetChecked)
-                            }
                         }
                         Form.SettingRow {
                             visible: !root.nightShiftLive || root.nightEnabled
                             label: I18n.tr("settings.display.schedule", "Schedule")
                             sublabel: I18n.tr("settings.display.turn_night_shift_on_and_off_automatically", "Turn Night Shift on and off automatically")
                             isLast: false
-                            DisplaySelector {
-                                objectName: "displayNightShiftScheduleControl"
-                                visible: !root.nightShiftLive
-                                controlWidth: 130
-                                label: I18n.tr("settings.display.unavailable", "Unavailable")
-                                enabled: false
-                                showChevron: false
-                                textPrimary: Components.Theme.textTertiary
-                                textSecondary: Components.Theme.textTertiary
-                            }
                             Controls.SelectButton {
                                 objectName: "displayNightShiftScheduleSelect"
                                 visible: root.nightShiftLive
@@ -1469,12 +1459,30 @@ FocusScope {
                                 selectedIndex: Math.max(0, root.nightScheduleKeys.indexOf(root.nightSchedule))
                                 onSelected: index => root.changeNightShift("schedule", root.nightScheduleKeys[index])
                             }
+                            DisplaySelector {
+                                objectName: "displayNightShiftScheduleControl"
+                                visible: !root.nightShiftLive
+                                controlWidth: 130
+                                label: I18n.tr("settings.display.unavailable", "Unavailable")
+                                enabled: false
+                                showChevron: false
+                                textPrimary: Components.Theme.textTertiary
+                                textSecondary: Components.Theme.textTertiary
+                            }
                         }
                         Form.SettingRow {
                             visible: !root.nightShiftLive || (root.nightEnabled && root.nightSchedule === "custom")
                             label: I18n.tr("settings.display.start", "Start")
                             sublabel: I18n.tr("settings.display.when_night_shift_should_turn_on", "When Night Shift should turn on")
                             isLast: false
+                            Controls.FormTextField {
+                                objectName: "displayNightShiftFrom"
+                                visible: root.nightShiftLive
+                                enabled: root.nightEnabled && root.nightSchedule === "custom"
+                                width: 120
+                                text: root.nightConfig.from || ""
+                                onEditingFinished: root.changeNightShift("from", text.trim())
+                            }
                             DisplaySelector {
                                 objectName: "displayNightShiftStartControl"
                                 visible: !root.nightShiftLive
@@ -1485,20 +1493,20 @@ FocusScope {
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
                             }
-                            Controls.FormTextField {
-                                objectName: "displayNightShiftFrom"
-                                visible: root.nightShiftLive
-                                enabled: root.nightEnabled && root.nightSchedule === "custom"
-                                width: 120
-                                text: root.nightConfig.from || ""
-                                onEditingFinished: root.changeNightShift("from", text.trim())
-                            }
                         }
                         Form.SettingRow {
                             visible: !root.nightShiftLive || (root.nightEnabled && root.nightSchedule === "custom")
                             label: I18n.tr("settings.display.end", "End")
                             sublabel: I18n.tr("settings.display.when_night_shift_should_turn_off", "When Night Shift should turn off")
                             isLast: false
+                            Controls.FormTextField {
+                                objectName: "displayNightShiftTo"
+                                visible: root.nightShiftLive
+                                enabled: root.nightEnabled && root.nightSchedule === "custom"
+                                width: 120
+                                text: root.nightConfig.to || ""
+                                onEditingFinished: root.changeNightShift("to", text.trim())
+                            }
                             DisplaySelector {
                                 objectName: "displayNightShiftEndControl"
                                 visible: !root.nightShiftLive
@@ -1508,14 +1516,6 @@ FocusScope {
                                 showChevron: false
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
-                            }
-                            Controls.FormTextField {
-                                objectName: "displayNightShiftTo"
-                                visible: root.nightShiftLive
-                                enabled: root.nightEnabled && root.nightSchedule === "custom"
-                                width: 120
-                                text: root.nightConfig.to || ""
-                                onEditingFinished: root.changeNightShift("to", text.trim())
                             }
                         }
                         Form.SettingRow {
@@ -1551,21 +1551,11 @@ FocusScope {
                                 ? I18n.tr("settings.display.night_shift.strength_hint", "Further right is warmer")
                                 : I18n.tr("settings.display.unavailable_because_the_current_backend_has", "Unavailable because the current backend has no color adjustment control")
                             isLast: true
-                            DisplaySelector {
-                                objectName: "displayNightShiftStrengthControl"
-                                visible: !root.nightShiftLive
-                                controlWidth: 130
-                                label: I18n.tr("settings.display.unavailable", "Unavailable")
-                                enabled: false
-                                showChevron: false
-                                textPrimary: Components.Theme.textTertiary
-                                textSecondary: Components.Theme.textTertiary
-                            }
                             Controls.Slider {
                                 objectName: "displayNightShiftStrengthSlider"
                                 visible: root.nightShiftLive
                                 enabled: root.nightEnabled
-                                width: 220
+                                width: 300
                                 from: 0
                                 to: 100
                                 stepSize: 1
@@ -1581,6 +1571,16 @@ FocusScope {
                                     onTriggered: root.changeNightShift("kelvin",
                                         Math.round(6500 - parent.value * 46))
                                 }
+                            }
+                            DisplaySelector {
+                                objectName: "displayNightShiftStrengthControl"
+                                visible: !root.nightShiftLive
+                                controlWidth: 130
+                                label: I18n.tr("settings.display.unavailable", "Unavailable")
+                                enabled: false
+                                showChevron: false
+                                textPrimary: Components.Theme.textTertiary
+                                textSecondary: Components.Theme.textTertiary
                             }
                         }
                     }

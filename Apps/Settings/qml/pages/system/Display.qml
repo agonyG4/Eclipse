@@ -1364,16 +1364,52 @@ FocusScope {
                 }
 
                 Form.SectionHeader {
-                    objectName: "displayColorNightShiftHeader"
+                    objectName: "displayColorHeader"
                     Layout.fillWidth: true
                     Layout.bottomMargin: 12
-                    text: I18n.tr("settings.display.color_night_shift", "COLOR & NIGHT SHIFT")
+                    text: I18n.tr("settings.display.color", "COLOR")
                 }
 
                 Components.BackendNotice {
                     objectName: "displayColorUnavailableNotice"
                     visible: !root.colorControlAvailable
                     message: I18n.tr("settings.display.night_shift_and_color_adjustment_are_unavail", "Night Shift and color adjustment are unavailable because the current display backend has no color control.")
+                }
+
+                Form.FormCard {
+                    objectName: "displayColorCard"
+                    visible: root.colorControlAvailable
+                    Layout.bottomMargin: 24
+                    radius: 12
+                    margins: 0
+
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 0
+
+                        Form.SettingRow {
+                            label: I18n.tr("settings.display.saturation", "Saturation")
+                            sublabel: I18n.tr("settings.display.unavailable_because_saturation_adjustment_is", "Unavailable because saturation adjustment is not supported")
+                            isLast: true
+                            DisplaySelector {
+                                objectName: "displaySaturationControl"
+                                controlWidth: 130
+                                label: I18n.tr("settings.display.unavailable", "Unavailable")
+                                enabled: false
+                                showChevron: false
+                                textPrimary: Components.Theme.textTertiary
+                                textSecondary: Components.Theme.textTertiary
+                            }
+                        }
+                    }
+                }
+
+                Form.SectionHeader {
+                    objectName: "displayNightShiftHeader"
+                    visible: root.colorControlAvailable
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 12
+                    text: I18n.tr("settings.display.night_shift.header", "NIGHT SHIFT")
                 }
 
                 Form.FormCard {
@@ -1390,7 +1426,7 @@ FocusScope {
                         Form.SettingRow {
                             label: I18n.tr("settings.display.night_shift", "Night Shift")
                             sublabel: I18n.tr("settings.display.warm_screen_colors_to_reduce_blue_light_at_n", "Warm screen colors to reduce blue light at night")
-                            isLast: false
+                            isLast: root.nightShiftLive && !root.nightEnabled
                             DisplaySelector {
                                 objectName: "displayNightShiftControl"
                                 visible: !root.nightShiftLive
@@ -1409,41 +1445,7 @@ FocusScope {
                             }
                         }
                         Form.SettingRow {
-                            label: I18n.tr("settings.display.night_shift_strength", "Night Shift strength")
-                            sublabel: I18n.tr("settings.display.unavailable_because_the_current_backend_has", "Unavailable because the current backend has no color adjustment control")
-                            isLast: false
-                            DisplaySelector {
-                                objectName: "displayNightShiftStrengthControl"
-                                visible: !root.nightShiftLive
-                                controlWidth: 130
-                                label: I18n.tr("settings.display.unavailable", "Unavailable")
-                                enabled: false
-                                showChevron: false
-                                textPrimary: Components.Theme.textTertiary
-                                textSecondary: Components.Theme.textTertiary
-                            }
-                            Controls.Slider {
-                                objectName: "displayNightShiftStrengthSlider"
-                                visible: root.nightShiftLive
-                                enabled: root.nightEnabled
-                                width: 260
-                                from: 0
-                                to: 100
-                                stepSize: 1
-                                value: root.nightStrength
-                                showValueLabel: true
-                                valueText: Math.round(root.nightStrength) + "%"
-                                onMoved: strengthCommit.restart()
-                                onPressedChanged: if (!pressed) strengthCommit.restart()
-                                Timer {
-                                    id: strengthCommit
-                                    interval: 350
-                                    onTriggered: root.changeNightShift("kelvin",
-                                        Math.round(6500 - parent.value * 46))
-                                }
-                            }
-                        }
-                        Form.SettingRow {
+                            visible: !root.nightShiftLive || root.nightEnabled
                             label: I18n.tr("settings.display.schedule", "Schedule")
                             sublabel: I18n.tr("settings.display.turn_night_shift_on_and_off_automatically", "Turn Night Shift on and off automatically")
                             isLast: false
@@ -1469,6 +1471,7 @@ FocusScope {
                             }
                         }
                         Form.SettingRow {
+                            visible: !root.nightShiftLive || (root.nightEnabled && root.nightSchedule === "custom")
                             label: I18n.tr("settings.display.start", "Start")
                             sublabel: I18n.tr("settings.display.when_night_shift_should_turn_on", "When Night Shift should turn on")
                             isLast: false
@@ -1492,6 +1495,7 @@ FocusScope {
                             }
                         }
                         Form.SettingRow {
+                            visible: !root.nightShiftLive || (root.nightEnabled && root.nightSchedule === "custom")
                             label: I18n.tr("settings.display.end", "End")
                             sublabel: I18n.tr("settings.display.when_night_shift_should_turn_off", "When Night Shift should turn off")
                             isLast: false
@@ -1541,17 +1545,42 @@ FocusScope {
                             }
                         }
                         Form.SettingRow {
-                            label: I18n.tr("settings.display.saturation", "Saturation")
-                            sublabel: I18n.tr("settings.display.unavailable_because_saturation_adjustment_is", "Unavailable because saturation adjustment is not supported")
+                            visible: !root.nightShiftLive || root.nightEnabled
+                            label: I18n.tr("settings.display.night_shift_strength", "Night Shift strength")
+                            sublabel: root.nightShiftLive
+                                ? I18n.tr("settings.display.night_shift.strength_hint", "Further right is warmer")
+                                : I18n.tr("settings.display.unavailable_because_the_current_backend_has", "Unavailable because the current backend has no color adjustment control")
                             isLast: true
                             DisplaySelector {
-                                objectName: "displaySaturationControl"
+                                objectName: "displayNightShiftStrengthControl"
+                                visible: !root.nightShiftLive
                                 controlWidth: 130
                                 label: I18n.tr("settings.display.unavailable", "Unavailable")
                                 enabled: false
                                 showChevron: false
                                 textPrimary: Components.Theme.textTertiary
                                 textSecondary: Components.Theme.textTertiary
+                            }
+                            Controls.Slider {
+                                objectName: "displayNightShiftStrengthSlider"
+                                visible: root.nightShiftLive
+                                enabled: root.nightEnabled
+                                width: 220
+                                from: 0
+                                to: 100
+                                stepSize: 1
+                                value: root.nightStrength
+                                showEndpointGlyphs: false
+                                showValueLabel: true
+                                valueText: Math.round(root.nightStrength) + "%"
+                                onMoved: strengthCommit.restart()
+                                onPressedChanged: if (!pressed) strengthCommit.restart()
+                                Timer {
+                                    id: strengthCommit
+                                    interval: 350
+                                    onTriggered: root.changeNightShift("kelvin",
+                                        Math.round(6500 - parent.value * 46))
+                                }
                             }
                         }
                     }

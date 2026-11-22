@@ -1945,5 +1945,7 @@
     "settings.display.night_shift.longitude": "Longitude",
     "settings.display.night_shift.degrees_east": "Degrees east, for example -46.63",
     "settings.display.night_shift.warmth": "Color temperature",
-    "settings.display.night_shift.warmth_hint": "Warmest color reached at night"
+    "settings.display.night_shift.warmth_hint": "Warmest color reached at night",
+    "settings.display.color": "COLOR",
+    "settings.display.night_shift.strength_hint": "Further right is warmer"
 }

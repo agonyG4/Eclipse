@@ -1913,5 +1913,7 @@
     "settings.display.night_shift.longitude": "Longitude",
     "settings.display.night_shift.degrees_east": "Graus a leste, por exemplo -46,63",
     "settings.display.night_shift.warmth": "Temperatura de cor",
-    "settings.display.night_shift.warmth_hint": "Cor mais quente atingida à noite"
+    "settings.display.night_shift.warmth_hint": "Cor mais quente atingida à noite",
+    "settings.display.color": "COR",
+    "settings.display.night_shift.strength_hint": "Quanto mais à direita, mais quente"
 }

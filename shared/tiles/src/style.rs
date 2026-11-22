@@ -107,7 +107,24 @@ fn icon_backdrop(src: &Img) -> Option<fit::Fit> {
     // A logo touching the edge can bias the initial fit. Let outlier removal
     // converge before deciding whether the band describes a smooth backdrop.
     if (keep.len() as f64) < 0.70 * samples.len() as f64 {
-        return None;
+        // A large corner badge can pull the least-squares fit away from even
+        // a flat background. Seed a second fit from the band's median colour,
+        // then apply the same residual and coverage checks as the first fit.
+        let mut median = [0.0; 3];
+        for (channel, value) in median.iter_mut().enumerate() {
+            let mut values: Vec<f64> = samples.iter().map(|s| s.c[channel]).collect();
+            values.sort_by(f64::total_cmp);
+            *value = values[values.len() / 2];
+        }
+        keep = samples.iter().copied().filter(|s| fit::off(&s.c, &median) <= 32.0).collect();
+        for _ in 0..6 {
+            let f = fit::surface(&keep, 6)?;
+            keep = samples.iter().copied().filter(|s| fit::off(&s.c, &fit::at(&f, s.x, s.y)) <= 16.0).collect();
+            fitted = Some(f);
+        }
+        if (keep.len() as f64) < 0.70 * samples.len() as f64 {
+            return None;
+        }
     }
     fitted
 }
@@ -422,5 +439,24 @@ mod tests {
         assert!(luma(&bg) < 0.2, "background must stay dark: {bg:?}");
         let glyph = out.rgb(256, 256);
         assert!(luma(&glyph) > luma(&bg) + 0.3, "glyph must remain distinct");
+    }
+
+    #[test]
+    fn tinted_dark_keeps_background_dark_with_large_corner_badge() {
+        let mut src = icon([255; 3], [180, 60, 200]);
+        // A dark settings badge overlaps the lower right tile edge, as on
+        // the volume control icon. Most of the tile background is still white.
+        for y in MARGIN..MARGIN + TILE {
+            for x in MARGIN..MARGIN + TILE {
+                let distance = ((x as f64 - 390.0).powi(2) + (y as f64 - 390.0).powi(2)).sqrt();
+                if distance < 140.0 {
+                    src.set_rgb(x, y, &[40.0; 3]);
+                }
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        let bg = out.rgb(120, 256);
+        assert!(luma(&bg) < 0.2, "background must stay dark: {bg:?}");
+        assert!(luma(&out.rgb(256, 256)) > luma(&bg) + 0.2);
     }
 }

@@ -134,6 +134,9 @@ Item {
         height: root.barHeight / root.iconScale
         horizontalPadding: 0
         backgroundMargin: 0
+        hoverColor: "transparent"
+        pressedColor: "transparent"
+        activeColor: "transparent"
         interactive: false
         reorderable: true
         statusLayout: registeredLayout

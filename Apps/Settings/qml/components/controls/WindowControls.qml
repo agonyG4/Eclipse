@@ -10,8 +10,33 @@ Row {
     property color focusColor: systemPalette.highlight
     readonly property bool maximized: targetWindow && targetWindow.visibility === Window.Maximized
     readonly property bool activeWindow: targetWindow && targetWindow.active
-    // 22 px hit width + 2 px = 24 px pitch (16 px icon + 8 px gap), same as the compositor titlebar.
-    spacing: 2
+
+    // Geometry comes from the same theme.json the compositor titlebar uses, so the
+    // two stay identical: pitch = icon size + button_spacing, hit width capped at the pitch.
+    property int iconSize: 16
+    property int buttonGap: 8
+    property int minimumHitWidth: 24
+    readonly property int pitch: iconSize + buttonGap
+    readonly property int hitWidth: Math.min(minimumHitWidth, pitch)
+    spacing: pitch - hitWidth
+
+    function loadThemeMetrics() {
+        const request = new XMLHttpRequest()
+        request.open("GET", themeDirectory + "theme.json", false)
+        try {
+            request.send()
+            const metrics = JSON.parse(request.responseText).metrics
+            if (metrics.button_visual_size > 0)
+                iconSize = metrics.button_visual_size
+            if (metrics.button_spacing >= 0)
+                buttonGap = metrics.button_spacing
+            if (metrics.minimum_button_hit_width > 0)
+                minimumHitWidth = metrics.minimum_button_hit_width
+        } catch (error) {
+            console.warn("WindowControls: using default metrics:", error)
+        }
+    }
+    Component.onCompleted: loadThemeMetrics()
 
     function toggleMaximized() {
         if (!targetWindow)
@@ -42,7 +67,7 @@ Row {
             readonly property string assetState: (revealSymbol ? "hover-" : "")
                                                 + (controls.activeWindow || restoreAction ? "active" : "inactive")
             objectName: modelData.name
-            width: 22
+            width: controls.hitWidth
             height: 28
             padding: 0
             enabled: !!controls.targetWindow
@@ -67,7 +92,7 @@ Row {
                 Image {
                     objectName: "windowControlArtwork"
                     anchors.centerIn: parent
-                    width: 16; height: 16
+                    width: controls.iconSize; height: controls.iconSize
                     sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
                     source: controls.themeDirectory + "assets/" + button.assetAction + "-" + button.assetState + ".svg"
                     fillMode: Image.PreserveAspectFit

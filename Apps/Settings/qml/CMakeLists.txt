@@ -82,6 +82,7 @@ set(ASTREA_SETTINGS_QML_RELATIVE_FILES
 )
 
 set(ASTREA_SETTINGS_ASSET_RELATIVE_FILES
+    window-controls/MacTahoe-Dark/theme.json
     window-controls/MacTahoe-Dark/assets/close-active.svg
     window-controls/MacTahoe-Dark/assets/close-hover-active.svg
     window-controls/MacTahoe-Dark/assets/close-hover-inactive.svg

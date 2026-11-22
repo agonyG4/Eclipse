@@ -1934,7 +1934,7 @@
     "settings.display.night_shift.label": "Night Shift",
     "settings.display.night_shift.sublabel": "Warm the display colors in the evening",
     "settings.display.night_shift.schedule": "Schedule",
-    "settings.display.night_shift.schedule.sunset_sunrise": "Sunset to sunrise",
+    "settings.display.night_shift.schedule.sunset_sunrise": "Until sunrise",
     "settings.display.night_shift.schedule.custom": "Custom",
     "settings.display.night_shift.schedule.always": "Always on",
     "settings.display.night_shift.from": "From",
@@ -1947,5 +1947,11 @@
     "settings.display.night_shift.warmth": "Color temperature",
     "settings.display.night_shift.warmth_hint": "Warmest color reached at night",
     "settings.display.color": "COLOR",
-    "settings.display.night_shift.strength_hint": "Further right is warmer"
+    "settings.display.night_shift.strength_hint": "Further right is warmer",
+    "settings.display.night_shift.schedule_type": "Schedule type",
+    "settings.display.night_shift.sunrise_hint": "On at sunset, off at sunrise",
+    "settings.display.night_shift.custom_hint": "Choose the hours yourself",
+    "settings.display.night_shift.hours": "Hours",
+    "settings.display.night_shift.hours_hint": "When Night Shift is on",
+    "settings.display.night_shift.until": "to"
 }

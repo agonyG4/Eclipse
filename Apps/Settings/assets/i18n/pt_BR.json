@@ -1902,7 +1902,7 @@
     "settings.display.night_shift.label": "Night Shift",
     "settings.display.night_shift.sublabel": "Deixa as cores da tela mais quentes à noite",
     "settings.display.night_shift.schedule": "Agenda",
-    "settings.display.night_shift.schedule.sunset_sunrise": "Do pôr do sol ao nascer do sol",
+    "settings.display.night_shift.schedule.sunset_sunrise": "Até o amanhecer",
     "settings.display.night_shift.schedule.custom": "Personalizada",
     "settings.display.night_shift.schedule.always": "Sempre ligado",
     "settings.display.night_shift.from": "De",
@@ -1915,5 +1915,11 @@
     "settings.display.night_shift.warmth": "Temperatura de cor",
     "settings.display.night_shift.warmth_hint": "Cor mais quente atingida à noite",
     "settings.display.color": "COR",
-    "settings.display.night_shift.strength_hint": "Quanto mais à direita, mais quente"
+    "settings.display.night_shift.strength_hint": "Quanto mais à direita, mais quente",
+    "settings.display.night_shift.schedule_type": "Tipo de agenda",
+    "settings.display.night_shift.sunrise_hint": "Liga ao pôr do sol e desliga ao amanhecer",
+    "settings.display.night_shift.custom_hint": "Escolha os horários",
+    "settings.display.night_shift.hours": "Horário",
+    "settings.display.night_shift.hours_hint": "Quando o Night Shift fica ligado",
+    "settings.display.night_shift.until": "até"
 }

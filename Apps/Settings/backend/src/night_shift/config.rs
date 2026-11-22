@@ -29,7 +29,7 @@ fn defaults() -> Map<String, Value> {
         "longitude": null,
         "from": "22:00",
         "to": "07:00",
-        "kelvin": 3400.0,
+        "kelvin": 5500.0,
         "transition_minutes": 30.0,
     }) else {
         unreachable!("object literal")

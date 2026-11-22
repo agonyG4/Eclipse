@@ -10,7 +10,8 @@ Row {
     property color focusColor: systemPalette.highlight
     readonly property bool maximized: targetWindow && targetWindow.visibility === Window.Maximized
     readonly property bool activeWindow: targetWindow && targetWindow.active
-    spacing: 0
+    // 22 px hit width + 2 px = 24 px pitch (16 px icon + 8 px gap), same as the compositor titlebar.
+    spacing: 2
 
     function toggleMaximized() {
         if (!targetWindow)

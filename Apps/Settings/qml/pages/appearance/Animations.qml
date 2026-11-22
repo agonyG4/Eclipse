@@ -481,8 +481,8 @@ Item {
             Layout.bottomMargin: 24
             Repeater {
                 model: [
-                    { id: "window.move", description: I18n.tr("apps.settings.pages.animations.slot.movement_description", "How windows follow when you drag them"), title: I18n.tr("apps.settings.pages.animations.slot.movement", "Movement") },
-                    { id: "window.resize", description: I18n.tr("apps.settings.pages.animations.slot.resize_description", "How windows change size"), title: I18n.tr("apps.settings.pages.animations.slot.resize", "Resize") },
+                    { id: "window.move", description: I18n.tr("apps.settings.pages.animations.slot.movement_description", "Animate window position changes made by the compositor"), title: I18n.tr("apps.settings.pages.animations.slot.movement", "Movement") },
+                    { id: "window.resize", description: I18n.tr("apps.settings.pages.animations.slot.resize_description", "Animate window size changes made by the compositor"), title: I18n.tr("apps.settings.pages.animations.slot.resize", "Resize") },
                     { id: "layout.reflow", description: I18n.tr("apps.settings.pages.animations.slot.reflow_description", "How tiled windows rearrange themselves"), title: I18n.tr("apps.settings.pages.animations.slot.reflow", "Tiled layout") },
                     { id: "window.maximize", description: I18n.tr("apps.settings.pages.animations.slot.maximize_description", "Effect when a window fills the screen"), title: I18n.tr("apps.settings.pages.animations.slot.maximize", "Maximize") },
                     { id: "window.fullscreen", description: I18n.tr("apps.settings.pages.animations.slot.fullscreen_description", "Effect when a window enters or leaves fullscreen"), title: I18n.tr("apps.settings.pages.animations.slot.fullscreen", "Fullscreen") }

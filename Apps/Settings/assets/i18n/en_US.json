@@ -1929,5 +1929,21 @@
     "apps.settings.pages.appearance.dock.sublabel.status_tray": "Tray app",
     "apps.settings.pages.appearance.dock.status.network": "Network",
     "apps.settings.pages.appearance.dock.status.bluetooth": "Bluetooth",
-    "apps.settings.pages.appearance.dock.status.volume": "Volume"
+    "apps.settings.pages.appearance.dock.status.volume": "Volume",
+    "settings.display.night_shift.header": "NIGHT SHIFT",
+    "settings.display.night_shift.label": "Night Shift",
+    "settings.display.night_shift.sublabel": "Warm the display colors in the evening",
+    "settings.display.night_shift.schedule": "Schedule",
+    "settings.display.night_shift.schedule.sunset_sunrise": "Sunset to sunrise",
+    "settings.display.night_shift.schedule.custom": "Custom",
+    "settings.display.night_shift.schedule.always": "Always on",
+    "settings.display.night_shift.from": "From",
+    "settings.display.night_shift.to": "To",
+    "settings.display.night_shift.time_format": "24-hour time, HH:MM",
+    "settings.display.night_shift.latitude": "Latitude",
+    "settings.display.night_shift.degrees_north": "Degrees north, for example -23.55",
+    "settings.display.night_shift.longitude": "Longitude",
+    "settings.display.night_shift.degrees_east": "Degrees east, for example -46.63",
+    "settings.display.night_shift.warmth": "Color temperature",
+    "settings.display.night_shift.warmth_hint": "Warmest color reached at night"
 }

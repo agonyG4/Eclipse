@@ -8,6 +8,7 @@ pub mod appearance;
 pub mod display;
 pub mod gaming;
 pub mod icons;
+pub mod night_shift;
 pub mod performance;
 pub mod region;
 pub mod theme_config;

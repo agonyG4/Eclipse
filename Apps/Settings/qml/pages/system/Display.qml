@@ -706,6 +706,7 @@ FocusScope {
                 subtitle: I18n.tr("settings.pages.display.subtitle", "Resolution, refresh rate, scale and color.")
             }
 
+
             Form.FormCard {
                 objectName: "displayStatusCard"
                 visible: root.backendUnavailable || root.refreshFailed
@@ -1527,6 +1528,8 @@ FocusScope {
                     }
                 }
             }
+
+            NightShiftSection {}
         }
     }
 }

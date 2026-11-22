@@ -1897,5 +1897,21 @@
     "apps.settings.pages.appearance.dock.sublabel.status_tray": "App da bandeja",
     "apps.settings.pages.appearance.dock.status.network": "Rede",
     "apps.settings.pages.appearance.dock.status.bluetooth": "Bluetooth",
-    "apps.settings.pages.appearance.dock.status.volume": "Volume"
+    "apps.settings.pages.appearance.dock.status.volume": "Volume",
+    "settings.display.night_shift.header": "NIGHT SHIFT",
+    "settings.display.night_shift.label": "Night Shift",
+    "settings.display.night_shift.sublabel": "Deixa as cores da tela mais quentes à noite",
+    "settings.display.night_shift.schedule": "Agenda",
+    "settings.display.night_shift.schedule.sunset_sunrise": "Do pôr do sol ao nascer do sol",
+    "settings.display.night_shift.schedule.custom": "Personalizada",
+    "settings.display.night_shift.schedule.always": "Sempre ligado",
+    "settings.display.night_shift.from": "De",
+    "settings.display.night_shift.to": "Até",
+    "settings.display.night_shift.time_format": "Hora de 24 horas, HH:MM",
+    "settings.display.night_shift.latitude": "Latitude",
+    "settings.display.night_shift.degrees_north": "Graus ao norte, por exemplo -23,55",
+    "settings.display.night_shift.longitude": "Longitude",
+    "settings.display.night_shift.degrees_east": "Graus a leste, por exemplo -46,63",
+    "settings.display.night_shift.warmth": "Temperatura de cor",
+    "settings.display.night_shift.warmth_hint": "Cor mais quente atingida à noite"
 }

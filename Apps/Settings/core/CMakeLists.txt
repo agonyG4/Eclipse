@@ -4,6 +4,7 @@ set(ASTREA_SETTINGS_BACKEND_CXXQT_HEADERS
     "${CMAKE_CURRENT_BINARY_DIR}/../cxxqt/crates/astrea_settings_backend/include/astrea_settings_backend/src/icons/qobject.cxxqt.h"
     "${CMAKE_CURRENT_BINARY_DIR}/../cxxqt/crates/astrea_settings_backend/include/astrea_settings_backend/src/display/qobject.cxxqt.h"
     "${CMAKE_CURRENT_BINARY_DIR}/../cxxqt/crates/astrea_settings_backend/include/astrea_settings_backend/src/gaming/qobject.cxxqt.h"
+    "${CMAKE_CURRENT_BINARY_DIR}/../cxxqt/crates/astrea_settings_backend/include/astrea_settings_backend/src/night_shift/qobject.cxxqt.h"
     "${CMAKE_CURRENT_BINARY_DIR}/../cxxqt/crates/astrea_settings_backend/include/astrea_settings_backend/src/performance/qobject.cxxqt.h"
 )
 set_source_files_properties(${ASTREA_SETTINGS_BACKEND_CXXQT_HEADERS}

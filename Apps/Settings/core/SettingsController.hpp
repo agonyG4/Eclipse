@@ -19,6 +19,7 @@
 #include <astrea_settings_backend/src/display/qobject.cxxqt.h>
 #include <astrea_settings_backend/src/icons/qobject.cxxqt.h>
 #include <astrea_settings_backend/src/gaming/qobject.cxxqt.h>
+#include <astrea_settings_backend/src/night_shift/qobject.cxxqt.h>
 #include <astrea_settings_backend/src/performance/qobject.cxxqt.h>
 #include <astrea_settings_backend/src/visual_effects/qobject.cxxqt.h>
 
@@ -62,6 +63,7 @@ class SettingsController final : public QObject {
     Q_PROPERTY(SettingsProfileController *profile READ profile CONSTANT)
     Q_PROPERTY(SettingsGamingController *gaming READ gaming CONSTANT)
     Q_PROPERTY(SettingsPerformanceController *performance READ performance CONSTANT)
+    Q_PROPERTY(SettingsNightShiftController *nightShift READ nightShift CONSTANT)
     Q_PROPERTY(ScreenshotConfiguration *screenshots READ screenshots CONSTANT)
     Q_PROPERTY(Astrea::System::BluetoothService *bluetooth READ bluetooth CONSTANT)
     Q_PROPERTY(Astrea::System::AudioService *audio READ audio CONSTANT)
@@ -110,6 +112,7 @@ public:
     SettingsProfileController *profile() const { return m_profile.get(); }
     SettingsGamingController *gaming() const { return m_gamingController.get(); }
     SettingsPerformanceController *performance() const { return m_performanceController.get(); }
+    SettingsNightShiftController *nightShift() const { return m_nightShiftController.get(); }
     Q_INVOKABLE bool copyGamingLaunchCommand();
     ScreenshotConfiguration *screenshots() const { return m_screenshotConfiguration.get(); }
     Astrea::System::BluetoothService *bluetooth() const { return m_bluetoothService.get(); }
@@ -179,6 +182,7 @@ private:
     std::unique_ptr<SettingsProfileController> m_profile;
     std::unique_ptr<SettingsGamingController> m_gamingController;
     std::unique_ptr<SettingsPerformanceController> m_performanceController;
+    std::unique_ptr<SettingsNightShiftController> m_nightShiftController;
     std::unique_ptr<ScreenshotConfiguration> m_screenshotConfiguration;
     QTimer m_screenshotPreviewUpdate;
     QTimer m_dockPreviewUpdate;

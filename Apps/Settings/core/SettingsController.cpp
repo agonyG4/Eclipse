@@ -143,6 +143,7 @@ SettingsController::SettingsController(std::unique_ptr<SettingsNavigationModel> 
     connect(m_profile.get(), &SettingsProfileController::stateChanged, this, &SettingsController::userProfileChanged);
     m_gamingController = std::make_unique<SettingsGamingController>();
     m_performanceController = std::make_unique<SettingsPerformanceController>();
+    m_nightShiftController = std::make_unique<SettingsNightShiftController>();
     m_screenshotConfiguration = std::make_unique<ScreenshotConfiguration>(QString(), this);
     m_screenshotPreviewUpdate.setSingleShot(true);
     m_screenshotPreviewUpdate.setInterval(16);

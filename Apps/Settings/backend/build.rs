@@ -7,6 +7,7 @@ fn main() {
             "src/display/qobject.rs",
             "src/icons/qobject.rs",
             "src/gaming/qobject.rs",
+            "src/night_shift/qobject.rs",
             "src/performance/qobject.rs",
             "src/visual_effects/qobject.rs",
         ])

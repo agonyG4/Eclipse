@@ -11,6 +11,7 @@ BarController::BarController(DesktopEntryCatalog *catalog, ApplicationLauncher *
     , m_launcher(launcher)
     , m_workspaceModel(workspaceModel)
     , m_statusOrderStore(new BarStatusOrderStore({}, this))
+    , m_taskbarOrderStore(new BarStatusOrderStore({}, this, true))
 {
     if (m_catalog) {
         connect(m_catalog, &DesktopEntryCatalog::indexUpdated,

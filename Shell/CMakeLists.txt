@@ -136,6 +136,7 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockAppDelegate.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarPanel.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarStatusArea.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarLayout.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipSurface.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipTimer.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockHoverPresentation.qml"
@@ -189,6 +190,8 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/Doc
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/DockAppDelegate.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarPanel.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/TaskbarPanel.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarLayout.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/TaskbarLayout.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarStatusArea.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Dock/qml/components/TaskbarStatusArea.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipSurface.qml"
@@ -489,6 +492,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         FILES
             ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarPanel.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarStatusArea.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarLayout.qml
     )
     target_include_directories(taskbar-qml-test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}")

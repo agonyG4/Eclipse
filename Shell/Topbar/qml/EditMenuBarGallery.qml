@@ -30,7 +30,8 @@ PopupCard {
     property Item ghostHost: null
     property var clockService: null
     property int maxHeight: 520
-    readonly property var store: barController ? barController.statusOrderStore : null
+    property var orderStore: null
+    readonly property var store: orderStore || (barController ? barController.statusOrderStore : null)
     // Transparent and Frosted use a tint. The default style uses a solid base.
     readonly property bool translucent: app.tokens.value("editMenuBarTranslucent", !barTheme.isDefault)
     blurBacked: app.tokens.value("editMenuBarBlur", translucent && barTheme.isFrosted)

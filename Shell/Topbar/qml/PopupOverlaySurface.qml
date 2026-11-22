@@ -305,6 +305,9 @@ Window {
 
         EditMenuBarGallery {
             id: editMenuBarGallery
+            orderStore: window.fromBottom && window.barController
+                && window.barController.taskbarOrderStore !== undefined
+                ? window.barController.taskbarOrderStore : null
             objectName: "editMenuBarGallery"
             visible: popupController && popupController.surfaceRequired
                       && popupController.kind === 7

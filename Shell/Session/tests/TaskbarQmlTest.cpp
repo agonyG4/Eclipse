@@ -47,6 +47,7 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     dock.applyConfig(config);
     BarPopupController popup;
     BarController bar(nullptr, nullptr);
+    QVERIFY(bar.taskbarOrderStore()->resetToDefault());
     QSignalSpy launches(&dock, &DockController::launcherRequested);
 
     QStandardItemModel workspaces;
@@ -89,6 +90,8 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     QVERIFY(strip);
     QTRY_COMPARE(strip->property("workspaceCount").toInt(), 2);
     QVERIFY(loader->width() > 0);
+    QVERIFY(loader->mapToItem(panel.get(), 0, 0).x() < panel->width() / 3);
+    QCOMPARE(bar.taskbarOrderStore()->sideOf("builtin:workspaces"), QStringLiteral("left"));
     const QPoint center = button->mapToItem(window.contentItem(),
         button->width() / 2, button->height() / 2).toPoint();
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
@@ -134,6 +137,7 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     QVERIFY(bar.menuBarEditing());
     auto *gallery = overlay->findChild<QQuickItem *>("editMenuBarGallery");
     QVERIFY(gallery && gallery->isVisible());
+    QCOMPARE(gallery->property("store").value<QObject *>(), bar.taskbarOrderStore());
     QTRY_COMPARE(overlay->property("presentation").toReal(), 1.0);
     QCOMPARE(gallery->property("maxHeight").toInt(), 480 - dock.taskbarHeight() - 16);
     QCOMPARE(qRound(gallery->y() + gallery->height()), 480 - dock.taskbarHeight() - 8);
@@ -143,12 +147,10 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     bar.setMenuBarEditing(false);
     config.taskbarShowStatus = true;
     dock.applyConfig(config);
-    auto *statusLoader = panel->findChild<QQuickItem *>("taskbarStatusLoader");
-    QVERIFY(statusLoader);
-    QTRY_VERIFY(statusLoader->property("item").value<QObject *>());
-    QObject *statusArea = statusLoader->property("item").value<QObject *>();
+    auto *statusArea = visualItem(panel.get(), "taskbarZone-right");
+    QVERIFY(statusArea);
     auto *network = statusArea->findChild<QQuickItem *>("networkIndicator");
-    auto *statusLayout = statusArea->findChild<QQuickItem *>("taskbarStatusLayout");
+    auto *statusLayout = statusArea->findChild<QQuickItem *>("taskbarStatusLayout-right");
     QVERIFY(network && statusLayout);
     QTRY_VERIFY(network->isVisible());
     QTest::qWait(300);
@@ -159,9 +161,9 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     QCOMPARE(popup.bottomInset(), dock.taskbarHeight());
     QCOMPARE(popup.anchorX(), qRound(network->mapToItem(window.contentItem(),
         network->width() / 2, network->height() / 2).x()));
-    QTRY_VERIFY(bar.statusOrderStore()->dropTarget(QStringLiteral("test-output"),
+    QTRY_VERIFY(bar.taskbarOrderStore()->dropTarget(QStringLiteral("test-output"),
         networkCenter.x(), 580).value("inside").toBool());
-    QVERIFY(!bar.statusOrderStore()->dropTarget(QStringLiteral("test-output"),
+    QVERIFY(!bar.taskbarOrderStore()->dropTarget(QStringLiteral("test-output"),
         networkCenter.x(), 200).value("inside").toBool());
     bar.setMenuBarEditing(true);
     QVERIFY(statusLayout->property("editing").toBool());
@@ -172,6 +174,38 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     config.taskbarHeight = 72;
     dock.applyConfig(config);
     QTRY_COMPARE(statusLayout->scale(), 72.0 / 48.0);
+    config.taskbarHeight = 48;
+    dock.applyConfig(config);
+    QTest::qWait(300);
+    const auto dragTo = [&](QQuickItem *item, int x) {
+        const QPoint from = item->mapToItem(window.contentItem(), item->width() / 2, item->height() / 2).toPoint();
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(&window, from + QPoint(x < from.x() ? -12 : 12, 0), 30);
+        QTest::mouseMove(&window, QPoint(x, from.y()), 30);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(x, from.y()));
+    };
+    auto *astreaSlot = visualItem(panel.get(), "taskbarAstreaSlot");
+    QVERIFY(astreaSlot);
+    dragTo(astreaSlot, 90);
+    QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:astrea"), QStringLiteral("left"));
+    QTest::qWait(300);
+    dragTo(astreaSlot, 700);
+    QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:astrea"), QStringLiteral("right"));
+    QTest::qWait(300);
+    dragTo(astreaSlot, 400);
+    QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:astrea"), QStringLiteral("center"));
+    QCOMPARE(launches.count(), 1);
+    auto *workspacesSlot = visualItem(panel.get(), "taskbarWorkspacesSlot");
+    QVERIFY(workspacesSlot);
+    for (const auto &destination : {QPair<int, QString>{400, "center"}, {700, "right"}, {70, "left"}}) {
+        QTest::qWait(300);
+        dragTo(workspacesSlot, destination.first);
+        QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:workspaces"), destination.second);
+    }
+    QTest::qWait(300);
+    dragTo(network, 120);
+    QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:network"), QStringLiteral("left"));
+    QVERIFY(bar.taskbarOrderStore()->resetToDefault());
     panel->setParentItem(nullptr);
 }
 
@@ -201,13 +235,17 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
     config.taskbarShowWorkspaces = false;
     config.pins = {"one.desktop", "two.desktop", "three.desktop"};
     dock.applyConfig(config);
+    BarController bar(nullptr, nullptr);
+    QVERIFY(bar.taskbarOrderStore()->resetToDefault());
     QQmlEngine engine;
+    engine.rootContext()->setContextProperty("BarController", &bar);
     engine.rootContext()->setContextProperty("DockController", &dock);
     QQmlComponent component(&engine, QUrl(QStringLiteral(
         "qrc:/qt/qml/Astrea/Shell/Dock/qml/components/TaskbarPanel.qml")));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(
-        component.createWithInitialProperties({{"outputWidth", 800}, {"outputHeight", 600}})));
+        component.createWithInitialProperties({{"outputWidth", 800}, {"outputHeight", 600},
+            {"outputKey", QStringLiteral("test-apps")}})));
     QVERIFY2(panel, qPrintable(component.errorString()));
     QQuickWindow window;
     window.resize(800, dock.taskbarHeight());
@@ -230,6 +268,27 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
     QCOMPARE(DockConfigCodec::readJsonObject(path).object.value("pins").toArray(),
         QJsonArray({"two.desktop", "three.desktop", "one.desktop"}));
     QVERIFY(dock.lastError().isEmpty());
+    bar.setMenuBarEditing(true);
+    QTest::qWait(300);
+    auto *appsSlot = visualItem(panel.get(), "taskbarAppsSlot");
+    QVERIFY(appsSlot && appsSlot->isVisible());
+    for (const auto &destination : {QPair<int, QString>{100, "left"}, {700, "right"}, {400, "center"}}) {
+        const QPoint start = appsSlot->mapToItem(window.contentItem(), appsSlot->width() / 2, appsSlot->height() / 2).toPoint();
+        const QPoint end(destination.first, start.y());
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(&window, start + QPoint(end.x() < start.x() ? -12 : 12, 0), 30);
+        QTest::mouseMove(&window, end, 30);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, end);
+        QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:apps"), destination.second);
+        QTest::qWait(300);
+    }
+    QVERIFY(dock.lastError().isEmpty());
+    QCOMPARE(dock.appModel()->desktopFileNameAt(2), QStringLiteral("one.desktop"));
+    config.taskbarAlignment = "left";
+    dock.applyConfig(config);
+    QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:apps"), QStringLiteral("left"));
+    QCOMPARE(bar.taskbarOrderStore()->sideOf("builtin:astrea"), QStringLiteral("left"));
+    QVERIFY(bar.taskbarOrderStore()->resetToDefault());
     panel->setParentItem(nullptr);
 }
 

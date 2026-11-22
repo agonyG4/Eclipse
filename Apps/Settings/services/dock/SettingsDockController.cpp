@@ -19,8 +19,9 @@ namespace {
 
 QString topbarOrderPath(const QString &dockConfigPath)
 {
-    // topbar-order.json lives next to dock.json, under AstreaOS/ui/.
-    return QFileInfo(dockConfigPath).absolutePath() + QStringLiteral("/ui/topbar-order.json");
+    const QString directory = QFileInfo(dockConfigPath).absolutePath() + QStringLiteral("/ui/");
+    const QString taskbar = directory + QStringLiteral("taskbar-order.json");
+    return QFileInfo::exists(taskbar) ? taskbar : directory + QStringLiteral("topbar-order.json");
 }
 
 QString statusItemLabel(const QString &key)
@@ -460,7 +461,9 @@ QVariantList SettingsDockController::statusItems() const
 {
     QVariantList items;
     for (const QString &key : m_statusOrder) {
-        if (key == QStringLiteral("builtin:clock") || key.startsWith(QStringLiteral("tray-fallback:")))
+        if (key == QStringLiteral("builtin:clock") || key == QStringLiteral("builtin:workspaces")
+            || key == QStringLiteral("builtin:astrea") || key == QStringLiteral("builtin:apps")
+            || key.startsWith(QStringLiteral("tray-fallback:")))
             continue;
         items.append(QVariantMap{
             {QStringLiteral("key"), key},

@@ -469,6 +469,10 @@ void TopbarReorderQmlTest::draggingClosesThePopupAndSubsequentClicksUseTheNewAnc
     fixture.popup.close();
     fixture.popup.completeClose();
     QTRY_VERIFY(!layout->property("editing").toBool());
+    // The icon may still be sliding when it first crosses its neighbour.
+    // Click its final slot, so the anchor check observes one settled geometry.
+    QTRY_VERIFY(!layout->property("settling").toBool());
+    QTRY_VERIFY(qAbs(network->x() + network->width() - clock->x()) < 0.2);
     QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, fixture.center(network));
     QVERIFY(fixture.popup.isOpen());
     auto *pill = fixture.item(QStringLiteral("statusPill"));

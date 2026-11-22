@@ -17,6 +17,7 @@ class SettingsDockControllerTest final : public QObject {
 private slots:
     void readsDefaultsFromInjectedPath();
     void taskbarWorkspacesPersistRestoreAndUndo();
+    void taskbarStatusListUsesItsOwnLayout();
     void windowPreviewPreferencesPersistRestoreAndUndo();
     void layoutPreferencesPersistRestoreAndUndo();
     void defaultPropertiesMatchSharedConfig();
@@ -77,6 +78,27 @@ void SettingsDockControllerTest::taskbarWorkspacesPersistRestoreAndUndo()
     QCOMPARE(controller.property("taskbarShowWorkspaces"), QVariant(true));
     controller.undoRestore();
     QCOMPARE(controller.property("taskbarShowWorkspaces"), QVariant(false));
+}
+
+void SettingsDockControllerTest::taskbarStatusListUsesItsOwnLayout()
+{
+    QTemporaryDir directory;
+    const QString path = configPath(directory);
+    const QString ui = QFileInfo(path).absolutePath() + QStringLiteral("/ui/");
+    writeObject(ui + "topbar-order.json", {{"version", 1},
+        {"items", QJsonArray{"builtin:volume"}}});
+    writeObject(ui + "taskbar-order.json", {{"version", 1},
+        {"items", QJsonArray{"builtin:workspaces", "builtin:astrea", "builtin:apps",
+                             "builtin:network", "builtin:clock"}}});
+    SettingsDockController controller(path);
+    controller.refreshStatusItems();
+    QStringList builtins;
+    for (const auto &entry : controller.statusItems()) {
+        const QString key = entry.toMap().value("key").toString();
+        if (key.startsWith("builtin:"))
+            builtins.append(key);
+    }
+    QCOMPARE(builtins, QStringList{QStringLiteral("builtin:network")});
 }
 
 static void comparePersonalization(const SettingsDockController &controller,

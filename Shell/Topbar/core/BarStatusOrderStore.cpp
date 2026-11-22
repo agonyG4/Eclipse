@@ -12,13 +12,16 @@
 #include <QUrl>
 #include <QVariantMap>
 
-BarStatusOrderStore::BarStatusOrderStore(QString configFilePath, QObject *parent)
+BarStatusOrderStore::BarStatusOrderStore(QString configFilePath, QObject *parent, bool taskbar)
     : QObject(parent)
+    , m_taskbar(taskbar)
     , m_configFilePath(configFilePath.isEmpty()
           ? QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-                .filePath(QStringLiteral("AstreaOS/ui/topbar-order.json"))
+                .filePath(taskbar ? QStringLiteral("AstreaOS/ui/taskbar-order.json")
+                                  : QStringLiteral("AstreaOS/ui/topbar-order.json"))
           : std::move(configFilePath))
-    , m_order(defaultOrder())
+    , m_order(layoutDefaultOrder())
+    , m_center(layoutDefaultCenter())
 {
     load();
     // The grid lists items in saved order, so any change that can reorder or
@@ -29,6 +32,28 @@ BarStatusOrderStore::BarStatusOrderStore(QString configFilePath, QObject *parent
             &BarStatusOrderStore::availableItemsChanged);
     connect(this, &BarStatusOrderStore::variantsChanged, this,
             &BarStatusOrderStore::availableItemsChanged);
+}
+
+QStringList BarStatusOrderStore::layoutDefaultOrder() const
+{
+    if (!m_taskbar)
+        return defaultOrder();
+    return {QStringLiteral("builtin:workspaces"), QStringLiteral("builtin:astrea"),
+            QStringLiteral("builtin:apps"), QStringLiteral("builtin:network"),
+            QStringLiteral("builtin:bluetooth"), QStringLiteral("builtin:volume"),
+            QStringLiteral("builtin:clock")};
+}
+
+QStringList BarStatusOrderStore::layoutDefaultCenter() const
+{
+    return m_taskbar ? QStringList{QStringLiteral("builtin:astrea"), QStringLiteral("builtin:apps")}
+                     : QStringList{};
+}
+
+QString BarStatusOrderStore::sideOf(const QString &key) const
+{
+    return m_left.contains(key) ? QStringLiteral("left")
+         : m_center.contains(key) ? QStringLiteral("center") : QStringLiteral("right");
 }
 
 QVariantList BarStatusOrderStore::variantOptions(const QString &key)
@@ -132,7 +157,7 @@ void BarStatusOrderStore::load()
         seen.insert(key);
         loaded.append(key);
     }
-    for (const QString &key : defaultOrder()) {
+    for (const QString &key : layoutDefaultOrder()) {
         if (!seen.contains(key))
             loaded.append(key);
     }
@@ -156,10 +181,20 @@ void BarStatusOrderStore::load()
         m_left.clear();
         for (const QJsonValue &value : leftValue.toArray()) {
             const QString key = value.toString();
-            // Only the shell's own items move; app icons stay on the right.
-            if (value.isString() && key.startsWith(QStringLiteral("builtin:"))
+            // Taskbars allow tray items in every group as well.
+            if (value.isString() && !key.isEmpty()
+                && (m_taskbar || key.startsWith(QStringLiteral("builtin:")))
                 && !m_left.contains(key))
                 m_left.append(key);
+        }
+    }
+
+    if (m_taskbar && document.object().value(QStringLiteral("center")).isArray()) {
+        m_center.clear();
+        for (const QJsonValue &value : document.object().value(QStringLiteral("center")).toArray()) {
+            const QString key = value.toString();
+            if (value.isString() && !key.isEmpty() && !m_left.contains(key) && !m_center.contains(key))
+                m_center.append(key);
         }
     }
 
@@ -181,7 +216,8 @@ bool BarStatusOrderStore::isRemovable(const QString &key)
 {
     // Only the shell's own indicators can be hidden; app status icons always
     // show (they are rearranged, not chosen).
-    return key.startsWith(QStringLiteral("builtin:")) && key != QStringLiteral("builtin:clock");
+    return key.startsWith(QStringLiteral("builtin:")) && key != QStringLiteral("builtin:clock")
+        && key != QStringLiteral("builtin:astrea") && key != QStringLiteral("builtin:apps");
 }
 
 QVariantList BarStatusOrderStore::hiddenItems() const
@@ -226,7 +262,7 @@ bool BarStatusOrderStore::moveItem(const QString &key, int delta)
     for (const QString &candidate : std::as_const(m_order)) {
         const auto info = m_items.constFind(candidate);
         if (!m_hidden.contains(candidate) && info != m_items.constEnd() && info->refs > 0
-            && m_left.contains(candidate) == m_left.contains(key))
+            && sideOf(candidate) == sideOf(key))
             visible.append(candidate);
     }
     const qsizetype from = visible.indexOf(key);
@@ -281,8 +317,7 @@ QVariantList BarStatusOrderStore::availableItems() const
                                   {QStringLiteral("hidden"), isHiddenItem},
                                   {QStringLiteral("inBar"), !isHiddenItem},
                                   {QStringLiteral("removable"), isRemovable(key)},
-                                  {QStringLiteral("side"), m_left.contains(key)
-                                       ? QStringLiteral("left") : QStringLiteral("right")},
+                                  {QStringLiteral("side"), sideOf(key)},
                                   {QStringLiteral("group"), groupOf(key)},
                                   {QStringLiteral("canMoveBack"),
                                    !isHiddenItem && barKeys.indexOf(key) > 0},
@@ -301,11 +336,18 @@ bool BarStatusOrderStore::showItemAt(const QString &key, const QString &beforeKe
     if (key.isEmpty() || key == beforeKey)
         return false;
     QStringList left = m_left;
-    if (side == QStringLiteral("left") && key.startsWith(QStringLiteral("builtin:"))) {
+    QStringList center = m_center;
+    if (side == QStringLiteral("left") && (m_taskbar || key.startsWith(QStringLiteral("builtin:")))) {
         if (!left.contains(key))
             left.append(key);
+        center.removeAll(key);
+    } else if (m_taskbar && side == QStringLiteral("center")) {
+        left.removeAll(key);
+        if (!center.contains(key))
+            center.append(key);
     } else if (side == QStringLiteral("right")) {
         left.removeAll(key);
+        center.removeAll(key);
     }
     QStringList order = m_order;
     order.removeAll(key);
@@ -316,19 +358,25 @@ bool BarStatusOrderStore::showItemAt(const QString &key, const QString &beforeKe
         order.insert(position, key);
     QStringList hidden = m_hidden;
     hidden.removeAll(key);
-    if (order == m_order && hidden == m_hidden && left == m_left)
+    if (order == m_order && hidden == m_hidden && left == m_left && center == m_center)
         return true;
-    if (!persist(order, hidden, &left)) {
+    if (!persist(order, hidden, &left, &center)) {
         emit persistenceFailed(m_lastError);
         return false;
     }
     const bool orderDiffers = order != m_order;
     const bool hiddenDiffers = hidden != m_hidden;
     const bool leftDiffers = left != m_left;
+    const bool centerDiffers = center != m_center;
     m_order = order;
     m_hidden = hidden;
     m_left = left;
+    m_center = center;
     setLastError({});
+    if (centerDiffers) {
+        emit centerItemsChanged();
+        emit availableItemsChanged();
+    }
     if (leftDiffers) {
         emit leftItemsChanged();
         emit availableItemsChanged();
@@ -348,7 +396,8 @@ void BarStatusOrderStore::publishBarLayout(const QString &outputKey, const QStri
                                            qreal barTop, const QString &side)
 {
     const QString layoutKey = outputKey + QLatin1Char('|')
-        + (side == QStringLiteral("left") ? QStringLiteral("left") : QStringLiteral("right"));
+        + (side == QStringLiteral("left") || (m_taskbar && side == QStringLiteral("center"))
+               ? side : QStringLiteral("right"));
     if (keys.isEmpty() && barRight <= barLeft) {
         m_layouts.remove(layoutKey);
         return;
@@ -391,7 +440,17 @@ QVariantMap BarStatusOrderStore::dropTarget(const QString &outputKey, qreal x, q
         && within(*right, right->barLeft - kReach, right->barRight);
     const bool inLeft = left != m_layouts.constEnd()
         && within(*left, left->barLeft, left->barRight + kReach);
-    if (inRight && inLeft) {
+    if (m_taskbar) {
+        for (const QString &zone : {QStringLiteral("left"), QStringLiteral("center"), QStringLiteral("right")}) {
+            const auto candidate = m_layouts.constFind(outputKey + QLatin1Char('|') + zone);
+            if (candidate != m_layouts.constEnd()
+                && within(*candidate, candidate->barLeft, candidate->barRight)) {
+                chosen = &*candidate;
+                side = zone;
+                break;
+            }
+        }
+    } else if (inRight && inLeft) {
         // Both reach here: the nearer pill wins.
         const bool nearerLeft = x - left->barRight < right->barLeft - x;
         chosen = nearerLeft ? &*left : &*right;
@@ -572,7 +631,7 @@ bool BarStatusOrderStore::setHidden(const QString &key, bool hidden)
 
 bool BarStatusOrderStore::resetToDefault()
 {
-    const QStringList builtins = defaultOrder();
+    const QStringList builtins = layoutDefaultOrder();
     QStringList order;
     for (const QString &key : std::as_const(m_order)) {
         if (!builtins.contains(key))
@@ -580,11 +639,12 @@ bool BarStatusOrderStore::resetToDefault()
     }
     order.append(builtins);
     const QStringList left = defaultLeftItems();
-    if (order == m_order && m_hidden.isEmpty() && m_variants.isEmpty() && m_left == left)
+    const QStringList center = layoutDefaultCenter();
+    if (order == m_order && m_hidden.isEmpty() && m_variants.isEmpty() && m_left == left && m_center == center)
         return true;
     const QHash<QString, QString> previousVariants = m_variants;
     m_variants.clear();
-    if (!persist(order, {}, &left)) {
+    if (!persist(order, {}, &left, &center)) {
         m_variants = previousVariants;
         emit persistenceFailed(m_lastError);
         return false;
@@ -596,6 +656,11 @@ bool BarStatusOrderStore::resetToDefault()
     if (m_left != left) {
         m_left = left;
         emit leftItemsChanged();
+        emit availableItemsChanged();
+    }
+    if (m_center != center) {
+        m_center = center;
+        emit centerItemsChanged();
         emit availableItemsChanged();
     }
     m_order = order;
@@ -615,7 +680,7 @@ void BarStatusOrderStore::registerItem(const QString &key)
     if (key.isEmpty() || m_order.contains(key))
         return;
 
-    const QStringList builtins = defaultOrder();
+    const QStringList builtins = layoutDefaultOrder();
     if (key.startsWith(QStringLiteral("tray:"))
         || key.startsWith(QStringLiteral("tray-fallback:"))) {
         int firstBuiltin = m_order.size();
@@ -657,7 +722,7 @@ bool BarStatusOrderStore::commitVisibleOrder(const QStringList &visibleOrder)
     }
 
     QStringList candidate = m_order;
-    const QStringList builtins = defaultOrder();
+    const QStringList builtins = layoutDefaultOrder();
     for (const QString &key : visibleOrder) {
         if (candidate.contains(key))
             continue;
@@ -700,7 +765,7 @@ bool BarStatusOrderStore::commitVisibleOrder(const QStringList &visibleOrder)
 }
 
 bool BarStatusOrderStore::persist(const QStringList &order, const QStringList &hidden,
-                                  const QStringList *left)
+                                  const QStringList *left, const QStringList *center)
 {
     const QFileInfo info(m_configFilePath);
     if (!QDir().mkpath(info.absolutePath())) {
@@ -720,10 +785,12 @@ bool BarStatusOrderStore::persist(const QStringList &order, const QStringList &h
     QJsonArray leftItems;
     for (const QString &key : left ? *left : m_left)
         leftItems.append(key);
-    const QJsonObject root{{QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
+    QJsonObject root{{QStringLiteral("version"), 1}, {QStringLiteral("items"), items},
                            {QStringLiteral("hidden"), hiddenItems},
                            {QStringLiteral("left"), leftItems},
                            {QStringLiteral("variants"), variantsObject}};
+    if (m_taskbar)
+        root.insert(QStringLiteral("center"), QJsonArray::fromStringList(center ? *center : m_center));
     QSaveFile file(m_configFilePath);
     if (!file.open(QIODevice::WriteOnly)) {
         setLastError(file.errorString());

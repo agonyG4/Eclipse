@@ -9,6 +9,12 @@ import "../../../Bar/qml/components" as Bar
 Item {
     id: root
 
+    property var orderStore: null
+    property string side: "right"
+    property real zoneLeft: 0
+    property real zoneRight: outputWidth
+    property bool showStatus: true
+    property alias layout: layout
     property var popupController: null
     property var contextMenuController: null
     property string outputKey: ""
@@ -31,12 +37,11 @@ Item {
         if (!store || !store.publishBarLayout || !root.outputKey || layout.gapActive)
             return
         const slots = layout.slotGeometry()
-        store.publishBarLayout(root.outputKey, [], [], [], 0, 0, 0, 0, "left")
         store.publishBarLayout(root.outputKey, slots.keys,
             slots.lefts.map(value => root.originX + value * root.iconScale),
             slots.rights.map(value => root.originX + value * root.iconScale),
-            root.originX, root.originX + root.width, root.originY + root.height,
-            root.originY, "right")
+            root.zoneLeft, root.zoneRight, root.outputHeight,
+            root.outputHeight - root.bottomInset, root.side)
     }
     onOriginXChanged: publishSlots()
     onOriginYChanged: publishSlots()
@@ -44,16 +49,22 @@ Item {
     onWidthChanged: publishSlots()
     onHeightChanged: publishSlots()
     onIconScaleChanged: publishSlots()
+    onZoneLeftChanged: publishSlots()
+    onZoneRightChanged: publishSlots()
 
     Bar.StatusItemLayout {
         id: layout
-        objectName: "taskbarStatusLayout"
+        objectName: "taskbarStatusLayout-" + root.side
         scale: root.iconScale
         transformOrigin: Item.TopLeft
-        orderStore: typeof BarController !== "undefined" && BarController
-            ? BarController.statusOrderStore : null
+        orderStore: root.orderStore
+        side: root.side
+        leftKeys: orderStore ? orderStore.leftItems : []
+        centerKeys: orderStore ? orderStore.centerItems : []
+        allowSideChanges: true
         popupController: root.popupController
         hiddenKeys: root.hiddenKeys.concat(orderStore ? orderStore.hidden : [])
+            .concat(root.showStatus ? [] : ["builtin:network", "builtin:bluetooth", "builtin:volume"])
         menuBarEditable: !!orderStore && !!root.popupController
         editing: typeof BarController !== "undefined" && BarController.menuBarEditing
         outputKey: root.outputKey
@@ -114,7 +125,7 @@ Item {
     BarQml.Tray {
         id: tray
         objectName: "taskbarTray"
-        trayService: typeof StatusNotifierService === "undefined" ? null : StatusNotifierService
+        trayService: !root.showStatus || typeof StatusNotifierService === "undefined" ? null : StatusNotifierService
         popupController: root.popupController
         contextMenuController: root.contextMenuController
         surfaceContentItem: root

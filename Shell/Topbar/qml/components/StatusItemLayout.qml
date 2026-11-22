@@ -14,6 +14,10 @@ Item {
     // icons always sit on the right.
     property string side: "right"
     property var leftKeys: ["builtin:workspaces"]
+    property var centerKeys: []
+    property bool allowSideChanges: false
+    property string crossSide: ""
+    property string crossBefore: ""
     property var popupController: null
     // Menu bar customization (topbar only): `editing` is shared across
     // outputs through the bar controller; right-clicks ask the host for a menu.
@@ -192,6 +196,7 @@ Item {
 
     function isRemovable(key) {
         return !!key && key.startsWith("builtin:") && key !== "builtin:clock"
+            && key !== "builtin:astrea" && key !== "builtin:apps"
     }
 
     function hideItem(key) {
@@ -203,6 +208,8 @@ Item {
     function isHidden(key) {
         if (!!hiddenKeys && hiddenKeys.indexOf(key) >= 0)
             return true
+        if (allowSideChanges && orderStore && orderStore.sideOf)
+            return orderStore.sideOf(key) !== side
         const onLeft = key.startsWith("builtin:") && !!leftKeys && leftKeys.indexOf(key) >= 0
         return (side === "left") !== onLeft
     }
@@ -304,7 +311,8 @@ Item {
         if (draggedItem.slide)
             draggedItem.slide.stop()
         const maxX = Math.max(0, implicitWidth - item.width)
-        item.x = Math.max(0, Math.min(maxX, dragPointerX - dragGrabOffset))
+        item.x = allowSideChanges ? dragPointerX - dragGrabOffset
+                                 : Math.max(0, Math.min(maxX, dragPointerX - dragGrabOffset))
     }
 
     // Moves the layout's items to their slots; `snap` skips the glide (the
@@ -476,6 +484,8 @@ Item {
             positionEntries(true)
         }
         draggedItem = entry
+        crossSide = ""
+        crossBefore = ""
         dragMoved = false
         previewEntries = orderedEntries.slice(0)
         dragPointerX = sceneX === undefined ? item.x + item.width / 2
@@ -497,6 +507,11 @@ Item {
         // noise; round it so a pointer resting on a neighbour's centre is a
         // stable tie instead of flipping between slots.
         dragPointerX = Math.round(mapFromItem(null, sceneX, 0).x * 100) / 100
+        if (crossSide !== "") {
+            dragMoved = true
+            followPointer()
+            return true
+        }
         const others = previewEntries.filter(entry => entry !== draggedItem)
         let targetIndex = 0
         for (const entry of others) {
@@ -523,7 +538,16 @@ Item {
     function trackPull(item, key, sceneX, sceneY, pressSceneY) {
         if (!draggedItem || draggedItem.item !== item || (key && draggedItem.key !== key))
             return false
-        const out = editing && isRemovable(draggedItem.key)
+        if (allowSideChanges && editing && orderStore && orderStore.dropTarget) {
+            const target = orderStore.dropTarget(outputKey, sceneX + outputOffsetX, sceneY + outputOffsetY)
+            crossSide = target.inside && target.side !== side ? target.side : ""
+            crossBefore = crossSide !== "" ? target.before : ""
+            if (crossSide !== "")
+                orderStore.probeDrop(outputKey, sceneX + outputOffsetX, sceneY + outputOffsetY, item.width)
+            else
+                orderStore.clearDropProbe()
+        }
+        const out = crossSide === "" && editing && isRemovable(draggedItem.key)
             && (sceneY - pressSceneY) * pullDirection > pullDistance
         if (out !== pulledOut) {
             pulledOut = out
@@ -577,7 +601,9 @@ Item {
         const orderChanged = candidate.length !== original.length
             || candidate.some((key, index) => key !== original[index])
         let committed = false
-        if (commit && dragMoved && orderChanged) {
+        const destinationSide = crossSide
+        const destinationBefore = crossBefore
+        if (commit && destinationSide === "" && dragMoved && orderChanged) {
             if (orderStore && orderStore.commitVisibleOrder)
                 committed = orderStore.commitVisibleOrder(candidate)
             else {
@@ -609,7 +635,14 @@ Item {
         if (leaving)
             leavingGuard.restart()
         setLifted(dropped, false)
+        crossSide = ""
+        crossBefore = ""
         rebuild()
+        if (allowSideChanges && orderStore) {
+            orderStore.clearDropProbe()
+            if (commit && destinationSide !== "")
+                committed = orderStore.showItemAt(dropped.key, destinationBefore, destinationSide)
+        }
         return committed
     }
 
@@ -713,9 +746,12 @@ Item {
     onOrderStoreChanged: rebuild()
     onHiddenKeysChanged: { noteStoreChange(); rebuild() }
     onLeftKeysChanged: { noteStoreChange(); rebuild() }
+    onCenterKeysChanged: { noteStoreChange(); rebuild() }
     Connections {
         target: layout.orderStore
         function onOrderChanged() { layout.noteStoreChange(); layout.rebuild() }
+        function onCenterItemsChanged() { layout.noteStoreChange(); layout.rebuild() }
+        function onLeftItemsChanged() { if (layout.allowSideChanges) { layout.noteStoreChange(); layout.rebuild() } }
         function onDropProbeChanged() { layout.syncDropProbe() }
     }
     Item {

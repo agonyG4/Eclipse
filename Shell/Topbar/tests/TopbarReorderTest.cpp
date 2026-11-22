@@ -23,7 +23,36 @@ private slots:
     void dropTargetFindsTheInsertionSlotInTheBarBand();
     void variantsPersistValidateAndResetWithTheLayout();
     void leftSideItemsPersistAndTakeLeftDrops();
+    void taskbarZonesPersistAndAcceptEmptyAreaDrops();
 };
+
+void TopbarReorderTest::taskbarZonesPersistAndAcceptEmptyAreaDrops()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath("taskbar.json");
+    BarStatusOrderStore store(path, nullptr, true);
+    QCOMPARE(store.sideOf("builtin:workspaces"), QStringLiteral("left"));
+    QCOMPARE(store.sideOf("builtin:astrea"), QStringLiteral("center"));
+    QCOMPARE(store.sideOf("builtin:apps"), QStringLiteral("center"));
+    QVERIFY(store.showItemAt("builtin:astrea", "", "right"));
+    QVERIFY(store.showItemAt("builtin:apps", "builtin:workspaces", "left"));
+    QVERIFY(store.showItemAt("tray:chat", "", "center"));
+    BarStatusOrderStore restored(path, nullptr, true);
+    QCOMPARE(restored.sideOf("builtin:astrea"), QStringLiteral("right"));
+    QCOMPARE(restored.sideOf("builtin:apps"), QStringLiteral("left"));
+    QCOMPARE(restored.sideOf("tray:chat"), QStringLiteral("center"));
+    for (const QString &side : {QStringLiteral("left"), QStringLiteral("center"), QStringLiteral("right")}) {
+        const int i = side == "left" ? 0 : side == "center" ? 1 : 2;
+        store.publishBarLayout("output", {}, {}, {}, i * 300, (i + 1) * 300, 600, 552, side);
+        const auto target = store.dropTarget("output", i * 300 + 150, 580);
+        QVERIFY(target.value("inside").toBool());
+        QCOMPARE(target.value("side").toString(), side);
+    }
+    QVERIFY(store.resetToDefault());
+    QCOMPARE(store.sideOf("builtin:astrea"), QStringLiteral("center"));
+    QCOMPARE(store.sideOf("builtin:apps"), QStringLiteral("center"));
+    QCOMPARE(store.sideOf("builtin:workspaces"), QStringLiteral("left"));
+}
 
 void TopbarReorderTest::newItemsUseDefaultSlotsWithoutWritingConfiguration()
 {

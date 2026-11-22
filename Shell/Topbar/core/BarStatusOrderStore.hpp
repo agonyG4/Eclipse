@@ -9,9 +9,11 @@ class BarStatusOrderStore final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList order READ order NOTIFY orderChanged)
     Q_PROPERTY(QStringList hidden READ hidden NOTIFY hiddenChanged)
-    // Items shown on the left side of the menu bar, after the logo; every
-    // other item sits on the right. Order within a side follows `order`.
+    // The menu bar has left/right groups. Taskbars also have a center group;
+    // order within each group follows `order`.
     Q_PROPERTY(QStringList leftItems READ leftItems NOTIFY leftItemsChanged)
+    Q_PROPERTY(QStringList centerItems READ centerItems NOTIFY centerItemsChanged)
+    Q_PROPERTY(bool taskbar READ taskbar CONSTANT)
     // Chosen display variant per item key ({key: variantId}); items without an
     // entry use their default (see variantOptions).
     Q_PROPERTY(QVariantMap variants READ variants NOTIFY variantsChanged)
@@ -27,7 +29,7 @@ class BarStatusOrderStore final : public QObject {
     Q_PROPERTY(qreal dropIndicatorX READ dropIndicatorX NOTIFY dropProbeChanged)
     // Vertical centre of the bar the probe is over (output coordinates).
     Q_PROPERTY(qreal dropBarCenterY READ dropBarCenterY NOTIFY dropProbeChanged)
-    // "left" or "right": which side of the bar the probe is over.
+    // "left", "center" (taskbar) or "right".
     Q_PROPERTY(QString dropSide READ dropSide NOTIFY dropProbeChanged)
     // The key the dragged item would be inserted in front of ("" = at the end)
     // and the width of the slot the bar should open for it (0 = none).
@@ -44,11 +46,15 @@ class BarStatusOrderStore final : public QObject {
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
 
 public:
-    explicit BarStatusOrderStore(QString configFilePath = {}, QObject *parent = nullptr);
+    explicit BarStatusOrderStore(QString configFilePath = {}, QObject *parent = nullptr,
+                                 bool taskbar = false);
 
     QStringList order() const { return m_order; }
     QStringList hidden() const { return m_hidden; }
     QStringList leftItems() const { return m_left; }
+    QStringList centerItems() const { return m_center; }
+    bool taskbar() const { return m_taskbar; }
+    Q_INVOKABLE QString sideOf(const QString &key) const;
     QVariantMap variants() const;
     QVariantList hiddenItems() const;
     QVariantList availableItems() const;
@@ -87,7 +93,7 @@ public:
     Q_INVOKABLE void releaseItem(const QString &key);
     // Un-hides `key` (if hidden) and places it right before `beforeKey` in the
     // saved order (at the end when empty/unknown), in one write.
-    // `side` ("left"/"right") also moves it to that side of the bar; empty
+    // `side` ("left"/"center"/"right") moves it to that group; empty
     // keeps its side.
     Q_INVOKABLE bool showItemAt(const QString &key, const QString &beforeKey,
                                 const QString &side = QString());
@@ -130,6 +136,7 @@ signals:
     void orderChanged();
     void hiddenChanged();
     void leftItemsChanged();
+    void centerItemsChanged();
     void variantsChanged();
     void hiddenItemsChanged();
     void availableItemsChanged();
@@ -143,13 +150,17 @@ signals:
 private:
     void load();
     bool persist(const QStringList &order, const QStringList &hidden,
-                 const QStringList *left = nullptr);
+                 const QStringList *left = nullptr, const QStringList *center = nullptr);
     void setLastError(const QString &error);
 
+    QStringList layoutDefaultOrder() const;
+    QStringList layoutDefaultCenter() const;
+    bool m_taskbar = false;
     QString m_configFilePath;
     QStringList m_order;
     QStringList m_hidden;
     QStringList m_left = defaultLeftItems();
+    QStringList m_center;
     QHash<QString, QString> m_variants;
     struct ItemInfo {
         QString title;

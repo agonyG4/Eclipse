@@ -28,12 +28,14 @@ Item {
     property int outputOriginY: 0
     // The output's top-bar popup controller, for the status icons.
     property var barPopupController: null
+    readonly property bool barEditing: typeof BarController !== "undefined" && BarController
+        && BarController.menuBarEditing
 
     readonly property int barHeight: DockController.taskbarHeight
     // Icon size and bar height are set apart; an icon never outgrows its bar.
     readonly property int iconSize: Math.min(DockController.taskbarIconSize, barHeight - 12)
     readonly property int buttonSize: Math.min(barHeight - 4, iconSize + 16)
-    readonly property bool leftAligned: DockController.taskbarAlignment === "left"
+    property string previousAlignment: ""
     readonly property int buttonSpacing: 4
     readonly property int surfaceWidth: Math.max(1, outputWidth)
     readonly property int surfaceHeight: barHeight
@@ -276,7 +278,10 @@ Item {
     onWidthChanged: scheduleRefresh()
     onHeightChanged: scheduleRefresh()
     onOutputKeyChanged: scheduleRefresh()
-    Component.onCompleted: scheduleRefresh()
+    Component.onCompleted: {
+        previousAlignment = DockController.taskbarAlignment
+        scheduleRefresh()
+    }
 
     Connections {
         target: root.inputRegionBridge
@@ -285,7 +290,13 @@ Item {
 
     Connections {
         target: DockController
-        function onConfigChanged() { root.scheduleRefresh() }
+        function onConfigChanged() {
+            if (root.previousAlignment !== DockController.taskbarAlignment && layoutLoader.item) {
+                layoutLoader.item.alignApplications(DockController.taskbarAlignment)
+                root.previousAlignment = DockController.taskbarAlignment
+            }
+            root.scheduleRefresh()
+        }
         function onModelChanged() {
             if (root.draggedTaskKey !== "")
                 root.finishReorder(false)
@@ -344,7 +355,7 @@ Item {
         Row {
             id: centerRow
             // Centred like Windows 11, or packed to the left edge.
-            x: root.leftAligned ? 8 : Math.round((parent.width - width) / 2)
+            x: 0
             anchors.verticalCenter: parent.verticalCenter
             spacing: root.buttonSpacing
             onXChanged: root.scheduleRefresh()
@@ -460,7 +471,7 @@ Item {
                         target: null
                         acceptedButtons: Qt.LeftButton
                         dragThreshold: 8
-                        enabled: root.draggedTaskKey === "" || appButton.dragging
+                        enabled: !root.barEditing && (root.draggedTaskKey === "" || appButton.dragging)
                         onGrabChanged: transition => {
                             if (transition === PointerDevice.GrabExclusive)
                                 root.beginReorder(appButton)
@@ -558,24 +569,27 @@ Item {
             }
         }
 
-        // Status icons, then the clock and date, on the right.
+        Loader {
+            id: layoutLoader
+            objectName: "taskbarLayoutLoader"
+            anchors.fill: parent
+            source: "TaskbarLayout.qml"
+            onLoaded: {
+                item.panel = root
+                item.startItem = startButton
+                item.appsItem = centerRow
+                item.workspaceItem = workspaceLoader
+                item.clockItem = clockButton
+            }
+        }
+
+        // Source objects are reparented into the editor's selected zones.
         Row {
             id: trailingRow
             anchors.right: parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
-
-            Loader {
-                id: statusLoader
-                objectName: "taskbarStatusLoader"
-                anchors.verticalCenter: parent.verticalCenter
-                active: DockController.taskbarShowStatus
-                // Loaded by URL: the Bar components only exist in the shell.
-                source: "TaskbarStatusArea.qml"
-                onLoaded: root.syncStatusArea()
-                onXChanged: root.syncStatusArea()
-            }
 
             TaskbarButton {
                 id: clockButton
@@ -626,22 +640,8 @@ Item {
     readonly property real textScale: barHeight / 48
 
     function syncStatusArea() {
-        const area = statusLoader.item
-        if (!area)
-            return
-        const origin = area.mapToItem(root, 0, 0)
-        area.popupController = root.barPopupController
-        area.contextMenuController = root.contextMenuController
-        area.outputKey = root.outputKey
-        area.outputWidth = root.outputWidth
-        area.outputHeight = root.outputHeight
-        area.outputOriginX = root.outputOriginX
-        area.outputOriginY = root.outputOriginY
-        area.originX = Math.round(origin.x)
-        area.originY = Math.round(root.outputHeight - root.height + origin.y)
-        area.bottomInset = root.barHeight
-        area.hiddenKeys = DockController.taskbarHiddenStatus
-        area.iconScale = root.textScale
+        if (layoutLoader.item)
+            layoutLoader.item.syncGeometry()
     }
 
     onBarPopupControllerChanged: syncStatusArea()
@@ -667,16 +667,10 @@ Item {
     Binding {
         target: workspaceLoader.item
         property: "activationAvailable"
-        value: typeof BarController !== "undefined" && !!BarController.workspaceController
+        value: !root.barEditing && typeof BarController !== "undefined" && !!BarController.workspaceController
             && BarController.workspaceController.activationAvailable
         when: !!workspaceLoader.item
     }
-    Connections {
-        target: statusLoader.item
-        ignoreUnknownSignals: true
-        function onWidthChanged() { Qt.callLater(root.syncStatusArea) }
-    }
-
     component TaskbarButton: Item {
         id: button
         property bool selected: false
@@ -708,6 +702,7 @@ Item {
         }
         TapHandler {
             id: tap
+            enabled: !root.barEditing
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: function(eventPoint, button_) {

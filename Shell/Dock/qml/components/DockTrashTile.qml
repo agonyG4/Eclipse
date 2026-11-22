@@ -113,6 +113,7 @@ Item {
             anchors.fill: parent
             iconName: root.controller.trashEmpty ? "user-trash" : "user-trash-full"
             appName: root.label
+            appTileVariant: ""
             retainWhileLoading: true
             iconSize: root.controller.iconSize
             maximumPresentationScale: Math.max(1, root.controller.magnificationScale)

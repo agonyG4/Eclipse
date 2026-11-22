@@ -98,13 +98,16 @@ fn icon_backdrop(src: &Img) -> Option<fit::Fit> {
     }
     let mut keep = samples.clone();
     let mut fitted = None;
-    for _ in 0..3 {
+    // Allow several rounds for large edge-touching logos to stop biasing the fit.
+    for _ in 0..6 {
         let f = fit::surface(&keep, 6)?;
         keep = samples.iter().copied().filter(|s| fit::off(&s.c, &fit::at(&f, s.x, s.y)) <= 16.0).collect();
-        if (keep.len() as f64) < 0.70 * samples.len() as f64 {
-            return None;
-        }
         fitted = Some(f);
+    }
+    // A logo touching the edge can bias the initial fit. Let outlier removal
+    // converge before deciding whether the band describes a smooth backdrop.
+    if (keep.len() as f64) < 0.70 * samples.len() as f64 {
+        return None;
     }
     fitted
 }
@@ -402,5 +405,22 @@ mod tests {
         assert!(tile[2] > tile[0] + 80.0, "blue tile {tile:?}");
         let g = out.rgb(256, 256);
         assert!(luma(&g) > 0.8, "light glyph {g:?}");
+    }
+
+    #[test]
+    fn tinted_dark_separates_glyph_touching_tile_edge() {
+        let mut src = icon([8, 82, 117], [240, 240, 240]);
+        // A large logo reaches the lower left edge, contaminating the first
+        // background fit in the same way as Steam's connecting arm.
+        for y in 340..480 {
+            for x in 32..180 {
+                src.set_rgb(x, y, &[240.0; 3]);
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        let bg = out.rgb(380, 256);
+        assert!(luma(&bg) < 0.2, "background must stay dark: {bg:?}");
+        let glyph = out.rgb(256, 256);
+        assert!(luma(&glyph) > luma(&bg) + 0.3, "glyph must remain distinct");
     }
 }

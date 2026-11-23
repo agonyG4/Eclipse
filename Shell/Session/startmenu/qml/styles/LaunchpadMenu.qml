@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Effects
 import Astrea.Shared as Shared
 import "../components"
 
@@ -222,6 +221,10 @@ Item {
             clip: false
             spacing: root.width - root.gridWidth
             model: root.pageCount
+            // Keep every page alive: building 35 icons while a swipe is
+            // already moving was the main stall. Pages are cheap once built.
+            cacheBuffer: Math.max(0, root.pageCount * (root.gridWidth + spacing))
+            reuseItems: false
 
             WheelHandler { onWheel: event => root.wheelPage(event) }
 
@@ -230,6 +233,11 @@ Item {
                 required property int index
                 width: root.gridWidth
                 height: root.gridHeight
+                // Every page stays instantiated, so hide the ones out of view:
+                // the scene graph does not cull them and would still draw
+                // every icon of every page on each frame of a swipe.
+                visible: x + width > pages.contentX - pages.spacing * 0.5
+                    && x < pages.contentX + pages.width + pages.spacing * 0.5
 
                 // Empty page space closes Launchpad, like on macOS.
                 MouseArea {
@@ -280,14 +288,12 @@ Item {
                                 color: "white"
                                 font.family: root.fontFamily
                                 font.pixelSize: 13
-                                layer.enabled: true
-                                layer.effect: MultiEffect {
-                                    shadowEnabled: true
-                                    shadowColor: Qt.rgba(0, 0, 0, 0.55)
-                                    shadowBlur: 0.35
-                                    shadowVerticalOffset: 1
-                                    shadowHorizontalOffset: 0
-                                }
+                                // A plain 1 px drop shadow: a MultiEffect per
+                                // label cost two render passes for each of the
+                                // ~250 labels and made paging stutter.
+                                style: Text.Raised
+                                styleColor: Qt.rgba(0, 0, 0, 0.45)
+                                renderType: Text.QtRendering
                             }
 
                             MouseArea {

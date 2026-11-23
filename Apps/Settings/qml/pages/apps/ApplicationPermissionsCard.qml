@@ -158,18 +158,19 @@ Form.FormCard {
             Form.SettingRow {
                 id: microphoneRow
                 readonly property string mode: root.application ? (root.application.microphonePolicy || "") : ""
-                readonly property var modes: ["ask", "always", "deny"]
+                readonly property var modes: ["ask", "always", "deny", "off"]
                 visible: mode !== ""
                 label: I18n.tr("settings.apps.microphone_recording", "Microphone")
                 sublabel: I18n.tr("settings.apps.microphone_recording_scope", "Audio capture through the session audio server.")
                 isLast: true
                 Controls.SelectButton {
-                    implicitWidth: 168
+                    implicitWidth: 190
                     enabled: root.ready
                     options: [
                         I18n.tr("settings.apps.microphone_ask", "Ask"),
                         I18n.tr("settings.apps.microphone_always", "Always allow"),
-                        root.modeLabel("no")
+                        root.modeLabel("no"),
+                        I18n.tr("settings.apps.microphone_control_off", "Control off")
                     ]
                     selectedIndex: microphoneRow.modes.indexOf(microphoneRow.mode)
                     label: options[selectedIndex] || ""

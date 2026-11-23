@@ -31,11 +31,11 @@ local function finish (decision)
   request = nil
   metadata:set (0, "request", nil, nil)
   metadata:set (0, "decision." .. id, nil, nil)
-  if decision == "always" or decision == "deny" then
+  if decision == "always" or decision == "deny" or decision == "off" then
     save_policy (decision)
   end
   for serial, capture in pairs (group) do
-    if decision == "once" or decision == "always" then
+    if decision == "once" or decision == "always" or decision == "off" then
       approved[serial] = true
       capture.source:call ("push-event", "rescan-for-linking", nil, nil)
     else
@@ -47,7 +47,8 @@ end
 
 metadata:connect ("changed", function (_, subject, key, _, value)
   if subject ~= 0 then return end
-  if key == "set-policy" and (value == "ask" or value == "always" or value == "deny") then
+  if key == "set-policy"
+      and (value == "ask" or value == "always" or value == "deny" or value == "off") then
     if request and value ~= "ask" then finish (value)
     else save_policy (value) end
     if value == "deny" then
@@ -82,7 +83,8 @@ SimpleEventHook {
         or (binary ~= "Discord" and binary ~= "discord") then return end
     local serial = props["object.serial"]
     if serial then streams[serial] = node end
-    if policy.discord == "always" or (policy.discord ~= "deny" and approved[serial]) then return end
+    if policy.discord == "off" or policy.discord == "always"
+        or (policy.discord ~= "deny" and approved[serial]) then return end
 
     event:stop_processing ()
     if policy.discord == "deny" or not serial then

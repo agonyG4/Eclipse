@@ -1995,5 +1995,6 @@
     "settings.apps.microphone_recording": "Microfone",
     "settings.apps.microphone_recording_scope": "Captura pelo servidor de áudio da sessão.",
     "settings.apps.microphone_ask": "Perguntar",
+    "settings.apps.microphone_control_off": "Controle desativado",
     "settings.apps.microphone_always": "Sempre permitir"
 }

@@ -40,7 +40,7 @@ QString microphonePolicy(const NativeSettings::Runner &run, const QString &execu
     if (executable.isEmpty())
         return {};
     static const QRegularExpression pattern(
-        QStringLiteral("(?m)^update: id:0 key:'policy' value:'(ask|always|deny)' type:'Spa:String'$"));
+        QStringLiteral("(?m)^update: id:0 key:'policy' value:'(ask|always|deny|off)' type:'Spa:String'$"));
     const auto reply = run(executable, {"-n", "astrea-microphone"}, 1000);
     return reply.code == 0 ? pattern.match(reply.out).captured(1) : QString{};
 }
@@ -273,7 +273,7 @@ void ApplicationsBackend::revokePortalSession(const QString &id, const QString &
 void ApplicationsBackend::setMicrophonePolicy(const QString &id, const QString &mode) const
 {
     const auto [app, sandboxed] = permissionIdentity(id);
-    if (sandboxed || app != "discord" || !QStringList{"ask", "always", "deny"}.contains(mode))
+    if (sandboxed || app != "discord" || !QStringList{"ask", "always", "deny", "off"}.contains(mode))
         NativeSettings::fail("Unsupported microphone policy");
     const auto executable = QStandardPaths::findExecutable("pw-metadata");
     if (microphonePolicy(m_runner, executable).isEmpty())

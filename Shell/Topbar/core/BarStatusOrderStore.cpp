@@ -245,7 +245,7 @@ QString BarStatusOrderStore::groupOf(const QString &key)
 {
     if (key == QStringLiteral("builtin:network") || key == QStringLiteral("builtin:bluetooth"))
         return QStringLiteral("Connectivity");
-    if (key == QStringLiteral("builtin:volume"))
+    if (key == QStringLiteral("builtin:volume") || key == QStringLiteral("builtin:microphone"))
         return QStringLiteral("Sound");
     if (key == QStringLiteral("builtin:clock"))
         return QStringLiteral("Time");

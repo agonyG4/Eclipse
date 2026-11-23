@@ -5,6 +5,7 @@
 #include <pipewire/core.h>
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/keys.h>
+#include <pipewire/link.h>
 #include <pipewire/node.h>
 #include <pipewire/pipewire.h>
 #include <pipewire/proxy.h>
@@ -23,6 +24,7 @@
 #include <memory>
 #include <map>
 #include <mutex>
+#include <set>
 #include <QVector>
 
 namespace Astrea::System {
@@ -39,6 +41,15 @@ struct PipeWireAudioBackend::Impl {
         QVector<float> channelVolumes;
         bool volumeKnown = false;
         bool muteKnown = false;
+    };
+
+    struct LinkBinding {
+        Impl *owner = nullptr;
+        pw_link *proxy = nullptr;
+        spa_hook listener{};
+        quint32 source = PW_ID_ANY;
+        quint32 target = PW_ID_ANY;
+        bool active = false;
     };
 
     pw_thread_loop *loop = nullptr;
@@ -63,10 +74,63 @@ struct PipeWireAudioBackend::Impl {
     quint32 defaultInputId = 0;
     std::map<quint32, pw_node *> nodes;
     std::map<quint32, std::unique_ptr<NodeBinding>> nodeBindings;
+    std::map<quint32, std::unique_ptr<LinkBinding>> links;
+    std::set<quint32> captureNodes;
+    bool microphoneInUse = false;
     PipeWireAudioState state;
     quint64 attemptGeneration = 0;
     QString defaultName;
     quint32 metadataDefaultId = 0;
+
+    void publishMicrophoneUse()
+    {
+        const bool inUse = std::any_of(links.begin(), links.end(), [this](const auto &entry) {
+            const auto &link = *entry.second;
+            // Audio/Sink monitor ports provide playback, not a microphone.
+            return link.active && inputs.contains(link.source) && captureNodes.contains(link.target);
+        });
+        if (inUse == microphoneInUse)
+            return;
+        microphoneInUse = inUse;
+        if (callbacks.microphoneInUseChanged)
+            callbacks.microphoneInUseChanged(inUse);
+    }
+
+    static void linkInfo(void *data, const pw_link_info *info)
+    {
+        if (!info)
+            return;
+        auto &link = *static_cast<LinkBinding *>(data);
+        link.source = info->output_node_id;
+        link.target = info->input_node_id;
+        link.active = info->state == PW_LINK_STATE_ACTIVE;
+        link.owner->publishMicrophoneUse();
+    }
+
+    void bindLink(quint32 id, quint32 version)
+    {
+        static const pw_link_events events = {PW_VERSION_LINK_EVENTS, &Impl::linkInfo};
+        auto binding = std::make_unique<LinkBinding>();
+        binding->owner = this;
+        binding->proxy = static_cast<pw_link *>(
+            pw_registry_bind(registry, id, PW_TYPE_INTERFACE_Link,
+                             std::min(version, static_cast<quint32>(PW_VERSION_LINK)), 0));
+        if (!binding->proxy)
+            return;
+        pw_link_add_listener(binding->proxy, &binding->listener, &events, binding.get());
+        links.emplace(id, std::move(binding));
+    }
+
+    bool releaseLink(quint32 id)
+    {
+        const auto it = links.find(id);
+        if (it == links.end())
+            return false;
+        spa_hook_remove(&it->second->listener);
+        pw_proxy_destroy(reinterpret_cast<pw_proxy *>(it->second->proxy));
+        links.erase(it);
+        return true;
+    }
 
     void releaseMetadataProxy()
     {
@@ -145,11 +209,15 @@ struct PipeWireAudioBackend::Impl {
     }
 
     static void registryGlobal(void *data, uint32_t id, uint32_t, const char *type,
-                               uint32_t, const spa_dict *props)
+                               uint32_t version, const spa_dict *props)
     {
         auto *impl = static_cast<Impl *>(data);
         if (!type)
             return;
+        if (std::strcmp(type, PW_TYPE_INTERFACE_Link) == 0) {
+            impl->bindLink(id, version);
+            return;
+        }
         if (std::strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0) {
             const char *metadataName = spa_dict_lookup(props, PW_KEY_METADATA_NAME);
             if (!metadataName || std::strcmp(metadataName, "default") != 0
@@ -170,6 +238,11 @@ struct PipeWireAudioBackend::Impl {
         if (std::strcmp(type, PW_TYPE_INTERFACE_Node) != 0)
             return;
         const char *mediaClass = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
+        if (mediaClass && std::strcmp(mediaClass, "Stream/Input/Audio") == 0) {
+            impl->captureNodes.insert(id);
+            impl->publishMicrophoneUse();
+            return;
+        }
         const bool isInput = mediaClass && std::strcmp(mediaClass, "Audio/Source") == 0;
         if (!mediaClass || (!isInput && std::strcmp(mediaClass, "Audio/Sink") != 0))
             return;
@@ -208,7 +281,11 @@ struct PipeWireAudioBackend::Impl {
             pw_node_enum_params(binding->node, 0, SPA_PARAM_Props, 0, 1, nullptr);
             impl->nodeBindings[id] = std::move(binding);
         }
-        if (isInput) { impl->publishInputs(); impl->publishInputVolume(); }
+        if (isInput) {
+            impl->publishInputs();
+            impl->publishInputVolume();
+            impl->publishMicrophoneUse();
+        }
         else { impl->publishOutputs(); impl->publishDefaultVolume(); }
     }
 
@@ -223,6 +300,10 @@ struct PipeWireAudioBackend::Impl {
     static void registryGlobalRemove(void *data, uint32_t id)
     {
         auto *impl = static_cast<Impl *>(data);
+        if (impl->releaseLink(id) || impl->captureNodes.erase(id)) {
+            impl->publishMicrophoneUse();
+            return;
+        }
         if (impl->metadata && id == impl->metadataId) {
             impl->releaseMetadataProxy();
             impl->state.clearMetadataDefault();
@@ -231,7 +312,8 @@ struct PipeWireAudioBackend::Impl {
         }
         impl->releaseNodeProxy(id);
         impl->outputs.erase(id);
-        impl->inputs.erase(id);
+        if (impl->inputs.erase(id))
+            impl->publishMicrophoneUse();
         impl->state.removeNode(id);
         impl->publishOutputs();
         impl->publishInputs();
@@ -458,6 +540,10 @@ void PipeWireAudioBackend::stop()
 
     m_impl->releaseMetadataProxy();
     m_impl->releaseAllNodeProxies();
+    while (!m_impl->links.empty())
+        m_impl->releaseLink(m_impl->links.begin()->first);
+    m_impl->captureNodes.clear();
+    m_impl->microphoneInUse = false;
     m_impl->outputs.clear();
     m_impl->inputs.clear();
     m_impl->defaultInputId = 0;

@@ -33,6 +33,7 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/NetworkIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BluetoothIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeIndicator.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MicrophoneIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeStateIcon.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/AppleIcon.qml"
 )
@@ -185,6 +186,9 @@ set_source_files_properties(
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeIndicator.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/VolumeIndicator.qml")
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MicrophoneIndicator.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/MicrophoneIndicator.qml")
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../assets/icons/lucide/wifi.svg"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/icons/lucide/wifi.svg")

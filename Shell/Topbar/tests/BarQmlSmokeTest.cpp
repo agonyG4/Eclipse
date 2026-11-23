@@ -43,6 +43,7 @@ class FakeAudioService final : public QObject {
     Q_PROPERTY(double volume READ volume NOTIFY volumeChanged)
     Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
     Q_PROPERTY(bool defaultStateAvailable READ defaultStateAvailable NOTIFY defaultStateAvailableChanged)
+    Q_PROPERTY(bool microphoneInUse MEMBER microphoneInUse NOTIFY microphoneInUseChanged)
 
 public:
     explicit FakeAudioService(QObject *parent = nullptr) : QObject(parent) {}
@@ -70,11 +71,13 @@ public:
         emit defaultStateAvailableChanged();
     }
     double m_lastDelta = 0.0;
+    bool microphoneInUse = false;
 
 signals:
     void volumeChanged();
     void mutedChanged();
     void defaultStateAvailableChanged();
+    void microphoneInUseChanged();
 
 private:
     double m_volume = 50.0;
@@ -904,6 +907,19 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     QTest::wheelEvent(window, position, QPoint(0, 120));
     QCoreApplication::processEvents();
     QCOMPARE(audio.m_lastDelta, 2.0);
+
+    auto *microphone = status->findChild<QQuickItem *>(QStringLiteral("microphoneIndicator"));
+    auto *layout = status->findChild<QQuickItem *>(QStringLiteral("statusItemLayout"));
+    QVERIFY(microphone);
+    QVERIFY(layout);
+    const auto idleWidth = layout->implicitWidth();
+    QVERIFY(!microphone->isVisible());
+    QVERIFY(audio.setProperty("microphoneInUse", true));
+    QTRY_VERIFY(microphone->isVisible());
+    QTRY_VERIFY(layout->implicitWidth() > idleWidth);
+    QVERIFY(audio.setProperty("microphoneInUse", false));
+    QTRY_VERIFY(!microphone->isVisible());
+    QTRY_COMPARE(layout->implicitWidth(), idleWidth);
     delete status;
 }
 

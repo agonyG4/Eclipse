@@ -191,6 +191,10 @@ Window {
                 editGlyph: "󰕾"
                 reorderable: true
             }
+            MicrophoneIndicator {
+                audioService: window.audioService
+                statusLayout: leftItems
+            }
             Clock {
                 clockService: window.clockService
                 variant: leftItems.variantFor("builtin:clock")

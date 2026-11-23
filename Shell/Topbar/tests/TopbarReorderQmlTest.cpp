@@ -822,10 +822,11 @@ void TopbarReorderQmlTest::galleryListsOnlyBuiltinsAndFiltersBySearch()
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
 
-    // One preview per look (clock 2, volume 2, network 2, bluetooth 1); the present tray item is never offered.
-    QTRY_COMPARE(harness.tiles().size(), 8);
+    // Clock, volume and network have two looks. The tray item is never offered.
+    QTRY_COMPARE(harness.tiles().size(), 9);
     QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:clock")));
     QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:network")));
+    QVERIFY(harness.tileKeys().contains(QStringLiteral("builtin:microphone")));
     QVERIFY(harness.item(QStringLiteral("editMenuBarSidebar")));
     QVERIFY(harness.item(QStringLiteral("editMenuBarSearch")));
     QVERIFY(!harness.tileKeys().join(QLatin1Char(',')).contains(QStringLiteral("tray:")));
@@ -838,7 +839,7 @@ void TopbarReorderQmlTest::galleryListsOnlyBuiltinsAndFiltersBySearch()
     QTRY_COMPARE(harness.tiles().size(), 0);
     QVERIFY(harness.item(QStringLiteral("editMenuBarEmpty"))->isVisible());
     harness.item(QStringLiteral("editMenuBarSearch"))->setProperty("text", QString());
-    QTRY_COMPARE(harness.tiles().size(), 8);
+    QTRY_COMPARE(harness.tiles().size(), 9);
 }
 
 void TopbarReorderQmlTest::galleryTileClickNeverAddsAndFlagsItemsInTheBar()
@@ -849,7 +850,7 @@ void TopbarReorderQmlTest::galleryTileClickNeverAddsAndFlagsItemsInTheBar()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 8);
+    QTRY_COMPARE(harness.tiles().size(), 9);
 
     const QString network = QStringLiteral("builtin:network");
     QVERIFY(harness.tile(network)->property("inBar").toBool());
@@ -881,7 +882,7 @@ void TopbarReorderQmlTest::galleryDragIntoTheBarInsertsAtTheDropPosition()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 8);
+    QTRY_COMPARE(harness.tiles().size(), 9);
 
     const QString network = QStringLiteral("builtin:network");
     const QString bluetooth = QStringLiteral("builtin:bluetooth");
@@ -948,7 +949,7 @@ void TopbarReorderQmlTest::galleryRendersToImage()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 8);
+    QTRY_COMPARE(harness.tiles().size(), 9);
     QVERIFY(fixture.store.setHidden(QStringLiteral("builtin:volume"), true));
     QTest::qWait(300);
     const QImage image = harness.window.grabWindow();
@@ -1064,7 +1065,7 @@ void TopbarReorderQmlTest::galleryItemPageHasNoPositionControls()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 8);
+    QTRY_COMPARE(harness.tiles().size(), 9);
 
     // The item page has no Position controls: dragging in the bar is the only
     // way to move an item.
@@ -1190,7 +1191,7 @@ void TopbarReorderQmlTest::dragGhostShrinksToTheBarIconSize()
     fixture.controller.setMenuBarEditing(true);
     GalleryHarness harness(fixture);
     QVERIFY2(harness.gallery, qPrintable(harness.error));
-    QTRY_COMPARE(harness.tiles().size(), 8);
+    QTRY_COMPARE(harness.tiles().size(), 9);
     const QString network = QStringLiteral("builtin:network");
     QVERIFY(fixture.store.setHidden(network, true));
     QTRY_VERIFY(!harness.tile(network)->property("inBar").toBool());

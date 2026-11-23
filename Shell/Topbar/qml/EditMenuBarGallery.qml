@@ -120,6 +120,7 @@ PopupCard {
         case "builtin:network": return "Wi-Fi and Ethernet status."
         case "builtin:bluetooth": return "Bluetooth power and connected devices."
         case "builtin:volume": return "Output volume and mute."
+        case "builtin:microphone": return qsTr("Shows when the microphone is in use.")
         case "builtin:clock": return "The date and the time."
         case "builtin:workspaces": return "Your workspaces at a glance."
         default: return ""

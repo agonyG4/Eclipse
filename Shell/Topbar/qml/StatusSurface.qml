@@ -168,6 +168,10 @@ Window {
                 editGlyph: "󰕾"
                 reorderable: true
             }
+            MicrophoneIndicator {
+                audioService: window.audioService
+                statusLayout: statusItemLayout
+            }
             Clock {
                 id: clock
                 clockService: window.clockService

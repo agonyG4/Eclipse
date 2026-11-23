@@ -86,6 +86,16 @@ AudioBackend::Callbacks AudioService::callbacksForGeneration(quint64 generation,
             if (!self->m_inputStateAvailable) { self->m_inputStateAvailable = true; emit self->inputStateAvailableChanged(); }
         }, Qt::QueuedConnection);
     };
+    callbacks.microphoneInUseChanged = [self, generation, attemptGeneration](bool inUse) {
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(self, [self, generation, attemptGeneration, inUse] {
+            if (self && self->m_generation == generation
+                && self->m_attemptGeneration == attemptGeneration
+                && self->m_state != SystemServiceState::Stopped)
+                self->setMicrophoneInUse(inUse);
+        }, Qt::QueuedConnection);
+    };
     callbacks.defaultStateChanged = [self, generation, attemptGeneration](bool available, bool ready,
                                                         QString errorString) {
         if (!self)
@@ -184,6 +194,7 @@ void AudioService::stop()
     m_backend->stop();
     m_outputsModel->replace({}, 0);
     m_inputsModel->replace({}, 0);
+    setMicrophoneInUse(false);
     m_defaultInputId = 0;
     if (m_inputStateAvailable) { m_inputStateAvailable = false; emit inputStateAvailableChanged(); }
     m_defaultNodeId = 0;
@@ -310,6 +321,8 @@ void AudioService::applyOutputs(QVector<AudioOutput> outputs, quint32 defaultNod
 void AudioService::applyDefaultState(bool available, bool ready,
                                      const QString &errorString)
 {
+    if (!available)
+        setMicrophoneInUse(false);
     m_available = available;
     m_ready = ready;
     if (!ready && m_defaultStateAvailable) {
@@ -327,6 +340,14 @@ void AudioService::applyDefaultState(bool available, bool ready,
         scheduleReconnect();
     }
     emit healthChanged();
+}
+
+void AudioService::setMicrophoneInUse(bool inUse)
+{
+    if (m_microphoneInUse == inUse)
+        return;
+    m_microphoneInUse = inUse;
+    emit microphoneInUseChanged();
 }
 
 } // namespace Astrea::System

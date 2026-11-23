@@ -15,6 +15,7 @@ public:
         std::function<void(QVector<AudioOutput>, quint32)> outputsChanged;
         std::function<void(QVector<AudioOutput>, quint32)> inputsChanged;
         std::function<void(double, bool)> inputVolumeChanged;
+        std::function<void(bool)> microphoneInUseChanged;
         std::function<void(bool, bool, QString)> defaultStateChanged;
         std::function<void(double, bool)> volumeChanged;
         std::function<void(QString)> errorChanged;

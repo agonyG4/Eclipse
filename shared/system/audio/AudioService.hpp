@@ -27,6 +27,7 @@ class AudioService final : public QObject {
     Q_PROPERTY(double inputVolume READ inputVolume NOTIFY inputVolumeChanged)
     Q_PROPERTY(bool inputMuted READ inputMuted NOTIFY inputMutedChanged)
     Q_PROPERTY(bool inputStateAvailable READ inputStateAvailable NOTIFY inputStateAvailableChanged)
+    Q_PROPERTY(bool microphoneInUse READ microphoneInUse NOTIFY microphoneInUseChanged)
 
 public:
     explicit AudioService(std::unique_ptr<AudioBackend> backend = {}, QObject *parent = nullptr);
@@ -44,6 +45,7 @@ public:
     double inputVolume() const { return m_inputVolume; }
     bool inputMuted() const { return m_inputMuted; }
     bool inputStateAvailable() const { return m_inputStateAvailable; }
+    bool microphoneInUse() const { return m_microphoneInUse; }
 
     bool start();
     void stop();
@@ -69,10 +71,12 @@ signals:
     void inputVolumeChanged();
     void inputMutedChanged();
     void inputStateAvailableChanged();
+    void microphoneInUseChanged();
 
 private:
     void setState(SystemServiceState state);
     void setErrorString(const QString &errorString);
+    void setMicrophoneInUse(bool inUse);
     void applyOutputs(QVector<AudioOutput> outputs, quint32 defaultNodeId);
     void applyDefaultState(bool available, bool ready, const QString &errorString);
     AudioBackend::Callbacks callbacksForGeneration(quint64 generation, quint64 attemptGeneration);
@@ -85,6 +89,7 @@ private:
     double m_inputVolume = 100.0;
     bool m_inputMuted = false;
     bool m_inputStateAvailable = false;
+    bool m_microphoneInUse = false;
     quint32 m_defaultInputId = 0;
     SystemServiceState m_state = SystemServiceState::Stopped;
     bool m_available = false;

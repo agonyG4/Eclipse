@@ -1985,5 +1985,11 @@
     "settings.apps.capability_devices_dri": "Dispositivos gráficos",
     "settings.apps.capability_description_devices_dri": "Renderização e aceleração pela GPU.",
     "settings.apps.capability_devices_kvm": "Virtualização",
-    "settings.apps.capability_description_devices_kvm": "Acesso ao dispositivo de virtualização KVM."
+    "settings.apps.capability_description_devices_kvm": "Acesso ao dispositivo de virtualização KVM.",
+    "settings.apps.flatpak_restart_summary": "Reinicie o app para aplicar alterações do Flatpak.",
+    "settings.apps.native_access_summary": "Alguns acessos de apps nativos não podem ser controlados aqui.",
+    "settings.apps.saved_authorizations": "Autorizações salvas",
+    "settings.apps.saved_access_summary": "Revogar remove o acesso salvo para próximas sessões. Sessões em andamento continuam ativas.",
+    "settings.apps.hide_permission_details": "Ocultar detalhes",
+    "settings.apps.about_permissions": "Sobre estas permissões"
 }

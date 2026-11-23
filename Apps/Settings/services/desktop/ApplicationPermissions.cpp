@@ -46,7 +46,9 @@ struct Portal
     bool ask;
 };
 const Portal portals[] = {
-    {"camera", "Camera", "Camera", "devices", "camera", true},
+    // Camera's OpenPipeWireRemote requires a stored allow decision; ask breaks it.
+    // Same workaround as Plasma's flatpak-kcm (KDE bug 524418).
+    {"camera", "Camera", "Camera", "devices", "camera", false},
     {"notifications", "Notifications", "Notification", "notifications",
      "notification", false},
     {"screenshot", "Non-interactive screenshots", "Screenshot", "screenshot", "screenshot", true},
@@ -323,8 +325,6 @@ QVariantMap ApplicationPermissions::portalSnapshot(const QString &app, bool sand
     QVariantList items, sessions;
     for (const auto &portal : portals)
     {
-        if (!sandboxed && QString::fromLatin1(portal.key) != "screenshot")
-            continue;
         if (!supports(portal.interface, QString::fromLatin1(portal.key) == "screenshot" ? 2 : 1))
             continue;
         const auto permissions = lookup(portal.table, portal.id);
@@ -369,8 +369,7 @@ void ApplicationPermissions::setPortal(const QString &app, bool sandboxed, const
     {
         if (key != QLatin1String(portal.key))
             continue;
-        if ((!sandboxed && key != "screenshot") ||
-            !supports(portal.interface, key == "screenshot" ? 2 : 1))
+        if (!supports(portal.interface, key == "screenshot" ? 2 : 1))
             NativeSettings::fail("This portal permission is unavailable for this application");
         const auto permissions = lookup(portal.table, portal.id);
         if (!sandboxed && !permissions.contains(app))

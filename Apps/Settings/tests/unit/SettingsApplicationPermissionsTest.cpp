@@ -174,10 +174,12 @@ class SettingsApplicationPermissionsTest : public QObject
         QCOMPARE(row(state["portalItems"].toList(), "camera")["mode"].toString(),
                  QString("default"));
         QVERIFY(
-            row(state["portalItems"].toList(), "camera")["modes"].toStringList().contains("ask"));
+            !row(state["portalItems"].toList(), "camera")["modes"].toStringList().contains("ask"));
         QVERIFY(
             !row(state["portalItems"].toList(), "notifications")["modes"].toStringList().contains(
                 "ask"));
+        QVERIFY_EXCEPTION_THROWN(service.setPortal("org.example.App", true, "camera", "ask"), std::runtime_error);
+        QVERIFY(row(state["portalItems"].toList(), "screenshot")["modes"].toStringList().contains("ask"));
         service.setPortal("org.example.App", true, "camera", "no");
         QCOMPARE(fixture.entries["devices/camera"].value("org.example.App").toStringList(),
                  QStringList{"no"});
@@ -207,6 +209,15 @@ class SettingsApplicationPermissionsTest : public QObject
         QCOMPARE(state["portalItems"].toList().size(), 1);
         QCOMPARE(row(state["portalItems"].toList(), "screenshot")["mode"].toString(),
                  QString("yes"));
+        fixture.entries["devices/camera"]["org.example.Native"] = QStringList{"no"};
+        state = service.portalSnapshot("org.example.Native", false);
+        QCOMPARE(state["portalItems"].toList().size(), 2);
+        QCOMPARE(row(state["portalItems"].toList(), "camera")["mode"].toString(), QString("no"));
+        service.setPortal("org.example.Native", false, "camera", "yes");
+        QCOMPARE(fixture.entries["devices/camera"]["org.example.Native"].toStringList(), QStringList{"yes"});
+        QVERIFY_EXCEPTION_THROWN(service.setPortal("org.example.OtherNative", false, "camera", "no"), std::runtime_error);
+        fixture.entries["devices/camera"].remove("org.example.Native");
+        fixture.writes.clear();
         fixture.interfaces.removeAll("Screenshot");
         QVERIFY(
             service.portalSnapshot("org.example.Native", false)["portalItems"].toList().isEmpty());

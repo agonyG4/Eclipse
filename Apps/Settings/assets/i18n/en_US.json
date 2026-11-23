@@ -2017,5 +2017,11 @@
     "settings.apps.capability_devices_dri": "Graphics devices",
     "settings.apps.capability_description_devices_dri": "GPU rendering and acceleration.",
     "settings.apps.capability_devices_kvm": "Virtualization",
-    "settings.apps.capability_description_devices_kvm": "Access the KVM virtualization device."
+    "settings.apps.capability_description_devices_kvm": "Access the KVM virtualization device.",
+    "settings.apps.flatpak_restart_summary": "Restart the app to apply Flatpak changes.",
+    "settings.apps.native_access_summary": "Some native app access cannot be controlled here.",
+    "settings.apps.saved_authorizations": "Saved authorizations",
+    "settings.apps.saved_access_summary": "Revoking removes saved access for future sessions. Active sessions continue.",
+    "settings.apps.hide_permission_details": "Hide details",
+    "settings.apps.about_permissions": "About these permissions"
 }

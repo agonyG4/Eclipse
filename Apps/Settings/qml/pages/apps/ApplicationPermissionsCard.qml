@@ -9,6 +9,12 @@ Form.FormCard {
     id: root
     property var application: null
     property string appId: ""
+    property bool detailsExpanded: false
+    property bool sessionsExpanded: false
+    onAppIdChanged: {
+        detailsExpanded = false
+        sessionsExpanded = false
+    }
     required property var controller
     readonly property bool ready: application !== null && !controller.busy
     readonly property var portalItems: application ? (application.portalItems || []) : []
@@ -133,6 +139,13 @@ Form.FormCard {
             }
             Note {
                 text: root.application ? (root.application.isFlatpak
+                    ? I18n.tr("settings.apps.flatpak_restart_summary", "Restart the app to apply Flatpak changes.")
+                    : I18n.tr("settings.apps.native_access_summary", "Some native app access cannot be controlled here."))
+                    : I18n.tr("settings.apps.checking_sandbox_permissions", "Checking sandbox permissions…")
+            }
+            Note {
+                visible: root.detailsExpanded
+                text: root.application ? (root.application.isFlatpak
                     ? I18n.tr("settings.apps.flatpak_access_note", "Flatpak changes apply after restarting the app. Audio server access may include microphones; broad device access may bypass camera portal decisions.")
                     : I18n.tr("settings.apps.native_access_note", "Native apps are not isolated per application. Portal decisions apply only when the app uses that portal; direct system access may remain."))
                     : I18n.tr("settings.apps.checking_sandbox_permissions", "Checking sandbox permissions…")
@@ -147,7 +160,7 @@ Form.FormCard {
                 text: I18n.tr("settings.apps.portal_access", "Portal access")
             }
             Note {
-                visible: root.portalItems.length > 0
+                visible: root.detailsExpanded && root.portalItems.length > 0
                 text: I18n.tr("settings.apps.portal_scope", "These decisions apply to requests made through desktop portals. Default follows the portal's policy; asking may save your decision. Screenshot decisions cover non-interactive requests.")
             }
             Repeater {
@@ -177,25 +190,33 @@ Form.FormCard {
                 text: root.application ? (root.application.portalError || "") : ""
             }
             Note {
-                visible: root.application !== null && !!root.application.portalAvailable && root.portalItems.length === 0
+                visible: root.detailsExpanded && root.application !== null && !!root.application.portalAvailable && root.portalItems.length === 0
                 text: I18n.tr("settings.apps.no_portal_controls", "No applicable portal decisions for this app. Native app controls appear when a supported portal records a decision under the app's identity.")
             }
-            Heading {
+            Controls.SelectButton {
+                objectName: "savedAuthorizationsButton"
+                Layout.fillWidth: true
                 visible: root.sessions.length > 0
-                text: I18n.tr("settings.apps.saved_capture_access", "Saved screen sharing and remote control")
+                isButton: true
+                showButtonIcon: false
+                Accessible.expanded: root.sessionsExpanded
+                label: I18n.tr("settings.apps.saved_authorizations", "Saved authorizations")
+                    + " (" + root.sessions.length + ") " + (root.sessionsExpanded ? "⌃" : "⌄")
+                onSelected: root.sessionsExpanded = !root.sessionsExpanded
             }
             Repeater {
-                model: root.sessions
+                model: root.sessionsExpanded ? root.sessions : []
                 delegate: ColumnLayout {
                     required property var modelData
+                    required property int index
                     Layout.fillWidth: true
                     spacing: 6
                     RowLayout {
                         Layout.fillWidth: true
                         Heading {
-                            text: modelData.table === "screencast"
+                            text: (modelData.table === "screencast"
                                 ? I18n.tr("settings.apps.saved_screen_sharing", "Screen sharing")
-                                : I18n.tr("settings.apps.saved_remote_control", "Remote control")
+                                : I18n.tr("settings.apps.saved_remote_control", "Remote control")) + " " + (index + 1)
                         }
                         Controls.Button {
                             objectName: "revokePortalSession_" + root.safeName(modelData.id)
@@ -204,14 +225,11 @@ Form.FormCard {
                             onClicked: root.controller.revokePortalSession(root.appId, modelData.table, modelData.id)
                         }
                     }
-                    Note { text: modelData.id; elide: Text.ElideMiddle; maximumLineCount: 2 }
                 }
             }
             Note {
-                visible: root.application !== null && !!root.application.portalAvailable
-                text: root.sessions.length > 0
-                    ? I18n.tr("settings.apps.saved_capture_scope", "Revoking prevents future restoration of this saved authorization. It does not stop active sessions. Screen and device details depend on the portal backend and are not decoded here.")
-                    : I18n.tr("settings.apps.no_saved_capture_access", "No saved screen sharing or remote control authorizations for this app.")
+                visible: root.sessionsExpanded && root.sessions.length > 0
+                text: I18n.tr("settings.apps.saved_access_summary", "Revoking removes saved access for future sessions. Active sessions continue.")
             }
             Heading {
                 visible: root.flatpak
@@ -243,7 +261,7 @@ Form.FormCard {
                 text: I18n.tr("settings.apps.filesystem_access", "Files and folders")
             }
             Note {
-                visible: root.flatpak
+                visible: root.detailsExpanded && root.flatpak
                 text: I18n.tr("settings.apps.filesystem_scope", "These are direct sandbox grants. Access inherited from a parent folder or files selected through a portal may remain.")
             }
             Repeater {
@@ -328,7 +346,7 @@ Form.FormCard {
                 }
             }
             Note {
-                visible: root.application !== null && (root.application.busItems || []).length > 0
+                visible: root.detailsExpanded && root.application !== null && (root.application.busItems || []).length > 0
                 text: I18n.tr("settings.apps.bus_scope", "Individual policies do not restrict access while full bus access is enabled.")
             }
             Controls.Button {
@@ -341,6 +359,14 @@ Form.FormCard {
                     restoreDialog.targetName = root.application.name
                     restoreDialog.open()
                 }
+            }
+            Controls.Button {
+                objectName: "applicationPermissionsDetailsButton"
+                visible: root.application !== null
+                label: root.detailsExpanded
+                    ? I18n.tr("settings.apps.hide_permission_details", "Hide details")
+                    : I18n.tr("settings.apps.about_permissions", "About these permissions")
+                onClicked: root.detailsExpanded = !root.detailsExpanded
             }
         }
     }

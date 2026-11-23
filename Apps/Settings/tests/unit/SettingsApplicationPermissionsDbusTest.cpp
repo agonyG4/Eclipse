@@ -130,7 +130,7 @@ class SettingsApplicationPermissionsDbusTest : public QObject
         auto write = QtConcurrent::run([&] {
             try
             {
-                permissions.setPortal("org.test.App", true, "camera", "ask");
+                permissions.setPortal("org.test.App", true, "camera", "yes");
                 return QString();
             }
             catch (const std::exception &error)
@@ -140,14 +140,14 @@ class SettingsApplicationPermissionsDbusTest : public QObject
         });
         QTRY_VERIFY_WITH_TIMEOUT(write.isFinished(), 8000);
         QVERIFY2(write.result().isEmpty(), qPrintable(write.result()));
-        QCOMPARE(store.entries["devices/camera"]["org.test.App"], QStringList{"ask"});
+        QCOMPARE(store.entries["devices/camera"]["org.test.App"], QStringList{"yes"});
         QCOMPARE(store.entries["devices/camera"]["org.test.Other"], QStringList{"yes"});
-        QCOMPARE(read()["portalItems"].toList()[0].toMap()["mode"].toString(), QString("ask"));
+        QCOMPARE(read()["portalItems"].toList()[0].toMap()["mode"].toString(), QString("yes"));
         store.denyWrites = true;
         auto denied = QtConcurrent::run([&] {
             try
             {
-                permissions.setPortal("org.test.App", true, "camera", "yes");
+                permissions.setPortal("org.test.App", true, "camera", "no");
                 return QString();
             }
             catch (const std::exception &error)
@@ -157,7 +157,7 @@ class SettingsApplicationPermissionsDbusTest : public QObject
         });
         QTRY_VERIFY_WITH_TIMEOUT(denied.isFinished(), 8000);
         QVERIFY(denied.result().contains("AccessDenied"));
-        QCOMPARE(store.entries["devices/camera"]["org.test.App"], QStringList{"ask"});
+        QCOMPARE(store.entries["devices/camera"]["org.test.App"], QStringList{"yes"});
         auto revoke = QtConcurrent::run([&] {
             try
             {

@@ -50,8 +50,13 @@ fn bluez_address_fallback_alias_is_not_a_friendly_name() {
         );
     }
 
-    let with_remote_name =
-        resolve("44-CA-06-4A-16-9B", "Wireless Keyboard", address, object_path, "input-keyboard");
+    let with_remote_name = resolve(
+        "44-CA-06-4A-16-9B",
+        "Wireless Keyboard",
+        address,
+        object_path,
+        "input-keyboard",
+    );
     assert_eq!(with_remote_name.display_name, "Wireless Keyboard");
     assert_eq!(with_remote_name.kind, BluetoothDeviceKind::Keyboard);
 }

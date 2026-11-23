@@ -3,6 +3,7 @@
 #include "theme/SystemFontConfig.hpp"
 #include "theme/ThemePackCatalog.hpp"
 #include "theme/IconOverrides.hpp"
+#include "icons/NavigationIconResolver.hpp"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -487,36 +488,9 @@ void ThemeController::scheduleReload()
 
 QUrl ThemeController::themedNavigationIcon(const QString &key) const
 {
-    static const QRegularExpression valid(QStringLiteral("^[a-z0-9-]+$"));
-    if (!valid.match(key).hasMatch())
-        return {};
-    const auto selected = Astrea::IconOverrides::resolve(
-        m_navigationIconOverrides, QStringLiteral("shell"), key,
-        m_navigationIconTheme, m_navigationIconWeight);
-    if (selected.file.isValid())
-        return selected.file;
-    if (selected.theme != QStringLiteral("apple")
-        && selected.theme != QStringLiteral("lucide"))
-        return {};
-    if (selected.theme == QStringLiteral("apple")) {
-        const QString local = QStandardPaths::writableLocation(
-            QStandardPaths::GenericDataLocation)
-            + QStringLiteral("/AstreaOS/Themes/AppleOS/bar-")
-            + selected.icon + QStringLiteral(".svg");
-        const QFileInfo file(local);
-        if (file.isFile())
-            return QUrl::fromLocalFile(file.absoluteFilePath());
-    }
-    // Lucide is always available as the default and as Apple's local fallback.
-    const QString prefix = QStringLiteral(":/qt/qml/Astrea/Shell/Bar/icons/lucide/");
-    const QString weighted = prefix + QStringLiteral("weights/")
-        + selected.weight + QLatin1Char('/') + selected.icon + QStringLiteral(".svg");
-    if (QResource(weighted).isValid())
-        return QUrl(QStringLiteral("qrc") + weighted);
-    const QString master = prefix + selected.icon + QStringLiteral(".svg");
-    return QResource(master).isValid()
-        ? QUrl(QStringLiteral("qrc") + master) : QUrl{};
-
+    return Astrea::NavigationIcons::resolve(
+        m_navigationIconOverrides, Astrea::NavigationIcons::Area::Shell,
+        key, m_navigationIconTheme, m_navigationIconWeight);
 }
 
 void ThemeController::reloadNavigationIcons()

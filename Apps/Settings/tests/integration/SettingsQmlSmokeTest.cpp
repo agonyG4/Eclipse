@@ -2,10 +2,12 @@
 #include "services/i18n/SettingsTranslationController.hpp"
 #include "theme/ThemeController.hpp"
 #include "icons/AstreaIconProvider.hpp"
+#include "icons/NavigationIconResolver.hpp"
 
 #include <QGuiApplication>
 #include <QFontInfo>
 #include <QImage>
+#include <QIcon>
 #include <QColor>
 #include <QFile>
 #include <QFileInfo>
@@ -2628,6 +2630,53 @@ void SettingsQmlSmokeTest::navigationIconThemesPersistAndResolve()
                                    QStringLiteral("regular")).isEmpty());
     QVERIFY(first.iconUrl(QStringLiteral("display"), QStringLiteral("eclipse")).isEmpty());
     QVERIFY(first.iconUrl(QStringLiteral("display"), QStringLiteral("astrea")).isEmpty());
+
+    // Both consumers share the same freedesktop fallback for a missing
+    // family symbol, without changing the priority of bundled Lucide assets.
+    {
+        const QString previousTheme = QIcon::themeName();
+        const QStringList previousPaths = QIcon::themeSearchPaths();
+        const auto restoreIconTheme = qScopeGuard([&] {
+            QIcon::setThemeName(previousTheme);
+            QIcon::setThemeSearchPaths(previousPaths);
+        });
+        const QString iconsRoot = temp.path() + QStringLiteral("/data/icons");
+        const QString themeRoot = iconsRoot + QStringLiteral("/AstreaNavigationFixture");
+        QVERIFY(QDir().mkpath(themeRoot + QStringLiteral("/24x24/actions")));
+        QFile index(themeRoot + QStringLiteral("/index.theme"));
+        QVERIFY(index.open(QIODevice::WriteOnly));
+        QVERIFY(index.write(
+            "[Icon Theme]\nName=AstreaNavigationFixture\nComment=Navigation fallback test\n"
+            "Directories=24x24/actions\n\n[24x24/actions]\nSize=24\n"
+            "Type=Fixed\nContext=Actions\n") > 0);
+        index.close();
+        const QString symbolicFile =
+            themeRoot + QStringLiteral("/24x24/actions/semanticprobe-symbolic.svg");
+        QFile symbolic(symbolicFile);
+        QVERIFY(symbolic.open(QIODevice::WriteOnly));
+        QVERIFY(symbolic.write(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>"
+            "<path d='M2 2h20v20H2z'/></svg>") > 0);
+        symbolic.close();
+        QIcon::setThemeSearchPaths({iconsRoot});
+        QIcon::setThemeName(QStringLiteral("AstreaNavigationFixture"));
+
+        const QUrl expected = QUrl::fromLocalFile(symbolicFile);
+        QCOMPARE(first.iconUrlForWeight(QStringLiteral("semanticprobe"),
+                                        QStringLiteral("apple"),
+                                        QStringLiteral("regular")), expected);
+        QCOMPARE(first.iconUrlForWeight(QStringLiteral("semanticprobe"),
+                                        QStringLiteral("lucide"),
+                                        QStringLiteral("regular")), expected);
+        QCOMPARE(Astrea::NavigationIcons::resolve(
+                     QStringLiteral("semanticprobe"), QStringLiteral("apple"),
+                     QStringLiteral("regular"), Astrea::NavigationIcons::Area::Shell),
+                 expected);
+        QCOMPARE(first.iconUrlForWeight(QStringLiteral("audio"),
+                                        QStringLiteral("lucide"),
+                                        QStringLiteral("regular")).scheme(),
+                 QStringLiteral("qrc"));
+    }
     QVERIFY(!first.setNavigationIconTheme(QStringLiteral("minimal")));
     QVERIFY(!first.setNavigationIconTheme(QStringLiteral("astrea")));
     QVERIFY(!first.setNavigationIconTheme(QStringLiteral("eclipse")));

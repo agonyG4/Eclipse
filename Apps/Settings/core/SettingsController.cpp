@@ -317,14 +317,9 @@ QUrl SettingsController::iconUrl(const QString &iconKey, const QString &iconThem
 QUrl SettingsController::iconUrlForWeight(const QString &iconKey, const QString &iconTheme,
                                           const QString &weight) const
 {
-    if (iconTheme == m_navigationIconTheme) {
-        const auto selected = Astrea::IconOverrides::resolve(
-            m_navigationIconOverrides, QStringLiteral("settings"), iconKey,
-            iconTheme, weight);
-        if (selected.file.isValid())
-            return selected.file;
-        return m_iconResolver.resolve(selected.icon, selected.theme, selected.weight);
-    }
+    if (iconTheme == m_navigationIconTheme)
+        return m_iconResolver.resolveWithOverrides(
+            m_navigationIconOverrides, iconKey, iconTheme, weight);
     return m_iconResolver.resolve(iconKey, iconTheme, weight);
 }
 

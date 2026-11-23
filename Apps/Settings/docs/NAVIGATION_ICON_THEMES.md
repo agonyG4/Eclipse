@@ -28,9 +28,21 @@ Settings uses `assets/icons/navigation/lucide/` for the built-in family,
 and Shell uses `Shell/Topbar/assets/icons/lucide/`. Both controllers share the preference.
 
 For AppleOS, Settings reads `AppleOS/<semantic-key>.svg` while Shell reads
-`AppleOS/bar-<semantic-key>.svg`. Missing AppleOS assets fall back to
-the bundled Lucide resource. Supported per-icon overrides may select a weight,
-semantic key, theme, or safe local SVG without enabling extra icon families.
+`AppleOS/bar-<semantic-key>.svg`. Both consumers use the shared
+`shared/icons/NavigationIconResolver.hpp` policy, in this order:
+
+1. An applicable user override (safe local SVG/PNG or semantic remapping).
+2. The selected icon family (AppleOS or the bundled Lucide resource).
+3. Bundled Lucide for keys missing from AppleOS.
+4. A symbolic icon from the active freedesktop theme (`QIcon::themeName()`),
+   using known semantic-name mappings and then `<semantic-key>-symbolic`, for
+   keys Lucide does not have either.
+
+The freedesktop fallback never selects ordinary full-colour app icons by
+arbitrary name: it only requests `-symbolic` variants. Icon theme metadata and
+inheritance are resolved by `AstreaSDK::IconThemeCatalog`. Supported per-icon
+overrides may select a weight, semantic key, theme, or safe local SVG without
+enabling extra navigation families.
 
 ## Weights
 

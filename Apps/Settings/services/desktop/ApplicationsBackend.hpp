@@ -13,6 +13,7 @@ class ApplicationsBackend
     void setFlatpakPermission(const QString &id, const QString &key, const QString &value) const;
     void resetFlatpakPermissions(const QString &id) const;
     void setPortalPermission(const QString &id, const QString &key, const QString &value) const;
+    void setMicrophonePolicy(const QString &id, const QString &mode) const;
     void revokePortalSession(const QString &id, const QString &table, const QString &token) const;
     QString location(const QString &id) const;
     void shortcut(const QString &id) const;

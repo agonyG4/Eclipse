@@ -10,6 +10,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
+#include <QThread>
 #include <algorithm>
 
 namespace
@@ -34,6 +35,16 @@ QString field(const QString &fileName, const QString &key)
     }
     return {};
 }
+QString microphonePolicy(const NativeSettings::Runner &run, const QString &executable)
+{
+    if (executable.isEmpty())
+        return {};
+    static const QRegularExpression pattern(
+        QStringLiteral("(?m)^update: id:0 key:'policy' value:'(ask|always|deny)' type:'Spa:String'$"));
+    const auto reply = run(executable, {"-n", "astrea-microphone"}, 1000);
+    return reply.code == 0 ? pattern.match(reply.out).captured(1) : QString{};
+}
+
 QString localized(const QString &fallback, const QHash<QString, QString> &names)
 {
     const auto locale = QLocale().name();
@@ -205,6 +216,14 @@ QVariantMap ApplicationsBackend::details(const QString &id) const
         result["portalAvailable"] = false;
         result["portalError"] = QString::fromUtf8(error.what());
     }
+    if (!sandboxed && record.id == "discord") {
+        try {
+            result["microphonePolicy"] = microphonePolicy(
+                m_runner, QStandardPaths::findExecutable("pw-metadata"));
+        } catch (const std::exception &) {
+            // This optional policy is unavailable if PipeWire cannot be reached.
+        }
+    }
     if (id.startsWith("astrea-settings") || record.exec.contains("steam://rungameid/"))
         result["canUninstall"] = false;
     const auto identity = QFileInfo(record.sourceFilePath).canonicalFilePath() + "\n" +
@@ -251,6 +270,26 @@ void ApplicationsBackend::revokePortalSession(const QString &id, const QString &
     Q_UNUSED(sandboxed);
     ApplicationPermissions(m_runner).revokeSession(app, table, token);
 }
+void ApplicationsBackend::setMicrophonePolicy(const QString &id, const QString &mode) const
+{
+    const auto [app, sandboxed] = permissionIdentity(id);
+    if (sandboxed || app != "discord" || !QStringList{"ask", "always", "deny"}.contains(mode))
+        NativeSettings::fail("Unsupported microphone policy");
+    const auto executable = QStandardPaths::findExecutable("pw-metadata");
+    if (microphonePolicy(m_runner, executable).isEmpty())
+        NativeSettings::fail("Microphone policy is not active");
+    const auto reply = m_runner(executable, {"-n", "astrea-microphone", "0", "set-policy",
+                                              mode, "Spa:String"}, 1000);
+    if (reply.code != 0)
+        NativeSettings::fail("Could not set microphone policy: " + reply.error);
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        if (microphonePolicy(m_runner, executable) == mode)
+            return;
+        QThread::msleep(30);
+    }
+    NativeSettings::fail("WirePlumber did not confirm the microphone policy");
+}
+
 QString ApplicationsBackend::location(const QString &id) const
 {
     return QFileInfo(resolve(id).sourceFilePath).absolutePath();

@@ -37,6 +37,8 @@ add_library(astrea-shell-runtime STATIC
     Session/core/ContextMenuSurfaceMapping.hpp
     Session/core/ContextMenuSurfacePolicy.cpp
     Session/core/ContextMenuSurfacePolicy.hpp
+    Session/notifications/MicrophonePermissionPrompt.cpp
+    Session/notifications/MicrophonePermissionPrompt.hpp
     Session/notifications/NotificationService.cpp
     Session/notifications/NotificationService.hpp
     Session/runtime/ShellRuntime.cpp
@@ -667,3 +669,8 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         )
     endif()
 endif()
+
+install(FILES Session/packaging/wireplumber/astrea-microphone.lua
+    DESTINATION share/wireplumber/scripts)
+install(FILES Session/packaging/wireplumber/90-astrea-microphone.conf
+    DESTINATION share/astrea/wireplumber)

@@ -364,6 +364,14 @@ void SettingsApplicationsController::setPortalPermission(const QString &id, cons
         },
         true);
 }
+void SettingsApplicationsController::setMicrophonePolicy(const QString &id, const QString &mode)
+{
+    const auto backend = m_backend;
+    submit([backend, id, mode] {
+        backend.setMicrophonePolicy(id, mode);
+        return appsSnapshot(backend, id);
+    }, true);
+}
 void SettingsApplicationsController::revokePortalSession(const QString &id, const QString &table,
                                                          const QString &token)
 {

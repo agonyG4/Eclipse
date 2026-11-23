@@ -2023,5 +2023,9 @@
     "settings.apps.saved_authorizations": "Saved authorizations",
     "settings.apps.saved_access_summary": "Revoking removes saved access for future sessions. Active sessions continue.",
     "settings.apps.hide_permission_details": "Hide details",
-    "settings.apps.about_permissions": "About these permissions"
+    "settings.apps.about_permissions": "About these permissions",
+    "settings.apps.microphone_recording": "Microphone",
+    "settings.apps.microphone_recording_scope": "Audio capture through the session audio server.",
+    "settings.apps.microphone_ask": "Ask",
+    "settings.apps.microphone_always": "Always allow"
 }

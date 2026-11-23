@@ -155,6 +155,30 @@ Form.FormCard {
                 color: Components.Theme.errorColor
                 text: root.application ? (root.application.flatpakError || "") : ""
             }
+            Form.SettingRow {
+                id: microphoneRow
+                readonly property string mode: root.application ? (root.application.microphonePolicy || "") : ""
+                readonly property var modes: ["ask", "always", "deny"]
+                visible: mode !== ""
+                label: I18n.tr("settings.apps.microphone_recording", "Microphone")
+                sublabel: I18n.tr("settings.apps.microphone_recording_scope", "Audio capture through the session audio server.")
+                isLast: true
+                Controls.SelectButton {
+                    implicitWidth: 168
+                    enabled: root.ready
+                    options: [
+                        I18n.tr("settings.apps.microphone_ask", "Ask"),
+                        I18n.tr("settings.apps.microphone_always", "Always allow"),
+                        root.modeLabel("no")
+                    ]
+                    selectedIndex: microphoneRow.modes.indexOf(microphoneRow.mode)
+                    label: options[selectedIndex] || ""
+                    onSelected: index => {
+                        if (index >= 0 && index < microphoneRow.modes.length)
+                            root.controller.setMicrophonePolicy(root.appId, microphoneRow.modes[index])
+                    }
+                }
+            }
             Heading {
                 visible: root.portalItems.length > 0
                 text: I18n.tr("settings.apps.portal_access", "Portal access")

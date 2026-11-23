@@ -37,3 +37,28 @@ are visible, and failed mutations keep the last confirmed state.
 
 Validation includes isolated Flatpak overrides, fake external process boundaries,
 a real D-Bus round trip on a private bus, and narrow/wide QML interaction tests.
+
+
+## Discord microphone requests
+
+Eclipse can ask for consent before WirePlumber connects a native Discord
+recording stream to an audio source. Use **Allow once** for the current
+request, **Always allow** to remember consent, or **Deny** to block future
+requests. Closing the prompt or letting it expire rejects the pending request.
+With the policy active, **Apps → Discord → Privacy & access → Microphone**
+lets you change the saved decision. Selecting **Deny** also closes matching
+recording streams.
+
+The policy is opt-in and requires WirePlumber 0.5 and PipeWire's PulseAudio
+compatibility server. Eclipse installs the policy script in
+`share/wireplumber/scripts`. Copy the packaged
+`share/astrea/wireplumber/90-astrea-microphone.conf` to
+`~/.config/wireplumber/wireplumber.conf.d/`, then restart WirePlumber and
+open Discord again. Removing that drop-in and restarting WirePlumber
+disables the policy.
+
+This policy governs normal audio routing for Discord's native executable
+through WirePlumber. It matches the stream's process binary property and
+uses session PipeWire metadata for decisions. Direct ALSA device access,
+manual graph links, and apps able to modify session metadata are outside
+this boundary.

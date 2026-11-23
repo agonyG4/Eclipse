@@ -1,11 +1,15 @@
 #include "icons/AstreaIconProvider.hpp"
 #include "notifications/NotificationService.hpp"
+#include "notifications/MicrophonePermissionPrompt.hpp"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QProcess>
+#include <QFile>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -60,6 +64,49 @@ class NotificationServiceTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void microphoneConsentUsesCurrentRequest()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto output = dir.filePath("decision");
+        const auto oldPath = qgetenv("PATH");
+        const auto oldOutput = qgetenv("ASTREA_PROMPT_TEST_OUTPUT");
+        const auto restore = qScopeGuard([&] {
+            qputenv("PATH", oldPath);
+            if (oldOutput.isNull())
+                qunsetenv("ASTREA_PROMPT_TEST_OUTPUT");
+            else
+                qputenv("ASTREA_PROMPT_TEST_OUTPUT", oldOutput);
+        });
+        qputenv("PATH", dir.path().toUtf8() + ':' + oldPath);
+        qputenv("ASTREA_PROMPT_TEST_OUTPUT", output.toUtf8());
+        QFile tool(dir.filePath("pw-metadata"));
+        QVERIFY(tool.open(QIODevice::WriteOnly));
+        QVERIFY(tool.write(R"(#!/bin/sh
+if [ "$1" = "-m" ]; then
+    echo "update: id:0 key:'request' value:'184' type:'Spa:String'"
+    exec sleep 10
+fi
+echo "$*" > "$ASTREA_PROMPT_TEST_OUTPUT"
+)") > 0);
+        tool.close();
+        QVERIFY(tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        NotificationService service;
+        new MicrophonePermissionPrompt(service);
+        QTRY_COMPARE(service.banners().size(), 1);
+        const auto card = service.banners().constFirst().toMap();
+        QCOMPARE(card["actions"].toList().size(), 3);
+        const auto id = card["notificationId"].toUInt();
+        service.invokeAction(id, QStringLiteral("once"));
+
+        QFile decision(output);
+        QTRY_VERIFY(decision.exists());
+        QVERIFY(decision.open(QIODevice::ReadOnly));
+        QCOMPARE(decision.readAll().trimmed(), QByteArray("-n astrea-microphone 0 decision.184 once Spa:String"));
+        QVERIFY(service.banners().isEmpty());
+    }
+
     void hintsHoldAndHistoryRemoval()
     {
         NotificationService service;

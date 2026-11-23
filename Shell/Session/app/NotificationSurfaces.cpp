@@ -4,6 +4,7 @@
 #include "Topbar/core/BarLayoutPolicy.hpp"
 #include "apps/appidentity/AppIdentityResolver.hpp"
 #include "notifications/NotificationService.hpp"
+#include "notifications/MicrophonePermissionPrompt.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 #include "platform/wayland/TransientQmlWindowSlot.hpp"
 #include "runtime/ShellRuntime.hpp"
@@ -57,6 +58,7 @@ void AstreaShellApplication::initializeNotifications()
         qWarning("Eclipse could not register org.freedesktop.Notifications on the session bus");
         return;
     }
+    new MicrophonePermissionPrompt(*m_notifications);
     m_engine->addImageProvider(QLatin1String(NotificationService::imageProviderId),
                                new NotificationImageProvider(m_notifications->imageStore()));
 

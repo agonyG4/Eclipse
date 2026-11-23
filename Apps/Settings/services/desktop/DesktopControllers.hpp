@@ -69,6 +69,7 @@ class SettingsApplicationsController final : public SettingsAsyncController
     Q_INVOKABLE void setFlatpakPermission(const QString &id, const QString &key, const QString &value);
     Q_INVOKABLE void resetFlatpakPermissions(const QString &id);
     Q_INVOKABLE void setPortalPermission(const QString &id, const QString &key, const QString &value);
+    Q_INVOKABLE void setMicrophonePolicy(const QString &id, const QString &mode);
     Q_INVOKABLE void revokePortalSession(const QString &id, const QString &table, const QString &token);
 
   private:

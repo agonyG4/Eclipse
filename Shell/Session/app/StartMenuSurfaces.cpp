@@ -51,7 +51,8 @@ void AstreaShellApplication::syncStartMenuSurface()
     if (!window) {
         qWarning("Astrea shell Start menu creation failed: %s", qPrintable(error));
         controller->close();
-        return;
     }
-    window->requestActivate();
+    // No requestActivate(): the layer surface does not exist until the
+    // surfaceReady gate opens, and LayerShellQt crashes on it then. The
+    // exclusive keyboard interactivity gives the menu focus on map.
 }

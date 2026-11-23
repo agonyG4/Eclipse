@@ -5,6 +5,7 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QTimer>
 
 #include <memory>
@@ -28,6 +29,7 @@ class AudioService final : public QObject {
     Q_PROPERTY(bool inputMuted READ inputMuted NOTIFY inputMutedChanged)
     Q_PROPERTY(bool inputStateAvailable READ inputStateAvailable NOTIFY inputStateAvailableChanged)
     Q_PROPERTY(bool microphoneInUse READ microphoneInUse NOTIFY microphoneInUseChanged)
+    Q_PROPERTY(double inputPeak READ inputPeak NOTIFY inputPeakChanged)
 
 public:
     explicit AudioService(std::unique_ptr<AudioBackend> backend = {}, QObject *parent = nullptr);
@@ -46,6 +48,7 @@ public:
     bool inputMuted() const { return m_inputMuted; }
     bool inputStateAvailable() const { return m_inputStateAvailable; }
     bool microphoneInUse() const { return m_microphoneInUse; }
+    double inputPeak() const { return m_inputPeak; }
 
     bool start();
     void stop();
@@ -56,6 +59,7 @@ public:
     Q_INVOKABLE bool setDefaultInput(quint32 nodeId);
     Q_INVOKABLE bool setInputVolume(double percent);
     Q_INVOKABLE void setInputMuted(bool muted);
+    Q_INVOKABLE void setInputMeterActive(QObject *owner, bool active);
     QJsonObject healthJson() const;
 
     static double uiPercentToLinear(double percent);
@@ -72,11 +76,15 @@ signals:
     void inputMutedChanged();
     void inputStateAvailableChanged();
     void microphoneInUseChanged();
+    void inputPeakChanged();
 
 private:
     void setState(SystemServiceState state);
     void setErrorString(const QString &errorString);
     void setMicrophoneInUse(bool inUse);
+    void removeInputMeterOwner(QObject *owner);
+    void syncInputMeter();
+    void setInputPeak(double peak);
     void applyOutputs(QVector<AudioOutput> outputs, quint32 defaultNodeId);
     void applyDefaultState(bool available, bool ready, const QString &errorString);
     AudioBackend::Callbacks callbacksForGeneration(quint64 generation, quint64 attemptGeneration);
@@ -90,6 +98,9 @@ private:
     bool m_inputMuted = false;
     bool m_inputStateAvailable = false;
     bool m_microphoneInUse = false;
+    double m_inputPeak = 0;
+    QSet<QObject *> m_inputMeterOwners;
+    QTimer m_inputMeterTimer;
     quint32 m_defaultInputId = 0;
     SystemServiceState m_state = SystemServiceState::Stopped;
     bool m_available = false;

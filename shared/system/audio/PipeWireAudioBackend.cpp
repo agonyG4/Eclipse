@@ -9,9 +9,11 @@
 #include <pipewire/node.h>
 #include <pipewire/pipewire.h>
 #include <pipewire/proxy.h>
+#include <pipewire/stream.h>
 #include <pipewire/thread-loop.h>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <spa/param/audio/format-utils.h>
 #include <spa/param/param.h>
 #include <spa/param/props.h>
 #include <spa/pod/builder.h>
@@ -25,9 +27,14 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <QVector>
 
 namespace Astrea::System {
+
+namespace {
+constexpr auto meterNodeName = "astrea.microphone-meter";
+}
 
 struct PipeWireAudioBackend::Impl {
     struct NodeBinding {
@@ -77,6 +84,11 @@ struct PipeWireAudioBackend::Impl {
     std::map<quint32, std::unique_ptr<LinkBinding>> links;
     std::set<quint32> captureNodes;
     bool microphoneInUse = false;
+    bool inputMeterEnabled = false;
+    pw_stream *inputMeter = nullptr;
+    spa_hook inputMeterListener{};
+    quint32 inputMeterTarget = 0;
+    float inputPeak = 0;
     PipeWireAudioState state;
     quint64 attemptGeneration = 0;
     QString defaultName;
@@ -178,8 +190,87 @@ struct PipeWireAudioBackend::Impl {
         return 0;
     }
 
+    static void processInputMeter(void *data)
+    {
+        auto &owner = *static_cast<Impl *>(data);
+        while (auto *buffer = pw_stream_dequeue_buffer(owner.inputMeter)) {
+            if (buffer->buffer->n_datas != 0) {
+                const auto &plane = buffer->buffer->datas[0];
+                if (plane.data && plane.chunk && plane.maxsize
+                    && !(plane.chunk->flags & SPA_CHUNK_FLAG_EMPTY)) {
+                    const auto offset = plane.chunk->offset % plane.maxsize;
+                    const auto size = std::min(plane.chunk->size, plane.maxsize - offset);
+                    const auto *samples = static_cast<const std::byte *>(plane.data) + offset;
+                    for (uint32_t i = 0; i + sizeof(float) <= size; i += sizeof(float)) {
+                        float sample;
+                        std::memcpy(&sample, samples + i, sizeof(sample));
+                        if (std::isfinite(sample))
+                            owner.inputPeak = std::max(owner.inputPeak, std::abs(sample));
+                    }
+                }
+            }
+            pw_stream_queue_buffer(owner.inputMeter, buffer);
+        }
+    }
+
+    void stopInputMeter()
+    {
+        if (inputMeter) {
+            spa_hook_remove(&inputMeterListener);
+            pw_stream_destroy(inputMeter);
+            inputMeter = nullptr;
+        }
+        inputMeterTarget = 0;
+        inputPeak = 0;
+    }
+
+    void syncInputMeter()
+    {
+        const auto target = inputMeterEnabled ? defaultInputNodeId() : 0;
+        if (target == inputMeterTarget)
+            return;
+        stopInputMeter();
+        if (!target)
+            return;
+        const auto name = inputs.at(target).name.toUtf8();
+        if (name.isEmpty())
+            return;
+
+        inputMeter = pw_stream_new(core, "Astrea Microphone Meter",
+            pw_properties_new(PW_KEY_NODE_NAME, meterNodeName,
+                              PW_KEY_MEDIA_TYPE, "Audio",
+                              PW_KEY_MEDIA_CATEGORY, "Capture",
+                              PW_KEY_TARGET_OBJECT, name.constData(),
+                              PW_KEY_NODE_DONT_RECONNECT, "true", nullptr));
+        if (!inputMeter)
+            return;
+
+        static const auto events = [] {
+            pw_stream_events events{};
+            events.version = PW_VERSION_STREAM_EVENTS;
+            events.process = &Impl::processInputMeter;
+            return events;
+        }();
+        pw_stream_add_listener(inputMeter, &inputMeterListener, &events, this);
+        std::byte buffer[256];
+        spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
+        spa_audio_info_raw format{};
+        format.format = SPA_AUDIO_FORMAT_F32;
+        format.rate = 48000;
+        format.channels = 1;
+        format.position[0] = SPA_AUDIO_CHANNEL_MONO;
+        const spa_pod *param = spa_format_audio_raw_build(&builder, SPA_PARAM_EnumFormat, &format);
+        const auto flags = static_cast<pw_stream_flags>(
+            PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS);
+        if (pw_stream_connect(inputMeter, PW_DIRECTION_INPUT, PW_ID_ANY, flags, &param, 1) < 0)
+            stopInputMeter();
+        else
+            inputMeterTarget = target;
+    }
+
     void publishInputs()
     {
+        syncInputMeter();
         if (!callbacks.inputsChanged) return;
         const auto chosen = defaultInputNodeId();
         QVector<AudioOutput> values;
@@ -239,6 +330,9 @@ struct PipeWireAudioBackend::Impl {
             return;
         const char *mediaClass = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
         if (mediaClass && std::strcmp(mediaClass, "Stream/Input/Audio") == 0) {
+            const char *nodeName = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+            if (nodeName && std::strcmp(nodeName, meterNodeName) == 0)
+                return;
             impl->captureNodes.insert(id);
             impl->publishMicrophoneUse();
             return;
@@ -538,6 +632,8 @@ void PipeWireAudioBackend::stop()
         pw_thread_loop_lock(loop);
     m_impl->callbacks = {};
 
+    m_impl->inputMeterEnabled = false;
+    m_impl->stopInputMeter();
     m_impl->releaseMetadataProxy();
     m_impl->releaseAllNodeProxies();
     while (!m_impl->links.empty())
@@ -673,6 +769,26 @@ bool PipeWireAudioBackend::setInputVolume(quint32 nodeId, double linear)
 bool PipeWireAudioBackend::setInputMute(quint32 nodeId, bool muted)
 {
     return setMute(nodeId, muted);
+}
+
+void PipeWireAudioBackend::setInputMeterEnabled(bool enabled)
+{
+    if (!m_impl->loop)
+        return;
+    pw_thread_loop_lock(m_impl->loop);
+    m_impl->inputMeterEnabled = enabled;
+    m_impl->syncInputMeter();
+    pw_thread_loop_unlock(m_impl->loop);
+}
+
+double PipeWireAudioBackend::takeInputPeak()
+{
+    if (!m_impl->loop)
+        return 0;
+    pw_thread_loop_lock(m_impl->loop);
+    const float peak = std::exchange(m_impl->inputPeak, 0);
+    pw_thread_loop_unlock(m_impl->loop);
+    return std::min(peak, 1.0f);
 }
 
 } // namespace Astrea::System

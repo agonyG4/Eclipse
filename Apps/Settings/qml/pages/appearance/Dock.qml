@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Astrea.Shared as Shared
 import Astrea.System
@@ -30,6 +31,11 @@ Item {
     ]
 
     TopbarPreferences { id: topbarPreferences }
+    ColorDialog {
+        id: microphoneColorDialog
+        title: I18n.tr("settings.menu_bar.microphone_color", "Microphone indicator color")
+        onAccepted: topbarPreferences.microphoneColor = selectedColor.toString()
+    }
     readonly property bool magnificationSelected: controller.hoverEffect === "magnification"
     readonly property bool taskbarSelected: controller.style === "taskbar"
     readonly property var alignmentOptions: [
@@ -1112,6 +1118,41 @@ Item {
                     options: root.popupStyleOptions
                     selectedIndex: root.indexOf(root.popupStyleValues, topbarPreferences.popupStyle)
                     onSelected: index => topbarPreferences.popupStyle = root.popupStyleValues[index]
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("settings.menu_bar.microphone_always", "Always show microphone control")
+                sublabel: I18n.tr("settings.menu_bar.microphone_always_description",
+                                  "Keep the control in the menu bar when the microphone is idle")
+
+                Controls.ToggleSwitch {
+                    objectName: "microphoneAlwaysVisibleToggle"
+                    checked: topbarPreferences.microphoneAlwaysVisible
+                    onToggled: value => topbarPreferences.microphoneAlwaysVisible = value
+                    accessibleName: I18n.tr("settings.menu_bar.microphone_always", "Always show microphone control")
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("settings.menu_bar.microphone_color", "Microphone indicator color")
+
+                RowLayout {
+                    spacing: 8
+                    Rectangle {
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        radius: width / 2
+                        color: topbarPreferences.microphoneColor
+                        border.color: Components.Theme.cardBorder
+                    }
+                    Controls.Button {
+                        objectName: "microphoneColorButton"
+                        label: I18n.tr("settings.menu_bar.choose_microphone_color", "Choose color")
+                        controlWidth: 132
+                        onClicked: {
+                            microphoneColorDialog.selectedColor = topbarPreferences.microphoneColor
+                            microphoneColorDialog.open()
+                        }
+                    }
                 }
             }
             Form.SettingRow {

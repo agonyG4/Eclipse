@@ -14,6 +14,7 @@ bool BarPopupController::isSupported(PopupKind kind)
     case PopupKind::Network:
     case PopupKind::Bluetooth:
     case PopupKind::Volume:
+    case PopupKind::Microphone:
     case PopupKind::BarContextMenu:
     case PopupKind::EditMenuBar:
         return true;
@@ -89,6 +90,11 @@ void BarPopupController::toggleBluetooth(int anchorX)
 void BarPopupController::toggleVolume(int anchorX)
 {
     toggle(PopupKind::Volume, anchorX);
+}
+
+void BarPopupController::toggleMicrophone(int anchorX)
+{
+    toggle(PopupKind::Microphone, anchorX);
 }
 
 void BarPopupController::openBarContextMenu(int anchorX)

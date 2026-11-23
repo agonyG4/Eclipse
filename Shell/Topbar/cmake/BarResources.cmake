@@ -11,6 +11,7 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/NetworkPopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/BluetoothPopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/VolumePopup.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/MicrophonePopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/menus/BarContextMenu.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/EditMenuBarGallery.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/ShellBarTheme.qml"

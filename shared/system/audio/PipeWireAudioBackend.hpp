@@ -19,6 +19,8 @@ public:
     bool setDefaultInput(quint32 nodeId) override;
     bool setInputVolume(quint32 nodeId, double linear) override;
     bool setInputMute(quint32 nodeId, bool muted) override;
+    void setInputMeterEnabled(bool enabled) override;
+    double takeInputPeak() override;
 
 private:
     struct Impl;

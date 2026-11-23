@@ -216,6 +216,15 @@ Window {
         }
     }
     Component {
+        id: microphonePanel
+        MicrophonePopup {
+            audioService: window.audioService
+            meterRequested: !!window.popupController && window.popupController.popupOpen
+                            && window.popupController.kind === 8
+            accentColor: preferences.microphoneColor
+        }
+    }
+    Component {
         id: galleryPanel
         EditMenuBarGallery {
             objectName: "editMenuBarGallery"
@@ -250,6 +259,7 @@ Window {
         case 5: return volumePanel
         case 6: return barMenuPanel
         case 7: return galleryPanel
+        case 8: return microphonePanel
         default: return null
         }
     }

@@ -195,6 +195,9 @@ Window {
             }
             MicrophoneIndicator {
                 audioService: window.audioService
+                popupController: window.popupController
+                anchorItem: launcherPill
+                anchorOffset: window.leftMargin
                 statusLayout: leftItems
             }
             Clock {

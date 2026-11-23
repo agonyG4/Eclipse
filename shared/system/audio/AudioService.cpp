@@ -19,10 +19,16 @@ AudioService::AudioService(std::unique_ptr<AudioBackend> backend, QObject *paren
     , m_outputsModel(new AudioOutputModel(this))
     , m_inputsModel(new AudioOutputModel(this))
 {
+    m_inputMeterTimer.setInterval(50);
+    connect(&m_inputMeterTimer, &QTimer::timeout, this, [this] {
+        setInputPeak(m_backend->takeInputPeak());
+    });
     m_reconnectTimer.setSingleShot(true);
     connect(&m_reconnectTimer, &QTimer::timeout, this, [this] {
         if (!m_wantsRunning || m_state == SystemServiceState::Stopped)
             return;
+        m_available = false;
+        syncInputMeter();
         ++m_attemptGeneration;
         m_backend->stop();
         startBackend();
@@ -71,6 +77,7 @@ AudioBackend::Callbacks AudioService::callbacksForGeneration(quint64 generation,
             if (self->m_defaultInputId != defaultId) {
                 self->m_defaultInputId = defaultId;
                 self->m_inputStateAvailable = false;
+                self->syncInputMeter();
                 emit self->inputStateAvailableChanged();
             }
             self->m_inputsModel->replace(std::move(inputs), defaultId);
@@ -84,6 +91,7 @@ AudioBackend::Callbacks AudioService::callbacksForGeneration(quint64 generation,
             if (!qFuzzyCompare(self->m_inputVolume, next)) { self->m_inputVolume = next; emit self->inputVolumeChanged(); }
             if (self->m_inputMuted != muted) { self->m_inputMuted = muted; emit self->inputMutedChanged(); }
             if (!self->m_inputStateAvailable) { self->m_inputStateAvailable = true; emit self->inputStateAvailableChanged(); }
+            self->syncInputMeter();
         }, Qt::QueuedConnection);
     };
     callbacks.microphoneInUseChanged = [self, generation, attemptGeneration](bool inUse) {
@@ -167,6 +175,7 @@ void AudioService::startBackend()
     m_reconnectAttempt = 0;
     m_available = true;
     m_ready = true;
+    syncInputMeter();
     emit healthChanged();
     setState(SystemServiceState::Ready);
 }
@@ -191,6 +200,8 @@ void AudioService::stop()
     m_wantsRunning = false;
     m_reconnectTimer.stop();
     m_reconnectAttempt = 0;
+    m_available = false;
+    syncInputMeter();
     m_backend->stop();
     m_outputsModel->replace({}, 0);
     m_inputsModel->replace({}, 0);
@@ -202,7 +213,6 @@ void AudioService::stop()
         m_defaultStateAvailable = false;
         emit defaultStateAvailableChanged();
     }
-    m_available = false;
     m_ready = false;
     emit healthChanged();
     setState(SystemServiceState::Stopped);
@@ -244,7 +254,51 @@ void AudioService::setInputMuted(bool muted)
     if (!m_available || !m_defaultInputId || !m_inputStateAvailable || m_inputMuted == muted) return;
     if (!m_backend->setInputMute(m_defaultInputId, muted)) return;
     m_inputMuted = muted;
+    syncInputMeter();
     emit inputMutedChanged();
+}
+
+void AudioService::setInputMeterActive(QObject *owner, bool active)
+{
+    if (!owner)
+        return;
+    if (!active) {
+        removeInputMeterOwner(owner);
+        return;
+    }
+    m_inputMeterOwners.insert(owner);
+    connect(owner, &QObject::destroyed, this, &AudioService::removeInputMeterOwner,
+            Qt::UniqueConnection);
+    syncInputMeter();
+}
+
+void AudioService::removeInputMeterOwner(QObject *owner)
+{
+    if (m_inputMeterOwners.remove(owner))
+        syncInputMeter();
+}
+
+void AudioService::syncInputMeter()
+{
+    const bool enabled = m_available && m_defaultInputId && m_inputStateAvailable
+        && !m_inputMuted && !m_inputMeterOwners.isEmpty();
+    if (enabled == m_inputMeterTimer.isActive())
+        return;
+    m_backend->setInputMeterEnabled(enabled);
+    if (enabled) {
+        m_inputMeterTimer.start();
+    } else {
+        m_inputMeterTimer.stop();
+        setInputPeak(0);
+    }
+}
+
+void AudioService::setInputPeak(double peak)
+{
+    if (qFuzzyCompare(m_inputPeak, peak))
+        return;
+    m_inputPeak = peak;
+    emit inputPeakChanged();
 }
 
 void AudioService::adjustVolume(double deltaPercent)
@@ -325,6 +379,7 @@ void AudioService::applyDefaultState(bool available, bool ready,
         setMicrophoneInUse(false);
     m_available = available;
     m_ready = ready;
+    syncInputMeter();
     if (!ready && m_defaultStateAvailable) {
         m_defaultStateAvailable = false;
         emit defaultStateAvailableChanged();

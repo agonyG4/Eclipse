@@ -44,6 +44,9 @@ class FakeAudioService final : public QObject {
     Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
     Q_PROPERTY(bool defaultStateAvailable READ defaultStateAvailable NOTIFY defaultStateAvailableChanged)
     Q_PROPERTY(bool microphoneInUse MEMBER microphoneInUse NOTIFY microphoneInUseChanged)
+    Q_PROPERTY(bool inputStateAvailable MEMBER inputStateAvailable NOTIFY inputStateAvailableChanged)
+    Q_PROPERTY(bool inputMuted MEMBER inputMuted NOTIFY inputMutedChanged)
+    Q_PROPERTY(double inputPeak MEMBER inputPeak NOTIFY inputPeakChanged)
 
 public:
     explicit FakeAudioService(QObject *parent = nullptr) : QObject(parent) {}
@@ -72,12 +75,21 @@ public:
     }
     double m_lastDelta = 0.0;
     bool microphoneInUse = false;
+    bool inputStateAvailable = true;
+    bool inputMuted = false;
+    double inputPeak = 0;
+    bool inputMeterActive = false;
+    Q_INVOKABLE void setInputMuted(bool muted) { setProperty("inputMuted", muted); }
+    Q_INVOKABLE void setInputMeterActive(QObject *, bool active) { inputMeterActive = active; }
 
 signals:
     void volumeChanged();
     void mutedChanged();
     void defaultStateAvailableChanged();
     void microphoneInUseChanged();
+    void inputStateAvailableChanged();
+    void inputMutedChanged();
+    void inputPeakChanged();
 
 private:
     double m_volume = 50.0;
@@ -856,6 +868,7 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
 {
     QQmlEngine engine;
     BarLayoutMetrics metrics;
+    BarPopupController popup;
     BarClockService clock;
     clock.start();
     FakeAudioService audio;
@@ -866,6 +879,7 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
                                 "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
     QObject *status = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
+        {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
         {QStringLiteral("clockService"), QVariant::fromValue(&clock)},
         {QStringLiteral("audioService"), QVariant::fromValue(&audio)},
         {QStringLiteral("networkService"), QVariant::fromValue(&network)},
@@ -917,7 +931,22 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     QVERIFY(audio.setProperty("microphoneInUse", true));
     QTRY_VERIFY(microphone->isVisible());
     QTRY_VERIFY(layout->implicitWidth() > idleWidth);
+    QVERIFY(microphone->property("interactive").toBool());
+    auto *dot = microphone->findChild<QQuickItem *>(QStringLiteral("microphoneActivityDot"));
+    QVERIFY(dot && dot->isVisible());
+    const auto microphoneCenter = [&] {
+        return microphone->mapToItem(window->contentItem(), microphone->width() / 2,
+                                     microphone->height() / 2).toPoint();
+    };
+    QTRY_VERIFY(window->width() > microphoneCenter().x());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, microphoneCenter());
+    QCOMPARE(popup.kind(), BarPopupController::PopupKind::Microphone);
+    QVERIFY(audio.setProperty("inputMuted", true));
     QVERIFY(audio.setProperty("microphoneInUse", false));
+    QVERIFY(!dot->isVisible());
+    popup.clearForOutput();
+    QVERIFY(microphone->isVisible());
+    QVERIFY(audio.setProperty("inputMuted", false));
     QTRY_VERIFY(!microphone->isVisible());
     QTRY_COMPARE(layout->implicitWidth(), idleWidth);
     delete status;
@@ -1322,14 +1351,15 @@ void BarQmlSmokeTest::topbarPreferencesPersistAndFollowExternalEdits()
     writer.setConfigPath(path);
     QCOMPARE(writer.popupStyle(), QStringLiteral("floating"));
     QVERIFY(!writer.attached());
+    TopbarPreferences reader;
+    QSignalSpy spy(&reader, &TopbarPreferences::popupStyleChanged);
+    reader.setConfigPath(path);
+
     writer.setPopupStyle(QStringLiteral("attached"));
     QVERIFY(writer.attached());
     QVERIFY(QFileInfo::exists(path));
 
-    TopbarPreferences reader;
-    QSignalSpy spy(&reader, &TopbarPreferences::popupStyleChanged);
-    reader.setConfigPath(path);
-    QCOMPARE(reader.popupStyle(), QStringLiteral("attached"));
+    QTRY_COMPARE_WITH_TIMEOUT(reader.popupStyle(), QStringLiteral("attached"), 2000);
 
     writer.setPopupStyle(QStringLiteral("floating"));
     QTRY_COMPARE_WITH_TIMEOUT(reader.popupStyle(), QStringLiteral("floating"), 2000);
@@ -1343,6 +1373,11 @@ void BarQmlSmokeTest::topbarPreferencesPersistAndFollowExternalEdits()
     writer.reload();
     writer.setPopupStyle(QStringLiteral("bogus"));
     QCOMPARE(writer.popupStyle(), QStringLiteral("floating"));
+    writer.setMicrophoneColor(QStringLiteral("#2c89e8"));
+    writer.setMicrophoneAlwaysVisible(true);
+    QTRY_COMPARE(reader.microphoneColor(), QStringLiteral("#2c89e8"));
+    QTRY_VERIFY(reader.microphoneAlwaysVisible());
+    QCOMPARE(reader.popupStyle(), QStringLiteral("floating"));
     QVERIFY(file.open(QIODevice::ReadOnly));
     QVERIFY(file.readAll().contains("\"other\""));
 }
@@ -2374,6 +2409,23 @@ void BarQmlSmokeTest::popupVisualsUseNativeServiceInputs()
     QVERIFY(volumePopup != nullptr);
     QVERIFY(volumePopup->property("visible").toBool());
     QVERIFY(volumePopup->findChild<QObject *>(QStringLiteral("volumeSlider")) != nullptr);
+
+    popup.toggleMicrophone(400);
+    auto *microphone = overlay->findChild<QObject *>(QStringLiteral("microphonePopup"));
+    QVERIFY(microphone);
+    QVERIFY(audio.inputMeterActive);
+    auto *meter = microphone->findChild<QObject *>(QStringLiteral("microphoneLevelMeter"));
+    auto *button = microphone->findChild<QObject *>(QStringLiteral("microphoneMuteButton"));
+    QVERIFY(meter && button);
+    QVERIFY(audio.setProperty("inputPeak", 0.2));
+    QVERIFY(meter->property("litSegments").toInt() > 0);
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+    QVERIFY(audio.inputMuted);
+    QCOMPARE(meter->property("litSegments").toInt(), 0);
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+    QVERIFY(!audio.inputMuted);
+    popup.close();
+    QVERIFY(!audio.inputMeterActive);
 
     delete overlay;
 }

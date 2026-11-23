@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 
 TopbarPreferences::TopbarPreferences(QObject *parent)
@@ -33,6 +34,13 @@ QString TopbarPreferences::normalizedPopupStyle(const QString &style)
         : QStringLiteral("floating");
 }
 
+QString TopbarPreferences::normalizedMicrophoneColor(const QString &color)
+{
+    static const QRegularExpression hex(QStringLiteral("^#[0-9a-f]{6}$"));
+    const auto normalized = color.trimmed().toLower();
+    return hex.match(normalized).hasMatch() ? normalized : QStringLiteral("#ff9f0a");
+}
+
 void TopbarPreferences::setConfigPath(const QString &path)
 {
     const QString resolved = path.isEmpty() ? defaultConfigPath() : path;
@@ -52,8 +60,11 @@ void TopbarPreferences::watch()
     const QFileInfo info(m_configPath);
     // QSaveFile replaces the file, which drops a file watch; the directory
     // watch catches the rename and re-arms it.
-    if (info.absoluteDir().exists())
-        m_watcher.addPath(info.absolutePath());
+    QDir directory = info.absoluteDir();
+    while (!directory.exists() && !directory.isRoot())
+        directory = QFileInfo(directory.absolutePath()).absoluteDir();
+    if (directory.exists())
+        m_watcher.addPath(directory.absolutePath());
     if (info.exists())
         m_watcher.addPath(info.absoluteFilePath());
 }
@@ -62,52 +73,66 @@ void TopbarPreferences::reload()
 {
     watch();
     QFile file(m_configPath);
-    if (!file.exists()) {
-        applyPopupStyle(QStringLiteral("floating"));
-        setLastError({});
-        return;
+    QJsonObject root;
+    if (file.exists()) {
+        if (!file.open(QIODevice::ReadOnly)) {
+            setLastError(file.errorString());
+            return;
+        }
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            setLastError(parseError.error == QJsonParseError::NoError
+                             ? QStringLiteral("Topbar preferences are not a JSON object")
+                             : parseError.errorString());
+            return;
+        }
+        root = document.object();
     }
-    if (!file.open(QIODevice::ReadOnly)) {
-        setLastError(file.errorString());
-        return;
+    const auto style = normalizedPopupStyle(root.value(QStringLiteral("popupStyle")).toString());
+    if (m_popupStyle != style) {
+        m_popupStyle = style;
+        emit popupStyleChanged();
     }
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        // A writer may be mid-replace; keep the current value.
-        setLastError(parseError.error == QJsonParseError::NoError
-                         ? QStringLiteral("Topbar preferences are not a JSON object")
-                         : parseError.errorString());
-        return;
+    const auto color = normalizedMicrophoneColor(root.value(QStringLiteral("microphoneColor")).toString());
+    if (m_microphoneColor != color) {
+        m_microphoneColor = color;
+        emit microphoneColorChanged();
     }
-    applyPopupStyle(normalizedPopupStyle(
-        document.object().value(QStringLiteral("popupStyle")).toString()));
+    const bool alwaysVisible = root.value(QStringLiteral("microphoneAlwaysVisible")).toBool();
+    if (m_microphoneAlwaysVisible != alwaysVisible) {
+        m_microphoneAlwaysVisible = alwaysVisible;
+        emit microphoneAlwaysVisibleChanged();
+    }
     setLastError({});
 }
 
 void TopbarPreferences::setPopupStyle(const QString &style)
 {
     const QString normalized = normalizedPopupStyle(style);
-    if (m_popupStyle == normalized)
-        return;
-    applyPopupStyle(normalized);
-    persist();
+    if (m_popupStyle != normalized)
+        persist(QStringLiteral("popupStyle"), normalized);
 }
 
-void TopbarPreferences::applyPopupStyle(const QString &style)
+void TopbarPreferences::setMicrophoneColor(const QString &color)
 {
-    if (m_popupStyle == style)
-        return;
-    m_popupStyle = style;
-    emit popupStyleChanged();
+    const auto normalized = normalizedMicrophoneColor(color);
+    if (m_microphoneColor != normalized)
+        persist(QStringLiteral("microphoneColor"), normalized);
 }
 
-bool TopbarPreferences::persist()
+void TopbarPreferences::setMicrophoneAlwaysVisible(bool alwaysVisible)
+{
+    if (m_microphoneAlwaysVisible != alwaysVisible)
+        persist(QStringLiteral("microphoneAlwaysVisible"), alwaysVisible);
+}
+
+void TopbarPreferences::persist(const QString &key, const QJsonValue &value)
 {
     const QFileInfo info(m_configPath);
     if (!QDir().mkpath(info.absolutePath())) {
         setLastError(QStringLiteral("Could not create the topbar configuration directory"));
-        return false;
+        return;
     }
 
     QJsonObject root;
@@ -117,21 +142,19 @@ bool TopbarPreferences::persist()
         if (document.isObject())
             root = document.object();
     }
-    root.insert(QStringLiteral("popupStyle"), m_popupStyle);
+    root.insert(key, value);
 
     QSaveFile file(m_configPath);
     if (!file.open(QIODevice::WriteOnly)) {
         setLastError(file.errorString());
-        return false;
+        return;
     }
     const QByteArray payload = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (file.write(payload) != payload.size() || !file.commit()) {
         setLastError(file.errorString());
-        return false;
+        return;
     }
-    setLastError({});
-    watch();
-    return true;
+    reload();
 }
 
 void TopbarPreferences::setLastError(const QString &error)

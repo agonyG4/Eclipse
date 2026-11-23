@@ -30,6 +30,8 @@ public:
     virtual bool setDefaultInput(quint32) { return false; }
     virtual bool setInputVolume(quint32, double) { return false; }
     virtual bool setInputMute(quint32, bool) { return false; }
+    virtual void setInputMeterEnabled(bool) {}
+    virtual double takeInputPeak() { return 0; }
 };
 
 } // namespace Astrea::System

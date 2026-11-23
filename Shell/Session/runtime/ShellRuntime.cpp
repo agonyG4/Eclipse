@@ -55,6 +55,7 @@
 #endif
 
 #include "overview/OverviewController.hpp"
+#include "startmenu/StartMenuController.hpp"
 #include "platform/typhon/TyphonOverviewClient.hpp"
 
 #include <QDebug>
@@ -117,6 +118,7 @@ void ShellRuntime::resetInitializationState()
     m_barClock.reset();
     m_themeController.reset();
 
+    m_startMenuController.reset();
     m_overviewController.reset();
     m_overviewClient.reset();
     m_workspaceController.reset();
@@ -212,6 +214,9 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     connect(m_barController.get(), &BarController::searchRequested,
             m_spotlightController.get(), &SpotlightController::show, Qt::DirectConnection);
     m_barController->setWorkspaceController(m_workspaceController.get());
+    m_startMenuController = std::make_unique<StartMenuController>(m_catalog.get(),
+                                                                   m_launcher.get());
+    m_startMenuController->setSettingsHook([this] { return m_barController->launchSettings(); });
     m_shortcutDispatcher = std::make_unique<ShellShortcutDispatcher>(
         m_altTabController.get(), m_spotlightController.get(), m_screenshotController.get());
     m_ipcServer = std::make_unique<ShellIpcServer>();
@@ -300,6 +305,7 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     m_dockController->applyConfig(m_dockConfig->config());
     m_dockController->setComponentEnabled(m_dockConfig->componentEnabled());
     m_dockController->setCatalogSnapshot(m_catalog->snapshot());
+    m_startMenuController->setDefaultPins(m_dockConfig->config().pins);
     m_shortcutDispatcher->setAltTabEnabled(m_altTabConfig->componentEnabled());
     m_shortcutDispatcher->setSpotlightEnabled(m_spotlightConfig->componentEnabled());
     m_spotlightController->setComponentEnabled(m_spotlightConfig->componentEnabled());

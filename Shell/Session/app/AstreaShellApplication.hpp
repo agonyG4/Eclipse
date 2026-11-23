@@ -62,6 +62,7 @@ private:
     bool configureDockSurface();
     void syncAltTabSurface();
     void syncSpotlightSurface();
+    void syncStartMenuSurface();
     void initializeNotifications();
     void syncNotificationSurface(TransientQmlWindowSlot &slot, bool history, QScreen *screen);
     void syncOverviewSurfaces();
@@ -91,6 +92,7 @@ private:
     std::unique_ptr<TransientQmlWindowSlot> m_notificationHistorySlot;
     std::unique_ptr<TransientQmlWindowSlot> m_altTabSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_spotlightSlot;
+    std::unique_ptr<TransientQmlWindowSlot> m_startMenuSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotOverlaySlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotThumbnailSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotPreviewSlot;

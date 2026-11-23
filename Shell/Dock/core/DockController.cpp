@@ -26,6 +26,7 @@ bool sameConfig(const DockConfig &left, const DockConfig &right)
         && left.taskbarAlignment == right.taskbarAlignment
         && left.taskbarClickAnimation == right.taskbarClickAnimation
         && left.taskbarLaunchAnimation == right.taskbarLaunchAnimation
+        && left.startMenuStyle == right.startMenuStyle
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus

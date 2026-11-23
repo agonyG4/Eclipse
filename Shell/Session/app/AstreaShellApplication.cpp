@@ -33,6 +33,7 @@
 #include "statusnotifier/StatusNotifierService.hpp"
 #include "notifications/NotificationService.hpp"
 #include "overview/OverviewController.hpp"
+#include "startmenu/StartMenuController.hpp"
 #include "screenshot/ScreenshotController.hpp"
 #include "screenshot/ScreenshotInputRegionBridge.hpp"
 #include "screenshot/ScreenshotImageProvider.hpp"
@@ -276,6 +277,11 @@ bool AstreaShellApplication::initializeQml()
     m_screenshotUiBarrier->setTrackedWindows({nullptr, nullptr, nullptr});
     m_altTabSlot = std::make_unique<TransientQmlWindowSlot>(QStringLiteral("altTab"));
     m_spotlightSlot = std::make_unique<TransientQmlWindowSlot>(QStringLiteral("spotlight"));
+    m_startMenuSlot = std::make_unique<TransientQmlWindowSlot>(QStringLiteral("startMenu"));
+    context->setContextProperty(QStringLiteral("StartMenuController"),
+                                static_cast<QObject *>(m_runtime->startMenuController()));
+    connect(m_runtime->startMenuController(), &StartMenuController::surfaceVisibleChanged,
+            this, &AstreaShellApplication::syncStartMenuSurface, Qt::DirectConnection);
     m_screenshotOverlaySlot = std::make_unique<TransientQmlWindowSlot>(
         QStringLiteral("screenshotOverlay"));
     m_screenshotThumbnailSlot = std::make_unique<TransientQmlWindowSlot>(
@@ -297,6 +303,7 @@ bool AstreaShellApplication::initializeQml()
     // Tearing down a transient surface (Spotlight, Alt-Tab, screenshot UI)
     // frees its QML tree and scene graph; return that memory too.
     for (TransientQmlWindowSlot *slot : {m_altTabSlot.get(), m_spotlightSlot.get(),
+                                         m_startMenuSlot.get(),
                                          m_screenshotOverlaySlot.get(),
                                          m_screenshotThumbnailSlot.get(),
                                          m_screenshotPreviewSlot.get(),
@@ -462,7 +469,7 @@ bool AstreaShellApplication::initializeQml()
     connect(m_runtime->dockController(), &DockController::reservationChanged,
             this, &AstreaShellApplication::updateDockExclusiveZone);
     connect(m_runtime->dockController(), &DockController::launcherRequested, this, [this] {
-        m_runtime->spotlightController()->toggle();
+        m_runtime->startMenuController()->toggle();
     });
     syncDockVisibility();
     return true;
@@ -811,6 +818,17 @@ void AstreaShellApplication::handleCommand(const ShellIpcServer::Command &comman
             screenshot->replayDemonstration();
         else if (command.action == QStringLiteral("renew"))
             screenshot->renewDemonstration();
+        return;
+    }
+
+    if (command.feature == QStringLiteral("startmenu")) {
+        auto *startMenu = m_runtime->startMenuController();
+        if (command.action == QStringLiteral("show"))
+            startMenu->show();
+        else if (command.action == QStringLiteral("hide"))
+            startMenu->close();
+        else if (command.action == QStringLiteral("toggle"))
+            startMenu->toggle();
         return;
     }
 

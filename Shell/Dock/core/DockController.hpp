@@ -49,6 +49,7 @@ class DockController final : public QObject {
     Q_PROPERTY(QString taskbarAlignment READ taskbarAlignment NOTIFY configChanged)
     Q_PROPERTY(QString taskbarClickAnimation READ taskbarClickAnimation NOTIFY configChanged)
     Q_PROPERTY(QString taskbarLaunchAnimation READ taskbarLaunchAnimation NOTIFY configChanged)
+    Q_PROPERTY(QString startMenuStyle READ startMenuStyle NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowWorkspaces READ taskbarShowWorkspaces NOTIFY configChanged)
@@ -139,6 +140,7 @@ public:
     QString taskbarAlignment() const { return m_config.taskbarAlignment; }
     QString taskbarClickAnimation() const { return m_config.taskbarClickAnimation; }
     QString taskbarLaunchAnimation() const { return m_config.taskbarLaunchAnimation; }
+    QString startMenuStyle() const { return m_config.startMenuStyle; }
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }
     bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }
@@ -218,6 +220,8 @@ public:
     Q_INVOKABLE bool closeWindow(const QString &taskKey, const QString &windowId);
     Q_INVOKABLE void activateOrLaunchTask(const QString &taskKey);
     Q_INVOKABLE bool setPinned(const QString &desktopFileName, bool pinned);
+    Q_INVOKABLE bool isPinned(const QString &desktopFileName) const
+    { return m_config.pins.contains(desktopFileName); }
     Q_INVOKABLE bool movePinned(const QString &desktopFileName, int targetPinIndex);
     Q_INVOKABLE bool moveTask(const QString &taskKey, int targetIndex);
     // Pins an app at a position in one config write (drag from the unpinned group).

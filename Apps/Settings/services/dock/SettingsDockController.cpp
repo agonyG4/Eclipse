@@ -158,6 +158,7 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.taskbarAlignment == right.taskbarAlignment
         && left.taskbarClickAnimation == right.taskbarClickAnimation
         && left.taskbarLaunchAnimation == right.taskbarLaunchAnimation
+        && left.startMenuStyle == right.startMenuStyle
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus
@@ -230,6 +231,7 @@ void SettingsDockController::applyLocalConfig(const DockConfig &config)
         || previous.taskbarAlignment != m_config.taskbarAlignment
         || previous.taskbarClickAnimation != m_config.taskbarClickAnimation
         || previous.taskbarLaunchAnimation != m_config.taskbarLaunchAnimation
+        || previous.startMenuStyle != m_config.startMenuStyle
         || previous.taskbarShowClock != m_config.taskbarShowClock
         || previous.taskbarShowDate != m_config.taskbarShowDate
         || previous.taskbarShowStatus != m_config.taskbarShowStatus
@@ -546,6 +548,14 @@ void SettingsDockController::setTaskbarLaunchAnimation(const QString &value)
     DockConfig next = m_config;
     next.taskbarLaunchAnimation = DockConfigCodec::parse(
         QJsonObject{{QStringLiteral("taskbarLaunchAnimation"), value}}).taskbarLaunchAnimation;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setStartMenuStyle(const QString &value)
+{
+    DockConfig next = m_config;
+    next.startMenuStyle = DockConfigCodec::parse(
+        QJsonObject{{QStringLiteral("startMenuStyle"), value}}).startMenuStyle;
     setFieldConfig(next);
 }
 

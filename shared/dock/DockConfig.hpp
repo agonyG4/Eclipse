@@ -22,6 +22,9 @@ struct DockConfig {
     bool taskbarShowStatus = true;
     bool taskbarShowWorkspaces = true;
     QStringList taskbarHiddenStatus;
+    // The Start menu the taskbar's Start button opens: "launcher" (macOS 27
+    // Apps), "launchpad" (macOS Sequoia), "windows10" or "windows11".
+    QString startMenuStyle = QStringLiteral("launcher");
     int iconSize = 56;
     // Deprecated source compatibility field. New code uses edgeMargin.
     int bottomMargin = 6;

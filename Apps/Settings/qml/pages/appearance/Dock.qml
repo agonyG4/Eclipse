@@ -43,6 +43,13 @@ Item {
         I18n.tr("apps.settings.pages.appearance.dock.option.left", "Left")
     ]
 
+    readonly property var startMenuKeys: ["launcher", "launchpad", "windows11", "windows10"]
+    readonly property var startMenuOptions: [
+        I18n.tr("apps.settings.pages.appearance.dock.option.start_launcher", "Launcher"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.start_launchpad", "Launchpad"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.start_windows11", "W11"),
+        I18n.tr("apps.settings.pages.appearance.dock.option.start_windows10", "W10")
+    ]
     readonly property var clickAnimationKeys: ["shrink", "bounce", "none"]
     readonly property var clickAnimationOptions: [
         I18n.tr("apps.settings.pages.appearance.dock.option.anim_shrink", "Shrink"),
@@ -556,6 +563,33 @@ Item {
                     objectName: "taskbarWorkspacesToggle"
                     checked: root.controller.taskbarShowWorkspaces
                     onToggled: targetChecked => { root.controller.setTaskbarShowWorkspaces(targetChecked); root.controller.flush() }
+                }
+            }
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.appearance.dock.text.start_menu", "START MENU")
+            Layout.bottomMargin: 12
+            visible: root.taskbarSelected
+        }
+
+        Form.FormCard {
+            objectName: "startMenuCard"
+            visible: root.taskbarSelected
+            Layout.bottomMargin: 24
+
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.start_menu_style", "Style")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.start_menu_style", "What the Astrea button opens")
+                isLast: true
+
+                Controls.SelectButton {
+                    objectName: "startMenuStyleSelect"
+                    width: 180
+                    label: root.startMenuOptions[Math.max(0, root.indexOf(root.startMenuKeys, root.controller.startMenuStyle))]
+                    options: root.startMenuOptions
+                    selectedIndex: root.indexOf(root.startMenuKeys, root.controller.startMenuStyle)
+                    onSelected: index => { root.controller.setStartMenuStyle(root.startMenuKeys[index]); root.controller.flush() }
                 }
             }
         }

@@ -51,6 +51,8 @@ add_library(astrea-shell-runtime STATIC
     Session/windowpreview/DockWindowPreviewService.hpp
     Session/overview/OverviewController.cpp
     Session/overview/OverviewController.hpp
+    Session/startmenu/StartMenuController.cpp
+    Session/startmenu/StartMenuController.hpp
     Session/screenshot/ScreenshotUiBarrier.cpp
     Session/screenshot/ScreenshotUiBarrier.hpp
     Session/platform/ipc/ShellIpcServer.cpp
@@ -92,6 +94,7 @@ qt_add_executable(astrea-shell
     Session/app/AstreaShellApplication.cpp
     Session/app/ScreenshotSurfaces.cpp
     Session/app/OverviewSurfaces.cpp
+    Session/app/StartMenuSurfaces.cpp
     Session/app/NotificationSurfaces.cpp
     Session/app/AstreaShellApplication.hpp
     Session/platform/wayland/ContextMenuSurfaceBundle.cpp
@@ -165,6 +168,16 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/Main.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartGlyph.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAppIcon.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartPopupMenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAvatar.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartFormat.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LauncherMenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LaunchpadMenu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows10Menu.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows11Menu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotPreview.qml"
@@ -248,6 +261,26 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/Overvi
     PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewChrome.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewMenu.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/Main.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/Main.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartGlyph.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartGlyph.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAppIcon.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartAppIcon.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartPopupMenu.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartPopupMenu.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAvatar.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartAvatar.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartFormat.js"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartFormat.js")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LauncherMenu.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/styles/LauncherMenu.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LaunchpadMenu.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/styles/LaunchpadMenu.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows10Menu.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/styles/Windows10Menu.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows11Menu.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/styles/Windows11Menu.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotOverlay.qml"
     PROPERTIES QT_RESOURCE_ALIAS "Screenshot/ScreenshotOverlay.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/screenshot/ScreenshotThumbnail.qml"

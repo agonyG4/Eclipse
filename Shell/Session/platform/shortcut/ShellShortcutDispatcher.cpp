@@ -4,6 +4,7 @@
 #include "AltTab/platform/typhon/AltTabShortcutAdapter.hpp"
 #include "screenshot/ScreenshotController.hpp"
 #include "Spotlight/core/SpotlightController.hpp"
+#include "startmenu/StartMenuController.hpp"
 
 #include <QDebug>
 
@@ -30,6 +31,8 @@ ShellShortcutAction mapTyphonShellShortcut(const QString &namespaceName, const Q
         return ShellShortcutAction::Ignore;
     if (name == QStringLiteral("spotlight_toggle") && phase == TyphonShortcutPhase::Pressed)
         return ShellShortcutAction::SpotlightToggle;
+    if (name == QStringLiteral("start_menu_toggle") && phase == TyphonShortcutPhase::Pressed)
+        return ShellShortcutAction::StartMenuToggle;
     if (name == QStringLiteral("screenshot_quick") && phase == TyphonShortcutPhase::Pressed)
         return ShellShortcutAction::ScreenshotQuick;
     if (name == QStringLiteral("screenshot_region_frozen")
@@ -61,6 +64,10 @@ void ShellShortcutDispatcher::dispatch(const QString &namespaceName, const QStri
     case ShellShortcutAction::SpotlightToggle:
         if (m_spotlightEnabled && m_spotlightController)
             m_spotlightController->toggle();
+        break;
+    case ShellShortcutAction::StartMenuToggle:
+        if (m_startMenuController)
+            m_startMenuController->toggle();
         break;
     case ShellShortcutAction::ScreenshotQuick:
     case ShellShortcutAction::ScreenshotRegionFrozen:

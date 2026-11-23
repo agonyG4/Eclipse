@@ -95,7 +95,7 @@ void ShellUnifiedRuntimeIntegrationTest::unifiedRuntimeLifecycleAndStress()
     }));
     QCOMPARE(compositor.authenticationCount(), 1);
     QCOMPARE(compositor.clientCount(), 1);
-    QCOMPARE(runtime.shortcutClient()->registeredShortcutCount(), 7);
+    QCOMPARE(runtime.shortcutClient()->registeredShortcutCount(), 8);
     const QJsonObject screenshotStatus = ShellRuntimeStatus::screenshot(
         *runtime.screenshotController(), *runtime.screenCaptureClient());
     QCOMPARE(screenshotStatus.value(QStringLiteral("phase")).toString(),
@@ -105,15 +105,15 @@ void ShellUnifiedRuntimeIntegrationTest::unifiedRuntimeLifecycleAndStress()
     const QJsonObject shortcutStatus = ShellRuntimeStatus::shortcuts(*runtime.shortcutClient());
     QCOMPARE(shortcutStatus.value(QStringLiteral("connectionState")).toString(),
              QStringLiteral("ready"));
-    QCOMPARE(shortcutStatus.value(QStringLiteral("registeredCount")).toInt(), 7);
+    QCOMPARE(shortcutStatus.value(QStringLiteral("registeredCount")).toInt(), 8);
     const QJsonObject shortcutRegistrations =
         shortcutStatus.value(QStringLiteral("registrations")).toObject();
-    QCOMPARE(shortcutRegistrations.size(), 7);
+    QCOMPARE(shortcutRegistrations.size(), 8);
     QCOMPARE(shortcutRegistrations.value(QStringLiteral("screenshot_quick")).toObject()
                  .value(QStringLiteral("state")).toString(),
              QStringLiteral("registered"));
     const QVariantMap shortcutHealth = runtime.shortcutClient()->registrationHealth();
-    QCOMPARE(shortcutHealth.size(), 7);
+    QCOMPARE(shortcutHealth.size(), 8);
     for (const QString &name : {QStringLiteral("screenshot_quick"),
                                 QStringLiteral("screenshot_region_frozen"),
                                 QStringLiteral("screenshot_region_live"),
@@ -176,8 +176,8 @@ void ShellUnifiedRuntimeIntegrationTest::unifiedRuntimeLifecycleAndStress()
         runtime.spotlightController()->close();
         QVERIFY(!runtime.spotlightController()->isOpen());
     }
-    QCOMPARE(runtime.shortcutClient()->registeredShortcutCount(), 7);
-    QCOMPARE(runtime.shortcutClient()->registrationHealth().size(), 7);
+    QCOMPARE(runtime.shortcutClient()->registeredShortcutCount(), 8);
+    QCOMPARE(runtime.shortcutClient()->registrationHealth().size(), 8);
     QCOMPARE(runtime.shortcutClient()->registrationHealth()
                  .value(QStringLiteral("screenshot_quick")).toMap()
                  .value(QStringLiteral("state")).toString(),
@@ -208,10 +208,10 @@ void ShellUnifiedRuntimeIntegrationTest::unifiedRuntimeLifecycleAndStress()
     QCOMPARE(runtime.typhonSession()->connectionGeneration(), quint64(2));
     QCOMPARE(compositor.authenticationCount(), 2);
     QCOMPARE(compositor.clientCount(), 1);
-    QCOMPARE(runtime.shortcutClient()->registeredShortcutCount(), 7);
+    QCOMPARE(runtime.shortcutClient()->registeredShortcutCount(), 8);
     QCOMPARE(ShellRuntimeStatus::shortcuts(*runtime.shortcutClient())
                  .value(QStringLiteral("registeredCount")).toInt(),
-             7);
+             8);
     publishUnifiedWindow(compositor, QStringLiteral("2"), 2);
     QVERIFY(waitForSnapshot(compositor, runtime));
     QCOMPARE(runtime.typhonToplevelConnection()->snapshot().windows.first().id,

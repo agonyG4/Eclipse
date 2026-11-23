@@ -430,14 +430,15 @@ void TyphonShortcutProtocolIntegrationTest::registersReservedShortcutsAndDeliver
 
     client.start();
     QVERIFY(compositor.pumpUntil([&client] { return client.isReady(); }));
-    QCOMPARE(client.registeredShortcutCount(), 7);
+    QCOMPARE(client.registeredShortcutCount(), 8);
     QCOMPARE(compositor.registrationNames(),
              QStringList({QStringLiteral("alt_tab_commit"), QStringLiteral("alt_tab_next"),
                           QStringLiteral("alt_tab_previous"),
                           QStringLiteral("screenshot_quick"),
                           QStringLiteral("screenshot_region_frozen"),
                           QStringLiteral("screenshot_region_live"),
-                          QStringLiteral("spotlight_toggle")}));
+                          QStringLiteral("spotlight_toggle"),
+                          QStringLiteral("start_menu_toggle")}));
 
     compositor.sendPressed(QStringLiteral("alt_tab_next"), 11, 101);
     compositor.sendRepeated(QStringLiteral("alt_tab_next"), 12, 102);
@@ -467,8 +468,8 @@ void TyphonShortcutProtocolIntegrationTest::legacyCancellationIsObservableWithou
     QVERIFY(compositor.pumpUntil([&eventSpy] { return eventSpy.count() == 1; }));
     QCOMPARE(qvariant_cast<TyphonShortcutPhase>(eventSpy.at(0).at(2)),
              TyphonShortcutPhase::Cancelled);
-    QCOMPARE(client.registeredShortcutCount(), 6);
-    QCOMPARE(compositor.registrationNames().size(), 6);
+    QCOMPARE(client.registeredShortcutCount(), 7);
+    QCOMPARE(compositor.registrationNames().size(), 7);
     const QVariantMap health = client.registrationHealth()
                                    .value(QStringLiteral("alt_tab_next")).toMap();
     QCOMPARE(health.value(QStringLiteral("state")).toString(), QStringLiteral("cancelled"));
@@ -488,8 +489,8 @@ void TyphonShortcutProtocolIntegrationTest::v2CancellationRecoversOnlyIntoVacant
     QVERIFY(compositor.pumpUntil([&client] { return client.isReady(); }));
     compositor.sendCancelled(QStringLiteral("screenshot_quick"), 99, true);
     QVERIFY(compositor.pumpUntil([&eventSpy] { return eventSpy.count() == 1; }));
-    QCOMPARE(client.registeredShortcutCount(), 6);
-    QCOMPARE(compositor.registrationNames().size(), 6);
+    QCOMPARE(client.registeredShortcutCount(), 7);
+    QCOMPARE(compositor.registrationNames().size(), 7);
     QCOMPARE(client.state(), TyphonShortcutConnectionState::Degraded);
     const QVariantMap pendingHealth = client.registrationHealth()
                                           .value(QStringLiteral("screenshot_quick")).toMap();
@@ -507,8 +508,8 @@ void TyphonShortcutProtocolIntegrationTest::v2CancellationRecoversOnlyIntoVacant
     QVERIFY(compositor.waitUntil([&client, &compositor] {
         const QVariantMap entry = client.registrationHealth()
                                       .value(QStringLiteral("screenshot_quick")).toMap();
-        return client.isReady() && client.registeredShortcutCount() == 7
-            && compositor.registrationNames().size() == 7
+        return client.isReady() && client.registeredShortcutCount() == 8
+            && compositor.registrationNames().size() == 8
             && entry.value(QStringLiteral("state")).toString() == QStringLiteral("registered");
     }, 2000));
 
@@ -528,8 +529,8 @@ void TyphonShortcutProtocolIntegrationTest::v2CancellationRecoversOnlyIntoVacant
 
     compositor.sendCancelled(QStringLiteral("screenshot_quick"), 104, true);
     QVERIFY(compositor.waitUntil([&client, &compositor] {
-        return client.registeredShortcutCount() == 7
-            && compositor.registrationNames().size() == 7
+        return client.registeredShortcutCount() == 8
+            && compositor.registrationNames().size() == 8
             && compositor.conditionalRequestCount(QStringLiteral("screenshot_quick")) == 2;
     }, 2000));
 }
@@ -555,8 +556,8 @@ void TyphonShortcutProtocolIntegrationTest::v2RecoveryCannotTakeOverOrPingPongWi
 
     QVERIFY(!firstClient.isReady());
     QCOMPARE(firstClient.registeredShortcutCount(), 0);
-    QCOMPARE(secondClient.registeredShortcutCount(), 7);
-    QCOMPARE(compositor.registrationNames().size(), 7);
+    QCOMPARE(secondClient.registeredShortcutCount(), 8);
+    QCOMPARE(compositor.registrationNames().size(), 8);
     for (const QString &name : {QStringLiteral("alt_tab_next"),
                                 QStringLiteral("spotlight_toggle"),
                                 QStringLiteral("screenshot_quick")}) {
@@ -577,7 +578,7 @@ void TyphonShortcutProtocolIntegrationTest::v2AuthorizationRejectionIsTerminal()
     client.start();
     QVERIFY(compositor.pumpUntil([&client] {
         const QVariantMap entries = client.registrationHealth();
-        return client.state() == TyphonShortcutConnectionState::Degraded && entries.size() == 7
+        return client.state() == TyphonShortcutConnectionState::Degraded && entries.size() == 8
             && entries.value(QStringLiteral("screenshot_quick")).toMap()
                    .value(QStringLiteral("state")).toString()
                 == QStringLiteral("rejected-authorization");
@@ -620,7 +621,7 @@ void TyphonShortcutProtocolIntegrationTest::sharedSessionRestoresShortcutOwnersh
     client.start();
     QVERIFY(compositor.pumpUntil([&client] { return client.isReady(); }));
     QCOMPARE(session.connectionGeneration(), quint64(1));
-    QCOMPARE(client.registeredShortcutCount(), 7);
+    QCOMPARE(client.registeredShortcutCount(), 8);
 
     compositor.disconnectClients();
     QVERIFY(compositor.pumpUntil([&session] {
@@ -635,9 +636,9 @@ void TyphonShortcutProtocolIntegrationTest::sharedSessionRestoresShortcutOwnersh
             return client.isReady()
                 && client.connectionGeneration() == static_cast<quint64>(expectedGeneration);
         }));
-        QCOMPARE(client.registeredShortcutCount(), 7);
+        QCOMPARE(client.registeredShortcutCount(), 8);
         QCOMPARE(compositor.clientCount(), 1);
-        QCOMPARE(compositor.registrationNames().size(), 7);
+        QCOMPARE(compositor.registrationNames().size(), 8);
 
         eventSpy.clear();
         compositor.sendPressed(QStringLiteral("spotlight_toggle"), expectedGeneration, 1);

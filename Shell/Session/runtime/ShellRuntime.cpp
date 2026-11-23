@@ -219,6 +219,7 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     m_startMenuController->setSettingsHook([this] { return m_barController->launchSettings(); });
     m_shortcutDispatcher = std::make_unique<ShellShortcutDispatcher>(
         m_altTabController.get(), m_spotlightController.get(), m_screenshotController.get());
+    m_shortcutDispatcher->setStartMenuController(m_startMenuController.get());
     m_ipcServer = std::make_unique<ShellIpcServer>();
     const auto wallpaperResolver = Paper::WallpaperResolver();
     auto wallpaperCatalog = std::make_shared<Paper::WallpaperCatalog>(wallpaperResolver);

@@ -7,6 +7,7 @@
 class AltTabController;
 class SpotlightController;
 class ScreenshotController;
+class StartMenuController;
 
 enum class ShellShortcutAction {
     Ignore,
@@ -14,6 +15,7 @@ enum class ShellShortcutAction {
     AltTabPrevious,
     AltTabCommit,
     SpotlightToggle,
+    StartMenuToggle,
     ScreenshotQuick,
     ScreenshotRegionFrozen,
     ScreenshotRegionLive,
@@ -31,6 +33,7 @@ public:
 
     void setAltTabEnabled(bool enabled) { m_altTabEnabled = enabled; }
     void setSpotlightEnabled(bool enabled) { m_spotlightEnabled = enabled; }
+    void setStartMenuController(StartMenuController *controller) { m_startMenuController = controller; }
     bool altTabEnabled() const { return m_altTabEnabled; }
     bool spotlightEnabled() const { return m_spotlightEnabled; }
 
@@ -41,6 +44,7 @@ private:
     AltTabController *m_altTabController = nullptr;
     SpotlightController *m_spotlightController = nullptr;
     ScreenshotController *m_screenshotController = nullptr;
+    StartMenuController *m_startMenuController = nullptr;
     bool m_altTabEnabled = false;
     bool m_spotlightEnabled = false;
 };

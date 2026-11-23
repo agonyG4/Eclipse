@@ -27,6 +27,7 @@ private slots:
     void popupOwnershipIsLocalToEachSurfaceBundle();
     void transientPopupFollowsCloseAndReopenLifetime();
     void taskbarHidesLauncherAcrossBarEnablement();
+    void taskbarReleasesReserveWhenNothingIsShown();
 };
 
 namespace {
@@ -96,12 +97,15 @@ private:
 class TestableBarSurfaceBundle final : public BarSurfaceBundle {
 public:
     using BarSurfaceBundle::BarSurfaceBundle;
+    QPointer<QQuickWindow> reserveWindow;
     QPointer<QQuickWindow> launcherWindow;
     QPointer<QQuickWindow> popupWindow;
 
 protected:
     bool configureSurface(QQuickWindow *window, BarSurfaceKind kind, QString *errorOut) override
     {
+        if (kind == BarSurfaceKind::Reserve)
+            reserveWindow = window;
         if (kind == BarSurfaceKind::Launcher)
             launcherWindow = window;
         if (kind == BarSurfaceKind::PopupOverlay)
@@ -115,6 +119,35 @@ protected:
 };
 
 } // namespace
+
+void BarWaylandTest::taskbarReleasesReserveWhenNothingIsShown()
+{
+    QQmlApplicationEngine engine;
+    TestableBarSurfaceBundle bundle(QGuiApplication::primaryScreen(), &engine,
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    QString error;
+    QVERIFY2(bundle.initialize(&error), qPrintable(error));
+    QVERIFY(bundle.reserveWindow);
+    bundle.map();
+    QVERIFY(bundle.reserveWindow->isVisible());
+
+    // Taskbar with status icons in the top bar: the strip is still used.
+    bundle.setLauncherHidden(true);
+    QVERIFY(bundle.reserveWindow->isVisible());
+
+    // Taskbar hosting the status icons too: nothing left to reserve.
+    bundle.setStatusHidden(true);
+    QVERIFY(!bundle.reserveWindow->isVisible());
+    bundle.setBarEnabled(false);
+    bundle.setBarEnabled(true);
+    QVERIFY(!bundle.reserveWindow->isVisible());
+
+    bundle.setStatusHidden(false);
+    QVERIFY(bundle.reserveWindow->isVisible());
+    bundle.setStatusHidden(true);
+    bundle.setLauncherHidden(false);
+    QVERIFY(bundle.reserveWindow->isVisible());
+}
 
 void BarWaylandTest::taskbarHidesLauncherAcrossBarEnablement()
 {

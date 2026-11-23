@@ -64,6 +64,7 @@ private:
                                 QString *errorOut, bool sizeWindow);
     QQuickWindow *createPopupSurface(QString *errorOut = nullptr);
     void syncPopupMapping();
+    void syncReserveVisibility();
 
 protected:
     virtual bool configureSurface(QQuickWindow *window, BarSurfaceKind kind, QString *errorOut);

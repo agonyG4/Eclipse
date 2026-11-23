@@ -140,15 +140,14 @@ void BarSurfaceBundle::map()
 {
     if (!m_layerConfigurationRequested || m_mapped)
         return;
+    m_mapped = true;
     if (m_barEnabled) {
-        if (m_reserveWindow)
-            m_reserveWindow->show();
+        syncReserveVisibility();
         if (m_launcherWindow && !m_launcherHidden)
             m_launcherWindow->show();
         if (m_statusWindow && !m_statusHidden)
             m_statusWindow->show();
     }
-    m_mapped = true;
     syncPopupMapping();
     syncTooltipMapping();
 }
@@ -171,8 +170,7 @@ void BarSurfaceBundle::setBarEnabled(bool enabled)
         if (m_tooltipWindow)
             m_tooltipWindow->hide();
     } else if (m_mapped) {
-        if (m_reserveWindow)
-            m_reserveWindow->show();
+        syncReserveVisibility();
         if (m_launcherWindow && !m_launcherHidden)
             m_launcherWindow->show();
         if (m_statusWindow && !m_statusHidden)
@@ -187,6 +185,7 @@ void BarSurfaceBundle::setLauncherHidden(bool hidden)
     if (m_launcherHidden == hidden)
         return;
     m_launcherHidden = hidden;
+    syncReserveVisibility();
     if (!m_launcherWindow)
         return;
     if (hidden)
@@ -200,6 +199,7 @@ void BarSurfaceBundle::setStatusHidden(bool hidden)
     if (m_statusHidden == hidden)
         return;
     m_statusHidden = hidden;
+    syncReserveVisibility();
     if (!m_statusWindow)
         return;
     if (hidden) {
@@ -209,6 +209,20 @@ void BarSurfaceBundle::setStatusHidden(bool hidden)
     } else if (m_mapped && m_barEnabled) {
         m_statusWindow->show();
     }
+}
+
+// The reserve surface holds the exclusive zone at the top of the output. With
+// the taskbar hosting both the launcher and the status icons nothing is drawn
+// up there, so the zone is released instead of leaving an empty strip.
+void BarSurfaceBundle::syncReserveVisibility()
+{
+    if (!m_reserveWindow)
+        return;
+    const bool needed = m_mapped && m_barEnabled && (!m_launcherHidden || !m_statusHidden);
+    if (needed)
+        m_reserveWindow->show();
+    else
+        m_reserveWindow->hide();
 }
 
 void BarSurfaceBundle::destroySurfaces()

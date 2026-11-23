@@ -1,4 +1,5 @@
 import QtQuick
+import "../components"
 
 TopbarIndicator {
     id: root

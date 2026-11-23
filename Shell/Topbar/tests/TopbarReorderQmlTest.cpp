@@ -154,7 +154,7 @@ struct ReorderFixture {
 
     std::unique_ptr<QQuickWindow> createWindow(bool injectStore = true) {
         QQmlComponent component(&engine,
-            QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")));
+            QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
         auto *object = component.createWithInitialProperties({
             {QStringLiteral("barController"), injectStore
                 ? QVariant::fromValue(&controller) : QVariant::fromValue<QObject *>(nullptr)},
@@ -224,7 +224,7 @@ struct GalleryHarness {
     explicit GalleryHarness(ReorderFixture &f)
         : fixture(f)
         , component(&f.engine,
-                    QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/EditMenuBarGallery.qml")))
+                    QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/editing/EditMenuBarGallery.qml")))
     {
         window.resize(800, 560);
         window.setColor(QColor(QStringLiteral("#3a4a6a")));
@@ -1022,13 +1022,14 @@ void TopbarReorderQmlTest::themePackageCustomizesMenuBarEditing()
     QCOMPARE(base->property("color").value<QColor>(), QColor("#283443"));
 
     QQmlComponent popup(&fixture.engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     const std::unique_ptr<QObject> overlay(popup.createWithInitialProperties({
         {QStringLiteral("popupController"), QVariant::fromValue(&fixture.popup)},
         {QStringLiteral("outputWidth"), 1200},
         {QStringLiteral("outputHeight"), 700},
     }));
     QVERIFY2(overlay, qPrintable(popup.errorString()));
+    fixture.popup.openBarContextMenu(100);
     auto *card = overlay->findChild<QQuickItem *>(QStringLiteral("barContextMenu"));
     auto *backdrop = overlay->findChild<AstreaBackdropEffectRegions *>();
     QVERIFY(card && backdrop);
@@ -1036,7 +1037,6 @@ void TopbarReorderQmlTest::themePackageCustomizesMenuBarEditing()
     QCOMPARE(card->property("borderColor").value<QColor>(), QColor("#654321"));
     QCOMPARE(card->property("radius").toReal(), 5.0);
     QCOMPARE(QQmlProperty::read(card, QStringLiteral("border.width")).toReal(), 2.0);
-    fixture.popup.openBarContextMenu(100);
     QTRY_VERIFY(backdrop->enabled());
     fixture.popup.openEditMenuBar(100);
     QTRY_VERIFY(!backdrop->enabled());

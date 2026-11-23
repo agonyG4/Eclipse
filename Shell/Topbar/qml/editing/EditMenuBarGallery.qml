@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
 import Astrea.Shared as Shared
-import "components"
+import "../components"
 
 // Shown below the bar while the menu bar is edited. Laid out like the macOS
 // widget gallery and dressed like the Astrea Settings app: the panel is the
@@ -180,7 +180,10 @@ PopupCard {
         root.sidebarModel = rows
     }
     onAllItemsChanged: refreshModels()
-    Component.onCompleted: refreshModels()
+    Component.onCompleted: {
+        refreshModels()
+        syncVisibility()
+    }
 
     // A section is listed unless the search leaves it out.
     function sectionShown(section) {
@@ -251,7 +254,7 @@ PopupCard {
         hintPulse.restart()
     }
 
-    onVisibleChanged: {
+    function syncVisibility() {
         if (visible) {
             forceActiveFocus()
             layoutAnimationDelay.restart()
@@ -260,6 +263,7 @@ PopupCard {
             root.layoutAnimated = false
         }
     }
+    onVisibleChanged: syncVisibility()
     Keys.onEscapePressed: root.finish()
     // A new page eases in; typing in the search only hides and shows sections.
     onCategoryChanged: { refreshModels(); pageEnter.restart() }

@@ -92,16 +92,16 @@ bool BarSurfaceBundle::initialize(QString *errorOut)
     const int outputWidth = qMax(1, geometry.width());
     const int outputHeight = qMax(1, geometry.height());
     m_reserveWindow = createSurface(
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/ReserveSurface.qml")),
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/ReserveSurface.qml")),
         outputWidth, BarSurfacePolicy::surfaceHeight(BarSurfaceKind::Reserve), errorOut, true);
     m_launcherWindow = createSurface(
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/LauncherSurface.qml")),
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/LauncherSurface.qml")),
         outputWidth, BarSurfacePolicy::surfaceHeight(BarSurfaceKind::Launcher), errorOut, false);
     m_statusWindow = createSurface(
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")),
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")),
         outputWidth, BarSurfacePolicy::surfaceHeight(BarSurfaceKind::Status), errorOut, false);
     m_tooltipWindow = createSurface(
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/TrayTooltipSurface.qml")),
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/tray/TrayTooltipSurface.qml")),
         outputWidth, BarSurfacePolicy::surfaceHeight(BarSurfaceKind::TrayTooltip), errorOut, false);
 
     if (!m_reserveWindow || !m_launcherWindow || !m_statusWindow || !m_tooltipWindow) {
@@ -291,7 +291,7 @@ QQuickWindow *BarSurfaceBundle::createPopupSurface(QString *errorOut)
     const int height = qMax(1, geometry.height());
     TransientQmlWindowSlot::CreateRequest request;
     request.sourceUrl = QUrl(QStringLiteral(
-        "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml"));
+        "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml"));
     request.screen = m_screen.data();
     request.size = QSize(width, height);
     request.initialProperties = {

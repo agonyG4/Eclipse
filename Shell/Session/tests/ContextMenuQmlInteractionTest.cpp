@@ -901,7 +901,7 @@ void ContextMenuQmlInteractionTest::trayPathFallsBackWhenLocalPresentationIsUnav
     QQmlEngine engine;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/Tray.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/tray/Tray.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
     auto *tray = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {QStringLiteral("trayService"), QVariant::fromValue(&service)},
@@ -959,7 +959,7 @@ void ContextMenuQmlInteractionTest::trayAnchorUsesStatusSurfaceContentCoordinate
     QQmlEngine engine;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/Tray.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/tray/Tray.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
     auto *tray = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {QStringLiteral("trayService"), QVariant::fromValue(&service)},

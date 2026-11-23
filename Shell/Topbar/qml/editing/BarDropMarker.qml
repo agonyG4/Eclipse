@@ -1,4 +1,5 @@
 import QtQuick
+import "../components"
 
 // Insertion marker while an item is dragged in from the edit gallery: an
 // accent capsule that glides between slots and fades in and out. One per side

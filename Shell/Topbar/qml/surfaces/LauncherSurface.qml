@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Window
 import Astrea.Effects
-import "components"
+import "../components"
+import "../indicators"
+import "../editing"
 
 // The left side of the menu bar: the Astrea logo (fixed, like the Apple
 // menu), then the items placed on the left in Edit Menu Bar. By default that

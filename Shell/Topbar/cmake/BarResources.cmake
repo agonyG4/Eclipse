@@ -1,18 +1,18 @@
 set(ASTREA_BAR_QML_FILES
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/ReserveSurface.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/LauncherSurface.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/StatusSurface.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/Tray.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayContextMenu.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayMenuCard.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayTooltipSurface.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/PopupOverlaySurface.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/AstreaMenu.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/NetworkPopup.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/BluetoothPopup.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/VolumePopup.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/BarContextMenu.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/EditMenuBarGallery.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/surfaces/ReserveSurface.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/surfaces/LauncherSurface.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/surfaces/StatusSurface.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/tray/Tray.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/tray/TrayContextMenu.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/tray/TrayMenuCard.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/tray/TrayTooltipSurface.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/surfaces/PopupOverlaySurface.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/menus/AstreaMenu.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/NetworkPopup.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/BluetoothPopup.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/VolumePopup.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/menus/BarContextMenu.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/EditMenuBarGallery.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/ShellBarTheme.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarSegment.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/IndicatorButton.qml"
@@ -20,20 +20,20 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/TopbarIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarIcon.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/WorkspaceStrip.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/Clock.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/Clock.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuAction.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuItem.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuSeparator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupHeader.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupCard.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/EditItemIcon.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuBarItemPreview.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarDropMarker.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/WorkspaceIndicator.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/NetworkIndicator.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BluetoothIndicator.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeIndicator.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MicrophoneIndicator.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/EditItemIcon.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/MenuBarItemPreview.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/BarDropMarker.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/WorkspaceIndicator.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/NetworkIndicator.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/BluetoothIndicator.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/VolumeIndicator.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/MicrophoneIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeStateIcon.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/AppleIcon.qml"
 )
@@ -78,117 +78,10 @@ endforeach()
 
 set_source_files_properties(${ASTREA_BAR_QML_FILES} ${ASTREA_BAR_RESOURCES}
     PROPERTIES QT_RESOURCE_PREFIX "/qt/qml/Astrea/Shell")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/ReserveSurface.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/ReserveSurface.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/LauncherSurface.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/LauncherSurface.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/StatusSurface.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/StatusSurface.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/Tray.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/Tray.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayContextMenu.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/TrayContextMenu.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/BarContextMenu.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/BarContextMenu.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/EditMenuBarGallery.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/EditMenuBarGallery.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayMenuCard.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/TrayMenuCard.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/TrayTooltipSurface.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/TrayTooltipSurface.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/PopupOverlaySurface.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/PopupOverlaySurface.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/AstreaMenu.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/AstreaMenu.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/NetworkPopup.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/NetworkPopup.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/BluetoothPopup.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/BluetoothPopup.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/VolumePopup.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/VolumePopup.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/ShellBarTheme.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/ShellBarTheme.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeStateIcon.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/VolumeStateIcon.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/AppleIcon.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/AppleIcon.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarSegment.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/BarSegment.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/IndicatorButton.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/IndicatorButton.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/StatusItemLayout.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/StatusItemLayout.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarIcon.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/BarIcon.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/TopbarIndicator.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/TopbarIndicator.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/WorkspaceStrip.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/WorkspaceStrip.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/Clock.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/Clock.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuAction.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/MenuAction.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuItem.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/MenuItem.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuSeparator.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/MenuSeparator.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupHeader.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/PopupHeader.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupCard.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/PopupCard.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/EditItemIcon.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/EditItemIcon.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuBarItemPreview.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/MenuBarItemPreview.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BarDropMarker.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/BarDropMarker.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/WorkspaceIndicator.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/WorkspaceIndicator.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/NetworkIndicator.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/NetworkIndicator.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/BluetoothIndicator.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/BluetoothIndicator.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeIndicator.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/VolumeIndicator.qml")
-set_source_files_properties(
-    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MicrophoneIndicator.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/components/MicrophoneIndicator.qml")
+foreach(qml_file IN LISTS ASTREA_BAR_QML_FILES)
+    file(RELATIVE_PATH qml_path "${CMAKE_CURRENT_LIST_DIR}/../qml" "${qml_file}")
+    set_source_files_properties("${qml_file}" PROPERTIES QT_RESOURCE_ALIAS "Bar/qml/${qml_path}")
+endforeach()
 set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/../assets/icons/lucide/wifi.svg"
     PROPERTIES QT_RESOURCE_ALIAS "Bar/icons/lucide/wifi.svg")

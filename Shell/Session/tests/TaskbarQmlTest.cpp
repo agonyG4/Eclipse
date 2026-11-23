@@ -118,7 +118,7 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     QCOMPARE(popup.bottomInset(), dock.taskbarHeight());
 
     QQmlComponent overlayComponent(&engine, QUrl(QStringLiteral(
-        "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+        "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QVERIFY2(overlayComponent.isReady(), qPrintable(overlayComponent.errorString()));
     std::unique_ptr<QQuickWindow> overlay(qobject_cast<QQuickWindow *>(
         overlayComponent.createWithInitialProperties({{"outputWidth", 800}, {"outputHeight", 480},
@@ -142,9 +142,10 @@ void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
     QCOMPARE(gallery->property("maxHeight").toInt(), 480 - dock.taskbarHeight() - 16);
     QCOMPARE(qRound(gallery->y() + gallery->height()), 480 - dock.taskbarHeight() - 8);
     QVERIFY(gallery->y() >= 8);
+    QTest::keyClick(overlay.get(), Qt::Key_Escape);
+    QTRY_VERIFY(!popup.surfaceRequired());
+    QVERIFY(!bar.menuBarEditing());
     overlay->hide();
-    popup.clearForOutput();
-    bar.setMenuBarEditing(false);
     config.taskbarShowStatus = true;
     dock.applyConfig(config);
     auto *statusArea = visualItem(panel.get(), "taskbarZone-right");

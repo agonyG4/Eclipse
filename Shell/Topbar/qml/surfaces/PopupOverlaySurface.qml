@@ -2,7 +2,10 @@ import QtQuick
 import QtQuick.Window
 import Astrea.Effects
 import Astrea.System
-import "components"
+import "../components"
+import "../popups"
+import "../menus"
+import "../editing"
 
 Window {
     id: window
@@ -36,6 +39,7 @@ Window {
     // from this one value so an interrupted enter/exit reverses in place.
     property real presentation: 0
     property bool entering: true
+    readonly property Item activePopup: panelLoader.item
     visible: false
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
@@ -70,6 +74,14 @@ Window {
         if (window.attachedStyle)
             return -(1 - Math.max(0, Math.min(1, p))) * card.height
         return window.topOffset - (1 - p) * window.floatingLift
+    }
+
+    function cardX(card) {
+        if (panelLoader.sourceComponent === galleryPanel)
+            return Math.max(sidePadding, Math.round((outputWidth - card.width) / 2))
+        if (popupController && barGeometry)
+            return barGeometry.popupX(outputWidth, card.width, popupController.anchorX, sidePadding)
+        return sidePadding
     }
 
     // The compositor blur is all-or-nothing per region, so a fading card
@@ -132,13 +144,13 @@ Window {
         objectName: "popupClickShield"
         anchors.fill: parent
         enabled: popupController && popupController.surfaceRequired
-            && window.popupForKind(popupController.kind) !== null
+            && window.activePopup !== null
         z: 0
         onClicked: popupController.close()
     }
 
     Item {
-        objectName: "astreaMenuFrame"
+        objectName: "popupFrame"
         x: 0
         width: window.width
         y: window.attachedStyle ? window.attachedTop : 0
@@ -146,190 +158,78 @@ Window {
         clip: window.attachedStyle
         z: 2
 
+        Loader {
+            id: panelLoader
+            focus: true
+
+            onLoaded: {
+                const card = item
+                card.width = Qt.binding(() => window.barGeometry
+                    ? window.barGeometry.popupWidth(window.outputWidth, card.implicitWidth,
+                                                    window.sidePadding)
+                    : card.implicitWidth)
+                card.x = Qt.binding(() => window.cardX(card))
+                card.y = Qt.binding(() => window.cardY(card))
+                card.attachedTop = Qt.binding(() => window.attachedStyle)
+                card.transformOrigin = Qt.binding(() => window.fromBottom ? Item.Bottom : Item.Top)
+                card.opacity = Qt.binding(() => window.cardOpacity(card))
+                card.scale = Qt.binding(() => window.cardScale(card))
+            }
+        }
+    }
+
+    Component {
+        id: astreaPanel
         AstreaMenu {
-            id: astreaMenu
             objectName: "astreaMenu"
-            visible: popupController && popupController.surfaceRequired
-                      && popupController.kind === 1
-            width: window.barGeometry
-                ? window.barGeometry.popupWidth(window.outputWidth, astreaMenu.implicitWidth,
-                                                window.sidePadding)
-                               : astreaMenu.implicitWidth
-            x: window.popupController && window.barGeometry
-                ? window.barGeometry.popupX(window.outputWidth, astreaMenu.width,
-                                            window.popupController.anchorX, window.sidePadding)
-                : window.sidePadding
-            y: window.cardY(astreaMenu)
-            attachedTop: window.attachedStyle
-            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             barController: window.barController
             popupController: window.popupController
-            opacity: window.cardOpacity(astreaMenu)
-            scale: window.cardScale(astreaMenu)
         }
     }
-
-    Item {
-        objectName: "networkPopupFrame"
-        x: 0
-        width: window.width
-        y: window.attachedStyle ? window.attachedTop : 0
-        height: Math.max(0, window.height - y)
-        clip: window.attachedStyle
-        z: 2
-
+    Component {
+        id: networkPanel
         NetworkPopup {
-            id: networkPopup
             objectName: "networkPopup"
-            visible: popupController && popupController.surfaceRequired
-                      && popupController.kind === 3
-            width: window.barGeometry
-                ? window.barGeometry.popupWidth(window.outputWidth, networkPopup.implicitWidth,
-                                                window.sidePadding)
-                               : networkPopup.implicitWidth
-            x: window.popupController && window.barGeometry
-                ? window.barGeometry.popupX(window.outputWidth, networkPopup.width,
-                                            window.popupController.anchorX, window.sidePadding)
-                : window.sidePadding
-            y: window.cardY(networkPopup)
-            attachedTop: window.attachedStyle
-            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             networkService: window.networkService
-            opacity: window.cardOpacity(networkPopup)
-            scale: window.cardScale(networkPopup)
         }
     }
-
-    Item {
-        objectName: "bluetoothPopupFrame"
-        x: 0
-        width: window.width
-        y: window.attachedStyle ? window.attachedTop : 0
-        height: Math.max(0, window.height - y)
-        clip: window.attachedStyle
-        z: 2
-
+    Component {
+        id: bluetoothPanel
         BluetoothPopup {
-            id: bluetoothPopup
             objectName: "bluetoothPopup"
-            visible: popupController && popupController.surfaceRequired
-                      && popupController.kind === 4
-            width: window.barGeometry
-                ? window.barGeometry.popupWidth(window.outputWidth, bluetoothPopup.implicitWidth,
-                                                window.sidePadding)
-                               : bluetoothPopup.implicitWidth
-            x: window.popupController && window.barGeometry
-                ? window.barGeometry.popupX(window.outputWidth, bluetoothPopup.width,
-                                            window.popupController.anchorX, window.sidePadding)
-                : window.sidePadding
-            y: window.cardY(bluetoothPopup)
-            attachedTop: window.attachedStyle
-            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             bluetoothService: window.bluetoothService
-            opacity: window.cardOpacity(bluetoothPopup)
-            scale: window.cardScale(bluetoothPopup)
         }
     }
-
-    Item {
-        objectName: "volumePopupFrame"
-        x: 0
-        width: window.width
-        y: window.attachedStyle ? window.attachedTop : 0
-        height: Math.max(0, window.height - y)
-        clip: window.attachedStyle
-        z: 2
-
+    Component {
+        id: volumePanel
         VolumePopup {
-            id: volumePopup
             objectName: "volumePopup"
-            visible: popupController && popupController.surfaceRequired
-                      && popupController.kind === 5
-            width: window.barGeometry
-                ? window.barGeometry.popupWidth(window.outputWidth, volumePopup.implicitWidth,
-                                                window.sidePadding)
-                               : volumePopup.implicitWidth
-            x: window.popupController && window.barGeometry
-                ? window.barGeometry.popupX(window.outputWidth, volumePopup.width,
-                                            window.popupController.anchorX, window.sidePadding)
-                : window.sidePadding
-            y: window.cardY(volumePopup)
-            attachedTop: window.attachedStyle
-            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             audioService: window.audioService
-            opacity: window.cardOpacity(volumePopup)
-            scale: window.cardScale(volumePopup)
         }
     }
-
-    Item {
-        objectName: "barContextMenuFrame"
-        x: 0
-        width: window.width
-        y: window.attachedStyle ? window.attachedTop : 0
-        height: Math.max(0, window.height - y)
-        clip: window.attachedStyle
-        z: 2
-
+    Component {
+        id: barMenuPanel
         BarContextMenu {
-            id: barContextMenu
             objectName: "barContextMenu"
-            visible: popupController && popupController.surfaceRequired
-                      && popupController.kind === 6
-            width: window.barGeometry
-                ? window.barGeometry.popupWidth(window.outputWidth, barContextMenu.implicitWidth,
-                                                window.sidePadding)
-                               : barContextMenu.implicitWidth
-            x: window.popupController && window.barGeometry
-                ? window.barGeometry.popupX(window.outputWidth, barContextMenu.width,
-                                            window.popupController.anchorX, window.sidePadding)
-                : window.sidePadding
-            y: window.cardY(barContextMenu)
-            attachedTop: window.attachedStyle
-            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
             barController: window.barController
             popupController: window.popupController
-            opacity: window.cardOpacity(barContextMenu)
-            scale: window.cardScale(barContextMenu)
         }
     }
-
-    Item {
-        objectName: "editMenuBarGalleryFrame"
-        x: 0
-        width: window.width
-        y: window.attachedStyle ? window.attachedTop : 0
-        height: Math.max(0, window.height - y)
-        clip: window.attachedStyle
-        z: 2
-
+    Component {
+        id: galleryPanel
         EditMenuBarGallery {
-            id: editMenuBarGallery
+            objectName: "editMenuBarGallery"
+            barController: window.barController
+            popupController: window.popupController
             orderStore: window.fromBottom && window.barController
                 && window.barController.taskbarOrderStore !== undefined
                 ? window.barController.taskbarOrderStore : null
-            objectName: "editMenuBarGallery"
-            visible: popupController && popupController.surfaceRequired
-                      && popupController.kind === 7
-            width: window.barGeometry
-                ? window.barGeometry.popupWidth(window.outputWidth, editMenuBarGallery.implicitWidth,
-                                                window.sidePadding)
-                               : editMenuBarGallery.implicitWidth
-            // Centred under the bar like macOS's Edit Controls panel.
-            x: Math.max(window.sidePadding, Math.round((window.outputWidth - width) / 2))
             outputKey: window.outputKey
             ghostHost: dragGhostHost
             clockService: window.clockService
             maxHeight: Math.max(280, window.fromBottom
                 ? window.outputHeight - window.bottomInset - 2 * window.sidePadding
                 : window.outputHeight - window.topOffset - window.sidePadding)
-            y: window.cardY(editMenuBarGallery)
-            attachedTop: window.attachedStyle
-            transformOrigin: window.fromBottom ? Item.Bottom : Item.Top
-            barController: window.barController
-            popupController: window.popupController
-            opacity: window.cardOpacity(editMenuBarGallery)
-            scale: window.cardScale(editMenuBarGallery)
         }
     }
 
@@ -342,16 +242,14 @@ Window {
         z: 20
     }
 
-    property Item activePopup: null
-
-    function popupForKind(kind) {
+    function componentForKind(kind) {
         switch (kind) {
-        case 1: return astreaMenu
-        case 3: return networkPopup
-        case 4: return bluetoothPopup
-        case 5: return volumePopup
-        case 6: return barContextMenu
-        case 7: return editMenuBarGallery
+        case 1: return astreaPanel
+        case 3: return networkPanel
+        case 4: return bluetoothPanel
+        case 5: return volumePanel
+        case 6: return barMenuPanel
+        case 7: return galleryPanel
         default: return null
         }
     }
@@ -379,40 +277,32 @@ Window {
         easing.type: window.attachedStyle ? Easing.InOutCubic : Easing.InOutQuad
         onFinished: {
             if (popupController && popupController.closing
-                    && window.activePopup === window.popupForKind(popupController.kind))
+                    && panelLoader.sourceComponent === window.componentForKind(popupController.kind))
                 popupController.completeClose()
         }
     }
 
     function syncPopupPresentation() {
-        if (!popupController)
-            return
-
-        if (popupController.closing) {
+        // The controller holds surfaceRequired through the exit animation.
+        const next = popupController && popupController.surfaceRequired
+            ? componentForKind(popupController.kind) : null
+        if (next !== panelLoader.sourceComponent) {
             popupEnter.stop()
-            activePopup = popupForKind(popupController.kind)
-            entering = false
-            if (activePopup)
-                popupExit.restart()
-            else
-                popupController.completeClose()
-            return
+            popupExit.stop()
+            presentation = 0
+            panelLoader.sourceComponent = next
         }
 
-        if (popupController.popupOpen) {
-            popupExit.stop()
-            const next = popupForKind(popupController.kind)
-            if (next !== activePopup)
-                presentation = 0
-            activePopup = next
-            entering = true
-            if (activePopup)
-                popupEnter.restart()
-        } else {
+        if (!next)
+            return
+        if (popupController.closing) {
             popupEnter.stop()
+            entering = false
+            popupExit.restart()
+        } else if (popupController.popupOpen) {
             popupExit.stop()
-            activePopup = null
-            presentation = 0
+            entering = true
+            popupEnter.restart()
         }
     }
 

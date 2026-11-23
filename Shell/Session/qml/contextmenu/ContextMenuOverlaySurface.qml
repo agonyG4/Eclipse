@@ -290,7 +290,7 @@ Window {
         z: 1
         active: root.contextMenuController
             && root.contextMenuController.targetKind === 2
-        source: active ? "qrc:/qt/qml/Astrea/Shell/Bar/qml/TrayContextMenu.qml" : ""
+        source: active ? "qrc:/qt/qml/Astrea/Shell/Bar/qml/tray/TrayContextMenu.qml" : ""
         transformOrigin: Item.TopLeft
         opacity: 0
         scale: 0.96

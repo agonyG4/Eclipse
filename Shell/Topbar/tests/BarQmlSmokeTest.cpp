@@ -363,7 +363,7 @@ void BarQmlSmokeTest::loadsProductionSurface(const QString &fileName)
         ? QStringLiteral("Bar QML component did not instantiate")
         : component.errors().constFirst().toString()));
     QVERIFY(qobject_cast<QQuickWindow *>(object));
-    if (fileName == QStringLiteral("LauncherSurface.qml")) {
+    if (fileName == QStringLiteral("surfaces/LauncherSurface.qml")) {
         QObject *logo = object->findChild<QObject *>(QStringLiteral("logoImage"));
         QVERIFY(logo != nullptr);
         QCOMPARE(logo->property("source").toUrl(),
@@ -376,10 +376,10 @@ void BarQmlSmokeTest::loadsProductionSurface(const QString &fileName)
 void BarQmlSmokeTest::loadsAllProductionSurfaces()
 {
     const QStringList files{
-        QStringLiteral("ReserveSurface.qml"),
-        QStringLiteral("LauncherSurface.qml"),
-        QStringLiteral("StatusSurface.qml"),
-        QStringLiteral("PopupOverlaySurface.qml"),
+        QStringLiteral("surfaces/ReserveSurface.qml"),
+        QStringLiteral("surfaces/LauncherSurface.qml"),
+        QStringLiteral("surfaces/StatusSurface.qml"),
+        QStringLiteral("surfaces/PopupOverlaySurface.qml"),
     };
     for (const QString &file : files)
         loadsProductionSurface(file);
@@ -491,7 +491,7 @@ void BarQmlSmokeTest::appleIconsFollowThemeSelection()
     QQmlEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("ThemeController"), &controller);
     QQmlComponent component(&engine, QUrl(QStringLiteral(
-        "qrc:/qt/qml/Astrea/Shell/Bar/qml/components/NetworkIndicator.qml")));
+        "qrc:/qt/qml/Astrea/Shell/Bar/qml/indicators/NetworkIndicator.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errorString()));
     std::unique_ptr<QObject> indicator(component.create());
@@ -726,7 +726,7 @@ void BarQmlSmokeTest::launcherAndStatusBackdropUseVisiblePillRadius()
     });
 
     QQmlComponent launcherComponent(
-        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/LauncherSurface.qml")));
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/LauncherSurface.qml")));
     auto *launcher = launcherComponent.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -749,7 +749,7 @@ void BarQmlSmokeTest::launcherAndStatusBackdropUseVisiblePillRadius()
     delete launcher;
 
     QQmlComponent statusComponent(
-        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")));
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
     auto *status = statusComponent.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("clockService"), QVariant::fromValue(new BarClockService(&engine))},
@@ -829,7 +829,7 @@ void BarQmlSmokeTest::statusSurfaceUsesProductionGeometryAuthority()
     clock.start();
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errors().isEmpty()
                  ? QStringLiteral("Status surface is not ready")
@@ -863,7 +863,7 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     FakeBluetoothService bluetooth;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
     QObject *status = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("clockService"), QVariant::fromValue(&clock)},
@@ -942,7 +942,7 @@ void BarQmlSmokeTest::traySurfaceUsesNativeModelAndTooltipBoundary()
     service.upsertTestItem(snapshot);
 
     QQmlComponent statusComponent(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
     QObject *status = statusComponent.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("clockService"), QVariant::fromValue(&clock)},
@@ -959,7 +959,7 @@ void BarQmlSmokeTest::traySurfaceUsesNativeModelAndTooltipBoundary()
     QCOMPARE(tray->property("firstDelegateHeight").toInt(), 28);
 
     QQmlComponent tooltipComponent(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/TrayTooltipSurface.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/tray/TrayTooltipSurface.qml")));
     QObject *tooltip = tooltipComponent.createWithInitialProperties({
         {QStringLiteral("statusNotifierService"), QVariant::fromValue(&service)},
         {QStringLiteral("outputWidth"), 800},
@@ -1016,7 +1016,7 @@ void BarQmlSmokeTest::trayHeaderUsesExactProductionFallbacks()
     service.upsertTestItem(snapshot);
 
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/TrayContextMenu.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/tray/TrayContextMenu.qml")));
     QObject *menu = component.createWithInitialProperties({
         {QStringLiteral("trayService"), QVariant::fromValue(&service)},
         {QStringLiteral("contextKey"), snapshot.address.key()},
@@ -1046,7 +1046,7 @@ void BarQmlSmokeTest::traySubmenuPlacementChecksFullBoundsAtEveryDepth()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine,
-                            QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/TrayContextMenu.qml")));
+                            QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/tray/TrayContextMenu.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errors().isEmpty()
                  ? QStringLiteral("Tray context menu is not ready")
@@ -1079,7 +1079,7 @@ void BarQmlSmokeTest::popupSurfaceUsesProductionClampAndClosingLifecycle()
     BarPopupController popup;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errors().isEmpty()
                  ? QStringLiteral("Popup surface is not ready")
@@ -1092,6 +1092,7 @@ void BarQmlSmokeTest::popupSurfaceUsesProductionClampAndClosingLifecycle()
         {QStringLiteral("outputHeight"), 300},
     });
     QVERIFY(overlay != nullptr);
+    popup.open(BarPopupController::PopupKind::AstreaMenu, 96);
     QObject *menu = overlay->findChild<QObject *>(QStringLiteral("astreaMenu"));
     QVERIFY(menu != nullptr);
     QCOMPARE(overlay->property("hiddenScale").toReal(), 0.94);
@@ -1111,7 +1112,6 @@ void BarQmlSmokeTest::popupSurfaceUsesProductionClampAndClosingLifecycle()
     QCOMPARE(enter->property("duration").toInt(), 280);
     QCOMPARE(exit->property("duration").toInt(), 220);
 
-    popup.open(BarPopupController::PopupKind::AstreaMenu, 96);
     QCoreApplication::processEvents();
     QCOMPARE(menu->property("width").toInt(), metrics.popupWidth(100, 200));
     QCOMPARE(menu->property("x").toInt(), metrics.popupX(100, menu->property("width").toInt(), 96));
@@ -1121,9 +1121,8 @@ void BarQmlSmokeTest::popupSurfaceUsesProductionClampAndClosingLifecycle()
     QVERIFY(popup.closing());
     QVERIFY(popup.surfaceRequired());
     QVERIFY(menu->property("visible").toBool());
-    QTest::qWait(260);
-    QVERIFY(!popup.surfaceRequired());
-    QVERIFY(!menu->property("visible").toBool());
+    QTRY_VERIFY(!popup.surfaceRequired());
+    QTRY_VERIFY(!overlay->findChild<QObject *>(QStringLiteral("astreaMenu")));
     delete overlay;
 }
 
@@ -1134,7 +1133,7 @@ void BarQmlSmokeTest::popupEntersAndCompletesAnimation()
     BarPopupController popup;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QObject *overlay = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -1144,10 +1143,10 @@ void BarQmlSmokeTest::popupEntersAndCompletesAnimation()
     });
     QVERIFY(overlay != nullptr);
     QVERIFY(overlay->findChild<QObject *>(QStringLiteral("clockPopup")) == nullptr);
+    popup.open(BarPopupController::PopupKind::AstreaMenu, 600);
     QObject *menu = overlay->findChild<QObject *>(QStringLiteral("astreaMenu"));
     QVERIFY(menu != nullptr);
 
-    popup.open(BarPopupController::PopupKind::AstreaMenu, 600);
     QCoreApplication::processEvents();
     QVERIFY(menu->property("visible").toBool());
     QVERIFY(menu->property("opacity").toReal() < 1.0);
@@ -1165,7 +1164,7 @@ void BarQmlSmokeTest::popupReopenCancelsExitAnimation()
     BarPopupController popup;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QObject *overlay = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -1195,24 +1194,29 @@ void BarQmlSmokeTest::popupKindSwitchCancelsPreviousExit()
     BarPopupController popup;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QObject *overlay = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
         {QStringLiteral("popupStyle"), QStringLiteral("floating")},
     });
     QVERIFY(overlay != nullptr);
+    QVERIFY(!overlay->findChild<QObject *>(QStringLiteral("astreaMenu")));
+    QVERIFY(!overlay->findChild<QObject *>(QStringLiteral("volumePopup")));
     popup.open(BarPopupController::PopupKind::AstreaMenu, 500);
     QTest::qWait(40);
     popup.close();
     QCoreApplication::processEvents();
-    popup.open(BarPopupController::PopupKind::AstreaMenu, 120);
+    QVERIFY(overlay->findChild<QObject *>(QStringLiteral("astreaMenu")));
+    popup.open(BarPopupController::PopupKind::Volume, 120);
     QCoreApplication::processEvents();
     QTest::qWait(300);
     QVERIFY(popup.surfaceRequired());
     QVERIFY(popup.isOpen());
-    QCOMPARE(popup.kind(), BarPopupController::PopupKind::AstreaMenu);
+    QCOMPARE(popup.kind(), BarPopupController::PopupKind::Volume);
     QCOMPARE(popup.anchorX(), 120);
+    QVERIFY(!overlay->findChild<QObject *>(QStringLiteral("astreaMenu")));
+    QVERIFY(overlay->findChild<QObject *>(QStringLiteral("volumePopup")));
     delete overlay;
 }
 
@@ -1223,7 +1227,7 @@ void BarQmlSmokeTest::floatingPopupBlurShrinksWithTheExit()
     BarPopupController popup;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QObject *overlay = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -1232,11 +1236,11 @@ void BarQmlSmokeTest::floatingPopupBlurShrinksWithTheExit()
         {QStringLiteral("outputHeight"), 700},
     });
     QVERIFY(overlay != nullptr);
+    popup.open(BarPopupController::PopupKind::AstreaMenu, 600);
     auto *menu = overlay->findChild<QQuickItem *>(QStringLiteral("astreaMenu"));
     auto *proxy = overlay->findChild<QQuickItem *>(QStringLiteral("popupBlurProxy"));
     QVERIFY(menu && proxy);
 
-    popup.open(BarPopupController::PopupKind::AstreaMenu, 600);
     QTRY_VERIFY_WITH_TIMEOUT(overlay->property("presentation").toReal() > 0.999
                                  && !overlay->findChild<QObject *>(QStringLiteral("popupEnter"))
                                          ->property("running").toBool(), 1000);
@@ -1261,7 +1265,7 @@ void BarQmlSmokeTest::attachedPopupSlidesOutFromUnderTheBar()
     BarPopupController popup;
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QObject *overlay = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -1270,8 +1274,9 @@ void BarQmlSmokeTest::attachedPopupSlidesOutFromUnderTheBar()
         {QStringLiteral("outputHeight"), 700},
     });
     QVERIFY(overlay != nullptr);
+    popup.open(BarPopupController::PopupKind::AstreaMenu, 600);
     auto *menu = overlay->findChild<QQuickItem *>(QStringLiteral("astreaMenu"));
-    auto *frame = overlay->findChild<QQuickItem *>(QStringLiteral("astreaMenuFrame"));
+    auto *frame = overlay->findChild<QQuickItem *>(QStringLiteral("popupFrame"));
     auto *proxy = overlay->findChild<QQuickItem *>(QStringLiteral("popupBlurProxy"));
     auto *strip = overlay->findChild<QQuickItem *>(QStringLiteral("popupBlurTopStrip"));
     QVERIFY(menu && frame && proxy && strip);
@@ -1281,7 +1286,6 @@ void BarQmlSmokeTest::attachedPopupSlidesOutFromUnderTheBar()
     QCOMPARE(menu->property("topLeftRadius").toReal(), 0.0);
     QCOMPARE(menu->property("bottomLeftRadius").toReal(), menu->property("radius").toReal());
 
-    popup.open(BarPopupController::PopupKind::AstreaMenu, 600);
     QCoreApplication::processEvents();
     QVERIFY(menu->y() < 0);
     QCOMPARE(menu->scale(), 1.0);
@@ -1291,6 +1295,13 @@ void BarQmlSmokeTest::attachedPopupSlidesOutFromUnderTheBar()
     QVERIFY(qAbs(proxy->height() - menu->height()) < 0.5);
     QVERIFY(strip->isVisible());
 
+    // The preference toggles the presentation without replacing the panel.
+    overlay->setProperty("popupStyle", QStringLiteral("floating"));
+    QCOMPARE(frame->y(), 0.0);
+    QVERIFY(!frame->clip());
+    QVERIFY(menu->property("topLeftRadius").toReal() > 0.0);
+    overlay->setProperty("popupStyle", QStringLiteral("attached"));
+
     popup.close();
     QTest::qWait(overlay->property("exitDuration").toInt() / 2);
     QVERIFY(popup.closing());
@@ -1298,11 +1309,6 @@ void BarQmlSmokeTest::attachedPopupSlidesOutFromUnderTheBar()
     QVERIFY(proxy->height() < menu->height());
     QTRY_VERIFY_WITH_TIMEOUT(!popup.surfaceRequired(), 1000);
 
-    // The preference toggles the presentation without reopening the surface.
-    overlay->setProperty("popupStyle", QStringLiteral("floating"));
-    QCOMPARE(frame->y(), 0.0);
-    QVERIFY(!frame->clip());
-    QVERIFY(menu->property("topLeftRadius").toReal() > 0.0);
     delete overlay;
 }
 
@@ -1348,7 +1354,7 @@ void BarQmlSmokeTest::clockUsesReferenceHorizontalStructure()
     clock.start();
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral(
-                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")));
+                                "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
     QObject *status = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(new BarLayoutMetrics(&engine))},
         {QStringLiteral("clockService"), QVariant::fromValue(&clock)},
@@ -1456,7 +1462,7 @@ void BarQmlSmokeTest::launcherAndStatusUsePerIndicatorHitTargets()
     });
 
     QQmlComponent launcherComponent(
-        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/LauncherSurface.qml")));
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/LauncherSurface.qml")));
     QObject *launcher = launcherComponent.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -1495,7 +1501,7 @@ void BarQmlSmokeTest::launcherAndStatusUsePerIndicatorHitTargets()
     popup.clearForOutput();
 
     QQmlComponent statusComponent(
-        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/StatusSurface.qml")));
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/StatusSurface.qml")));
     QObject *status = statusComponent.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -1566,7 +1572,7 @@ void BarQmlSmokeTest::indicatorGlyphsMatchReferenceStates()
 
     QQmlComponent networkComponent(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/components/NetworkIndicator.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/indicators/NetworkIndicator.qml")));
     QObject *networkIndicator = networkComponent.createWithInitialProperties({
         {QStringLiteral("networkService"), QVariant::fromValue(&network)},
     });
@@ -1584,7 +1590,7 @@ void BarQmlSmokeTest::indicatorGlyphsMatchReferenceStates()
 
     QQmlComponent bluetoothComponent(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/components/BluetoothIndicator.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/indicators/BluetoothIndicator.qml")));
     QObject *bluetoothIndicator = bluetoothComponent.createWithInitialProperties({
         {QStringLiteral("bluetoothService"), QVariant::fromValue(&bluetooth)},
     });
@@ -1608,7 +1614,7 @@ void BarQmlSmokeTest::indicatorGlyphsMatchReferenceStates()
 
     QQmlComponent volumeComponent(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/components/VolumeIndicator.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/indicators/VolumeIndicator.qml")));
     QObject *volumeIndicator = volumeComponent.createWithInitialProperties({
         {QStringLiteral("audioService"), QVariant::fromValue(&audio)},
     });
@@ -1677,7 +1683,7 @@ void BarQmlSmokeTest::bluetoothIndicatorCentersGlyphInVisualContainer()
     FakeBluetoothService bluetooth;
     QQmlComponent component(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/components/BluetoothIndicator.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/indicators/BluetoothIndicator.qml")));
     auto *indicator = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {QStringLiteral("bluetoothService"), QVariant::fromValue(&bluetooth)},
     }));
@@ -1720,7 +1726,7 @@ void BarQmlSmokeTest::volumeSliderAnimatesProgrammaticChangesOnly()
     FakeAudioService audio;
     QQmlComponent component(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/VolumePopup.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/popups/VolumePopup.qml")));
     auto *popup = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {QStringLiteral("audioService"), QVariant::fromValue(&audio)},
     }));
@@ -1769,7 +1775,7 @@ void BarQmlSmokeTest::networkPopupProjectsOneCoherentConnectionState()
     FakeNetworkService network;
     QQmlComponent component(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/NetworkPopup.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/popups/NetworkPopup.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errors().isEmpty()
                  ? QStringLiteral("NetworkPopup is not ready")
@@ -1861,7 +1867,7 @@ void BarQmlSmokeTest::bluetoothPopupOrganizesPairedAndAvailableDevices()
     FakeBluetoothService bluetooth;
     QQmlComponent component(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/BluetoothPopup.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/popups/BluetoothPopup.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errors().isEmpty()
                  ? QStringLiteral("BluetoothPopup is not ready")
@@ -1993,7 +1999,7 @@ void BarQmlSmokeTest::bluetoothPopupUsesSemanticDeviceIdentity()
     FakeBluetoothService bluetooth;
     QQmlComponent component(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/BluetoothPopup.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/popups/BluetoothPopup.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errors().isEmpty()
                  ? QStringLiteral("BluetoothPopup is not ready")
@@ -2066,7 +2072,7 @@ void BarQmlSmokeTest::popupOverlayRejectsUnsupportedKinds()
     BarLayoutMetrics metrics;
     BarPopupController popup;
     QQmlComponent component(&engine, QUrl(QStringLiteral(
-        "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+        "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready,
              qPrintable(component.errors().isEmpty()
                  ? QStringLiteral("PopupOverlaySurface is not ready")
@@ -2085,8 +2091,7 @@ void BarQmlSmokeTest::popupOverlayRejectsUnsupportedKinds()
     QCoreApplication::processEvents();
     QVERIFY(!popup.isOpen());
     QVERIFY(!popup.surfaceRequired());
-    QVERIFY(overlay->findChild<QObject *>(QStringLiteral("astreaMenu"))
-                ->property("visible").toBool() == false);
+    QVERIFY(!overlay->findChild<QObject *>(QStringLiteral("astreaMenu")));
     QVERIFY(!shield->property("enabled").toBool());
 
     popup.open(BarPopupController::PopupKind::AstreaMenu, 400);
@@ -2211,7 +2216,7 @@ void BarQmlSmokeTest::workspaceAndLauncherReserveStableWidth()
         {QStringLiteral("4"), false, false, false, {}},
     });
     QQmlComponent launcherComponent(&engine, QUrl(QStringLiteral(
-        "qrc:/qt/qml/Astrea/Shell/Bar/qml/LauncherSurface.qml")));
+        "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/LauncherSurface.qml")));
     auto *launcher = qobject_cast<QQuickWindow *>(launcherComponent.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -2246,7 +2251,7 @@ void BarQmlSmokeTest::workspaceStripIsVerticallyCenteredInLauncherPill()
     });
 
     QQmlComponent component(&engine, QUrl(QStringLiteral(
-        "qrc:/qt/qml/Astrea/Shell/Bar/qml/LauncherSurface.qml")));
+        "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/LauncherSurface.qml")));
     auto *launcher = qobject_cast<QQuickWindow *>(component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -2286,7 +2291,7 @@ void BarQmlSmokeTest::workspaceActivationIsTruthfullyUnavailable()
 
     QQmlComponent component(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/LauncherSurface.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/LauncherSurface.qml")));
     auto *window = qobject_cast<QQuickWindow *>(component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -2329,7 +2334,7 @@ void BarQmlSmokeTest::popupVisualsUseNativeServiceInputs()
     FakeBluetoothService bluetooth;
     QQmlComponent component(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/PopupOverlaySurface.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/surfaces/PopupOverlaySurface.qml")));
     QObject *overlay = component.createWithInitialProperties({
         {QStringLiteral("barGeometry"), QVariant::fromValue(&metrics)},
         {QStringLiteral("popupController"), QVariant::fromValue(&popup)},
@@ -2344,6 +2349,7 @@ void BarQmlSmokeTest::popupVisualsUseNativeServiceInputs()
         ? QStringLiteral("Popup overlay did not instantiate")
         : component.errors().constFirst().toString()));
 
+    popup.open(BarPopupController::PopupKind::AstreaMenu, 400);
     QObject *menu = overlay->findChild<QObject *>(QStringLiteral("astreaMenu"));
     QVERIFY(menu != nullptr);
     QVERIFY(menu->findChild<QObject *>(QStringLiteral("menuItem")) != nullptr);
@@ -2378,7 +2384,7 @@ void BarQmlSmokeTest::volumeUiDisablesWhenDefaultStateUnavailable()
     FakeAudioService audio;
     QQmlComponent indicatorComponent(
         &engine, QUrl(QStringLiteral(
-            "qrc:/qt/qml/Astrea/Shell/Bar/qml/components/VolumeIndicator.qml")));
+            "qrc:/qt/qml/Astrea/Shell/Bar/qml/indicators/VolumeIndicator.qml")));
     QObject *indicator = indicatorComponent.createWithInitialProperties({
         {QStringLiteral("audioService"), QVariant::fromValue(&audio)},
     });
@@ -2402,7 +2408,7 @@ void BarQmlSmokeTest::volumeUiDisablesWhenDefaultStateUnavailable()
     QCOMPARE(audio.m_lastDelta, 0.0);
 
     QQmlComponent popupComponent(
-        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/VolumePopup.qml")));
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/qml/popups/VolumePopup.qml")));
     QObject *popup = popupComponent.createWithInitialProperties({
         {QStringLiteral("audioService"), QVariant::fromValue(&audio)},
     });

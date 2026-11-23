@@ -1,5 +1,6 @@
 import QtQuick
-import "../../../Bar/qml" as BarQml
+import "../../../Bar/qml/tray" as TrayItems
+import "../../../Bar/qml/indicators" as Indicators
 import "../../../Bar/qml/components" as Bar
 
 // The top bar's status icons (network, Bluetooth, volume and the app tray)
@@ -79,7 +80,7 @@ Item {
             root.popupController.openBarContextMenu(Math.round(anchorX))
         }
 
-        Bar.NetworkIndicator {
+        Indicators.NetworkIndicator {
             networkService: typeof NetworkService === "undefined" ? null : NetworkService
             popupController: root.popupController
             popupKind: 3
@@ -93,7 +94,7 @@ Item {
             editGlyph: "󰖩"
             reorderable: true
         }
-        Bar.BluetoothIndicator {
+        Indicators.BluetoothIndicator {
             bluetoothService: typeof BluetoothService === "undefined" ? null : BluetoothService
             popupController: root.popupController
             popupKind: 4
@@ -106,7 +107,7 @@ Item {
             editGlyph: "󰂯"
             reorderable: true
         }
-        Bar.VolumeIndicator {
+        Indicators.VolumeIndicator {
             audioService: typeof AudioService === "undefined" ? null : AudioService
             popupController: root.popupController
             popupKind: 5
@@ -122,7 +123,7 @@ Item {
         }
     }
 
-    BarQml.Tray {
+    TrayItems.Tray {
         id: tray
         objectName: "taskbarTray"
         trayService: !root.showStatus || typeof StatusNotifierService === "undefined" ? null : StatusNotifierService

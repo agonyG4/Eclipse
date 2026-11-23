@@ -1,5 +1,5 @@
 import QtQuick
-import "components"
+import "../components"
 
 // Right-click menu of the status pill.
 PopupCard {

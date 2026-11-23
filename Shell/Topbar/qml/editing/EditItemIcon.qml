@@ -1,4 +1,5 @@
 import QtQuick
+import "../components"
 
 // A menu bar item's picture in the edit gallery: tray image or builtin glyph.
 Item {

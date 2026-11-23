@@ -1,6 +1,6 @@
 import Astrea.System 1.0
 import QtQuick
-import "components"
+import "../components"
 
 PopupCard {
     id: root

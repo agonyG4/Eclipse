@@ -1,7 +1,10 @@
 import QtQuick
 import QtQuick.Window
 import Astrea.Effects
-import "components"
+import "../components"
+import "../indicators"
+import "../editing"
+import "../tray"
 
 Window {
     id: window

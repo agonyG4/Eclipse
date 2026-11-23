@@ -1,5 +1,6 @@
 import QtQuick
 import Astrea.Shared as Shared
+import "../components"
 
 // A menu bar item drawn the way the bar shows it in one of its looks: its
 // icon and, for looks that carry text, a sample (the time, the level, the

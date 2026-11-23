@@ -1,4 +1,5 @@
 import QtQuick
+import "../components"
 
 // The workspace dots as a menu bar item, so the edit gallery can hide it or
 // place it on either side of the bar.

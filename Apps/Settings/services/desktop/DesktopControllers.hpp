@@ -66,6 +66,10 @@ class SettingsApplicationsController final : public SettingsAsyncController
     Q_INVOKABLE void createShortcut(const QString &id);
     Q_INVOKABLE void openLocation(const QString &id);
     Q_INVOKABLE void uninstall(const QString &id, const QString &expectedTarget);
+    Q_INVOKABLE void setFlatpakPermission(const QString &id, const QString &key, const QString &value);
+    Q_INVOKABLE void resetFlatpakPermissions(const QString &id);
+    Q_INVOKABLE void setPortalPermission(const QString &id, const QString &key, const QString &value);
+    Q_INVOKABLE void revokePortalSession(const QString &id, const QString &table, const QString &token);
 
   private:
     ApplicationsBackend m_backend;

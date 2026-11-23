@@ -23,6 +23,8 @@ add_library(astrea-settings-core STATIC
     ../services/desktop/RegionCatalogFfi.h
     ../services/desktop/RegionLocation.cpp
     ../services/desktop/RegionLocation.hpp
+    ../services/desktop/ApplicationPermissions.cpp
+    ../services/desktop/ApplicationPermissions.hpp
     ../services/desktop/ApplicationsBackend.cpp
     ../services/desktop/ApplicationsBackend.hpp
     ../services/desktop/ProfileBackend.cpp

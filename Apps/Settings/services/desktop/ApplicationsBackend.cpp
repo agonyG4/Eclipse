@@ -1,4 +1,5 @@
 #include "ApplicationsBackend.hpp"
+#include "ApplicationPermissions.hpp"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -145,49 +146,6 @@ QVariantMap ApplicationsBackend::details(const QString &id) const
             result["target"] = fp;
             result["installation"] = installation;
             result["canUninstall"] = true;
-            const auto permissions =
-                m_runner(flatpak, {"info", installation, "--show-permissions", "--", fp}, 10000);
-            result["privacy"] = permissions.code == 0
-                                    ? permissions.out
-                                    : "Could not read Flatpak permissions: " + permissions.error;
-            result["privacyNote"] = permissions.code == 0
-                ? "These are Flatpak sandbox capabilities, not a history of granted portal permissions. Audio server access may also expose microphones. Camera portal decisions are managed separately."
-                : "Flatpak permissions could not be loaded. No access should be inferred from this view.";
-            if (permissions.code == 0) {
-                QString section;
-                QHash<QString, QStringList> context;
-                for (const auto &line : permissions.out.split('\n')) {
-                    const auto trimmed = line.trimmed();
-                    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-                        section = trimmed;
-                        continue;
-                    }
-                    if (section != "[Context]")
-                        continue;
-                    const auto equal = trimmed.indexOf('=');
-                    if (equal <= 0)
-                        continue;
-                    context.insert(trimmed.left(equal), trimmed.mid(equal + 1)
-                        .split(';', Qt::SkipEmptyParts));
-                }
-                const auto shares = context.value("shared");
-                const auto sockets = context.value("sockets");
-                const auto filesystems = context.value("filesystems");
-                const auto devices = context.value("devices");
-                const auto readable = [](const QStringList &values) {
-                    return values.isEmpty() ? QStringLiteral("No direct access declared")
-                                            : values.join(", ");
-                };
-                result["privacyItems"] = QVariantList{
-                    QVariantMap{{"name", "Network"},
-                                {"description", shares.contains("network") ? "Shared with host" : "Not directly shared"}},
-                    QVariantMap{{"name", "Audio server"},
-                                {"description", sockets.contains("pulseaudio") || sockets.contains("pipewire")
-                                    ? "Shared with host (may include microphone access)"
-                                    : "No audio server socket declared"}},
-                    QVariantMap{{"name", "Files and folders"}, {"description", readable(filesystems)}},
-                    QVariantMap{{"name", "Devices"}, {"description", readable(devices)}}};
-            }
         }
     } else if (inside(record.sourceFilePath, m_dataHome + "/applications")) {
         result["method"] = "launcher";
@@ -215,6 +173,38 @@ QVariantMap ApplicationsBackend::details(const QString &id) const
             }
         }
     }
+    result["canEditFlatpak"] = false;
+    const bool sandboxed = token(fp);
+    result["isFlatpak"] = sandboxed;
+    const ApplicationPermissions permissions(m_runner);
+    if (sandboxed)
+    {
+        result["privacyNote"] =
+            "Flatpak changes apply after restarting the app. Audio server access may include "
+            "microphones; broad device access may bypass camera portal decisions.";
+        try
+        {
+            const auto state = permissions.flatpakSnapshot(
+                fp, inside(record.sourceFilePath, m_dataHome + "/flatpak") ? "--user" : "--system");
+            for (auto it = state.cbegin(); it != state.cend(); ++it)
+                result[it.key()] = it.value();
+        }
+        catch (const std::exception &error)
+        {
+            result["flatpakError"] = QString::fromUtf8(error.what());
+        }
+    }
+    try
+    {
+        const auto state = permissions.portalSnapshot(sandboxed ? fp : record.id, sandboxed);
+        for (auto it = state.cbegin(); it != state.cend(); ++it)
+            result[it.key()] = it.value();
+    }
+    catch (const std::exception &error)
+    {
+        result["portalAvailable"] = false;
+        result["portalError"] = QString::fromUtf8(error.what());
+    }
     if (id.startsWith("astrea-settings") || record.exec.contains("steam://rungameid/"))
         result["canUninstall"] = false;
     const auto identity = QFileInfo(record.sourceFilePath).canonicalFilePath() + "\n" +
@@ -224,6 +214,42 @@ QVariantMap ApplicationsBackend::details(const QString &id) const
     result["removalToken"] = QString::fromLatin1(
         QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
     return result;
+}
+QPair<QString, bool> ApplicationsBackend::permissionIdentity(const QString &id) const
+{
+    const auto record = resolve(id);
+    const auto app = field(record.sourceFilePath, "X-Flatpak");
+    if (!app.isEmpty() && !token(app))
+        NativeSettings::fail("Invalid Flatpak application identity");
+    return {app.isEmpty() ? record.id : app, !app.isEmpty()};
+}
+void ApplicationsBackend::setFlatpakPermission(const QString &id, const QString &key,
+                                               const QString &value) const
+{
+    const auto [app, sandboxed] = permissionIdentity(id);
+    if (!sandboxed)
+        NativeSettings::fail("This application is not a Flatpak");
+    ApplicationPermissions(m_runner).setFlatpak(app, key, value);
+}
+void ApplicationsBackend::resetFlatpakPermissions(const QString &id) const
+{
+    const auto [app, sandboxed] = permissionIdentity(id);
+    if (!sandboxed)
+        NativeSettings::fail("This application is not a Flatpak");
+    ApplicationPermissions(m_runner).resetFlatpak(app);
+}
+void ApplicationsBackend::setPortalPermission(const QString &id, const QString &key,
+                                              const QString &value) const
+{
+    const auto [app, sandboxed] = permissionIdentity(id);
+    ApplicationPermissions(m_runner).setPortal(app, sandboxed, key, value);
+}
+void ApplicationsBackend::revokePortalSession(const QString &id, const QString &table,
+                                              const QString &token) const
+{
+    const auto [app, sandboxed] = permissionIdentity(id);
+    Q_UNUSED(sandboxed);
+    ApplicationPermissions(m_runner).revokeSession(app, table, token);
 }
 QString ApplicationsBackend::location(const QString &id) const
 {

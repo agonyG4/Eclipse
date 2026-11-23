@@ -62,6 +62,7 @@ set(ASTREA_SETTINGS_QML_RELATIVE_FILES
     pages/gaming/Proton.qml
     pages/gaming/Compatibility.qml
     pages/apps/Applications.qml
+    pages/apps/ApplicationPermissionsCard.qml
     pages/appearance/Appearance.qml
     pages/appearance/Typography.qml
     pages/appearance/VisualEffects.qml

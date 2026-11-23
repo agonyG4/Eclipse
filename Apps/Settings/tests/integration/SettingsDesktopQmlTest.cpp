@@ -103,7 +103,19 @@ class Page
         return QDir().mkpath(directory) &&
                window.grabWindow().save(QDir(directory).filePath(name + ".png"));
     }
-    QObject *find(const QString &name) { return item ? item->findChild<QObject *>(name) : nullptr; }
+    QObject *find(const QString &name)
+    {
+        if (!item) return nullptr;
+        if (auto *object = item->findChild<QObject *>(name)) return object;
+        QList<QQuickItem *> pending{qobject_cast<QQuickItem *>(item.get())};
+        while (!pending.isEmpty()) {
+            auto *current = pending.takeLast();
+            if (!current) continue;
+            if (current->objectName() == name) return current;
+            pending.append(current->childItems());
+        }
+        return nullptr;
+    }
     QTemporaryDir themeDir;
     ThemeController theme;
     SettingsTranslationController translations;
@@ -457,6 +469,83 @@ class SettingsDesktopQmlTest : public QObject
         QVERIFY(page.item->property("selectedAppId").toString().isEmpty());
         QVERIFY2(page.warnings.isEmpty(), qPrintable(page.warnings.join('\n')));
     }
+    void applicationsEditFlatpakAccessAndKeepStateOnFailure_data()
+    {
+        QTest::addColumn<int>("width");
+        QTest::newRow("narrow") << 528;
+        QTest::newRow("wide") << 778;
+    }
+    void applicationsEditFlatpakAccessAndKeepStateOnFailure()
+    {
+        QFETCH(int, width);
+        DesktopEnvironment env;
+        QVERIFY(env.write("data/applications/org.test.Permissions.desktop",
+            "[Desktop Entry]\nType=Application\nName=Permission fixture\nExec=/bin/true\nX-Flatpak=org.test.Permissions\n"));
+        const QByteArray defaults("[Context]\nshared=network;\nsockets=wayland;\ndevices=dri;\nfilesystems=home:ro;\n");
+        QVERIFY(env.write("permissions", defaults));
+        QVERIFY(env.write("defaults", defaults));
+        const auto state = env.file("permissions").toUtf8();
+        const auto fail = env.file("fail").toUtf8();
+        const QByteArray script = "#!/bin/sh\n"
+            "if [ \"$1\" = info ]; then\n"
+            " case \"$*\" in *--show-size*) echo '1 MB';; *) /usr/bin/cat '" + state + "';; esac\n"
+            "elif [ \"$1\" = override ]; then\n"
+            " if [ -f '" + fail + "' ]; then echo 'Fixture denied the change' >&2; exit 1; fi\n"
+            " case \"$3\" in\n"
+            " --unshare=network) /usr/bin/sed -i 's/shared=network;/shared=;/' '" + state + "';;\n"
+            " --reset) /usr/bin/cp '" + env.file("defaults").toUtf8() + "' '" + state + "';;\n"
+            " *) echo 'Unexpected fixture mutation' >&2; exit 1;;\n"
+            " esac\nfi\n";
+        QVERIFY(env.write("bin/flatpak", script));
+        QVERIFY(QFile::setPermissions(env.file("bin/flatpak"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        SettingsController settings;
+        Page page(settings, "apps/Applications.qml", width);
+        QVERIFY2(page.item, qPrintable(page.component->errorString()));
+        QTRY_VERIFY_WITH_TIMEOUT(!settings.applications()->busy(), 5000);
+        page.item->setProperty("selectedAppId", "org.test.Permissions");
+        settings.applications()->select("org.test.Permissions");
+        QTRY_VERIFY_WITH_TIMEOUT(!settings.applications()->busy(), 10000);
+        auto *network = page.find("flatpakPermission_shared_network");
+        QVERIFY(network);
+        QVERIFY(network->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(network, "toggled", Q_ARG(bool, false)));
+        QTRY_VERIFY_WITH_TIMEOUT(!settings.applications()->busy(), 10000);
+        network = page.find("flatpakPermission_shared_network");
+        QVERIFY(network);
+        QVERIFY(!network->property("checked").toBool());
+        QVERIFY(env.write("fail", "denied"));
+        QVERIFY(QMetaObject::invokeMethod(network, "toggled", Q_ARG(bool, true)));
+        QTRY_VERIFY_WITH_TIMEOUT(!settings.applications()->busy(), 10000);
+        QVERIFY(!settings.applications()->lastError().isEmpty());
+        QVERIFY(!network->property("checked").toBool());
+        QVERIFY(QFile::remove(env.file("fail")));
+        auto *restore = page.find("restoreFlatpakPermissionsButton");
+        QVERIFY(restore);
+        QVERIFY(QMetaObject::invokeMethod(restore, "clicked"));
+        auto *dialog = page.find("restoreFlatpakPermissionsDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *cancel = page.find("cancelRestoreFlatpakPermissionsButton");
+        QVERIFY(cancel);
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!page.find("flatpakPermission_shared_network")->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(restore, "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *confirm = page.find("confirmRestoreFlatpakPermissionsButton");
+        QVERIFY(confirm);
+        QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
+        QTRY_VERIFY_WITH_TIMEOUT(!settings.applications()->busy(), 10000);
+        QVERIFY(page.find("flatpakPermission_shared_network")->property("checked").toBool());
+        auto *scrollPage = page.find("applicationsScrollPage");
+        QVERIFY(scrollPage);
+        auto *flick = scrollPage->property("contentItem").value<QObject *>();
+        QVERIFY(flick);
+        QVERIFY(flick->setProperty("contentY", 480.0));
+        QVERIFY(page.capture(QString("apps-permissions-%1").arg(width)));
+        QVERIFY2(page.warnings.isEmpty(), qPrintable(page.warnings.join('\n')));
+    }
+
     void applicationsUseNativeListScrollbarForLargeCatalog()
     {
         DesktopEnvironment env;

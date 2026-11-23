@@ -606,81 +606,12 @@ Item {
             }
         }
 
-        Form.FormCard {
+        ApplicationPermissionsCard {
             Layout.bottomMargin: 18
             radius: root.groupRadius
-            Item {
-                Layout.fillWidth: true
-                implicitHeight: privacyContent.implicitHeight + 44
-                ColumnLayout {
-                    id: privacyContent
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 22 }
-                    spacing: 14
-                    Text {
-                        text: I18n.tr("settings.apps.privacy_access", "Privacy & access")
-                        color: Components.Theme.textPrimary
-                        font.family: Components.Theme.typography.role("title").family
-                        font.pixelSize: Components.Theme.typography.role("title").pixelSize
-                        lineHeight: Components.Theme.typography.role("title").lineHeight
-                        lineHeightMode: Text.ProportionalHeight
-                        font.letterSpacing: Components.Theme.typography.role("title").letterSpacing
-                        font.weight: Components.Theme.typography.role("title").weight
-                    }
-                    Repeater {
-                        model: root.selectedApp ? (root.selectedApp.privacyItems || []) : []
-                        delegate: Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: privacyRow.implicitHeight + 24
-                            radius: root.insetRadius
-                            color: root.quietSurface
-                            border { width: 1; color: root.quietBorder }
-                            ColumnLayout {
-                                id: privacyRow
-                                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-                                spacing: 3
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.name
-                                    color: Components.Theme.textPrimary
-                                    font.family: Components.Theme.typography.role("body").family
-                                    font.pixelSize: Components.Theme.typography.role("body").pixelSize
-                                    lineHeight: Components.Theme.typography.role("body").lineHeight
-                                    lineHeightMode: Text.ProportionalHeight
-                                    font.letterSpacing: Components.Theme.typography.role("body").letterSpacing
-                                    font.weight: Components.Theme.typography.role("body").weight
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.description
-                                    textFormat: Text.PlainText
-                                    color: Components.Theme.textSecondary
-                                    font.family: Components.Theme.typography.role("caption").family
-                                    font.pixelSize: Components.Theme.typography.role("caption").pixelSize
-                                    lineHeight: Components.Theme.typography.role("caption").lineHeight
-                                    lineHeightMode: Text.ProportionalHeight
-                                    font.letterSpacing: Components.Theme.typography.role("caption").letterSpacing
-                                    wrapMode: Text.Wrap
-                                }
-                            }
-                        }
-                    }
-                    Text {
-                        id: privacyNote
-                        Layout.fillWidth: true
-                        text: root.selectedApp ? root.selectedApp.privacyNote
-                            : I18n.tr("settings.apps.checking_sandbox_permissions", "Checking sandbox permissions…")
-                        color: Components.Theme.textSecondary
-                        font.family: Components.Theme.typography.role("caption").family
-                        font.pixelSize: Components.Theme.typography.role("caption").pixelSize
-                        lineHeight: Components.Theme.typography.role("caption").lineHeight
-                        lineHeightMode: Text.ProportionalHeight
-                        font.letterSpacing: Components.Theme.typography.role("caption").letterSpacing
-                        wrapMode: Text.Wrap
-                        textFormat: Text.PlainText
-                    }
-                }
-            }
+            application: root.selectedApp
+            appId: root.selectedAppId
+            controller: root.controller
         }
 
         Form.FormCard {

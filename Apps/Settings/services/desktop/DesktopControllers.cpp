@@ -332,6 +332,49 @@ void SettingsApplicationsController::uninstall(const QString &id, const QString 
         },
         true);
 }
+void SettingsApplicationsController::setFlatpakPermission(const QString &id, const QString &key,
+                                                          const QString &value)
+{
+    const auto backend = m_backend;
+    submit(
+        [backend, id, key, value] {
+            backend.setFlatpakPermission(id, key, value);
+            return appsSnapshot(backend, id);
+        },
+        true);
+}
+void SettingsApplicationsController::resetFlatpakPermissions(const QString &id)
+{
+    const auto backend = m_backend;
+    submit(
+        [backend, id] {
+            backend.resetFlatpakPermissions(id);
+            return appsSnapshot(backend, id);
+        },
+        true);
+}
+void SettingsApplicationsController::setPortalPermission(const QString &id, const QString &key,
+                                                         const QString &value)
+{
+    const auto backend = m_backend;
+    submit(
+        [backend, id, key, value] {
+            backend.setPortalPermission(id, key, value);
+            return appsSnapshot(backend, id);
+        },
+        true);
+}
+void SettingsApplicationsController::revokePortalSession(const QString &id, const QString &table,
+                                                         const QString &token)
+{
+    const auto backend = m_backend;
+    submit(
+        [backend, id, table, token] {
+            backend.revokePortalSession(id, table, token);
+            return appsSnapshot(backend, id);
+        },
+        true);
+}
 void SettingsProfileController::refresh()
 {
     submit([] { return ProfileBackend::snapshot(); });

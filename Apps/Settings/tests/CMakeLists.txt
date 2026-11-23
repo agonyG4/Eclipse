@@ -28,6 +28,18 @@ set_tests_properties(settings-font-policy-test PROPERTIES
 
 add_settings_unit_test(settings-firewall-status-test unit/SettingsFirewallStatusTest.cpp)
 add_settings_unit_test(settings-firewall-manager-test unit/SettingsFirewallManagerTest.cpp)
+add_settings_unit_test(settings-application-permissions-test unit/SettingsApplicationPermissionsTest.cpp)
+find_program(ASTREA_DBUS_RUN_SESSION dbus-run-session)
+if(ASTREA_DBUS_RUN_SESSION)
+    add_executable(settings-application-permissions-dbus-test unit/SettingsApplicationPermissionsDbusTest.cpp)
+    target_link_libraries(settings-application-permissions-dbus-test PRIVATE astrea-settings-core Qt6::Test Qt6::DBus Qt6::Concurrent)
+    settings_enable_warnings(settings-application-permissions-dbus-test)
+    settings_enable_sanitizers(settings-application-permissions-dbus-test)
+    add_test(NAME settings-application-permissions-dbus-test
+        COMMAND "${ASTREA_DBUS_RUN_SESSION}" -- $<TARGET_FILE:settings-application-permissions-dbus-test>)
+    set_tests_properties(settings-application-permissions-dbus-test PROPERTIES
+        ENVIRONMENT "ASTREA_PERMISSION_TEST_PRIVATE_BUS=1" TIMEOUT 30)
+endif()
 add_settings_unit_test(settings-desktop-backend-test unit/SettingsDesktopBackendTest.cpp)
 target_link_libraries(settings-desktop-backend-test PRIVATE astrea-bar-core Qt6::Concurrent Qt6::DBus)
 add_settings_unit_test(settings-controller-test unit/SettingsControllerTest.cpp)

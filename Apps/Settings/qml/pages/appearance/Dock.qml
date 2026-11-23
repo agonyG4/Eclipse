@@ -570,17 +570,15 @@ Item {
         Form.SectionHeader {
             text: I18n.tr("apps.settings.pages.appearance.dock.text.start_menu", "START MENU")
             Layout.bottomMargin: 12
-            visible: root.taskbarSelected
         }
 
         Form.FormCard {
             objectName: "startMenuCard"
-            visible: root.taskbarSelected
             Layout.bottomMargin: 24
 
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.start_menu_style", "Style")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.start_menu_style", "What the Astrea button opens")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.start_menu_style", "What the Super key and the Astrea button open")
                 isLast: true
 
                 Controls.SelectButton {

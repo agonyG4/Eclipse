@@ -1927,7 +1927,7 @@
     "apps.settings.pages.appearance.dock.text.taskbar_animations": "ANIMAÇÕES",
     "apps.settings.pages.appearance.dock.text.start_menu": "MENU INICIAR",
     "apps.settings.pages.appearance.dock.label.start_menu_style": "Estilo",
-    "apps.settings.pages.appearance.dock.sublabel.start_menu_style": "O que o botão Astrea abre",
+    "apps.settings.pages.appearance.dock.sublabel.start_menu_style": "O que a tecla Super e o botão Astrea abrem",
     "apps.settings.pages.appearance.dock.option.start_launcher": "Launcher",
     "apps.settings.pages.appearance.dock.option.start_launchpad": "Launchpad",
     "apps.settings.pages.appearance.dock.option.start_windows11": "W11",

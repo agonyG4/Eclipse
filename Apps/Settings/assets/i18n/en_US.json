@@ -1959,7 +1959,7 @@
     "apps.settings.pages.appearance.dock.text.taskbar_animations": "ANIMATIONS",
     "apps.settings.pages.appearance.dock.text.start_menu": "START MENU",
     "apps.settings.pages.appearance.dock.label.start_menu_style": "Style",
-    "apps.settings.pages.appearance.dock.sublabel.start_menu_style": "What the Astrea button opens",
+    "apps.settings.pages.appearance.dock.sublabel.start_menu_style": "What the Super key and the Astrea button open",
     "apps.settings.pages.appearance.dock.option.start_launcher": "Launcher",
     "apps.settings.pages.appearance.dock.option.start_launchpad": "Launchpad",
     "apps.settings.pages.appearance.dock.option.start_windows11": "W11",

@@ -38,7 +38,7 @@ Item {
     property real editPhase: 0
     property var draggedApp: null
     property Item dragSource: null
-    property int dragPage: -1
+    property int dragIndex: -1
     property point dragPoint: Qt.point(0, 0)
     property bool dockDrag: false
     readonly property int dropIndex: draggedApp && !searching ? appIndexAt(dragPoint) : -1
@@ -66,13 +66,26 @@ Item {
         return Math.min(source.length - 1, page * pageSize + row * columns + column)
     }
 
-    function beginDrag(area, app, pageIndex) {
+    function previewSlot(index) {
+        if (dropIndex < 0 || index === dragIndex)
+            return index
+        if (dragIndex < index && index <= dropIndex)
+            return index - 1
+        if (dropIndex <= index && index < dragIndex)
+            return index + 1
+        return index
+    }
+
+    function beginDrag(area, app, index, point) {
+        dragPoint = point
         dragSource = area
-        dragPage = pageIndex
+        dragIndex = index
         draggedApp = app
         dockDrag = DockController.enabled && !DockController.taskbar && !DockController.externalDragActive
-        if (dockDrag)
+        if (dockDrag) {
             DockController.beginExternalDrag(app.id)
+            DockController.moveExternalDrag(point.x, point.y)
+        }
     }
 
     function moveDrag(point) {
@@ -84,7 +97,7 @@ Item {
     function clearDrag() {
         draggedApp = null
         dragSource = null
-        dragPage = -1
+        dragIndex = -1
         dockDrag = false
     }
 
@@ -123,7 +136,7 @@ Item {
     NumberAnimation on editPhase {
         from: 0
         to: Math.PI * 2
-        duration: 460
+        duration: 360
         loops: Animation.Infinite
         running: root.reorganizing
     }
@@ -307,150 +320,142 @@ Item {
 
             WheelHandler { onWheel: event => root.wheelPage(event) }
 
-            delegate: Item {
-                id: page
-                required property int index
+            delegate: MouseArea {
                 width: root.gridWidth
                 height: root.gridHeight
-                readonly property real overlap: Math.min(x + width, pages.contentX + pages.width)
-                    - Math.max(x, pages.contentX)
-                // A neighbour is hidden at rest, then fades into the side
-                // margin as it enters the grid. The column stride stays fixed.
-                // Keep the source page alive to retain the pointer grab
-                // while the drag advances to another page.
-                visible: overlap > 0 || root.dragPage === index
-                opacity: Math.min(1, Math.max(0, overlap / Math.max(1, pages.sideMargin)))
+                onClicked: root.dismiss()
+            }
+        }
 
-                // Empty page space closes Launchpad, like on macOS.
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.dismiss()
+        // Keep each delegate tied to its app while nearby apps slide into the
+        // vacated slot. A slot can cross a page boundary without losing the grab.
+        Repeater {
+            parent: pages.contentItem
+            model: root.source
+            delegate: Item {
+                id: cell
+                required property var modelData
+                required property int index
+                readonly property int slot: root.previewSlot(index)
+                readonly property real pageX: Math.floor(slot / root.pageSize) * root.gridWidth
+                readonly property real overlap: Math.min(pageX + root.gridWidth, pages.contentX + pages.width)
+                    - Math.max(pageX, pages.contentX)
+                readonly property bool selected: index === root.selectedIndex
+                visible: overlap > 0 || root.dragSource === cellArea
+                opacity: root.dragSource === cellArea ? 0
+                    : Math.min(1, Math.max(0, overlap / Math.max(1, pages.sideMargin)))
+                z: cellArea.containsMouse || cellArea.pressed ? 2 : 1
+                width: root.cellWidth
+                height: root.cellHeight
+                x: pageX + slot % root.columns * width
+                y: Math.floor(slot % root.pageSize / root.columns) * height
+                Behavior on x { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
+                Behavior on y { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
+
+                Rectangle {
+                    anchors.centerIn: icon
+                    width: root.iconSize + 18
+                    height: root.iconSize + 18
+                    radius: 22
+                    color: Qt.rgba(1, 1, 1, 0.18)
+                    visible: cell.selected
                 }
 
-                Grid {
-                    columns: root.columns
-                    Repeater {
-                        model: root.source.slice(page.index * root.pageSize, (page.index + 1) * root.pageSize)
-                        delegate: Item {
-                            id: cell
-                            required property var modelData
-                            required property int index
-                            readonly property int globalIndex: page.index * root.pageSize + index
-                            readonly property bool selected: globalIndex === root.selectedIndex
-                            readonly property bool receivingDrop: globalIndex === root.dropIndex
-                                && root.dragSource !== cellArea
-                            z: cellArea.containsMouse || cellArea.pressed ? 1 : 0
-                            width: root.cellWidth
-                            height: root.cellHeight
+                StartAppIcon {
+                    id: icon
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: Math.round((parent.height - root.iconSize - 24) / 2)
+                    app: cell.modelData
+                    size: root.iconSize
+                    transform: Rotation {
+                        origin.x: icon.width / 2
+                        origin.y: icon.height / 2
+                        angle: root.reorganizing && cell.overlap > 0
+                            ? Math.sin(root.editPhase + cell.index * 1.7) * 0.8 : 0
+                    }
+                    transformOrigin: Item.Bottom
+                    scale: (cellArea.pressedButtons & Qt.LeftButton) ? 1.13
+                        : cellArea.containsMouse && !root.draggedApp ? 1.08 : 1
+                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                }
 
-                            Rectangle {
-                                anchors.centerIn: icon
-                                width: root.iconSize + 18
-                                height: root.iconSize + 18
-                                radius: 22
-                                color: Qt.rgba(1, 1, 1, 0.18)
-                                border.width: cell.receivingDrop ? 2 : 0
-                                border.color: shellMaterial.iconAccent
-                                visible: cell.selected || cell.receivingDrop
-                            }
+                Text {
+                    id: label
+                    anchors.top: icon.bottom
+                    anchors.topMargin: 8
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - 12
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: cell.modelData.name
+                    color: "white"
+                    font.family: root.fontFamily
+                    font.pixelSize: 13
+                    // A plain 1 px drop shadow: a MultiEffect per
+                    // label cost two render passes for each of the
+                    // ~250 labels and made paging stutter.
+                    style: Text.Raised
+                    styleColor: Qt.rgba(0, 0, 0, 0.45)
+                    renderType: Text.QtRendering
+                }
 
-                            StartAppIcon {
-                                id: icon
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                y: Math.round((parent.height - root.iconSize - 24) / 2)
-                                app: cell.modelData
-                                size: root.iconSize
-                                opacity: root.dragSource === cellArea ? 0.28 : 1
-                                rotation: root.reorganizing && page.overlap > 0 && root.dragSource !== cellArea
-                                    ? Math.sin(root.editPhase + cell.globalIndex * 2.4) * 1.4 : 0
-                                transformOrigin: Item.Bottom
-                                scale: root.dragSource === cellArea ? 1.20
-                                    : (cellArea.pressedButtons & Qt.LeftButton) ? 1.13
-                                    : cellArea.containsMouse && !root.draggedApp ? 1.08 : 1
-                                Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                            }
+                MouseArea {
+                    id: cellArea
+                    anchors.fill: icon
+                    anchors.margins: -6
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    hoverEnabled: true
+                    pressAndHoldInterval: root.searching ? 220 : 145
+                    preventStealing: root.dragSource === cellArea || pressedForReorder
 
-                            Text {
-                                id: label
-                                anchors.top: icon.bottom
-                                anchors.topMargin: 8
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: parent.width - 12
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: cell.modelData.name
-                                color: "white"
-                                font.family: root.fontFamily
-                                font.pixelSize: 13
-                                // A plain 1 px drop shadow: a MultiEffect per
-                                // label cost two render passes for each of the
-                                // ~250 labels and made paging stutter.
-                                style: Text.Raised
-                                styleColor: Qt.rgba(0, 0, 0, 0.45)
-                                renderType: Text.QtRendering
-                            }
+                    property bool pressedForReorder: false
+                    property bool suppressClick: false
+                    property point pressedAt
 
-                            MouseArea {
-                                id: cellArea
-                                anchors.fill: icon
-                                anchors.margins: -6
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                hoverEnabled: true
-                                pressAndHoldInterval: 220
-                                preventStealing: root.dragSource === cellArea || pressedForReorder
-
-                                property bool pressedForReorder: false
-                                property bool suppressClick: false
-                                property point pressedAt
-
-                                onPressed: mouse => {
-                                    suppressClick = false
-                                    pressedForReorder = root.reorganizing && mouse.button === Qt.LeftButton
-                                    pressedAt = Qt.point(mouse.x, mouse.y)
-                                }
-                                onPressAndHold: mouse => {
-                                    if (mouse.button !== Qt.LeftButton || root.draggedApp)
-                                        return
-                                    if (!root.searching)
-                                        root.reorganizing = true
-                                    startDrag(mouse.x, mouse.y)
-                                }
-                                function startDrag(x, y) {
-                                    suppressClick = true
-                                    root.beginDrag(cellArea, cell.modelData, page.index)
-                                    root.moveDrag(mapToItem(root, x, y))
-                                }
-                                onPositionChanged: mouse => {
-                                    if (root.dragSource === cellArea) {
-                                        root.moveDrag(mapToItem(root, mouse.x, mouse.y))
-                                        return
-                                    }
-                                    if (!pressedForReorder || !root.reorganizing || root.draggedApp)
-                                        return
-                                    const dx = mouse.x - pressedAt.x
-                                    const dy = mouse.y - pressedAt.y
-                                    if (dx * dx + dy * dy >= 64)
-                                        startDrag(mouse.x, mouse.y)
-                                }
-                                onReleased: mouse => {
-                                    pressedForReorder = false
-                                    if (root.dragSource === cellArea)
-                                        root.finishDrag(mapToItem(root, mouse.x, mouse.y))
-                                }
-                                onCanceled: {
-                                    pressedForReorder = false
-                                    if (root.dragSource === cellArea)
-                                        root.cancelDrag()
-                                }
-                                onClicked: mouse => {
-                                    if (mouse.button === Qt.RightButton) {
-                                        const p = mapToItem(root, mouse.x, mouse.y)
-                                        root.appMenu(cell.modelData, p.x, p.y)
-                                    } else if (!suppressClick && !root.reorganizing) {
-                                        StartMenuController.launch(cell.modelData.id)
-                                    }
-                                }
-                            }
+                    onPressed: mouse => {
+                        suppressClick = false
+                        pressedForReorder = root.reorganizing && mouse.button === Qt.LeftButton
+                        pressedAt = Qt.point(mouse.x, mouse.y)
+                    }
+                    onPressAndHold: mouse => {
+                        if (mouse.button !== Qt.LeftButton || root.draggedApp)
+                            return
+                        if (!root.searching)
+                            root.reorganizing = true
+                        startDrag(mouse.x, mouse.y)
+                    }
+                    function startDrag(x, y) {
+                        suppressClick = true
+                        root.beginDrag(cellArea, cell.modelData, cell.index, mapToItem(root, x, y))
+                    }
+                    onPositionChanged: mouse => {
+                        if (root.dragSource === cellArea) {
+                            root.moveDrag(mapToItem(root, mouse.x, mouse.y))
+                            return
+                        }
+                        if (!pressedForReorder || !root.reorganizing || root.draggedApp)
+                            return
+                        const dx = mouse.x - pressedAt.x
+                        const dy = mouse.y - pressedAt.y
+                        if (dx * dx + dy * dy >= 64)
+                            startDrag(mouse.x, mouse.y)
+                    }
+                    onReleased: mouse => {
+                        pressedForReorder = false
+                        if (root.dragSource === cellArea)
+                            root.finishDrag(mapToItem(root, mouse.x, mouse.y))
+                    }
+                    onCanceled: {
+                        pressedForReorder = false
+                        if (root.dragSource === cellArea)
+                            root.cancelDrag()
+                    }
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton) {
+                            const p = mapToItem(root, mouse.x, mouse.y)
+                            root.appMenu(cell.modelData, p.x, p.y)
+                        } else if (!suppressClick && !root.reorganizing) {
+                            StartMenuController.launch(cell.modelData.id)
                         }
                     }
                 }

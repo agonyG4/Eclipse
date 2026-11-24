@@ -424,7 +424,8 @@ Item {
             Loader {
                 id: workspaceLoader
                 objectName: "taskbarWorkspaceLoader"
-                anchors.verticalCenter: parent.verticalCenter
+                // No vertical anchor: the layout slot reparents this item and centres it itself,
+                // and a stale anchor to the old Row pushed the dots below the bar.
                 active: DockController.taskbarShowWorkspaces
                 visible: active
                 width: item ? item.implicitWidth : 0

@@ -200,10 +200,10 @@ Item {
         editTitle: "Workspaces"
         editGlyph: "󰍹"
         contentItem: root.workspaceItem
-        // A lone workspace draws nothing, so it must not reserve a gap.
+        // One workspace still draws its active pill; only an empty model hides the slot.
         enabledInBar: DockController.taskbarShowWorkspaces
             && !!root.workspaceItem && !!root.workspaceItem.item
-            && root.workspaceItem.item.workspaceCount > 1
+            && root.workspaceItem.item.workspaceCount > 0
     }
     Slot {
         id: clockSlot

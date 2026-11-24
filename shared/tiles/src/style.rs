@@ -19,6 +19,7 @@
 //! Pictures without a separable backdrop are inset to leave a dark frame.
 
 use crate::fit::{self, Field};
+use crate::glyph_layers::{self, GlyphLayers};
 use crate::look;
 use crate::look::{C, MARGIN, TILE, layers, rim_layer, squircle, tile_rows, DARK_BOT, DARK_HL, DARK_HL_SPAN, DARK_TOP};
 use crate::raster::{Img, Plane, Rgb, alpha_composite, chroma, luma, resized, to_byte};
@@ -60,6 +61,10 @@ struct Parts {
     /// 1 where the glyph has its dominant brightness, falling toward 0 for
     /// parts unlike it: Clear draws the main shape white and the rest grey
     prominence: Vec<f64>,
+    /// the glyph's colour layers, when it reduces to a few flat colours
+    layers: Option<GlyphLayers>,
+    /// the source with a keyed backdrop taken back out of its edge pixels
+    despilled: Img,
 }
 
 fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
@@ -212,7 +217,7 @@ fn flat_backdrop(samples: &[fit::Sample]) -> Option<Rgb> {
 }
 
 /// Remove matching pixels connected to the edge, keeping colours enclosed by the subject.
-fn key_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -> bool {
+fn key_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64], despilled: &mut Img) -> bool {
     let rows: Vec<_> = if let Some(fit) = neutral_backdrop(samples).or_else(|| vertical_backdrop(samples)) {
         (0..C).map(|y| fit::at(&fit, 0.0, y as f64)).collect()
     } else if let Some(color) = flat_backdrop(samples) {
@@ -236,7 +241,15 @@ fn key_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -> boo
     while let Some(i) = pending.pop_front() {
         let (x, y) = (i % C, i / C);
         let distance = fit::off(&src.rgb(x, y), &rows[y]);
-        weight[i] *= smoothstep(solid, feather, distance);
+        let keep = smoothstep(solid, feather, distance);
+        weight[i] *= keep;
+        if keep > 0.05 && keep < 1.0 {
+            // An edge pixel is part subject, part backdrop: take the backdrop
+            // back out of its colour so no yellow rim follows the cut.
+            let px = src.rgb(x, y);
+            let pure: Rgb = std::array::from_fn(|c| ((px[c] - (1.0 - keep) * rows[y][c]) / keep).clamp(0.0, 255.0));
+            despilled.set_rgb(x, y, &pure);
+        }
         // The squircle has an empty margin on every side.
         for j in [i - 1, i + 1, i - C, i + C] {
             if mask.p[j] != 0 && !visited[j] {
@@ -391,6 +404,8 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
 
     let mut weight = vec![0.0; n];
     let mut backdrop = None;
+    let mut backdrop_field = None;
+    let mut despilled = src.clone();
     if tile_art {
         match fitted_backdrop {
             Some(f) => {
@@ -421,13 +436,14 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
                 }
                 drop_rim(&mut weight);
                 drop_specks(&mut weight);
+                backdrop_field = Some(field);
             }
             None => {
                 for (i, w) in weight.iter_mut().enumerate() {
                     *w = src.alpha(i % C, i / C) as f64 / 255.0;
                 }
                 if allow_flat_cutout {
-                    keyed_background = key_background(src, &samples, &mut weight);
+                    keyed_background = key_background(src, &samples, &mut weight, &mut despilled);
                 }
             }
         }
@@ -497,8 +513,10 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
         }
     }
     let invert_grey = grey > 0.0 && dark_grey > 0.5 * grey;
+    let picture = keyed_background || (tile_art && fitted_backdrop.is_none());
+    let layers = if picture { None } else { glyph_layers::segment(src, &weight, backdrop_field.as_ref()) };
 
-    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none() && !keyed_background, edge_cutout: keyed_background, tone, invert_grey, prominence }
+    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none() && !keyed_background, edge_cutout: keyed_background, tone, invert_grey, prominence, layers, despilled }
 }
 
 /// A tile filled row by row with `rows`, at `alpha` (0..1) per row.
@@ -636,7 +654,29 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
     };
     alpha_composite(&mut out, &tile, 0, 0);
 
-    // The glyph.
+    // The glyph: by layer when it has them, else pixel by pixel.
+    let layered = parts.layers.as_ref().map(|gl| {
+        let ranks = gl.ranks();
+        let lumas: Vec<f64> = gl.centres.iter().map(luma).collect();
+        let (lo, hi) = lumas.iter().fold((1.0f64, 0.0f64), |(a, b), &l| (a.min(l), b.max(l)));
+        let colours: Vec<Rgb> = gl.centres.iter().zip(&ranks).map(|(centre, &rank)| match style {
+            Style::Dark => {
+                let tone = if hi - lo < 0.12 { 1.0 } else { (luma(centre) - lo) / (hi - lo) };
+                let styled = glyph_colour(style, dark, &tint, centre, tone, parts.backdrop.as_ref(), parts.invert_grey);
+                if luma(centre) < 0.4 {
+                    // A dark layer is lightened only where it meets the dark
+                    // tile; inside the glyph (Spotify's stripes) it already
+                    // reads against the art around it and stays as drawn.
+                    let k = gl.centres.iter().position(|c| c == centre).unwrap_or(0);
+                    mix(centre, &styled, smoothstep(0.1, 0.45, gl.exposure[k]))
+                } else {
+                    styled
+                }
+            }
+            _ => glyph_colour(style, dark, &tint, centre, rank, parts.backdrop.as_ref(), parts.invert_grey),
+        }).collect();
+        (gl, ranks, colours)
+    });
     let mut glyph = Img::new(C, C);
     for y in 0..C {
         for x in 0..C {
@@ -648,7 +688,21 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
             }
             let tone = if style == Style::Clear { parts.prominence[i] } else { parts.tone[i] };
             // A picture cut from its flat backdrop keeps its own colours in Dark.
-            let c = if style == Style::Dark && parts.edge_cutout { src.rgb(x, y) } else { glyph_colour(style, dark, &tint, &src.rgb(x, y), tone, parts.backdrop.as_ref(), parts.invert_grey) };
+            let c = if let Some((gl, ranks, colours)) = &layered {
+                let shade = gl.shade[i] as f64;
+                match style {
+                    // Clear and Tinted are one tone ramp: blend the rank, add
+                    // a little of the drawn shading, then colour it.
+                    Style::Clear | Style::Tinted => {
+                        let t = (gl.blend_scalar(i, ranks) + 0.4 * shade).clamp(0.0, 1.0);
+                        glyph_colour(style, dark, &tint, &src.rgb(x, y), t, parts.backdrop.as_ref(), parts.invert_grey)
+                    }
+                    Style::Dark => {
+                        let c = gl.blend(i, colours);
+                        with_luma(&c, (luma(&c) + 0.5 * shade).clamp(0.02, 1.0))
+                    }
+                }
+            } else if style == Style::Dark && parts.edge_cutout { parts.despilled.rgb(x, y) } else { glyph_colour(style, dark, &tint, &parts.despilled.rgb(x, y), tone, parts.backdrop.as_ref(), parts.invert_grey) };
             glyph.set_rgb(x, y, &c);
             let o = glyph.idx(x, y) + 3;
             glyph.p[o] = to_byte(255.0 * w);
@@ -733,6 +787,36 @@ mod tests {
         let g = out.rgb(256, 256);
         assert!(g[0] > g[1] + 80.0 && g[0] > g[2] + 80.0, "red glyph {g:?}");
         assert!(luma(&g) > 0.3, "lifted to read on the dark tile {g:?}");
+    }
+
+    #[test]
+    fn dark_keeps_black_detail_inside_a_coloured_glyph() {
+        // Spotify: black stripes lie inside the green disc, not on the tile.
+        let mut src = icon([250, 250, 250], [30, 215, 96]);
+        for y in [230usize, 260, 290] {
+            for yy in y..y + 10 {
+                for x in 215..297 {
+                    src.set_rgb(x, yy, &[0.0; 3]);
+                }
+            }
+        }
+        let out = restyle(&src, Style::Dark, true, [0.0; 3]);
+        assert!(luma(&out.rgb(256, 264)) < 0.12, "stripe stays black {:?}", out.rgb(256, 264));
+        let disc = out.rgb(256, 215);
+        assert!(disc[1] > disc[0] + 80.0, "disc stays green {disc:?}");
+    }
+
+    #[test]
+    fn clear_gives_each_layer_its_own_grey() {
+        let mut src = icon([220, 40, 40], [255, 255, 255]);
+        for y in 240..272 {
+            for x in 240..272 {
+                src.set_rgb(x, y, &[90.0, 20.0, 40.0]);
+            }
+        }
+        let out = restyle(&src, Style::Clear, true, [0.0; 3]);
+        let (main, detail) = (luma(&out.rgb(215, 215)), luma(&out.rgb(256, 256)));
+        assert!(main > 0.9 && detail < main - 0.25, "main {main} detail {detail}");
     }
 
     #[test]

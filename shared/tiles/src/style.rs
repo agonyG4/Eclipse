@@ -160,11 +160,32 @@ fn vertical_backdrop(samples: &[fit::Sample]) -> Option<fit::Fit> {
     }).max_by_key(|(support, _)| *support).map(|(_, fit)| fit)
 }
 
-/// Find a distinctive flat colour, including near-black photographic backdrops.
+fn dark_neutral(color: &Rgb) -> bool {
+    chroma(color) <= 28.0 && luma(color) <= 0.26
+}
+
+/// A neutral tile can span multiple colour buckets while a vivid logo
+/// dominates each side of the edge. Fit the neutral samples together.
+fn neutral_backdrop(samples: &[fit::Sample]) -> Option<fit::Fit> {
+    let neutral: Vec<_> = samples.iter().copied().filter(|sample| {
+        chroma(&sample.c) <= 16.0 && luma(&sample.c) < 0.33
+    }).collect();
+    let vivid = samples.iter().filter(|sample| chroma(&sample.c) >= 64.0).count();
+    if neutral.len() < 100 || neutral.len() * 3 < samples.len() || vivid * 3 < samples.len() {
+        return None;
+    }
+    let backdrop = fit::vertical_surface(&neutral)?;
+    let support = neutral.iter().filter(|sample| {
+        fit::off(&sample.c, &fit::at(&backdrop, 0.0, sample.y)) <= 14.0
+    }).count();
+    (support * 5 >= neutral.len() * 4).then_some(backdrop)
+}
+
+/// Find a distinctive flat colour, including dark neutral backdrops.
 fn flat_backdrop(samples: &[fit::Sample]) -> Option<Rgb> {
     let mut bins = [(0, [0.0; 3]); 512];
     for sample in samples {
-        if chroma(&sample.c) < 64.0 && luma(&sample.c) > 0.16 {
+        if chroma(&sample.c) < 64.0 && !dark_neutral(&sample.c) {
             continue;
         }
         let [r, g, b] = sample.c.map(|channel| channel as usize / 32);
@@ -180,14 +201,14 @@ fn flat_backdrop(samples: &[fit::Sample]) -> Option<Rgb> {
 
 /// Remove matching pixels connected to the edge, keeping colours enclosed by the subject.
 fn key_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -> bool {
-    let rows: Vec<_> = if let Some(fit) = vertical_backdrop(samples) {
+    let rows: Vec<_> = if let Some(fit) = neutral_backdrop(samples).or_else(|| vertical_backdrop(samples)) {
         (0..C).map(|y| fit::at(&fit, 0.0, y as f64)).collect()
     } else if let Some(color) = flat_backdrop(samples) {
         vec![color; C]
     } else {
         return false;
     };
-    let dark_background = rows[C / 2].iter().all(|channel| *channel < 48.0);
+    let dark_background = dark_neutral(&rows[C / 2]);
     let (solid, feather) = if dark_background { (14.0, 38.0) } else { (24.0, 52.0) };
     let mask = &layers().mask;
     let mut pending = std::collections::VecDeque::new();
@@ -294,6 +315,16 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
             for x in 0..C {
                 weight[y * C + x] = src.alpha(x, y) as f64 / 255.0;
             }
+        }
+    }
+
+    if keyed_background {
+        // The source tile's rim is baked into its colours. Exclude it before
+        // scaling the cutout, with a soft edge where the subject meets the rim.
+        static INTERIOR: std::sync::OnceLock<Plane> = std::sync::OnceLock::new();
+        let interior = INTERIOR.get_or_init(|| squircle(13.0).blurred(1.5));
+        for (weight, &coverage) in weight.iter_mut().zip(&interior.p) {
+            *weight *= f64::from(coverage) / 255.0;
         }
     }
 
@@ -591,6 +622,60 @@ mod tests {
         assert!(luma(&out.rgb(296, 256)) > background + 0.2, "isolated detail remains");
         assert!(luma(&out.rgb(390, 256)) > background + 0.2, "portrait remains visible");
         assert!(luma(&out.rgb(466, 256)) < 0.2, "portrait has room at the edge");
+    }
+
+    #[test]
+    fn tinted_dark_drops_the_original_rim_from_a_cutout() {
+        let mut src = icon([246, 229, 5], [245; 3]);
+        for y in MARGIN..MARGIN + TILE {
+            for x in 170..MARGIN + TILE {
+                let value = if (x / 16 + y / 16) % 2 == 0 { 210.0 } else { 70.0 };
+                src.set_rgb(x, y, &[value, value * 0.7, value]);
+            }
+        }
+        for y in 200..310 {
+            for x in MARGIN..MARGIN + 8 {
+                src.set_rgb(x, y, &[235.0; 3]);
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        assert!(luma(&out.rgb(73, 256)) < 0.2, "the original rim must not be tinted");
+        assert!(luma(&out.rgb(350, 256)) > 0.35, "subject retains its detail");
+    }
+
+    #[test]
+    fn tinted_dark_separates_neutral_backdrop_from_large_saturated_mark() {
+        let mut src = icon([52, 52, 54], [52, 52, 54]);
+        for y in MARGIN..MARGIN + TILE {
+            for x in 170..MARGIN + TILE {
+                let green = if (x / 16 + y / 16) % 2 == 0 { 130.0 } else { 45.0 };
+                src.set_rgb(x, y, &[255.0, green, 8.0]);
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        assert!(luma(&out.rgb(153, 256)) < 0.2, "dark backing gets removed");
+        assert!(luma(&out.rgb(360, 256)) > 0.34, "the coloured mark remains visible");
+    }
+
+    #[test]
+    fn tinted_dark_separates_neutral_gradient_from_saturated_swirl() {
+        let mut src = icon([52, 52, 54], [52, 52, 54]);
+        for y in MARGIN..MARGIN + TILE {
+            let t = (y - MARGIN) as f64 / TILE as f64;
+            for x in MARGIN..MARGIN + TILE {
+                let colour = if (x > C / 2) == (y > C / 2) {
+                    [255.0, 139.0 - 100.0 * t, 9.0]
+                } else {
+                    let gray = 75.0 - 48.0 * t;
+                    [gray, gray, gray + 2.0]
+                };
+                src.set_rgb(x, y, &colour);
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        assert!(luma(&out.rgb(320, 170)) < 0.27, "upper backing gets removed");
+        assert!(luma(&out.rgb(150, 350)) < 0.2, "lower backing gets removed");
+        assert!(luma(&out.rgb(145, 175)) > 0.4, "the mark stays visible");
     }
 
     #[test]

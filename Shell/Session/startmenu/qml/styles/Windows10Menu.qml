@@ -12,13 +12,13 @@ import "../components/StartFormat.js" as Format
 Item {
     id: root
 
-    Shared.ShellMaterialTheme { id: material; typographySurface: "spotlight" }
+    Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
     readonly property Item blurItem: panel
     readonly property real blurRadius: 0
 
-    readonly property bool dark: !material.isLight
-    readonly property string fontFamily: material.fontFamily
+    readonly property bool dark: !shellMaterial.isLight
+    readonly property string fontFamily: shellMaterial.fontFamily
     readonly property color accent: "#0078d7"
     readonly property color textMain: dark ? "#ffffff" : "#000000"
     readonly property color textSecondary: dark ? Qt.rgba(1, 1, 1, 0.6) : Qt.rgba(0, 0, 0, 0.6)
@@ -109,28 +109,6 @@ Item {
             acceptedButtons: Qt.AllButtons
             onClicked: root.railExpanded = false
             onWheel: wheel => wheel.accepted = true
-        }
-
-        // Typing anywhere lands here; the box shows only while searching.
-        TextInput {
-            id: searchInput
-            // Hidden but focusable: an invisible item cannot hold focus.
-            width: 1
-            height: 1
-            opacity: 0
-            onTextChanged: root.query = text
-            Keys.onEscapePressed: {
-                if (text.length > 0)
-                    text = ""
-                else if (letterGrid.visible)
-                    letterGrid.visible = false
-                else
-                    StartMenuController.close()
-            }
-            Keys.onReturnPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
-            Keys.onEnterPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
-            Keys.onDownPressed: if (root.searching) root.selectedIndex = Math.min(root.results.length - 1, root.selectedIndex + 1)
-            Keys.onUpPressed: if (root.searching) root.selectedIndex = Math.max(0, root.selectedIndex - 1)
         }
 
         // App list.
@@ -317,7 +295,7 @@ Item {
             anchors.leftMargin: 48
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.bottom: searchBox.top
+            anchors.bottom: searchInput.top
             visible: root.searching
 
             ListView {
@@ -437,34 +415,32 @@ Item {
             }
         }
 
-        Rectangle {
-            id: searchBox
-            visible: root.searching
+        // Keep keyboard focus while the field is hidden on the home page.
+        Shared.ShellSearchField {
+            id: searchInput
+            material: shellMaterial
             anchors.left: parent.left
-            anchors.leftMargin: 48
+            anchors.leftMargin: 56
             anchors.right: parent.right
+            anchors.rightMargin: 8
             anchors.bottom: parent.bottom
-            height: visible ? 44 : 0
-            color: root.dark ? "#ffffff" : "#ffffff"
-            border.color: root.accent
-            border.width: 2
-            StartGlyph {
-                x: 14
-                anchors.verticalCenter: parent.verticalCenter
-                name: "search"
-                size: 16
-                color: "#000000"
+            anchors.bottomMargin: root.searching ? 8 : 0
+            height: root.searching ? 44 : 0
+            opacity: root.searching ? 1 : 0
+            placeholderText: root.tr("shell.startmenu.search_apps", "Search Apps")
+            onTextChanged: root.query = text
+            Keys.onEscapePressed: {
+                if (text.length > 0)
+                    text = ""
+                else if (letterGrid.visible)
+                    letterGrid.visible = false
+                else
+                    StartMenuController.close()
             }
-            Text {
-                x: 42
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 56
-                elide: Text.ElideLeft
-                text: searchInput.text
-                color: "#000000"
-                font.family: root.fontFamily
-                font.pixelSize: 14
-            }
+            Keys.onReturnPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
+            Keys.onEnterPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
+            Keys.onDownPressed: if (root.searching) root.selectedIndex = Math.min(root.results.length - 1, root.selectedIndex + 1)
+            Keys.onUpPressed: if (root.searching) root.selectedIndex = Math.max(0, root.selectedIndex - 1)
         }
 
         // The rail: collapsed icons, expanded with labels over the list.

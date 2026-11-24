@@ -153,6 +153,7 @@ qt_add_qml_module(astrea-shared-core
         qml/ThemeComponentLoader.qml
         qml/ShellMaterialTheme.qml
         qml/ShellCard.qml
+        qml/ShellSearchField.qml
         qml/ShellCheckBadge.qml
         qml/ShellStatusChip.qml
         qml/AppTheme.qml

@@ -11,12 +11,12 @@ import "../components"
 Item {
     id: root
 
-    Shared.ShellMaterialTheme { id: material; typographySurface: "spotlight" }
+    Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
     readonly property Item blurItem: backdrop
     readonly property real blurRadius: 0
 
-    readonly property string fontFamily: material.fontFamily
+    readonly property string fontFamily: shellMaterial.fontFamily
     readonly property int columns: 7
     readonly property int rows: 5
     readonly property int pageSize: columns * rows
@@ -109,107 +109,60 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
-        // Search field.
-        Rectangle {
-            id: searchField
+        Shared.ShellSearchField {
+            id: searchInput
+            material: shellMaterial
             anchors.horizontalCenter: parent.horizontalCenter
             y: 64
-            width: 260
-            height: 30
-            radius: 8
-            color: Qt.rgba(1, 1, 1, searchInput.activeFocus && root.searching ? 0.24 : 0.16)
-            border.color: Qt.rgba(1, 1, 1, 0.22)
-            border.width: 1
-
-            MouseArea { anchors.fill: parent; onClicked: searchInput.forceActiveFocus() }
-
-            Row {
-                id: placeholder
-                anchors.centerIn: parent
-                spacing: 6
-                visible: searchInput.text.length === 0
-                StartGlyph {
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: "search"
-                    size: 14
-                    color: Qt.rgba(1, 1, 1, 0.7)
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.tr("shell.startmenu.search", "Search")
-                    color: Qt.rgba(1, 1, 1, 0.7)
-                    font.family: root.fontFamily
-                    font.pixelSize: 14
+            width: Math.min(340, parent.width - 32)
+            placeholderText: root.tr("shell.startmenu.search", "Search")
+            onTextChanged: root.query = text
+            Keys.onEscapePressed: {
+                if (text.length > 0)
+                    text = ""
+                else
+                    StartMenuController.close()
+            }
+            Keys.onReturnPressed: root.launchSelected()
+            Keys.onEnterPressed: root.launchSelected()
+            Keys.onLeftPressed: event => {
+                if (root.selectedIndex < 0 && text.length === 0) {
+                    root.goToPage(pages.currentIndex - 1)
+                } else if (root.selectedIndex > 0) {
+                    root.selectedIndex -= 1
+                    root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
+                } else {
+                    event.accepted = false
                 }
             }
-
-            StartGlyph {
-                visible: searchInput.text.length > 0
-                x: 9
-                anchors.verticalCenter: parent.verticalCenter
-                name: "search"
-                size: 14
-                color: Qt.rgba(1, 1, 1, 0.8)
+            Keys.onRightPressed: event => {
+                if (root.selectedIndex < 0 && text.length === 0) {
+                    root.goToPage(pages.currentIndex + 1)
+                } else if (root.selectedIndex >= 0) {
+                    root.selectedIndex = Math.min(root.source.length - 1, root.selectedIndex + 1)
+                    root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
+                } else {
+                    event.accepted = false
+                }
             }
-
-            TextInput {
-                id: searchInput
-                x: 30
-                width: parent.width - 40
-                anchors.verticalCenter: parent.verticalCenter
-                color: "white"
-                selectionColor: Qt.rgba(1, 1, 1, 0.35)
-                font.family: root.fontFamily
-                font.pixelSize: 14
-                clip: true
-                onTextChanged: root.query = text
-                Keys.onEscapePressed: {
-                    if (text.length > 0)
-                        text = ""
-                    else
-                        StartMenuController.close()
-                }
-                Keys.onReturnPressed: root.launchSelected()
-                Keys.onEnterPressed: root.launchSelected()
-                Keys.onLeftPressed: event => {
-                    if (root.selectedIndex < 0 && text.length === 0) {
-                        root.goToPage(pages.currentIndex - 1)
-                    } else if (root.selectedIndex > 0) {
-                        root.selectedIndex -= 1
-                        root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
-                    } else {
-                        event.accepted = false
-                    }
-                }
-                Keys.onRightPressed: event => {
-                    if (root.selectedIndex < 0 && text.length === 0) {
-                        root.goToPage(pages.currentIndex + 1)
-                    } else if (root.selectedIndex >= 0) {
-                        root.selectedIndex = Math.min(root.source.length - 1, root.selectedIndex + 1)
-                        root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
-                    } else {
-                        event.accepted = false
-                    }
-                }
-                Keys.onDownPressed: {
-                    if (root.selectedIndex < 0)
-                        root.selectedIndex = pages.currentIndex * root.pageSize
-                    else
-                        root.selectedIndex = Math.min(root.source.length - 1, root.selectedIndex + root.columns)
-                    root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
-                }
-                Keys.onUpPressed: {
-                    if (root.selectedIndex >= root.columns)
-                        root.selectedIndex -= root.columns
-                    root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
-                }
+            Keys.onDownPressed: {
+                if (root.selectedIndex < 0)
+                    root.selectedIndex = pages.currentIndex * root.pageSize
+                else
+                    root.selectedIndex = Math.min(root.source.length - 1, root.selectedIndex + root.columns)
+                root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
+            }
+            Keys.onUpPressed: {
+                if (root.selectedIndex >= root.columns)
+                    root.selectedIndex -= root.columns
+                root.goToPage(Math.floor(root.selectedIndex / root.pageSize))
             }
         }
 
         ListView {
             id: pages
             x: Math.round((parent.width - root.gridWidth) / 2)
-            y: Math.round(searchField.y + searchField.height + Math.max(40, (parent.height - root.gridHeight - 200) / 2))
+            y: Math.round(searchInput.y + searchInput.height + Math.max(40, (parent.height - root.gridHeight - 200) / 2))
             width: root.gridWidth
             height: root.gridHeight
             orientation: ListView.Horizontal

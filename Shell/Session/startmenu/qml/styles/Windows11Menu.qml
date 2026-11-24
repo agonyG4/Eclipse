@@ -12,13 +12,13 @@ import "../components/StartFormat.js" as Format
 Item {
     id: root
 
-    Shared.ShellMaterialTheme { id: material; typographySurface: "spotlight" }
+    Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
     readonly property Item blurItem: panel
     readonly property real blurRadius: panel.radius
 
-    readonly property bool dark: !material.isLight
-    readonly property string fontFamily: material.fontFamily
+    readonly property bool dark: !shellMaterial.isLight
+    readonly property string fontFamily: shellMaterial.fontFamily
     readonly property color accent: dark ? "#4cc2ff" : "#005fb8"
     readonly property color textMain: dark ? "#ffffff" : "#1b1b1b"
     readonly property color textSecondary: dark ? Qt.rgba(1, 1, 1, 0.66) : Qt.rgba(0, 0, 0, 0.62)
@@ -120,65 +120,34 @@ Item {
             onWheel: wheel => wheel.accepted = true
         }
 
-        // Search box.
-        Rectangle {
-            id: searchBox
+        Shared.ShellSearchField {
+            id: searchInput
+            material: shellMaterial
             x: 32
             y: 32
             width: parent.width - 64
-            height: 36
-            radius: 18
-            color: root.dark ? Qt.rgba(0.11, 0.11, 0.11, 0.9) : Qt.rgba(1, 1, 1, 0.85)
-            border.color: searchInput.activeFocus ? root.accent : root.strokeColor
-            border.width: 1
-
-            StartGlyph {
-                x: 14
-                anchors.verticalCenter: parent.verticalCenter
-                name: "search"
-                size: 15
-                color: root.textSecondary
+            height: 40
+            placeholderText: root.tr("shell.startmenu.search_w11", "Search for apps, settings, and documents")
+            onTextChanged: root.query = text
+            Keys.onEscapePressed: {
+                if (text.length > 0)
+                    text = ""
+                else if (root.page !== "home")
+                    root.page = "home"
+                else
+                    StartMenuController.close()
             }
-
-            TextInput {
-                id: searchInput
-                x: 40
-                width: parent.width - 56
-                anchors.verticalCenter: parent.verticalCenter
-                color: root.textMain
-                selectionColor: root.accent
-                font.family: root.fontFamily
-                font.pixelSize: 14
-                clip: true
-                onTextChanged: root.query = text
-                Keys.onEscapePressed: {
-                    if (text.length > 0)
-                        text = ""
-                    else if (root.page !== "home")
-                        root.page = "home"
-                    else
-                        StartMenuController.close()
-                }
-                Keys.onReturnPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
-                Keys.onEnterPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
-                Keys.onDownPressed: if (root.searching) root.selectedIndex = Math.min(root.results.length - 1, root.selectedIndex + 1)
-                Keys.onUpPressed: if (root.searching) root.selectedIndex = Math.max(0, root.selectedIndex - 1)
-
-                Text {
-                    visible: searchInput.text.length === 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.tr("shell.startmenu.search_w11", "Search for apps, settings, and documents")
-                    color: root.textSecondary
-                    font: searchInput.font
-                }
-            }
+            Keys.onReturnPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
+            Keys.onEnterPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
+            Keys.onDownPressed: if (root.searching) root.selectedIndex = Math.min(root.results.length - 1, root.selectedIndex + 1)
+            Keys.onUpPressed: if (root.searching) root.selectedIndex = Math.max(0, root.selectedIndex - 1)
         }
 
         // Home: Pinned + Recommended.
         Item {
             id: home
             x: 32
-            y: searchBox.y + searchBox.height + 28
+            y: searchInput.y + searchInput.height + 28
             width: parent.width - 64
             height: footer.y - y - 12
             visible: !root.searching && root.page === "home"
@@ -334,7 +303,7 @@ Item {
         Item {
             id: allApps
             x: 32
-            y: searchBox.y + searchBox.height + 28
+            y: searchInput.y + searchInput.height + 28
             width: parent.width - 64
             height: footer.y - y
             visible: !root.searching && root.page === "all"
@@ -468,7 +437,7 @@ Item {
         Item {
             id: searchPage
             x: 32
-            y: searchBox.y + searchBox.height + 24
+            y: searchInput.y + searchInput.height + 24
             width: parent.width - 64
             height: footer.y - y - 16
             visible: root.searching

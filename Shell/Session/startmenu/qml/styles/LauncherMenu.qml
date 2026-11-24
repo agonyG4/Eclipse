@@ -12,12 +12,12 @@ import "../components"
 Item {
     id: root
 
-    Shared.ShellMaterialTheme { id: material; typographySurface: "spotlight" }
+    Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
     readonly property Item blurItem: backdrop
     readonly property real blurRadius: 0
 
-    readonly property string fontFamily: material.fontFamily
+    readonly property string fontFamily: shellMaterial.fontFamily
     readonly property color glassFill: Qt.rgba(1, 1, 1, 0.10)
     readonly property color glassStroke: Qt.rgba(1, 1, 1, 0.20)
     readonly property color textMain: "white"
@@ -148,61 +148,34 @@ Item {
             y: 56
             spacing: 12
 
-            Glass {
-                id: searchCapsule
+            Shared.ShellSearchField {
+                id: searchInput
+                material: shellMaterial
                 width: Math.min(560, root.width * 0.42)
                 height: 46
-                radius: 23
-
-                StartGlyph {
-                    x: 18
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: "search"
-                    size: 17
-                    color: root.textSecondary
+                placeholderText: root.tr("shell.startmenu.search_apps", "Search Apps")
+                onTextChanged: root.query = text
+                Keys.onEscapePressed: {
+                    if (text.length > 0)
+                        text = ""
+                    else if (root.category !== "")
+                        root.category = ""
+                    else
+                        StartMenuController.close()
                 }
-
-                TextInput {
-                    id: searchInput
-                    x: 46
-                    width: parent.width - 64
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: root.textMain
-                    selectionColor: Qt.rgba(1, 1, 1, 0.3)
-                    font.family: root.fontFamily
-                    font.pixelSize: 17
-                    clip: true
-                    onTextChanged: root.query = text
-                    Keys.onEscapePressed: {
-                        if (text.length > 0)
-                            text = ""
-                        else if (root.category !== "")
-                            root.category = ""
-                        else
-                            StartMenuController.close()
-                    }
-                    Keys.onReturnPressed: root.launchSelected()
-                    Keys.onEnterPressed: root.launchSelected()
-                    Keys.onDownPressed: root.selectedIndex = Math.min(root.visibleApps.length - 1,
-                        root.selectedIndex + (root.mode === "list" ? 1 : grid.columns))
-                    Keys.onUpPressed: root.selectedIndex = Math.max(0,
-                        root.selectedIndex - (root.mode === "list" ? 1 : grid.columns))
-                    Keys.onRightPressed: event => {
-                        if (cursorPosition < text.length) { event.accepted = false; return }
-                        root.selectedIndex = Math.min(root.visibleApps.length - 1, root.selectedIndex + 1)
-                    }
-                    Keys.onLeftPressed: event => {
-                        if (cursorPosition > 0) { event.accepted = false; return }
-                        root.selectedIndex = Math.max(0, root.selectedIndex - 1)
-                    }
-
-                    Text {
-                        visible: searchInput.text.length === 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.tr("shell.startmenu.search_apps", "Search Apps")
-                        color: root.textSecondary
-                        font: searchInput.font
-                    }
+                Keys.onReturnPressed: root.launchSelected()
+                Keys.onEnterPressed: root.launchSelected()
+                Keys.onDownPressed: root.selectedIndex = Math.min(root.visibleApps.length - 1,
+                    root.selectedIndex + (root.mode === "list" ? 1 : grid.columns))
+                Keys.onUpPressed: root.selectedIndex = Math.max(0,
+                    root.selectedIndex - (root.mode === "list" ? 1 : grid.columns))
+                Keys.onRightPressed: event => {
+                    if (cursorPosition < text.length) { event.accepted = false; return }
+                    root.selectedIndex = Math.min(root.visibleApps.length - 1, root.selectedIndex + 1)
+                }
+                Keys.onLeftPressed: event => {
+                    if (cursorPosition > 0) { event.accepted = false; return }
+                    root.selectedIndex = Math.max(0, root.selectedIndex - 1)
                 }
             }
 

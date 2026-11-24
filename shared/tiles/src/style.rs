@@ -6,7 +6,7 @@
 //! part that stands off that surface. The glyph is then set again on the
 //! style's tile:
 //!   Dark    dark tile, the glyph in its own colours, dark ones lifted; a
-//!           white glyph on a coloured tile takes that colour as a pastel, a
+//!           white glyph on a coloured tile takes that colour, a
 //!           mostly black one turns light
 //!   Clear   glass as iOS 26 draws it: light glass frosts, dark glass dims
 //!           what is behind it; the glyph is white with its secondary parts
@@ -566,6 +566,23 @@ fn glass_edge(mask: &Plane, top: f64, bottom: f64) -> Img {
     out
 }
 
+/// Light and nearly colourless: the part of a glyph Dark recolours with the
+/// brand (see `glyph_colour`).
+fn whitish(c: &Rgb) -> bool {
+    let l = luma(c);
+    l > 0.55 && chroma(c) / (255.0 * l).max(1.0) < 0.32
+}
+
+/// Hue difference in degrees.
+fn hue_gap(a: &Rgb, b: &Rgb) -> f64 {
+    let hue = |c: &Rgb| {
+        let (r, g, b) = (c[0], c[1], c[2]);
+        (3f64.sqrt() * (g - b)).atan2(2.0 * r - g - b).to_degrees()
+    };
+    let d = (hue(a) - hue(b)).abs() % 360.0;
+    d.min(360.0 - d)
+}
+
 /// The glyph's colour at pixel `i` for a style.
 fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, backdrop: Option<&Rgb>, invert_grey: bool) -> Rgb {
     match style {
@@ -574,16 +591,16 @@ fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, b
             let l = luma(src_px);
             let sat = c / (255.0 * l).max(1.0);
             match backdrop {
-                // A white glyph on a coloured tile takes the tile's colour as a
-                // light pastel, its shading kept as brightness: neon at full
-                // chroma reads as a different brand, and one flat tone merged
-                // Vesktop's letters into their bubble. How white a pixel is
-                // fades in smoothly, so Discord's shaded glyph has no band.
+                // A white glyph on a coloured tile takes the tile's colour, its
+                // shading kept as brightness so layers stay apart. How white a
+                // pixel is fades in smoothly, so Discord's glyph has no band.
                 Some(bg) if chroma(bg) > 60.0 && l > 0.45 && sat < 0.32 => {
                     let w = (1.0 - smoothstep(0.12, 0.32, sat)) * smoothstep(0.45, 0.65, l);
-                    let target = 0.55 + 0.30 * tone;
-                    let pastel = mix(&[255.0 * target; 3], &with_luma(bg, target), 0.8);
-                    mix(src_px, &pastel, w)
+                    // The brand colour at its own brightness (Claude stays
+                    // terracotta), lifted only when too dark to read on the
+                    // dark tile (Steam's navy); shading keeps a layer order.
+                    let base = luma(bg).max(0.50);
+                    mix(src_px, &with_luma(bg, base * (0.80 + 0.20 * tone)), w)
                 }
                 // A grey glyph that is mostly dark turns light as a whole.
                 _ if c < 28.0 && invert_grey => {
@@ -647,7 +664,7 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
             let rows = if dark {
                 tile_rows(&mix(&DARK_TOP, &tint, 0.10), &mix(&DARK_BOT, &tint, 0.06), DARK_HL, DARK_HL_SPAN)
             } else {
-                tile_rows(&mix(&tint, &[255.0; 3], 0.22), &scale(&tint, 0.86), 0.08, 0.6)
+                tile_rows(&scale(&tint, 0.74), &scale(&tint, 0.50), 0.06, 0.6)
             };
             fill_tile(mask, &rows, &|_| 1.0)
         }
@@ -659,9 +676,25 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
         let ranks = gl.ranks();
         let lumas: Vec<f64> = gl.centres.iter().map(luma).collect();
         let (lo, hi) = lumas.iter().fold((1.0f64, 0.0f64), |(a, b), &l| (a.min(l), b.max(l)));
+        // When the glyph already carries the brand's hue in a layer of its own
+        // (Vesktop's pink bubble), its white parts stay white.
+        let carries_brand = parts.backdrop.is_some_and(|bg| (0..gl.centres.len()).any(|k| {
+            let c = &gl.centres[k];
+            !whitish(c) && chroma(c) > 40.0 && gl.area[k] > 0.15 && hue_gap(c, &bg) < 25.0
+        }));
+        let brand_layer = if carries_brand { None } else {
+            (0..gl.centres.len()).filter(|&k| whitish(&gl.centres[k]))
+                .max_by(|&a, &b| gl.area[a].total_cmp(&gl.area[b]))
+        };
         let colours: Vec<Rgb> = gl.centres.iter().zip(&ranks).map(|(centre, &rank)| match style {
             Style::Dark => {
                 let tone = if hi - lo < 0.12 { 1.0 } else { (luma(centre) - lo) / (hi - lo) };
+                let k = gl.centres.iter().position(|c| c == centre).unwrap_or(0);
+                if Some(k) != brand_layer && whitish(centre) {
+                    // Only one light layer takes the brand colour; the others
+                    // stay white, so Vesktop's letters stand off their bubble.
+                    return [255.0 * (0.82 + 0.16 * tone); 3];
+                }
                 let styled = glyph_colour(style, dark, &tint, centre, tone, parts.backdrop.as_ref(), parts.invert_grey);
                 if luma(centre) < 0.4 {
                     // A dark layer is lightened only where it meets the dark

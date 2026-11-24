@@ -314,6 +314,11 @@ Item {
             interactive: !root.draggedApp
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightMoveDuration: 360
+            // The range mode keeps an internal highlight whose resize animation
+            // creeps toward a new grid width for seconds, redrawing the whole
+            // window every frame while nothing visible changes.
+            highlightResizeDuration: 0
+            highlightResizeVelocity: -1
             boundsBehavior: Flickable.DragOverBounds
             // Pages share the grid's stride. The full-screen parent clips
             // the slide so icons can travel through the side margins.

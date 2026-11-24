@@ -199,6 +199,9 @@ Item {
                 orientation: ListView.Vertical
                 snapMode: ListView.SnapOneItem
                 highlightRangeMode: ListView.StrictlyEnforceRange
+                // No creeping resize animation on the internal range highlight.
+                highlightResizeDuration: 0
+                highlightResizeVelocity: -1
                 boundsBehavior: Flickable.StopAtBounds
                 model: Math.max(1, Math.ceil(pins.length / pageSize))
 

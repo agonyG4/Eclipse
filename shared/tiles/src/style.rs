@@ -410,8 +410,18 @@ fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, b
             let c = chroma(src_px);
             let l = luma(src_px);
             match backdrop {
-                // a white glyph on a coloured tile takes the tile's colour
-                Some(bg) if c < 28.0 && l > 0.78 && chroma(bg) > 60.0 => with_luma(bg, (0.40 + 0.30 * tone).max(luma(bg))),
+                // a white glyph on a coloured tile takes the tile's colour. How
+                // white a pixel is fades in smoothly: Discord's glyph shades
+                // toward the tile at the bottom, and a hard threshold there
+                // cut the glyph into two bands.
+                Some(bg) if chroma(bg) > 60.0 && l > 0.45 && {
+                    let sat = c / (255.0 * l).max(1.0);
+                    sat < 0.32
+                } => {
+                    let sat = c / (255.0 * l).max(1.0);
+                    let w = (1.0 - smoothstep(0.12, 0.32, sat)) * smoothstep(0.45, 0.65, l);
+                    mix(src_px, &with_luma(bg, (0.40 + 0.30 * tone).max(luma(bg))), w)
+                }
                 // a dark coloured glyph on a light coloured tile (Claude's
                 // brown on tan) would vanish on the dark tile: it takes the
                 // tile's colour at a readable brightness instead

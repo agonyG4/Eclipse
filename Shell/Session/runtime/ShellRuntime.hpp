@@ -17,6 +17,7 @@ namespace Astrea::Shell {
 class ContextMenuController;
 class DesktopContextMenuProvider;
 class DockContextMenuProvider;
+class StartContextMenuProvider;
 class TrayContextMenuAdapter;
 }
 class DesktopEntryCatalog;
@@ -191,6 +192,7 @@ private:
     std::unique_ptr<Astrea::Shell::ContextMenuController> m_contextMenuController;
     std::unique_ptr<Astrea::Shell::DesktopContextMenuProvider> m_desktopContextMenuProvider;
     std::unique_ptr<Astrea::Shell::DockContextMenuProvider> m_dockContextMenuProvider;
+    std::unique_ptr<Astrea::Shell::StartContextMenuProvider> m_startContextMenuProvider;
     std::unique_ptr<Astrea::Shell::TrayContextMenuAdapter> m_trayContextMenuAdapter;
     bool m_initialized = false;
     bool m_started = false;

@@ -522,34 +522,6 @@ Item {
     }
 
     function appMenu(app, x, y) {
-        const pinned = StartMenuController.isPinned(app.id)
-        const inDock = DockController.isPinned(app.id)
-        popup.target = app.id
-        popup.popup(x, y, [
-            { text: tr("shell.startmenu.open", "Open"), glyph: "open", action: "open" },
-            {},
-            inDock
-                ? { text: tr("shell.startmenu.remove_dock", "Remove from Dock"), glyph: "taskbar", action: "untaskbar" }
-                : { text: tr("shell.startmenu.keep_dock", "Keep in Dock"), glyph: "taskbar", action: "taskbar" },
-            pinned
-                ? { text: tr("shell.startmenu.unpin_start", "Unpin from Start"), glyph: "unpin", action: "unpin" }
-                : { text: tr("shell.startmenu.pin_start", "Pin to Start"), glyph: "pin", action: "pin" }
-        ])
-    }
-
-    StartPopupMenu {
-        id: popup
-        property string target: ""
-        dark: true
-        fontFamily: root.fontFamily
-        onTriggered: action => {
-            switch (action) {
-            case "open": StartMenuController.launch(popup.target); break
-            case "pin": StartMenuController.setPinned(popup.target, true); break
-            case "unpin": StartMenuController.setPinned(popup.target, false); break
-            case "taskbar": DockController.setPinned(popup.target, true); break
-            case "untaskbar": DockController.setPinned(popup.target, false); break
-            }
-        }
+        ContextMenuController.presentStartApp(app.id, Math.round(x), Math.round(y), Screen.name, false)
     }
 }

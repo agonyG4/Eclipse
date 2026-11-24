@@ -40,8 +40,30 @@ Window {
                 focusPending = false
                 if (loadedStyle) loadedStyle.focusSearch()
             }
-        } else if (hadActiveFocus && visible && StartMenuController.open) {
+        } else if (hadActiveFocus && visible && StartMenuController.open
+                   && !ContextMenuController.hasActivePresentation) {
+            // The shared context menu takes keyboard focus while an app menu
+            // is open; that is not the user leaving the Start menu.
             StartMenuController.close()
+        }
+    }
+
+    // An app menu belongs to the open Start menu: it goes away with it, and
+    // the Start menu takes the keyboard back when the app menu closes.
+    Connections {
+        target: StartMenuController
+        function onOpenChanged() {
+            if (!StartMenuController.open && ContextMenuController.hasActivePresentation)
+                ContextMenuController.close()
+        }
+    }
+
+    Connections {
+        target: ContextMenuController
+        function onLifecycleChanged() {
+            if (ContextMenuController.lifecycle === 0 && window.visible
+                    && StartMenuController.open && !window.active)
+                window.requestActivate()
         }
     }
 

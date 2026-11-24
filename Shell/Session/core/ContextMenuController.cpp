@@ -163,6 +163,15 @@ bool ContextMenuController::presentDockTrash(int x, int y, int width, int height
     return m_dockProvider->presentTrash(this, QRect(x, y, width, height), outputKey);
 }
 
+bool ContextMenuController::presentStartApp(const QString &desktopFileName, int x, int y,
+                                            const QString &outputKey, bool pinnedContext)
+{
+    if (!m_startProvider)
+        return false;
+    return m_startProvider->present(this, desktopFileName, QPoint(x, y), outputKey,
+                                    pinnedContext);
+}
+
 bool ContextMenuController::presentTray(const QString &itemKey, int x, int y, int width,
                                         int height, int preferredTop, const QString &outputKey,
                                         bool preferAbove)

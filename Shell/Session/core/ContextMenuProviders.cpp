@@ -3,6 +3,7 @@
 #include "apps/DesktopEntryCatalog.hpp"
 #include "core/DockController.hpp"
 #include "launch/ApplicationLauncher.hpp"
+#include "startmenu/StartMenuController.hpp"
 #include <astrea_system_backend/src/statusnotifier/menu_model.cxxqt.h>
 #include "statusnotifier/StatusNotifierService.hpp"
 
@@ -232,6 +233,99 @@ bool DockContextMenuProvider::present(ContextMenuController *controller,
             return m_dock->setPinned(desktopFileName, !pinned);
         return false;
     }, validator);
+}
+
+QString StartContextMenuProvider::translate(const QString &key, const QString &fallback) const
+{
+    return m_translate ? m_translate(key, fallback) : fallback;
+}
+
+bool StartContextMenuProvider::present(ContextMenuController *controller,
+                                       const QString &desktopFileName, const QPoint &point,
+                                       const QString &outputKey, bool pinnedContext) const
+{
+    if (!controller || !m_start || !m_dock || desktopFileName.isEmpty())
+        return false;
+
+    const QString style = m_dock->startMenuStyle();
+    const bool taskbarWording = style == QStringLiteral("windows10")
+        || style == QStringLiteral("windows11");
+    const bool startPinned = m_start->isPinned(desktopFileName);
+    const bool docked = m_dock->isPinned(desktopFileName);
+
+    const auto glyph = [](const char *name) {
+        return QStringLiteral("glyph:") + QLatin1String(name);
+    };
+    const QString dockAction = docked ? QStringLiteral("start.untaskbar")
+                                      : QStringLiteral("start.taskbar");
+    const QString dockLabel = taskbarWording
+        ? (docked ? translate(QStringLiteral("shell.startmenu.unpin_taskbar"),
+                              QStringLiteral("Unpin from taskbar"))
+                  : translate(QStringLiteral("shell.startmenu.pin_taskbar"),
+                              QStringLiteral("Pin to taskbar")))
+        : (docked ? translate(QStringLiteral("shell.startmenu.remove_dock"),
+                              QStringLiteral("Remove from Dock"))
+                  : translate(QStringLiteral("shell.startmenu.keep_dock"),
+                              QStringLiteral("Keep in Dock")));
+
+    const ContextMenuModel::NodeSpec openNode{
+        .token = QStringLiteral("start.open"),
+        .label = translate(QStringLiteral("shell.startmenu.open"), QStringLiteral("Open")),
+        .icon = glyph("open")};
+    const ContextMenuModel::NodeSpec dockNode{
+        .token = dockAction, .label = dockLabel, .icon = glyph("taskbar")};
+    const ContextMenuModel::NodeSpec startNode{
+        .token = startPinned ? QStringLiteral("start.unpin") : QStringLiteral("start.pin"),
+        .label = startPinned
+            ? translate(QStringLiteral("shell.startmenu.unpin_start"),
+                        QStringLiteral("Unpin from Start"))
+            : translate(QStringLiteral("shell.startmenu.pin_start"),
+                        QStringLiteral("Pin to Start")),
+        .icon = glyph(startPinned ? "unpin" : "pin")};
+
+    QVector<ContextMenuModel::NodeSpec> nodes;
+    nodes.append(openNode);
+    nodes.append(ContextMenuModel::NodeSpec{.kind = ContextMenuModel::NodeKind::Separator});
+    // The same order the Start menu always used: Dock first for the launcher
+    // looks, Start first for the Windows looks.
+    if (taskbarWording) {
+        nodes.append(startNode);
+        nodes.append(dockNode);
+    } else {
+        nodes.append(dockNode);
+        nodes.append(startNode);
+    }
+    if (pinnedContext && startPinned) {
+        nodes.append(ContextMenuModel::NodeSpec{
+            .token = QStringLiteral("start.front"),
+            .label = translate(QStringLiteral("shell.startmenu.move_front"),
+                               QStringLiteral("Move to front")),
+            .icon = glyph("chevron-up")});
+    }
+
+    const ContextMenuTarget target{ContextMenuTarget::Kind::StartApplication,
+                                   desktopFileName, outputKey};
+    return controller->present(target, pointAnchor(point), nodes,
+                               [this, desktopFileName](const QString &token) {
+        if (!m_start || !m_dock)
+            return false;
+        if (token == QStringLiteral("start.open")) {
+            m_start->launch(desktopFileName);
+            return true;
+        }
+        if (token == QStringLiteral("start.pin") || token == QStringLiteral("start.unpin")) {
+            m_start->setPinned(desktopFileName, token == QStringLiteral("start.pin"));
+            return true;
+        }
+        if (token == QStringLiteral("start.taskbar")
+            || token == QStringLiteral("start.untaskbar"))
+            return m_dock->setPinned(desktopFileName, token == QStringLiteral("start.taskbar"));
+        if (token == QStringLiteral("start.front")) {
+            m_start->movePin(desktopFileName, 0);
+            return true;
+        }
+        return false;
+    });
 }
 
 bool DockContextMenuProvider::presentWindow(ContextMenuController *controller,

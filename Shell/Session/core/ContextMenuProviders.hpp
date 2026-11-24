@@ -11,6 +11,7 @@
 class ApplicationLauncher;
 class DesktopEntryCatalog;
 class DockController;
+class StartMenuController;
 namespace Astrea::StatusNotifier {
 class StatusNotifierService;
 }
@@ -66,6 +67,32 @@ private:
 
     DockController *m_dock = nullptr;
     DesktopEntryCatalog *m_catalog = nullptr;
+    ApplicationLauncher *m_launcher = nullptr;
+    Translator m_translate;
+};
+
+// Right-click menu of an app in the Start menu. It lives on the shared context
+// menu surface so it looks and behaves like the Dock and Desktop menus.
+class StartContextMenuProvider final {
+public:
+    using Translator = std::function<QString(const QString &key, const QString &fallback)>;
+
+    StartContextMenuProvider(StartMenuController *start, DockController *dock,
+                             ApplicationLauncher *launcher)
+        : m_start(start), m_dock(dock), m_launcher(launcher)
+    {
+    }
+
+    void setTranslator(Translator translator) { m_translate = std::move(translator); }
+
+    bool present(ContextMenuController *controller, const QString &desktopFileName,
+                 const QPoint &point, const QString &outputKey, bool pinnedContext) const;
+
+private:
+    QString translate(const QString &key, const QString &fallback) const;
+
+    StartMenuController *m_start = nullptr;
+    DockController *m_dock = nullptr;
     ApplicationLauncher *m_launcher = nullptr;
     Translator m_translate;
 };

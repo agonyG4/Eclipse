@@ -279,11 +279,14 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
         m_launcher.get(), m_catalog.get());
     m_dockContextMenuProvider = std::make_unique<Astrea::Shell::DockContextMenuProvider>(
         m_dockController.get(), m_catalog.get(), m_launcher.get());
+    m_startContextMenuProvider = std::make_unique<Astrea::Shell::StartContextMenuProvider>(
+        m_startMenuController.get(), m_dockController.get(), m_launcher.get());
     m_trayContextMenuAdapter = std::make_unique<Astrea::Shell::TrayContextMenuAdapter>(
         m_statusNotifier.get());
     m_contextMenuController->setDesktopProvider(m_desktopContextMenuProvider.get());
     m_contextMenuController->setDockProvider(m_dockContextMenuProvider.get());
     m_contextMenuController->setTrayProvider(m_trayContextMenuAdapter.get());
+    m_contextMenuController->setStartProvider(m_startContextMenuProvider.get());
 
     const AltTabRuntimePaths altTabPaths = AltTabRuntimePaths::fromEnvironment();
     m_dockConfig = std::make_unique<DockConfigWatcher>(dockPaths.dockConfigPath(),
@@ -363,6 +366,8 @@ bool ShellRuntime::createBackend(const QString &backendName, QString *errorOut)
 void ShellRuntime::setDockContextMenuTranslator(
     std::function<QString(const QString &key, const QString &fallback)> translator)
 {
+    if (m_startContextMenuProvider)
+        m_startContextMenuProvider->setTranslator(translator);
     if (m_dockContextMenuProvider)
         m_dockContextMenuProvider->setTranslator(std::move(translator));
 }

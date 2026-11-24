@@ -16,6 +16,7 @@ namespace Astrea::Shell {
 class DesktopContextMenuProvider;
 class DockContextMenuProvider;
 class TrayContextMenuAdapter;
+class StartContextMenuProvider;
 
 struct ContextMenuTarget {
     enum class Kind {
@@ -27,6 +28,8 @@ struct ContextMenuTarget {
         DockWindow,
         // The Trash tile at the end of the Dock.
         DockTrash,
+        // An app entry inside the Start menu.
+        StartApplication,
     };
 
     Kind kind = Kind::Desktop;
@@ -102,6 +105,7 @@ public:
     void setDesktopProvider(DesktopContextMenuProvider *provider) { m_desktopProvider = provider; }
     void setDockProvider(DockContextMenuProvider *provider) { m_dockProvider = provider; }
     void setTrayProvider(TrayContextMenuAdapter *provider) { m_trayProvider = provider; }
+    void setStartProvider(StartContextMenuProvider *provider) { m_startProvider = provider; }
     void setTrayService(QObject *service) { m_trayService = service; }
     void setBarPopupCloser(std::function<void()> closer) { m_barPopupCloser = std::move(closer); }
 
@@ -113,6 +117,10 @@ public:
                                        const QString &outputKey);
     Q_INVOKABLE bool presentDockTrash(int x, int y, int width, int height,
                                       const QString &outputKey);
+    // The app menu of an entry in the Start menu. `pinnedContext` is true for
+    // an entry shown in the pinned grid (it offers "Move to front").
+    Q_INVOKABLE bool presentStartApp(const QString &desktopFileName, int x, int y,
+                                     const QString &outputKey, bool pinnedContext = false);
     Q_INVOKABLE bool presentTray(const QString &itemKey, int x, int y,
                                  int width, int height, int preferredTop,
                                  const QString &outputKey, bool preferAbove = false);
@@ -152,6 +160,7 @@ private:
     DesktopContextMenuProvider *m_desktopProvider = nullptr;
     DockContextMenuProvider *m_dockProvider = nullptr;
     TrayContextMenuAdapter *m_trayProvider = nullptr;
+    StartContextMenuProvider *m_startProvider = nullptr;
     std::function<void()> m_barPopupCloser;
 };
 

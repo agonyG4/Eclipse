@@ -158,6 +158,9 @@ Item {
         }
         onContentItemChanged: Qt.callLater(slot.route)
         onVisibleChanged: if (registeredLayout) registeredLayout.rebuild()
+        // A slot turns visible before its width settles, so the layout that
+        // ran on the visibility change skipped it. Rebuild once it has room.
+        onWidthChanged: if (registeredLayout && visible) registeredLayout.rebuild()
         Component.onDestruction: if (registeredLayout) registeredLayout.unregisterItem(slot, orderKey)
 
         Item {

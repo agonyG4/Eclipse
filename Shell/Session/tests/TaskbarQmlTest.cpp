@@ -294,11 +294,22 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
     QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:apps"), QStringLiteral("left"));
     QCOMPARE(bar.taskbarOrderStore()->sideOf("builtin:astrea"), QStringLiteral("left"));
     QTRY_VERIFY(center("one.desktop").x() < window.width() / 2);
+    // Slots join the left group after the config reload; sample once settled.
+    QTest::qWait(300);
     const QPoint leftFrom = center("one.desktop");
     const QPoint leftTo = center("two.desktop");
     QVERIFY(leftFrom.x() > leftTo.x());
+    const QPoint halfway((leftFrom.x() + leftTo.x()) / 2, leftFrom.y());
     QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, leftFrom);
+    QTest::mouseMove(&window, halfway, 30);
+    QTRY_VERIFY(qAbs(center("one.desktop").x() - halfway.x()) <= 2);
+
+    auto updatedCatalog = std::make_shared<DesktopEntrySnapshot>(*catalog);
+    updatedCatalog->entries[0].name = QStringLiteral("Updated label");
+    dock.setCatalogSnapshot(updatedCatalog);
     QTest::mouseMove(&window, leftTo, 30);
+    QTRY_VERIFY(qAbs(center("one.desktop").x() - leftTo.x()) <= 2);
+    QCOMPARE(dock.appModel()->desktopFileNameAt(2), QStringLiteral("one.desktop"));
     QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, leftTo);
     QTRY_COMPARE(dock.appModel()->desktopFileNameAt(0), QStringLiteral("one.desktop"));
     QVERIFY(dock.lastError().isEmpty());

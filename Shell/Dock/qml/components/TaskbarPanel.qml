@@ -98,6 +98,11 @@ Item {
         return 0
     }
 
+    function dragStillValid() {
+        const item = appRepeater.itemAt(root.dragSourceIndex)
+        return !!item && item.taskKey === root.draggedTaskKey
+    }
+
     function finishReorder(commit) {
         const key = root.draggedTaskKey
         const target = root.dragTargetIndex
@@ -298,7 +303,9 @@ Item {
             root.scheduleRefresh()
         }
         function onModelChanged() {
-            if (root.draggedTaskKey !== "")
+            // Runtime updates (titles, focus, launching) fire this often; only
+            // a structural change under the dragged button ends the drag.
+            if (root.draggedTaskKey !== "" && !root.dragStillValid())
                 root.finishReorder(false)
             root.scheduleRefresh()
             Qt.callLater(root.reconcileWindowPreviewCache)

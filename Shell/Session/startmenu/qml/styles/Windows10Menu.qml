@@ -96,13 +96,18 @@ Item {
         width: Math.min(680, root.width)
         height: Math.min(660, root.height - root.bottomGap)
         x: 0
-        y: StartMenuController.open ? restY : restY + 40
-        opacity: StartMenuController.open ? 1 : 0
+        // The slide and fade are progress values, so a change of the window
+        // height (the first map, a new output size) moves the panel to its
+        // rest position without animating it down from the top.
+        property real slide: StartMenuController.open ? 1 : 0
+        property real fade: StartMenuController.open ? 1 : 0
+        y: restY + (1 - slide) * 40
+        opacity: fade
         color: root.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.88) : Qt.rgba(0.9, 0.9, 0.9, 0.9)
         clip: true
 
-        Behavior on y { NumberAnimation { duration: StartMenuController.open ? 220 : 140; easing.type: Easing.OutQuart } }
-        Behavior on opacity { NumberAnimation { duration: StartMenuController.open ? 140 : 120 } }
+        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 220 : 140; easing.type: StartMenuController.open ? Easing.OutQuart : Easing.OutQuart } }
+        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 140 : 120 } }
 
         MouseArea {
             anchors.fill: parent

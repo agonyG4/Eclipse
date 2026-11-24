@@ -102,16 +102,21 @@ Item {
         width: Math.min(650, root.width - 24)
         height: Math.min(720, root.height - root.bottomGap - 24)
         x: root.leftAligned ? 12 : Math.round((root.width - width) / 2)
-        y: StartMenuController.open ? restY : restY + 56
-        opacity: StartMenuController.open ? 1 : 0
+        // The slide and fade are progress values, so a change of the window
+        // height (the first map, a new output size) moves the panel to its
+        // rest position without animating it down from the top.
+        property real slide: StartMenuController.open ? 1 : 0
+        property real fade: StartMenuController.open ? 1 : 0
+        y: restY + (1 - slide) * 56
+        opacity: fade
         radius: 8
         color: root.dark ? Qt.rgba(0.125, 0.125, 0.125, 0.86) : Qt.rgba(0.953, 0.953, 0.953, 0.88)
         border.color: root.strokeColor
         border.width: 1
         clip: true
 
-        Behavior on y { NumberAnimation { duration: StartMenuController.open ? 240 : 160; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
-        Behavior on opacity { NumberAnimation { duration: StartMenuController.open ? 120 : 140 } }
+        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 240 : 160; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 120 : 140 } }
 
         // Clicks on the panel never reach the close catcher.
         MouseArea {

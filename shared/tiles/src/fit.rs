@@ -63,27 +63,39 @@ fn solve(mut m: [[f64; 11]; 10], n: usize) -> Option<[f64; 10]> {
 }
 
 pub fn surface(pts: &[Sample], n: usize) -> Option<Fit> {
+    surface_terms(pts, &std::array::from_fn::<_, 10, _>(|i| i)[..n])
+}
+
+pub fn vertical_surface(pts: &[Sample]) -> Option<Fit> {
+    surface_terms(pts, &[0, 2, 4])
+}
+
+fn surface_terms(pts: &[Sample], indices: &[usize]) -> Option<Fit> {
+    let n = indices.len();
     let mut a = [[0.0; 10]; 10];
     let mut b = [[0.0; 10]; 3];
     for s in pts {
         let t = terms(s.x, s.y);
         for i in 0..n {
             for j in 0..n {
-                a[i][j] += t[i] * t[j];
+                a[i][j] += t[indices[i]] * t[indices[j]];
             }
             for k in 0..3 {
-                b[k][i] += t[i] * s.c[k];
+                b[k][i] += t[indices[i]] * s.c[k];
             }
         }
     }
-    let mut fit = Fit { n, k: [[0.0; 10]; 3] };
+    let mut fit = Fit { n: indices.iter().copied().max()? + 1, k: [[0.0; 10]; 3] };
     for k in 0..3 {
         let mut m = [[0.0; 11]; 10];
         for i in 0..n {
             m[i][..n].copy_from_slice(&a[i][..n]);
             m[i][n] = b[k][i];
         }
-        fit.k[k] = solve(m, n)?;
+        let coefficients = solve(m, n)?;
+        for (i, &term) in indices.iter().enumerate() {
+            fit.k[k][term] = coefficients[i];
+        }
     }
     Some(fit)
 }

@@ -49,6 +49,7 @@ struct Parts {
     backdrop: Option<Rgb>,
     /// Opaque tile art whose backdrop could not be separated from the picture.
     full_bleed: bool,
+    edge_cutout: bool,
     /// glyph tone 0..1 per pixel: its luma, stretched over the glyph's range
     tone: Vec<f64>,
 }
@@ -136,13 +137,34 @@ fn icon_backdrop(samples: &[fit::Sample]) -> Option<fit::Fit> {
     fitted
 }
 
-/// Remove a solid, distinctive edge colour when the subject covers too
-/// much of the border for a smooth fit. Matching colours enclosed by the
-/// subject stay untouched.
-fn key_flat_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -> bool {
+/// A vertical gradient can remain visible along one side of a large subject.
+fn vertical_backdrop(samples: &[fit::Sample]) -> Option<fit::Fit> {
+    [true, false].into_iter().filter_map(|left| {
+        let side: Vec<_> = samples.iter().copied().filter(|s| {
+            if left { s.x < (MARGIN + 64) as f64 } else { s.x > (C - MARGIN - 64) as f64 }
+        }).collect();
+        let fit = fit::vertical_surface(&side)?;
+        let top = fit::at(&fit, 0.0, 128.0);
+        let bottom = fit::at(&fit, 0.0, 384.0);
+        if fit::off(&top, &bottom) < 32.0 || chroma(&top).min(chroma(&bottom)) < 64.0 {
+            return None;
+        }
+        let matches = |s: &&fit::Sample| fit::off(&s.c, &fit::at(&fit, s.x, s.y)) <= 14.0;
+        let support = samples.iter().filter(matches).count();
+        if side.iter().filter(matches).count() * 5 < side.len() * 4
+            || support * 3 < samples.len()
+        {
+            return None;
+        }
+        Some((support, fit))
+    }).max_by_key(|(support, _)| *support).map(|(_, fit)| fit)
+}
+
+/// Find a distinctive flat colour, including near-black photographic backdrops.
+fn flat_backdrop(samples: &[fit::Sample]) -> Option<Rgb> {
     let mut bins = [(0, [0.0; 3]); 512];
     for sample in samples {
-        if chroma(&sample.c) < 64.0 {
+        if chroma(&sample.c) < 64.0 && luma(&sample.c) > 0.16 {
             continue;
         }
         let [r, g, b] = sample.c.map(|channel| channel as usize / 32);
@@ -152,39 +174,60 @@ fn key_flat_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -
             *value += sample.c[channel];
         }
     }
-    let Some((count, sum)) = bins.into_iter().max_by_key(|(count, _)| *count) else {
+    let (count, sum) = bins.into_iter().max_by_key(|(count, _)| *count)?;
+    (count >= 100 && count * 5 >= samples.len()).then(|| scale(&sum, 1.0 / count as f64))
+}
+
+/// Remove matching pixels connected to the edge, keeping colours enclosed by the subject.
+fn key_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -> bool {
+    let rows: Vec<_> = if let Some(fit) = vertical_backdrop(samples) {
+        (0..C).map(|y| fit::at(&fit, 0.0, y as f64)).collect()
+    } else if let Some(color) = flat_backdrop(samples) {
+        vec![color; C]
+    } else {
         return false;
     };
-    if count < 100 || count * 5 < samples.len() {
-        return false;
-    }
-
-    let background = scale(&sum, 1.0 / count as f64);
+    let dark_background = rows[C / 2].iter().all(|channel| *channel < 48.0);
+    let (solid, feather) = if dark_background { (14.0, 38.0) } else { (24.0, 52.0) };
     let mask = &layers().mask;
     let mut pending = std::collections::VecDeque::new();
     let mut visited = vec![false; C * C];
     for sample in samples {
-        if fit::off(&sample.c, &background) <= 24.0 {
-            let i = sample.y as usize * C + sample.x as usize;
+        let y = sample.y as usize;
+        if fit::off(&sample.c, &rows[y]) <= solid {
+            let i = y * C + sample.x as usize;
             visited[i] = true;
             pending.push_back(i);
         }
     }
     while let Some(i) = pending.pop_front() {
         let (x, y) = (i % C, i / C);
-        let distance = fit::off(&src.rgb(x, y), &background);
-        weight[i] *= smoothstep(24.0, 52.0, distance);
+        let distance = fit::off(&src.rgb(x, y), &rows[y]);
+        weight[i] *= smoothstep(solid, feather, distance);
         // The squircle has an empty margin on every side.
         for j in [i - 1, i + 1, i - C, i + C] {
             if mask.p[j] != 0 && !visited[j] {
                 visited[j] = true;
-                if fit::off(&src.rgb(j % C, j / C), &background) < 52.0 {
+                if fit::off(&src.rgb(j % C, j / C), &rows[j / C]) < feather {
                     pending.push_back(j);
                 }
             }
         }
     }
     true
+}
+
+fn glyph_weight(pixel: &Rgb, background: &Rgb, tinted_dark: bool) -> f64 {
+    let weight = smoothstep(12.0, 44.0, fit::off(pixel, background));
+    if !tinted_dark || chroma(background) < 45.0 {
+        return weight;
+    }
+    let ratio = luma(pixel) / luma(background).max(0.01);
+    let shadow = scale(background, ratio);
+    // A translucent black shadow preserves the hue of the colour under it.
+    // Keep opaque dark glyphs, and keep secondary artwork of a different hue.
+    let neutral_shading = 1.0 - smoothstep(2.0, 7.0, fit::off(pixel, &shadow));
+    weight * (1.0 - neutral_shading * smoothstep(0.53, 0.75, ratio))
 }
 
 fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
@@ -223,7 +266,7 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
                         }
                         let bg = field.get(x, y);
                         let px = src.rgb(x, y);
-                        let w = smoothstep(12.0, 44.0, fit::off(&px, bg));
+                        let w = glyph_weight(&px, bg, allow_flat_cutout);
                         weight[i] = w * src.alpha(x, y) as f64 / 255.0;
                         if w < 0.5 {
                             for c in 0..3 {
@@ -242,7 +285,7 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
                     *w = src.alpha(i % C, i / C) as f64 / 255.0;
                 }
                 if allow_flat_cutout {
-                    keyed_background = key_flat_background(src, &samples, &mut weight);
+                    keyed_background = key_background(src, &samples, &mut weight);
                 }
             }
         }
@@ -279,7 +322,7 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
         })
         .collect();
 
-    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none() && !keyed_background, tone }
+    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none() && !keyed_background, edge_cutout: keyed_background, tone }
 }
 
 /// A tile filled row by row with `rows`, at `alpha` (0..1) per row.
@@ -413,10 +456,10 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
             glyph.p[o] = to_byte(255.0 * w);
         }
     }
-    if style == Style::Tinted && dark && parts.full_bleed {
-        // Photo icons have no background we can remove. Keep the existing
-        // artwork inside the tile so the tint does not cover the whole plate.
-        let extent = TILE * 3 / 4;
+    if style == Style::Tinted && dark && (parts.edge_cutout || parts.full_bleed) {
+        // Keep a margin around cutout artwork. Full pictures need more room
+        // so their own backdrop does not read as the tile itself.
+        let extent = if parts.edge_cutout { C * 5 / 6 } else { TILE * 3 / 4 };
         let mut inset = Img::new(C, C);
         let offset = ((C - extent) / 2) as isize;
         alpha_composite(&mut inset, &resized(&glyph, extent, extent), offset, offset);
@@ -512,6 +555,19 @@ mod tests {
     }
 
     #[test]
+    fn tinted_dark_does_not_recolour_a_baked_black_shadow() {
+        let mut src = icon([90, 178, 45], [245; 3]);
+        for y in 210..300 {
+            for x in 123..169 {
+                src.set_rgb(x, y, &[68.0, 135.0, 34.0]);
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        assert!(luma(&out.rgb(146, 256)) < 0.2, "shadow blends into the tile");
+        assert!(luma(&out.rgb(256, 256)) > 0.4, "main glyph stays bright");
+    }
+
+    #[test]
     fn tinted_dark_removes_flat_background_around_a_portrait() {
         let mut src = icon([246, 229, 5], [246, 229, 5]);
         for y in MARGIN..MARGIN + TILE {
@@ -533,7 +589,29 @@ mod tests {
         let background = luma(&out.rgb(118, 256));
         assert!(background < 0.2, "edge-connected background: {background}");
         assert!(luma(&out.rgb(296, 256)) > background + 0.2, "isolated detail remains");
-        assert!(luma(&out.rgb(416, 256)) > background + 0.2, "portrait keeps its size");
+        assert!(luma(&out.rgb(390, 256)) > background + 0.2, "portrait remains visible");
+        assert!(luma(&out.rgb(466, 256)) < 0.2, "portrait has room at the edge");
+    }
+
+    #[test]
+    fn tinted_dark_removes_a_vertical_gradient_from_a_textured_icon() {
+        let mut src = icon([0; 3], [0; 3]);
+        for y in MARGIN..MARGIN + TILE {
+            let t = (y - MARGIN) as f64 / TILE as f64;
+            for x in MARGIN..MARGIN + TILE {
+                let subject = y > 120 && x > 140 && (y > 270 || x < 395);
+                let lum = if (x / 8 + y / 8) % 2 == 0 { 235.0 } else { 35.0 };
+                let color = if subject {
+                    [lum; 3]
+                } else {
+                    [171.0 - 70.0 * t, 146.0 - 115.0 * t, 245.0]
+                };
+                src.set_rgb(x, y, &color);
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        assert!(luma(&out.rgb(120, 370)) < 0.2, "gradient at the bottom is removed");
+        assert!(luma(&out.rgb(256, 256)) > 0.4, "subject remains visible");
     }
 
     #[test]

@@ -216,11 +216,21 @@ Item {
         }
     }
 
+    // The grid and veil share a transition, including on a quick reopen.
+    property real reveal: StartMenuController.open ? 1 : 0
+    Behavior on reveal {
+        NumberAnimation {
+            duration: 230
+            easing.type: StartMenuController.open ? Easing.OutQuad : Easing.InOutQuad
+        }
+    }
+
     // The blurred desktop with Launchpad's dark veil.
     Rectangle {
         id: backdrop
         anchors.fill: parent
         color: Qt.rgba(0.06, 0.06, 0.09, 0.28)
+        opacity: root.reveal
     }
 
     MouseArea {
@@ -236,13 +246,8 @@ Item {
         clip: true
 
         WheelHandler { onWheel: event => root.wheelPage(event) }
-        scale: StartMenuController.open ? 1 : 1.10
-        Behavior on scale {
-            NumberAnimation {
-                duration: 230
-                easing.type: StartMenuController.open ? Easing.OutQuad : Easing.InOutQuad
-            }
-        }
+        opacity: root.reveal
+        scale: 1 + 0.10 * (1 - root.reveal)
 
         Shared.ShellSearchField {
             id: searchInput
@@ -312,7 +317,6 @@ Item {
             boundsBehavior: Flickable.DragOverBounds
             // Pages share the grid's stride. The full-screen parent clips
             // the slide so icons can travel through the side margins.
-            readonly property real sideMargin: (parent.width - width) / 2
             model: root.pageCount
             // Keep every page alive: building 35 icons while a swipe is
             // already moving was the main stall. Pages are cheap once built.
@@ -343,8 +347,7 @@ Item {
                     - Math.max(pageX, pages.contentX)
                 readonly property bool selected: index === root.selectedIndex
                 visible: overlap > 0 || root.dragSource === cellArea
-                opacity: root.dragSource === cellArea ? 0
-                    : Math.min(1, Math.max(0, overlap / Math.max(1, pages.sideMargin)))
+                opacity: root.dragSource === cellArea ? 0 : 1
                 z: cellArea.containsMouse || cellArea.pressed ? 2 : 1
                 width: root.cellWidth
                 height: root.cellHeight

@@ -101,6 +101,7 @@ Item {
     Item {
         id: content
         anchors.fill: parent
+        clip: true
 
         WheelHandler { onWheel: event => root.wheelPage(event) }
         opacity: StartMenuController.open ? 1 : 0
@@ -216,9 +217,9 @@ Item {
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightMoveDuration: 360
             boundsBehavior: Flickable.DragOverBounds
-            // Pages share the grid's stride so adjacent columns stay evenly
-            // spaced while swiping. Clip at the same margins on both sides.
-            clip: true
+            // Pages share the grid's stride. The full-screen parent clips
+            // the slide so icons can travel through the side margins.
+            readonly property real sideMargin: (parent.width - width) / 2
             model: root.pageCount
             // Keep every page alive: building 35 icons while a swipe is
             // already moving was the main stall. Pages are cheap once built.
@@ -232,10 +233,12 @@ Item {
                 required property int index
                 width: root.gridWidth
                 height: root.gridHeight
-                // Every page stays instantiated, so hide the ones out of view:
-                // the scene graph does not cull them and would still draw
-                // every icon of every page on each frame of a swipe.
-                visible: x + width > pages.contentX && x < pages.contentX + pages.width
+                readonly property real overlap: Math.min(x + width, pages.contentX + pages.width)
+                    - Math.max(x, pages.contentX)
+                // A neighbour is hidden at rest, then fades into the side
+                // margin as it enters the grid. The column stride stays fixed.
+                visible: overlap > 0
+                opacity: Math.min(1, Math.max(0, overlap / Math.max(1, pages.sideMargin)))
 
                 // Empty page space closes Launchpad, like on macOS.
                 MouseArea {

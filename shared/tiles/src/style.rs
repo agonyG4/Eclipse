@@ -13,7 +13,8 @@
 //!           on the tint itself (light mode)
 //! Art that is not a tile (a shaped logo) is the glyph as a whole; a tile with
 //! no smooth backdrop (a picture) keeps its picture, toned for Clear/Tinted.
-//! On a dark tinted tile, full-bleed pictures are inset to leave a dark frame.
+//! On a dark tinted tile, a flat backdrop can also be keyed from the edges.
+//! Pictures without a separable backdrop are inset to leave a dark frame.
 
 use crate::fit::{self, Field};
 use crate::look;
@@ -81,10 +82,8 @@ fn with_luma(c: &Rgb, l: f64) -> Rgb {
     out
 }
 
-/// The finished icon's own tile as a smooth surface. Like fit::backdrop, but
-/// sampled a few pixels in from the edge, past the rim light and outline a
-/// finished icon carries there, and more tolerant of the art's own sheen.
-fn icon_backdrop(src: &Img) -> Option<fit::Fit> {
+/// Sample inside the edge, past any rim light or outline on the finished icon.
+fn icon_edge_samples(src: &Img) -> Vec<fit::Sample> {
     use std::sync::OnceLock;
     static BAND: OnceLock<Plane> = OnceLock::new();
     let band = BAND.get_or_init(|| squircle(6.0).subtract(&squircle(24.0)));
@@ -96,10 +95,15 @@ fn icon_backdrop(src: &Img) -> Option<fit::Fit> {
             }
         }
     }
+    samples
+}
+
+/// Fit a smooth surface to the icon's own tile.
+fn icon_backdrop(samples: &[fit::Sample]) -> Option<fit::Fit> {
     if samples.len() < 100 {
         return None;
     }
-    let mut keep = samples.clone();
+    let mut keep = samples.to_vec();
     let mut fitted = None;
     // Allow several rounds for large edge-touching logos to stop biasing the fit.
     for _ in 0..6 {
@@ -132,7 +136,58 @@ fn icon_backdrop(src: &Img) -> Option<fit::Fit> {
     fitted
 }
 
-fn decompose(src: &Img) -> Parts {
+/// Remove a solid, distinctive edge colour when the subject covers too
+/// much of the border for a smooth fit. Matching colours enclosed by the
+/// subject stay untouched.
+fn key_flat_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -> bool {
+    let mut bins = [(0, [0.0; 3]); 512];
+    for sample in samples {
+        if chroma(&sample.c) < 64.0 {
+            continue;
+        }
+        let [r, g, b] = sample.c.map(|channel| channel as usize / 32);
+        let (count, sum) = &mut bins[(r * 8 + g) * 8 + b];
+        *count += 1;
+        for (channel, value) in sum.iter_mut().enumerate() {
+            *value += sample.c[channel];
+        }
+    }
+    let Some((count, sum)) = bins.into_iter().max_by_key(|(count, _)| *count) else {
+        return false;
+    };
+    if count < 100 || count * 5 < samples.len() {
+        return false;
+    }
+
+    let background = scale(&sum, 1.0 / count as f64);
+    let mask = &layers().mask;
+    let mut pending = std::collections::VecDeque::new();
+    let mut visited = vec![false; C * C];
+    for sample in samples {
+        if fit::off(&sample.c, &background) <= 24.0 {
+            let i = sample.y as usize * C + sample.x as usize;
+            visited[i] = true;
+            pending.push_back(i);
+        }
+    }
+    while let Some(i) = pending.pop_front() {
+        let (x, y) = (i % C, i / C);
+        let distance = fit::off(&src.rgb(x, y), &background);
+        weight[i] *= smoothstep(24.0, 52.0, distance);
+        // The squircle has an empty margin on every side.
+        for j in [i - 1, i + 1, i - C, i + C] {
+            if mask.p[j] != 0 && !visited[j] {
+                visited[j] = true;
+                if fit::off(&src.rgb(j % C, j / C), &background) < 52.0 {
+                    pending.push_back(j);
+                }
+            }
+        }
+    }
+    true
+}
+
+fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
     let l = layers();
     let n = C * C;
     // Tile art covers the squircle; anything else is a shaped logo.
@@ -148,7 +203,9 @@ fn decompose(src: &Img) -> Parts {
         }
     }
     let tile_art = (miss as f64) <= 0.03 * inside as f64;
-    let fitted_backdrop = tile_art.then(|| icon_backdrop(src)).flatten();
+    let samples = if tile_art { icon_edge_samples(src) } else { Vec::new() };
+    let fitted_backdrop = icon_backdrop(&samples);
+    let mut keyed_background = false;
 
     let mut weight = vec![0.0; n];
     let mut backdrop = None;
@@ -181,11 +238,11 @@ fn decompose(src: &Img) -> Parts {
                 }
             }
             None => {
-                // a picture: all of it is glyph
-                for y in 0..C {
-                    for x in 0..C {
-                        weight[y * C + x] = src.alpha(x, y) as f64 / 255.0;
-                    }
+                for (i, w) in weight.iter_mut().enumerate() {
+                    *w = src.alpha(i % C, i / C) as f64 / 255.0;
+                }
+                if allow_flat_cutout {
+                    keyed_background = key_flat_background(src, &samples, &mut weight);
                 }
             }
         }
@@ -222,7 +279,7 @@ fn decompose(src: &Img) -> Parts {
         })
         .collect();
 
-    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none(), tone }
+    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none() && !keyed_background, tone }
 }
 
 /// A tile filled row by row with `rows`, at `alpha` (0..1) per row.
@@ -306,7 +363,7 @@ fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, b
 
 /// One app icon in `style`; `dark` picks the style's dark-mode form.
 pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
-    let parts = decompose(src);
+    let parts = decompose(src, style == Style::Tinted && dark);
     let mask = &parts.mask;
     if style == Style::Dark && parts.backdrop.is_none() {
         // a picture or a shaped logo has no tile colour to darken: as it is
@@ -452,6 +509,31 @@ mod tests {
         assert!(luma(&bg) < 0.2, "background must stay dark: {bg:?}");
         let glyph = out.rgb(256, 256);
         assert!(luma(&glyph) > luma(&bg) + 0.3, "glyph must remain distinct");
+    }
+
+    #[test]
+    fn tinted_dark_removes_flat_background_around_a_portrait() {
+        let mut src = icon([246, 229, 5], [246, 229, 5]);
+        for y in MARGIN..MARGIN + TILE {
+            for x in 170..MARGIN + TILE {
+                // A textured subject takes up most of the edge, like a
+                // portrait with the top of the head and shoulders cropped.
+                let value = if (x / 16 + y / 16) % 2 == 0 { 210.0 } else { 70.0 };
+                src.set_rgb(x, y, &[value, value * 0.7, value]);
+            }
+        }
+        for y in 240..272 {
+            for x in 280..312 {
+                // The same yellow inside the portrait belongs to the subject.
+                src.set_rgb(x, y, &[246.0, 229.0, 5.0]);
+            }
+        }
+
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        let background = luma(&out.rgb(118, 256));
+        assert!(background < 0.2, "edge-connected background: {background}");
+        assert!(luma(&out.rgb(296, 256)) > background + 0.2, "isolated detail remains");
+        assert!(luma(&out.rgb(416, 256)) > background + 0.2, "portrait keeps its size");
     }
 
     #[test]

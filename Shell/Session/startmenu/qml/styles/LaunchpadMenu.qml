@@ -349,8 +349,16 @@ Item {
                 height: root.cellHeight
                 x: pageX + slot % root.columns * width
                 y: Math.floor(slot % root.pageSize / root.columns) * height
-                Behavior on x { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
-                Behavior on y { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
+                // Opening and relayout place icons directly. Only the drag
+                // preview animates moves between grid slots.
+                Behavior on x {
+                    enabled: root.dragIndex >= 0 && !root.searching
+                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                }
+                Behavior on y {
+                    enabled: root.dragIndex >= 0 && !root.searching
+                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                }
 
                 Rectangle {
                     anchors.centerIn: icon

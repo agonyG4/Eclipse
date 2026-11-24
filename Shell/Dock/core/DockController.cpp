@@ -672,10 +672,7 @@ bool DockController::finishExternalDrag()
     const QString desktopFileName = m_externalDragFile;
     const int dropIndex = m_externalDropIndex;
     cancelExternalDrag();
-    if (dropIndex < 0 || !setPinned(desktopFileName, true))
-        return false;
-    movePinned(desktopFileName, dropIndex);
-    return true;
+    return dropIndex >= 0 && pinAt(desktopFileName, dropIndex);
 }
 
 void DockController::cancelExternalDrag()

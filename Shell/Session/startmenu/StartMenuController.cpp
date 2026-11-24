@@ -18,6 +18,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <utility>
 #include <pwd.h>
 #include <unistd.h>
 
@@ -257,6 +258,7 @@ void StartMenuController::rebuildApps()
         }
     }
     emit appsChanged();
+    emit launchpadAppsChanged();
     emit pinnedChanged();
     emit recentChanged();
 }
@@ -265,6 +267,52 @@ QVariantMap StartMenuController::appFor(const QString &desktopFileName) const
 {
     const int index = m_appIndex.value(desktopFileName, -1);
     return index >= 0 ? m_apps.at(index).toMap() : QVariantMap{};
+}
+
+QVariantList StartMenuController::launchpadApps() const
+{
+    if (m_launchpadOrder.isEmpty())
+        return m_apps;
+
+    QVariantList ordered;
+    ordered.reserve(m_apps.size());
+    QSet<QString> placed;
+    for (const QString &id : m_launchpadOrder) {
+        const auto it = m_appIndex.constFind(id);
+        if (it != m_appIndex.cend() && !placed.contains(id)) {
+            ordered.append(m_apps.at(it.value()));
+            placed.insert(id);
+        }
+    }
+    for (const QVariant &app : m_apps) {
+        if (!placed.contains(app.toMap().value(QStringLiteral("id")).toString()))
+            ordered.append(app);
+    }
+    return ordered;
+}
+
+void StartMenuController::moveLaunchpadApp(const QString &desktopFileName, int targetIndex)
+{
+    loadState();
+    const QVariantList apps = launchpadApps();
+    if (targetIndex < 0 || targetIndex >= apps.size())
+        return;
+
+    QStringList order;
+    order.reserve(apps.size());
+    for (const QVariant &app : apps)
+        order.append(app.toMap().value(QStringLiteral("id")).toString());
+    const qsizetype sourceIndex = order.indexOf(desktopFileName);
+    if (sourceIndex < 0 || sourceIndex == targetIndex)
+        return;
+
+    order.move(sourceIndex, targetIndex);
+    m_launchpadOrder.swap(order);
+    if (!saveState()) {
+        m_launchpadOrder.swap(order);
+        return;
+    }
+    emit launchpadAppsChanged();
 }
 
 QVariantList StartMenuController::pinned() const
@@ -479,10 +527,14 @@ void StartMenuController::loadState()
     m_stateLoaded = true;
     m_pins.clear();
     m_recent.clear();
+    const QStringList previousOrder = std::exchange(m_launchpadOrder, QStringList{});
     m_pinsSeeded = false;
     QFile file(m_statePath);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024) {
+        if (!previousOrder.isEmpty())
+            emit launchpadAppsChanged();
         return;
+    }
     const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
     if (object.contains(QStringLiteral("pins"))) {
         m_pinsSeeded = true;
@@ -492,6 +544,13 @@ void StartMenuController::loadState()
                 m_pins.append(pin);
         }
     }
+    for (const QJsonValue &value : object.value(QStringLiteral("launchpadOrder")).toArray()) {
+        const QString id = value.toString();
+        if (!id.isEmpty())
+            m_launchpadOrder.append(id);
+    }
+    if (m_launchpadOrder != previousOrder)
+        emit launchpadAppsChanged();
     for (const QJsonValue &value : object.value(QStringLiteral("recent")).toArray()) {
         const QJsonObject entry = value.toObject();
         const QString id = entry.value(QStringLiteral("id")).toString();
@@ -502,19 +561,21 @@ void StartMenuController::loadState()
     }
 }
 
-void StartMenuController::saveState() const
+bool StartMenuController::saveState() const
 {
     QJsonArray recent;
     for (const RecentEntry &entry : m_recent) {
         recent.append(QJsonObject{{QStringLiteral("id"), entry.desktopFileName},
                                   {QStringLiteral("at"), entry.launchedAt.toString(Qt::ISODate)}});
     }
-    const QJsonObject object{{QStringLiteral("pins"), QJsonArray::fromStringList(m_pins)},
-                             {QStringLiteral("recent"), recent}};
+    QJsonObject object{{QStringLiteral("pins"), QJsonArray::fromStringList(m_pins)},
+                       {QStringLiteral("recent"), recent}};
+    if (!m_launchpadOrder.isEmpty())
+        object.insert(QStringLiteral("launchpadOrder"), QJsonArray::fromStringList(m_launchpadOrder));
     QDir().mkpath(QFileInfo(m_statePath).absolutePath());
     QSaveFile file(m_statePath);
     if (!file.open(QIODevice::WriteOnly))
-        return;
-    file.write(QJsonDocument(object).toJson(QJsonDocument::Indented));
-    file.commit();
+        return false;
+    const QByteArray data = QJsonDocument(object).toJson(QJsonDocument::Indented);
+    return file.write(data) == data.size() && file.commit();
 }

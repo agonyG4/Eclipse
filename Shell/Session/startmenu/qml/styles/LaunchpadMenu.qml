@@ -24,7 +24,7 @@ Item {
     property string query: ""
     property int selectedIndex: -1
     readonly property bool searching: query.trim().length > 0
-    readonly property var source: searching ? StartMenuController.search(query) : StartMenuController.apps
+    readonly property var source: searching ? StartMenuController.search(query) : StartMenuController.launchpadApps
     readonly property int pageCount: Math.max(1, Math.ceil(source.length / pageSize))
 
     // Grid geometry, after Launchpad: wide side margins, icons ~ 40% of a cell.
@@ -33,6 +33,91 @@ Item {
     readonly property real cellWidth: gridWidth / columns
     readonly property real cellHeight: gridHeight / rows
     readonly property int iconSize: Math.round(Math.max(48, Math.min(112, Math.min(cellWidth * 0.62, cellHeight * 0.66))))
+
+    property var draggedApp: null
+    property Item dragSource: null
+    property int dragPage: -1
+    property point dragPoint: Qt.point(0, 0)
+    property bool dockDrag: false
+    readonly property int dropIndex: draggedApp && !searching ? appIndexAt(dragPoint) : -1
+    readonly property int edgeDirection: {
+        if (!draggedApp || searching || dragPoint.y < pages.y
+                || dragPoint.y >= pages.y + pages.height)
+            return 0
+        if (dragPoint.x < 44 && pages.currentIndex > 0)
+            return -1
+        if (dragPoint.x >= width - 44 && pages.currentIndex < pageCount - 1)
+            return 1
+        return 0
+    }
+
+    function appIndexAt(point) {
+        const local = pages.mapFromItem(root, point.x, point.y)
+        if (local.x < 0 || local.x >= pages.width)
+            return -1
+        const p = Qt.point(local.x + pages.contentX, local.y + pages.contentY)
+        if (p.x < 0 || p.x >= pageCount * gridWidth || p.y < 0 || p.y >= gridHeight)
+            return -1
+        const page = Math.floor(p.x / gridWidth)
+        const column = Math.floor((p.x - page * gridWidth) / cellWidth)
+        const row = Math.floor(p.y / cellHeight)
+        return Math.min(source.length - 1, page * pageSize + row * columns + column)
+    }
+
+    function beginDrag(area, app, pageIndex) {
+        dragSource = area
+        dragPage = pageIndex
+        draggedApp = app
+        dockDrag = DockController.enabled && !DockController.taskbar && !DockController.externalDragActive
+        if (dockDrag)
+            DockController.beginExternalDrag(app.id)
+    }
+
+    function moveDrag(point) {
+        dragPoint = point
+        if (dockDrag)
+            DockController.moveExternalDrag(point.x, point.y)
+    }
+
+    function clearDrag() {
+        draggedApp = null
+        dragSource = null
+        dragPage = -1
+        dockDrag = false
+    }
+
+    function cancelDrag() {
+        if (dockDrag)
+            DockController.cancelExternalDrag()
+        clearDrag()
+    }
+
+    function finishDrag(point) {
+        moveDrag(point)
+        const id = draggedApp.id
+        const index = dropIndex
+        const pinned = dockDrag && DockController.finishExternalDrag()
+        clearDrag()
+        if (pinned)
+            StartMenuController.close()
+        else if (index >= 0)
+            StartMenuController.moveLaunchpadApp(id, index)
+    }
+
+    onSourceChanged: if (draggedApp) cancelDrag()
+    Component.onDestruction: if (dockDrag) DockController.cancelExternalDrag()
+
+    onEdgeDirectionChanged: {
+        if (edgeDirection !== 0)
+            pageTurnTimer.restart()
+        else
+            pageTurnTimer.stop()
+    }
+    Timer {
+        id: pageTurnTimer
+        interval: 650
+        onTriggered: root.goToPage(pages.currentIndex + root.edgeDirection)
+    }
 
     function tr(key, fallback) {
         return typeof AstreaI18n !== "undefined" && AstreaI18n && AstreaI18n.tr
@@ -80,8 +165,10 @@ Item {
     Connections {
         target: StartMenuController
         function onOpenChanged() {
-            if (!StartMenuController.open)
+            if (!StartMenuController.open) {
+                root.cancelDrag()
                 return
+            }
             searchInput.text = ""
             root.selectedIndex = -1
             pages.positionViewAtBeginning()
@@ -167,6 +254,7 @@ Item {
             height: root.gridHeight
             orientation: ListView.Horizontal
             snapMode: ListView.SnapOneItem
+            interactive: !root.draggedApp
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightMoveDuration: 360
             boundsBehavior: Flickable.DragOverBounds
@@ -190,7 +278,9 @@ Item {
                     - Math.max(x, pages.contentX)
                 // A neighbour is hidden at rest, then fades into the side
                 // margin as it enters the grid. The column stride stays fixed.
-                visible: overlap > 0
+                // Keep the source page alive to retain the pointer grab
+                // while the drag advances to another page.
+                visible: overlap > 0 || root.dragPage === index
                 opacity: Math.min(1, Math.max(0, overlap / Math.max(1, pages.sideMargin)))
 
                 // Empty page space closes Launchpad, like on macOS.
@@ -209,6 +299,9 @@ Item {
                             required property int index
                             readonly property int globalIndex: page.index * root.pageSize + index
                             readonly property bool selected: globalIndex === root.selectedIndex
+                            readonly property bool receivingDrop: globalIndex === root.dropIndex
+                                && root.dragSource !== cellArea
+                            z: cellArea.containsMouse || cellArea.pressed ? 1 : 0
                             width: root.cellWidth
                             height: root.cellHeight
 
@@ -218,7 +311,9 @@ Item {
                                 height: root.iconSize + 18
                                 radius: 22
                                 color: Qt.rgba(1, 1, 1, 0.18)
-                                visible: cell.selected
+                                border.width: cell.receivingDrop ? 2 : 0
+                                border.color: shellMaterial.iconAccent
+                                visible: cell.selected || cell.receivingDrop
                             }
 
                             StartAppIcon {
@@ -227,7 +322,12 @@ Item {
                                 y: Math.round((parent.height - root.iconSize - 24) / 2)
                                 app: cell.modelData
                                 size: root.iconSize
-                                opacity: cellArea.pressed ? 0.6 : 1
+                                opacity: root.dragSource === cellArea ? 0.28 : 1
+                                transformOrigin: Item.Bottom
+                                scale: cellArea.armed ? 1.20
+                                    : (cellArea.pressedButtons & Qt.LeftButton) ? 1.13
+                                    : cellArea.containsMouse && !root.draggedApp ? 1.08 : 1
+                                Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                             }
 
                             Text {
@@ -255,11 +355,52 @@ Item {
                                 anchors.fill: icon
                                 anchors.margins: -6
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                hoverEnabled: true
+                                pressAndHoldInterval: 220
+                                preventStealing: armed
+
+                                property bool armed: false
+                                property bool suppressClick: false
+                                property point pressedAt
+
+                                onPressed: mouse => {
+                                    suppressClick = false
+                                    pressedAt = Qt.point(mouse.x, mouse.y)
+                                }
+                                onPressAndHold: mouse => {
+                                    if (mouse.button === Qt.LeftButton) {
+                                        armed = true
+                                        suppressClick = true
+                                    }
+                                }
+                                onPositionChanged: mouse => {
+                                    if (!armed)
+                                        return
+                                    if (!root.draggedApp) {
+                                        const dx = mouse.x - pressedAt.x
+                                        const dy = mouse.y - pressedAt.y
+                                        if (dx * dx + dy * dy < 64)
+                                            return
+                                        root.beginDrag(cellArea, cell.modelData, page.index)
+                                    }
+                                    if (root.dragSource === cellArea)
+                                        root.moveDrag(mapToItem(root, mouse.x, mouse.y))
+                                }
+                                onReleased: mouse => {
+                                    armed = false
+                                    if (root.dragSource === cellArea)
+                                        root.finishDrag(mapToItem(root, mouse.x, mouse.y))
+                                }
+                                onCanceled: {
+                                    armed = false
+                                    if (root.dragSource === cellArea)
+                                        root.cancelDrag()
+                                }
                                 onClicked: mouse => {
                                     if (mouse.button === Qt.RightButton) {
                                         const p = mapToItem(root, mouse.x, mouse.y)
                                         root.appMenu(cell.modelData, p.x, p.y)
-                                    } else {
+                                    } else if (!suppressClick) {
                                         StartMenuController.launch(cell.modelData.id)
                                     }
                                 }
@@ -302,6 +443,18 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    Loader {
+        x: root.dragPoint.x - width / 2
+        y: root.dragPoint.y - height / 2
+        z: 100
+        active: !!root.draggedApp
+        sourceComponent: StartAppIcon {
+            app: root.draggedApp
+            size: root.iconSize
+            scale: 1.18
         }
     }
 

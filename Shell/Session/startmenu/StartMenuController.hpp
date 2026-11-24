@@ -22,6 +22,7 @@ class StartMenuController final : public QObject {
     Q_PROPERTY(bool open READ isOpen NOTIFY openChanged)
     Q_PROPERTY(bool surfaceVisible READ surfaceVisible NOTIFY surfaceVisibleChanged)
     Q_PROPERTY(QVariantList apps READ apps NOTIFY appsChanged)
+    Q_PROPERTY(QVariantList launchpadApps READ launchpadApps NOTIFY launchpadAppsChanged)
     Q_PROPERTY(QVariantList pinned READ pinned NOTIFY pinnedChanged)
     Q_PROPERTY(QVariantList recent READ recent NOTIFY recentChanged)
     Q_PROPERTY(QString userName READ userName CONSTANT)
@@ -34,6 +35,7 @@ public:
     bool isOpen() const { return m_open; }
     bool surfaceVisible() const { return m_surfaceVisible; }
     QVariantList apps() const { return m_apps; }
+    QVariantList launchpadApps() const;
     QVariantList pinned() const;
     QVariantList recent() const;
     QString userName() const;
@@ -51,6 +53,7 @@ public:
     Q_INVOKABLE void launch(const QString &desktopFileName);
     Q_INVOKABLE bool isPinned(const QString &desktopFileName) const;
     Q_INVOKABLE void setPinned(const QString &desktopFileName, bool pinned);
+    Q_INVOKABLE void moveLaunchpadApp(const QString &desktopFileName, int targetIndex);
     Q_INVOKABLE void movePin(const QString &desktopFileName, int targetIndex);
     Q_INVOKABLE void clearRecent();
     // "lock", "sleep", "restart", "shutdown" or "logout".
@@ -63,6 +66,7 @@ signals:
     void openChanged();
     void surfaceVisibleChanged();
     void appsChanged();
+    void launchpadAppsChanged();
     void pinnedChanged();
     void recentChanged();
     void focusRequested();
@@ -76,7 +80,7 @@ private:
 
     void rebuildApps();
     void loadState();
-    void saveState() const;
+    bool saveState() const;
     QVariantMap appFor(const QString &desktopFileName) const;
 
     DesktopEntryCatalog *m_catalog = nullptr;
@@ -90,6 +94,7 @@ private:
     QVariantList m_apps;
     QHash<QString, int> m_appIndex;
     QStringList m_pins;
+    QStringList m_launchpadOrder;
     QList<RecentEntry> m_recent;
     QTimer m_closeTimer;
 

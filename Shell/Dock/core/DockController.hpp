@@ -114,10 +114,10 @@ public:
     }
     // An app dragged in from another surface. The panel reports the slot under
     // the pointer; finishing pins the app there and says whether it landed.
-    void beginExternalDrag(const QString &desktopFileName);
-    void moveExternalDrag(qreal outputX, qreal outputY);
-    bool finishExternalDrag();
-    void cancelExternalDrag();
+    Q_INVOKABLE void beginExternalDrag(const QString &desktopFileName);
+    Q_INVOKABLE void moveExternalDrag(qreal outputX, qreal outputY);
+    Q_INVOKABLE bool finishExternalDrag();
+    Q_INVOKABLE void cancelExternalDrag();
     Q_INVOKABLE void setExternalDropIndex(int index);
     int resolvedPinCount() const;
     int launchingCount() const;

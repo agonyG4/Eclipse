@@ -262,8 +262,10 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
     const QPoint to = center("three.desktop");
     QVERIFY(!from.isNull() && !to.isNull());
     QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, from);
-    QTest::mouseMove(&window, from + QPoint(12, 0), 30);
+    // A quick drag may cross the threshold and reach the target in one event.
     QTest::mouseMove(&window, to, 30);
+    QTRY_VERIFY(qAbs(center("one.desktop").x() - to.x()) <= 2);
+    QCOMPARE(dock.appModel()->desktopFileNameAt(0), QStringLiteral("one.desktop"));
     QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, to);
     QTRY_COMPARE(dock.appModel()->desktopFileNameAt(2), QStringLiteral("one.desktop"));
     QCOMPARE(DockConfigCodec::readJsonObject(path).object.value("pins").toArray(),
@@ -285,10 +287,21 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
     }
     QVERIFY(dock.lastError().isEmpty());
     QCOMPARE(dock.appModel()->desktopFileNameAt(2), QStringLiteral("one.desktop"));
+    bar.setMenuBarEditing(false);
     config.taskbarAlignment = "left";
+    config.pins = {"two.desktop", "three.desktop", "one.desktop"};
     dock.applyConfig(config);
     QTRY_COMPARE(bar.taskbarOrderStore()->sideOf("builtin:apps"), QStringLiteral("left"));
     QCOMPARE(bar.taskbarOrderStore()->sideOf("builtin:astrea"), QStringLiteral("left"));
+    QTRY_VERIFY(center("one.desktop").x() < window.width() / 2);
+    const QPoint leftFrom = center("one.desktop");
+    const QPoint leftTo = center("two.desktop");
+    QVERIFY(leftFrom.x() > leftTo.x());
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, leftFrom);
+    QTest::mouseMove(&window, leftTo, 30);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, leftTo);
+    QTRY_COMPARE(dock.appModel()->desktopFileNameAt(0), QStringLiteral("one.desktop"));
+    QVERIFY(dock.lastError().isEmpty());
     QVERIFY(bar.taskbarOrderStore()->resetToDefault());
     panel->setParentItem(nullptr);
 }

@@ -472,16 +472,19 @@ Item {
                         acceptedButtons: Qt.LeftButton
                         dragThreshold: 8
                         enabled: !root.barEditing && (root.draggedTaskKey === "" || appButton.dragging)
-                        onGrabChanged: transition => {
-                            if (transition === PointerDevice.GrabExclusive)
+                        onGrabChanged: (transition, point) => {
+                            if (transition === PointerDevice.GrabExclusive) {
                                 root.beginReorder(appButton)
-                            else if (transition === PointerDevice.UngrabExclusive && appButton.dragging)
+                                root.updateReorder(point.scenePosition.x - point.scenePressPosition.x)
+                            } else if (transition === PointerDevice.UngrabExclusive && appButton.dragging) {
+                                root.updateReorder(point.scenePosition.x - point.scenePressPosition.x)
                                 root.finishReorder(true)
-                            else if (transition === PointerDevice.CancelGrabExclusive && appButton.dragging)
+                            } else if (transition === PointerDevice.CancelGrabExclusive && appButton.dragging) {
                                 root.finishReorder(false)
+                            }
                         }
-                        onTranslationChanged: if (active && appButton.dragging)
-                            root.updateReorder(activeTranslation.x)
+                        onCentroidChanged: if (active && appButton.dragging)
+                            root.updateReorder(centroid.scenePosition.x - centroid.scenePressPosition.x)
                     }
 
                     Shared.AstreaAppIcon {

@@ -34,6 +34,8 @@ Item {
     readonly property real cellHeight: gridHeight / rows
     readonly property int iconSize: Math.round(Math.max(48, Math.min(112, Math.min(cellWidth * 0.62, cellHeight * 0.66))))
 
+    property bool reorganizing: false
+    property real editPhase: 0
     property var draggedApp: null
     property Item dragSource: null
     property int dragPage: -1
@@ -92,6 +94,18 @@ Item {
         clearDrag()
     }
 
+    function stopReorganizing() {
+        cancelDrag()
+        reorganizing = false
+    }
+
+    function dismiss() {
+        if (reorganizing)
+            stopReorganizing()
+        else
+            StartMenuController.close()
+    }
+
     function finishDrag(point) {
         moveDrag(point)
         const id = draggedApp.id
@@ -105,6 +119,15 @@ Item {
     }
 
     onSourceChanged: if (draggedApp) cancelDrag()
+
+    NumberAnimation on editPhase {
+        from: 0
+        to: Math.PI * 2
+        duration: 460
+        loops: Animation.Infinite
+        running: root.reorganizing
+    }
+
     Component.onDestruction: if (dockDrag) DockController.cancelExternalDrag()
 
     onEdgeDirectionChanged: {
@@ -152,12 +175,16 @@ Item {
     }
 
     function launchSelected() {
+        if (reorganizing)
+            return
         const index = root.selectedIndex >= 0 ? root.selectedIndex : (root.searching ? 0 : -1)
         if (index >= 0 && index < root.source.length)
             StartMenuController.launch(root.source[index].id)
     }
 
     onQueryChanged: {
+        if (reorganizing || draggedApp)
+            stopReorganizing()
         selectedIndex = searching ? 0 : -1
         pages.currentIndex = 0
     }
@@ -166,7 +193,7 @@ Item {
         target: StartMenuController
         function onOpenChanged() {
             if (!StartMenuController.open) {
-                root.cancelDrag()
+                root.stopReorganizing()
                 return
             }
             searchInput.text = ""
@@ -183,6 +210,13 @@ Item {
         color: Qt.rgba(0.06, 0.06, 0.09, 0.34)
         opacity: StartMenuController.open ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: StartMenuController.open
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onClicked: root.dismiss()
     }
 
     Item {
@@ -205,7 +239,11 @@ Item {
             placeholderText: root.tr("shell.startmenu.search", "Search")
             onTextChanged: root.query = text
             Keys.onEscapePressed: {
-                if (text.length > 0)
+                if (root.reorganizing)
+                    root.stopReorganizing()
+                else if (root.draggedApp)
+                    root.cancelDrag()
+                else if (text.length > 0)
                     text = ""
                 else
                     StartMenuController.close()
@@ -286,7 +324,7 @@ Item {
                 // Empty page space closes Launchpad, like on macOS.
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: StartMenuController.close()
+                    onClicked: root.dismiss()
                 }
 
                 Grid {
@@ -323,8 +361,10 @@ Item {
                                 app: cell.modelData
                                 size: root.iconSize
                                 opacity: root.dragSource === cellArea ? 0.28 : 1
+                                rotation: root.reorganizing && page.overlap > 0 && root.dragSource !== cellArea
+                                    ? Math.sin(root.editPhase + cell.globalIndex * 2.4) * 1.4 : 0
                                 transformOrigin: Item.Bottom
-                                scale: cellArea.armed ? 1.20
+                                scale: root.dragSource === cellArea ? 1.20
                                     : (cellArea.pressedButtons & Qt.LeftButton) ? 1.13
                                     : cellArea.containsMouse && !root.draggedApp ? 1.08 : 1
                                 Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
@@ -357,42 +397,48 @@ Item {
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 hoverEnabled: true
                                 pressAndHoldInterval: 220
-                                preventStealing: armed
+                                preventStealing: root.dragSource === cellArea || pressedForReorder
 
-                                property bool armed: false
+                                property bool pressedForReorder: false
                                 property bool suppressClick: false
                                 property point pressedAt
 
                                 onPressed: mouse => {
                                     suppressClick = false
+                                    pressedForReorder = root.reorganizing && mouse.button === Qt.LeftButton
                                     pressedAt = Qt.point(mouse.x, mouse.y)
                                 }
                                 onPressAndHold: mouse => {
-                                    if (mouse.button === Qt.LeftButton) {
-                                        armed = true
-                                        suppressClick = true
-                                    }
+                                    if (mouse.button !== Qt.LeftButton || root.draggedApp)
+                                        return
+                                    if (!root.searching)
+                                        root.reorganizing = true
+                                    startDrag(mouse.x, mouse.y)
+                                }
+                                function startDrag(x, y) {
+                                    suppressClick = true
+                                    root.beginDrag(cellArea, cell.modelData, page.index)
+                                    root.moveDrag(mapToItem(root, x, y))
                                 }
                                 onPositionChanged: mouse => {
-                                    if (!armed)
-                                        return
-                                    if (!root.draggedApp) {
-                                        const dx = mouse.x - pressedAt.x
-                                        const dy = mouse.y - pressedAt.y
-                                        if (dx * dx + dy * dy < 64)
-                                            return
-                                        root.beginDrag(cellArea, cell.modelData, page.index)
-                                    }
-                                    if (root.dragSource === cellArea)
+                                    if (root.dragSource === cellArea) {
                                         root.moveDrag(mapToItem(root, mouse.x, mouse.y))
+                                        return
+                                    }
+                                    if (!pressedForReorder || !root.reorganizing || root.draggedApp)
+                                        return
+                                    const dx = mouse.x - pressedAt.x
+                                    const dy = mouse.y - pressedAt.y
+                                    if (dx * dx + dy * dy >= 64)
+                                        startDrag(mouse.x, mouse.y)
                                 }
                                 onReleased: mouse => {
-                                    armed = false
+                                    pressedForReorder = false
                                     if (root.dragSource === cellArea)
                                         root.finishDrag(mapToItem(root, mouse.x, mouse.y))
                                 }
                                 onCanceled: {
-                                    armed = false
+                                    pressedForReorder = false
                                     if (root.dragSource === cellArea)
                                         root.cancelDrag()
                                 }
@@ -400,7 +446,7 @@ Item {
                                     if (mouse.button === Qt.RightButton) {
                                         const p = mapToItem(root, mouse.x, mouse.y)
                                         root.appMenu(cell.modelData, p.x, p.y)
-                                    } else if (!suppressClick) {
+                                    } else if (!suppressClick && !root.reorganizing) {
                                         StartMenuController.launch(cell.modelData.id)
                                     }
                                 }

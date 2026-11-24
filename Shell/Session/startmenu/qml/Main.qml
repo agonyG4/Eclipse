@@ -48,22 +48,12 @@ Window {
         }
     }
 
-    // An app menu belongs to the open Start menu: it goes away with it, and
-    // the Start menu takes the keyboard back when the app menu closes.
+    // An app menu belongs to the open Start menu: it goes away with it.
     Connections {
         target: StartMenuController
         function onOpenChanged() {
             if (!StartMenuController.open && ContextMenuController.hasActivePresentation)
                 ContextMenuController.close()
-        }
-    }
-
-    Connections {
-        target: ContextMenuController
-        function onLifecycleChanged() {
-            if (ContextMenuController.lifecycle === 0 && window.visible
-                    && StartMenuController.open && !window.active)
-                window.requestActivate()
         }
     }
 

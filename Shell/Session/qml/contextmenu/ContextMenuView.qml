@@ -228,7 +228,8 @@ Item {
                     visible: row.nodeKind !== 1
                     token: row.token
                     label: row.label
-                    icon: row.icon === "" ? "" : row.icon.indexOf("://") >= 0
+                    icon: row.icon === "" ? "" : (row.icon.indexOf("://") >= 0
+                                                   || row.icon.indexOf("glyph:") === 0)
                         ? row.icon : "image://astrea-icon/" + row.icon
                     shortcut: row.shortcut
                     nodeEnabled: row.nodeEnabled

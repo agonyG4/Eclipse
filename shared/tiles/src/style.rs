@@ -13,11 +13,12 @@
 //!           on the tint itself (light mode)
 //! Art that is not a tile (a shaped logo) is the glyph as a whole; a tile with
 //! no smooth backdrop (a picture) keeps its picture, toned for Clear/Tinted.
+//! On a dark tinted tile, full-bleed pictures are inset to leave a dark frame.
 
 use crate::fit::{self, Field};
 use crate::look;
 use crate::look::{C, MARGIN, TILE, layers, rim_layer, squircle, tile_rows, DARK_BOT, DARK_HL, DARK_HL_SPAN, DARK_TOP};
-use crate::raster::{Img, Plane, Rgb, alpha_composite, chroma, luma, to_byte};
+use crate::raster::{Img, Plane, Rgb, alpha_composite, chroma, luma, resized, to_byte};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Style {
@@ -45,6 +46,8 @@ struct Parts {
     weight: Vec<f64>,
     /// the tile's own mean colour (None for a shaped logo)
     backdrop: Option<Rgb>,
+    /// Opaque tile art whose backdrop could not be separated from the picture.
+    full_bleed: bool,
     /// glyph tone 0..1 per pixel: its luma, stretched over the glyph's range
     tone: Vec<f64>,
 }
@@ -145,11 +148,12 @@ fn decompose(src: &Img) -> Parts {
         }
     }
     let tile_art = (miss as f64) <= 0.03 * inside as f64;
+    let fitted_backdrop = tile_art.then(|| icon_backdrop(src)).flatten();
 
     let mut weight = vec![0.0; n];
     let mut backdrop = None;
     if tile_art {
-        match icon_backdrop(src) {
+        match fitted_backdrop {
             Some(f) => {
                 let field = Field::new(&f);
                 let mut sum = [0.0; 3];
@@ -218,7 +222,7 @@ fn decompose(src: &Img) -> Parts {
         })
         .collect();
 
-    Parts { mask: l.mask.clone(), weight, backdrop, tone }
+    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none(), tone }
 }
 
 /// A tile filled row by row with `rows`, at `alpha` (0..1) per row.
@@ -352,6 +356,15 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
             glyph.p[o] = to_byte(255.0 * w);
         }
     }
+    if style == Style::Tinted && dark && parts.full_bleed {
+        // Photo icons have no background we can remove. Keep the existing
+        // artwork inside the tile so the tint does not cover the whole plate.
+        let extent = TILE * 3 / 4;
+        let mut inset = Img::new(C, C);
+        let offset = ((C - extent) / 2) as isize;
+        alpha_composite(&mut inset, &resized(&glyph, extent, extent), offset, offset);
+        glyph = inset;
+    }
     if style != Style::Clear {
         let mut cover = Plane::new(C, C);
         for i in 0..C * C {
@@ -439,6 +452,23 @@ mod tests {
         assert!(luma(&bg) < 0.2, "background must stay dark: {bg:?}");
         let glyph = out.rgb(256, 256);
         assert!(luma(&glyph) > luma(&bg) + 0.3, "glyph must remain distinct");
+    }
+
+    #[test]
+    fn tinted_dark_frames_full_bleed_art_when_it_has_no_separable_backdrop() {
+        let mut src = Img::new(C, C);
+        for y in 0..C {
+            for x in 0..C {
+                let offset = src.idx(x, y);
+                let value = if (x / 16 + y / 16) % 2 == 0 { 245 } else { 60 };
+                src.p[offset..offset + 4].copy_from_slice(&[value, value, value, 255]);
+            }
+        }
+        let out = restyle(&src, Style::Tinted, true, [10.0, 132.0, 255.0]);
+        let border = luma(&out.rgb(MARGIN + 12, C / 2));
+        let art = luma(&out.rgb(C / 2, C / 2));
+        assert!(border < 0.2, "dark tile visible around the artwork: {border}");
+        assert!(art > border + 0.15, "artwork is still visible: {art}");
     }
 
     #[test]

@@ -472,6 +472,7 @@ bool AstreaShellApplication::initializeQml()
         m_runtime->startMenuController()->toggle();
     });
     syncDockVisibility();
+    QTimer::singleShot(std::chrono::seconds(1), this, &AstreaShellApplication::prewarmLaunchpad);
     return true;
 }
 

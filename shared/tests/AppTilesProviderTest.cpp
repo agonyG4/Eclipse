@@ -120,10 +120,10 @@ private slots:
         QCOMPARE(cache.entryList({QStringLiteral("*.png")}).size(), 2);
         AstreaIconProvider second;
         useTestTheme(second);
-        QSignalSpy secondRefresh(&second, &AstreaIconProvider::cacheInvalidated);
-        request(second, QStringLiteral("foreign-app"), "dark", 64);
-        QVERIFY(secondRefresh.wait(10000));
-        QCOMPARE(request(second, QStringLiteral("foreign-app"), "dark", 64).size(), QSize(64, 64));
+        const QImage cached = request(second, QStringLiteral("foreign-app"), "dark", 64).toImage();
+        QCOMPARE(cached.size(), QSize(64, 64));
+        QCOMPARE(cached.pixelColor(32, 32).alpha(), 255);
+        QVERIFY(cached.pixelColor(32, 32).lightness() < 80);
     }
 
     void themeArtIsLeftAlone()
@@ -183,6 +183,34 @@ private slots:
                                  .toImage().pixelColor(32, 40);
             return c.blue() > c.red() + 80;
         }(), 10000);
+    }
+
+    void styledDiskCacheIsReadyOnFirstRequest()
+    {
+        const QString path = m_home.filePath(QStringLiteral("cached-ring.png"));
+        QVERIFY(writeRingPng(path));
+        const QString tinted = QStringLiteral("&style=tinted&tint=0a84ff");
+        AstreaIconProvider first;
+        useTestTheme(first);
+        QSignalSpy refreshed(&first, &AstreaIconProvider::cacheInvalidated);
+        request(first, path, "dark", 64, tinted);
+        QTRY_VERIFY_WITH_TIMEOUT(refreshed.count() > 0, 10000);
+        const auto styled = [&] {
+            return request(first, path, "dark", 64, tinted).toImage();
+        };
+        const auto hasBlueGlyph = [](const QImage &image) {
+            for (int y = 0; y < image.height(); ++y) {
+                const QColor glyph = image.pixelColor(image.width() / 2, y);
+                if (glyph.alpha() > 240 && glyph.blue() > glyph.red() + 80)
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(hasBlueGlyph(styled()), 10000);
+
+        AstreaIconProvider second;
+        useTestTheme(second);
+        QVERIFY(hasBlueGlyph(request(second, path, "dark", 64, tinted).toImage()));
     }
 
     void untiledRequestsAreUnchanged()

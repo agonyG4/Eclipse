@@ -63,6 +63,8 @@ private:
     void syncAltTabSurface();
     void syncSpotlightSurface();
     void syncStartMenuSurface();
+    QQuickWindow *prepareStartMenuSurface();
+    void prewarmLaunchpad();
     void initializeNotifications();
     void syncNotificationSurface(TransientQmlWindowSlot &slot, bool history, QScreen *screen);
     void syncOverviewSurfaces();

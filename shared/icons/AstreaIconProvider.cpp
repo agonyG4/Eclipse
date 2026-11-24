@@ -89,6 +89,26 @@ QString tileCacheDirectory()
         + QStringLiteral("/AstreaOS/app-tiles");
 }
 
+QString tileMasterPath(const QString &key, AstreaTiles::Variant variant)
+{
+    return tileCacheDirectory() + QLatin1Char('/') + key
+        + (variant == AstreaTiles::Variant::Dark ? QStringLiteral("-dark.png")
+                                                : QStringLiteral("-light.png"));
+}
+
+QImage readCachedTile(const QString &path, int extent)
+{
+    QImage image(path);
+    return image.size() == QSize(extent, extent) ? image : QImage{};
+}
+
+QPixmap tilePixmap(const QImage &master, const IconRenderRequest &request)
+{
+    QPixmap pixmap = QPixmap::fromImage(AstreaTiles::scaleMaster(master, request.physicalExtent));
+    pixmap.setDevicePixelRatio(1.0);
+    return pixmap;
+}
+
 // One master pair per source file, its contents (size + mtime), keep-dark and
 // the renderer's version: any change makes a new key.
 QString tileMasterKey(const QString &sourcePath, bool keepDark, int version)
@@ -244,10 +264,7 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveTiledIcon(
     {
         QMutexLocker lock(&m_tiles->mutex);
         if (const AstreaTiles::Masters *masters = m_tiles->masters.object(masterKey)) {
-            QPixmap pixmap = QPixmap::fromImage(
-                AstreaTiles::scaleMaster(masters->of(variant), request.physicalExtent));
-            pixmap.setDevicePixelRatio(1.0);
-            *result = pixmap;
+            *result = tilePixmap(masters->of(variant), request);
             return TileOutcome::Ready;
         }
         if (m_tiles->failed.contains(masterKey))
@@ -257,8 +274,18 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveTiledIcon(
         m_tiles->pending.insert(masterKey);
     }
 
-    // Read the disk cache or make the tile off the GUI thread; the provider
-    // refreshes once the burst of finished tiles lands.
+    // QML app icons request images asynchronously. Serve a disk hit directly
+    // on that loading path so a restarted shell does not flash the plain art.
+    if (const QImage cached = readCachedTile(tileMasterPath(masterKey, variant),
+                                             renderer.masterExtent);
+        !cached.isNull()) {
+        QMutexLocker lock(&m_tiles->mutex);
+        m_tiles->pending.remove(masterKey);
+        *result = tilePixmap(cached, request);
+        return TileOutcome::Ready;
+    }
+
+    // Generate cache misses on workers and refresh once a burst finishes.
     const std::shared_ptr<TileShared> shared = m_tiles;
     const QPointer<QObject> self(this);
     QThreadPool::globalInstance()->start([shared, self, source, keepDark, masterKey, renderer] {
@@ -293,9 +320,10 @@ AstreaTiles::Masters AstreaIconProvider::mastersFor(const std::shared_ptr<TileSh
             return *masters;
     }
     const QString dir = tileCacheDirectory();
-    const QString lightPath = dir + QLatin1Char('/') + masterKey + QStringLiteral("-light.png");
-    const QString darkPath = dir + QLatin1Char('/') + masterKey + QStringLiteral("-dark.png");
-    AstreaTiles::Masters masters{QImage(lightPath), QImage(darkPath)};
+    const QString lightPath = tileMasterPath(masterKey, AstreaTiles::Variant::Light);
+    const QString darkPath = tileMasterPath(masterKey, AstreaTiles::Variant::Dark);
+    AstreaTiles::Masters masters{readCachedTile(lightPath, renderer.masterExtent),
+                                 readCachedTile(darkPath, renderer.masterExtent)};
     if (masters.isNull()) {
         const QImage artwork = AstreaTiles::loadArtwork(source, renderer.masterExtent);
         masters = artwork.isNull() ? AstreaTiles::Masters{} : renderer.render(artwork, keepDark);
@@ -372,10 +400,7 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveStyledIcon(
     {
         QMutexLocker lock(&m_tiles->mutex);
         if (const QImage *styled = m_tiles->styled.object(styleKey)) {
-            QPixmap pixmap = QPixmap::fromImage(
-                AstreaTiles::scaleMaster(*styled, request.physicalExtent));
-            pixmap.setDevicePixelRatio(1.0);
-            *result = pixmap;
+            *result = tilePixmap(*styled, request);
             return TileOutcome::Ready;
         }
         if (m_tiles->failed.contains(styleKey))
@@ -385,31 +410,35 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveStyledIcon(
         m_tiles->pending.insert(styleKey);
     }
 
+    const QString dir = tileCacheDirectory();
+    const QString path = dir + QStringLiteral("/styled-") + styleKey + QStringLiteral(".png");
+    if (const QImage cached = readCachedTile(path, renderer.masterExtent); !cached.isNull()) {
+        QMutexLocker lock(&m_tiles->mutex);
+        m_tiles->pending.remove(styleKey);
+        m_tiles->styled.insert(styleKey, new QImage(cached), int(cached.sizeInBytes()));
+        *result = tilePixmap(cached, request);
+        return TileOutcome::Ready;
+    }
+
     const std::shared_ptr<TileShared> shared = m_tiles;
     const QPointer<QObject> self(this);
     QThreadPool::globalInstance()->start([shared, self, tileSource, artSource, keepDark, masterKey,
-                                          variant, dark, style, styleKey, renderer] {
-        const QString dir = tileCacheDirectory();
-        const QString path = dir + QStringLiteral("/styled-") + styleKey + QStringLiteral(".png");
-        QImage styled(path);
-        if (styled.isNull()) {
-            QImage icon;
-            if (!masterKey.isEmpty()) {
-                const AstreaTiles::Masters masters =
-                    mastersFor(shared, tileSource, keepDark, masterKey, renderer);
-                if (!masters.isNull())
-                    icon = masters.of(variant);
-            } else {
-                icon = AstreaTiles::fitToCanvas(
-                    AstreaTiles::loadArtwork(artSource, renderer.masterExtent), renderer.masterExtent);
-            }
-            if (!icon.isNull())
-                styled = renderer.style(icon, style.style, dark, style.tint);
-            if (!styled.isNull() && QDir().mkpath(dir)) {
-                QSaveFile file(path);
-                if (file.open(QIODevice::WriteOnly) && styled.save(&file, "PNG"))
-                    file.commit();
-            }
+                                          variant, dark, style, styleKey, renderer, dir, path] {
+        QImage icon;
+        if (!masterKey.isEmpty()) {
+            const AstreaTiles::Masters masters =
+                mastersFor(shared, tileSource, keepDark, masterKey, renderer);
+            if (!masters.isNull())
+                icon = masters.of(variant);
+        } else {
+            icon = AstreaTiles::fitToCanvas(
+                AstreaTiles::loadArtwork(artSource, renderer.masterExtent), renderer.masterExtent);
+        }
+        const QImage styled = icon.isNull() ? QImage() : renderer.style(icon, style.style, dark, style.tint);
+        if (!styled.isNull() && QDir().mkpath(dir)) {
+            QSaveFile file(path);
+            if (file.open(QIODevice::WriteOnly) && styled.save(&file, "PNG"))
+                file.commit();
         }
         {
             QMutexLocker lock(&shared->mutex);
@@ -641,7 +670,7 @@ QPixmap AstreaIconProvider::resolveIcon(const QString &iconName,
                             .arg(style.tint & 0xffffff, 6, 16, QLatin1Char('0'));
 
     {
-        QReadLocker lock(&m_cacheLock);
+        QWriteLocker lock(&m_cacheLock);
         if (auto *cached = m_cache.object(key))
             return *cached;
     }
@@ -657,11 +686,9 @@ QPixmap AstreaIconProvider::resolveIcon(const QString &iconName,
     if (tile && style.style != AstreaTiles::Style::Default)
         styled = resolveStyledIcon(iconName, request, *tile, style, &result);
     if (styled == TileOutcome::Pending) {
-        // Being restyled: the default-style icon stands in until the refresh.
-        QPixmap standIn;
-        if (resolveTiledIcon(iconName, request, *tile, &standIn) != TileOutcome::Ready)
-            standIn = resolvePlainIcon(iconName, request);
-        return standIn;
+        // The style worker also obtains the default master. Avoid queuing
+        // another render of that master just to show a provisional image.
+        return resolvePlainIcon(iconName, request);
     }
     if (styled == TileOutcome::Ready) {
         // restyled above

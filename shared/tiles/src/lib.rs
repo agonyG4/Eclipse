@@ -27,7 +27,7 @@ use raster::{Img, Plane, alpha_composite, blur_rgb, composited, resized};
 /// changes, so disk caches made by an older build are not reused.
 pub const ALGORITHM_VERSION: u32 = 4;
 /// Bumped whenever a style's look changes.
-pub const STYLE_VERSION: u32 = 11;
+pub const STYLE_VERSION: u32 = 12;
 pub const MASTER_EXTENT: usize = C;
 
 struct ShapeStats {

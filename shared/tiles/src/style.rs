@@ -5,10 +5,12 @@
 //! surface fitted to its edge band, as retiling does it) and the glyph, the
 //! part that stands off that surface. The glyph is then set again on the
 //! style's tile:
-//!   Dark    dark tile, the glyph in its own colours; a white glyph on a
-//!           coloured tile takes that colour, a black one turns light
-//!   Clear   frosted glass (translucent, so the dock or panel blur behind it
-//!           shows through), the glyph as one light or dark tone
+//!   Dark    dark tile, the glyph in its own colours, dark ones lifted; a
+//!           white glyph on a coloured tile takes that colour as a pastel, a
+//!           mostly black one turns light
+//!   Clear   glass as iOS 26 draws it: light glass frosts, dark glass dims
+//!           what is behind it; the glyph is white with its secondary parts
+//!           in greys, over a soft shadow
 //!   Tinted  the glyph as one tone of the tint, on a dark tile (dark mode) or
 //!           on the tint itself (light mode)
 //! Art that is not a tile (a shaped logo) is the glyph as a whole; a tile with
@@ -52,6 +54,12 @@ struct Parts {
     edge_cutout: bool,
     /// glyph tone 0..1 per pixel: its luma, stretched over the glyph's range
     tone: Vec<f64>,
+    /// the glyph's grey parts are mostly dark: Dark turns all of them light,
+    /// as one negative, so a drawn grey glyph keeps its shading in order
+    invert_grey: bool,
+    /// 1 where the glyph has its dominant brightness, falling toward 0 for
+    /// parts unlike it: Clear draws the main shape white and the rest grey
+    prominence: Vec<f64>,
 }
 
 fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
@@ -164,6 +172,10 @@ fn dark_neutral(color: &Rgb) -> bool {
     chroma(color) <= 28.0 && luma(color) <= 0.26
 }
 
+fn light_neutral(color: &Rgb) -> bool {
+    chroma(color) <= 20.0 && luma(color) >= 0.85
+}
+
 /// A neutral tile can span multiple colour buckets while a vivid logo
 /// dominates each side of the edge. Fit the neutral samples together.
 fn neutral_backdrop(samples: &[fit::Sample]) -> Option<fit::Fit> {
@@ -185,7 +197,7 @@ fn neutral_backdrop(samples: &[fit::Sample]) -> Option<fit::Fit> {
 fn flat_backdrop(samples: &[fit::Sample]) -> Option<Rgb> {
     let mut bins = [(0, [0.0; 3]); 512];
     for sample in samples {
-        if chroma(&sample.c) < 64.0 && !dark_neutral(&sample.c) {
+        if chroma(&sample.c) < 64.0 && !dark_neutral(&sample.c) && !light_neutral(&sample.c) {
             continue;
         }
         let [r, g, b] = sample.c.map(|channel| channel as usize / 32);
@@ -238,9 +250,9 @@ fn key_background(src: &Img, samples: &[fit::Sample], weight: &mut [f64]) -> boo
     true
 }
 
-fn glyph_weight(pixel: &Rgb, background: &Rgb, tinted_dark: bool) -> f64 {
+fn glyph_weight(pixel: &Rgb, background: &Rgb) -> f64 {
     let weight = smoothstep(12.0, 44.0, fit::off(pixel, background));
-    if !tinted_dark || chroma(background) < 45.0 {
+    if chroma(background) < 45.0 {
         return weight;
     }
     let ratio = luma(pixel) / luma(background).max(0.01);
@@ -249,6 +261,112 @@ fn glyph_weight(pixel: &Rgb, background: &Rgb, tinted_dark: bool) -> f64 {
     // Keep opaque dark glyphs, and keep secondary artwork of a different hue.
     let neutral_shading = 1.0 - smoothstep(2.0, 7.0, fit::off(pixel, &shadow));
     weight * (1.0 - neutral_shading * smoothstep(0.53, 0.75, ratio))
+}
+
+/// The edge band only pins the backdrop near the edge: a vignette or a glow
+/// behind the subject (Grounded's parchment) bends away from it inside. Grow
+/// the fit over interior pixels that continue the backdrop smoothly, a few
+/// steps at a time, so the glyph itself never joins it.
+fn interior_backdrop(src: &Img, band: &[fit::Sample], mut f: fit::Fit) -> fit::Fit {
+    let mask = &layers().mask;
+    for _ in 0..3 {
+        let field = Field::new(&f);
+        let mut keep: Vec<fit::Sample> = band.iter().copied()
+            .filter(|s| fit::off(&s.c, field.get(s.x as usize, s.y as usize)) <= 16.0)
+            .collect();
+        for y in (MARGIN..MARGIN + TILE).step_by(4) {
+            for x in (MARGIN..MARGIN + TILE).step_by(4) {
+                if mask.at(x, y) < 250 || src.alpha(x, y) < 250 {
+                    continue;
+                }
+                let c = src.rgb(x, y);
+                if fit::off(&c, field.get(x, y)) <= 18.0 {
+                    keep.push(fit::Sample { x: x as f64, y: y as f64, c });
+                }
+            }
+        }
+        match fit::surface(&keep, 6) {
+            Some(next) => f = next,
+            None => break,
+        }
+    }
+    f
+}
+
+/// A theme tile bakes a light rim and an outline into its edge. Near the edge
+/// a pixel is glyph only when the art also continues inward from it, as
+/// Steam's arm does: a thin rim line does not.
+fn drop_rim(weight: &mut [f64]) {
+    static INNER: std::sync::OnceLock<Plane> = std::sync::OnceLock::new();
+    let inner = INNER.get_or_init(|| squircle(14.0));
+    let src = weight.to_vec();
+    let h = C as f64 / 2.0;
+    for y in MARGIN..MARGIN + TILE {
+        for x in MARGIN..MARGIN + TILE {
+            let i = y * C + x;
+            let keep = f64::from(inner.at(x, y)) / 255.0;
+            if keep >= 1.0 || src[i] <= 0.0 {
+                continue;
+            }
+            let (dx, dy) = (h - x as f64, h - y as f64);
+            let d = dx.hypot(dy).max(1.0);
+            let probe = |k: f64| {
+                let (px, py) = ((x as f64 + dx / d * k) as usize, (y as f64 + dy / d * k) as usize);
+                src[py * C + px]
+            };
+            let inward = probe(16.0).min(probe(24.0));
+            weight[i] = src[i] * (keep + (1.0 - keep) * inward);
+        }
+    }
+}
+
+/// Grain, dust and paper texture leave hundreds of specks off any smooth
+/// backdrop. When an icon has that many, small specks are texture, not art.
+fn drop_specks(weight: &mut [f64]) {
+    let n = C * C;
+    let mut label = vec![u32::MAX; n];
+    let mut comps: Vec<(usize, Vec<usize>)> = Vec::new();
+    for start in 0..n {
+        if weight[start] <= 0.25 || label[start] != u32::MAX {
+            continue;
+        }
+        let id = comps.len() as u32;
+        let mut stack = vec![start];
+        let mut pixels = Vec::new();
+        label[start] = id;
+        while let Some(i) = stack.pop() {
+            pixels.push(i);
+            let (x, y) = (i % C, i / C);
+            for (nx, ny) in [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)] {
+                if nx < C && ny < C {
+                    let j = ny * C + nx;
+                    if label[j] == u32::MAX && weight[j] > 0.25 {
+                        label[j] = id;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        comps.push((pixels.len(), pixels));
+    }
+    const SPECK: usize = 260;
+    let specks = comps.iter().filter(|(size, _)| *size < SPECK).count();
+    if specks < 40 {
+        return;
+    }
+    let mut keep = vec![0.0; n];
+    for (size, pixels) in &comps {
+        if *size >= SPECK {
+            for &i in pixels {
+                keep[i] = 1.0;
+            }
+        }
+    }
+    // Soft glyph edges below the label threshold follow their component.
+    crate::raster::blur_plane(&mut keep, C, C, 1.5);
+    for (w, k) in weight.iter_mut().zip(&keep) {
+        *w *= (k * 2.5).min(1.0);
+    }
 }
 
 fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
@@ -276,6 +394,7 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
     if tile_art {
         match fitted_backdrop {
             Some(f) => {
+                let f = interior_backdrop(src, &samples, f);
                 let field = Field::new(&f);
                 let mut sum = [0.0; 3];
                 let mut cnt = 0.0;
@@ -287,7 +406,7 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
                         }
                         let bg = field.get(x, y);
                         let px = src.rgb(x, y);
-                        let w = glyph_weight(&px, bg, allow_flat_cutout);
+                        let w = glyph_weight(&px, bg);
                         weight[i] = w * src.alpha(x, y) as f64 / 255.0;
                         if w < 0.5 {
                             for c in 0..3 {
@@ -300,6 +419,8 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
                 if cnt > 0.0 {
                     backdrop = Some(scale(&sum, 1.0 / cnt));
                 }
+                drop_rim(&mut weight);
+                drop_specks(&mut weight);
             }
             None => {
                 for (i, w) in weight.iter_mut().enumerate() {
@@ -340,6 +461,16 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
     } else {
         (0.0, 1.0)
     };
+    let median = if lumas.len() > 20 { lumas[lumas.len() / 2] } else { 1.0 };
+    let spread = (median - lo).max(hi - median).max(0.12);
+    let prominence = (0..n)
+        .map(|i| {
+            if weight[i] <= 0.0 || hi - lo < 0.12 {
+                return 1.0;
+            }
+            1.0 - ((luma(&src.rgb(i % C, i / C)) - median).abs() / spread).clamp(0.0, 1.0)
+        })
+        .collect();
     let tone = (0..n)
         .map(|i| {
             if weight[i] <= 0.0 {
@@ -353,7 +484,21 @@ fn decompose(src: &Img, allow_flat_cutout: bool) -> Parts {
         })
         .collect();
 
-    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none() && !keyed_background, edge_cutout: keyed_background, tone }
+    let (mut dark_grey, mut grey) = (0.0, 0.0);
+    for (i, &w) in weight.iter().enumerate() {
+        if w > 0.6 {
+            let c = src.rgb(i % C, i / C);
+            if chroma(&c) < 28.0 {
+                grey += w;
+                if luma(&c) < 0.4 {
+                    dark_grey += w;
+                }
+            }
+        }
+    }
+    let invert_grey = grey > 0.0 && dark_grey > 0.5 * grey;
+
+    Parts { mask: l.mask.clone(), weight, backdrop, full_bleed: tile_art && fitted_backdrop.is_none() && !keyed_background, edge_cutout: keyed_background, tone, invert_grey, prominence }
 }
 
 /// A tile filled row by row with `rows`, at `alpha` (0..1) per row.
@@ -404,38 +549,43 @@ fn glass_edge(mask: &Plane, top: f64, bottom: f64) -> Img {
 }
 
 /// The glyph's colour at pixel `i` for a style.
-fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, backdrop: Option<&Rgb>) -> Rgb {
+fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, backdrop: Option<&Rgb>, invert_grey: bool) -> Rgb {
     match style {
         Style::Dark => {
             let c = chroma(src_px);
             let l = luma(src_px);
+            let sat = c / (255.0 * l).max(1.0);
             match backdrop {
-                // a white glyph on a coloured tile takes the tile's colour. How
-                // white a pixel is fades in smoothly: Discord's glyph shades
-                // toward the tile at the bottom, and a hard threshold there
-                // cut the glyph into two bands.
-                Some(bg) if chroma(bg) > 60.0 && l > 0.45 && {
-                    let sat = c / (255.0 * l).max(1.0);
-                    sat < 0.32
-                } => {
-                    let sat = c / (255.0 * l).max(1.0);
+                // A white glyph on a coloured tile takes the tile's colour as a
+                // light pastel, its shading kept as brightness: neon at full
+                // chroma reads as a different brand, and one flat tone merged
+                // Vesktop's letters into their bubble. How white a pixel is
+                // fades in smoothly, so Discord's shaded glyph has no band.
+                Some(bg) if chroma(bg) > 60.0 && l > 0.45 && sat < 0.32 => {
                     let w = (1.0 - smoothstep(0.12, 0.32, sat)) * smoothstep(0.45, 0.65, l);
-                    mix(src_px, &with_luma(bg, (0.40 + 0.30 * tone).max(luma(bg))), w)
+                    let target = 0.55 + 0.30 * tone;
+                    let pastel = mix(&[255.0 * target; 3], &with_luma(bg, target), 0.8);
+                    mix(src_px, &pastel, w)
                 }
-                // a dark coloured glyph on a light coloured tile (Claude's
-                // brown on tan) would vanish on the dark tile: it takes the
-                // tile's colour at a readable brightness instead
-                Some(bg) if c >= 28.0 && l < 0.4 && luma(bg) > 0.4 && chroma(bg) > 40.0 => with_luma(bg, 0.50 + 0.25 * (l / 0.4)),
-                // a black or dark grey glyph turns light, its shading kept
-                _ if c < 28.0 && l < 0.32 => {
+                // A grey glyph that is mostly dark turns light as a whole.
+                _ if c < 28.0 && invert_grey => {
                     let v = 255.0 * (0.94 - l * 0.6);
                     [v, v, v]
                 }
-                _ => *src_px,
+                // Anything else keeps its own colour; dark parts are lifted so
+                // they read on the dark tile (Grounded's red ant, Vesktop's
+                // maroon outline), keeping their order of brightness.
+                _ => {
+                    let lifted = 0.24 + 0.55 * l;
+                    if lifted > l { with_luma(src_px, lifted) } else { *src_px }
+                }
             }
         }
         Style::Clear => {
-            let v = if dark { 255.0 * (0.78 + 0.22 * tone) } else { 255.0 * (0.30 - 0.14 * tone) };
+            // iOS 26 Clear draws the glyph white in both light and dark, its
+            // secondary parts in lighter greys; the range is wide enough that
+            // drawn detail (an outline, Spotify's stripes) still separates.
+            let v = 255.0 * (0.56 + 0.44 * tone);
             [v, v, v]
         }
         Style::Tinted => {
@@ -451,9 +601,9 @@ fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, b
 
 /// One app icon in `style`; `dark` picks the style's dark-mode form.
 pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
-    let parts = decompose(src, style == Style::Tinted && dark);
+    let parts = decompose(src, true);
     let mask = &parts.mask;
-    if style == Style::Dark && parts.backdrop.is_none() {
+    if style == Style::Dark && parts.backdrop.is_none() && !parts.edge_cutout {
         // a picture or a shaped logo has no tile colour to darken: as it is
         return src.clone();
     }
@@ -467,8 +617,9 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
     let tile = match style {
         Style::Dark => fill_tile(mask, &tile_rows(&DARK_TOP, &DARK_BOT, DARK_HL, DARK_HL_SPAN), &|_| 1.0),
         Style::Clear => {
-            let (top, bot) = if dark { ([46.0, 46.0, 50.0], [22.0, 22.0, 26.0]) } else { ([255.0; 3], [236.0, 238.0, 242.0]) };
-            let (at, ab) = if dark { (0.42, 0.56) } else { (0.52, 0.36) };
+            // Light glass only frosts what is behind it; dark glass dims it.
+            let (top, bot) = if dark { ([40.0, 40.0, 44.0], [18.0, 18.0, 22.0]) } else { ([255.0; 3], [242.0, 244.0, 248.0]) };
+            let (at, ab) = if dark { (0.52, 0.64) } else { (0.34, 0.24) };
             fill_tile(mask, &tile_rows(&top, &bot, 0.0, 1.0), &|y| {
                 let t = ((y as f64 - MARGIN as f64) / TILE as f64).clamp(0.0, 1.0);
                 at + (ab - at) * t
@@ -495,7 +646,9 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
             if w <= 0.0 {
                 continue;
             }
-            let c = glyph_colour(style, dark, &tint, &src.rgb(x, y), parts.tone[i], parts.backdrop.as_ref());
+            let tone = if style == Style::Clear { parts.prominence[i] } else { parts.tone[i] };
+            // A picture cut from its flat backdrop keeps its own colours in Dark.
+            let c = if style == Style::Dark && parts.edge_cutout { src.rgb(x, y) } else { glyph_colour(style, dark, &tint, &src.rgb(x, y), tone, parts.backdrop.as_ref(), parts.invert_grey) };
             glyph.set_rgb(x, y, &c);
             let o = glyph.idx(x, y) + 3;
             glyph.p[o] = to_byte(255.0 * w);
@@ -510,12 +663,13 @@ pub fn restyle(src: &Img, style: Style, dark: bool, tint: Rgb) -> Img {
         alpha_composite(&mut inset, &resized(&glyph, extent, extent), offset, offset);
         glyph = inset;
     }
-    if style != Style::Clear {
+    {
         let mut cover = Plane::new(C, C);
         for i in 0..C * C {
             cover.p[i] = glyph.p[i * 4 + 3];
         }
-        let strength = if dark || style == Style::Dark { look::GLYPH_SHADOW_DARK } else { look::GLYPH_SHADOW_LIGHT };
+        // A white glyph on light glass reads by its shadow alone.
+        let strength = if style == Style::Clear && !dark { look::GLYPH_SHADOW_DARK * 1.2 } else if dark || style == Style::Dark { look::GLYPH_SHADOW_DARK } else { look::GLYPH_SHADOW_LIGHT };
         alpha_composite(&mut out, &look::glyph_shadow(&cover, strength), 0, 0);
     }
     alpha_composite(&mut out, &glyph, 0, 0);
@@ -570,6 +724,36 @@ mod tests {
         assert!(a > 60 && a < 200, "glass alpha {a}");
         let g = out.rgb(256, 256);
         assert!(chroma(&g) < 4.0 && luma(&g) > 0.9, "white glyph {g:?}");
+    }
+
+    #[test]
+    fn dark_style_keeps_a_dark_coloured_glyph_in_its_own_hue() {
+        // Grounded 2: a dark red ant on parchment must not turn parchment.
+        let out = restyle(&icon([232, 227, 191], [130, 30, 10]), Style::Dark, true, [0.0; 3]);
+        let g = out.rgb(256, 256);
+        assert!(g[0] > g[1] + 80.0 && g[0] > g[2] + 80.0, "red glyph {g:?}");
+        assert!(luma(&g) > 0.3, "lifted to read on the dark tile {g:?}");
+    }
+
+    #[test]
+    fn clear_light_draws_a_white_glyph() {
+        let out = restyle(&icon([220, 40, 40], [255, 255, 255]), Style::Clear, false, [0.0; 3]);
+        let g = out.rgb(256, 256);
+        assert!(chroma(&g) < 4.0 && luma(&g) > 0.9, "white glyph {g:?}");
+        assert!(out.alpha(100, 100) < 140, "light glass stays translucent");
+    }
+
+    #[test]
+    fn baked_drop_shadow_is_not_glyph() {
+        let mut src = icon([60, 160, 40], [250; 3]);
+        for y in 312..340 {
+            for x in 210..322 {
+                // a soft translucent black shadow under the glyph
+                src.set_rgb(x, y, &[48.0, 128.0, 32.0]);
+            }
+        }
+        let out = restyle(&src, Style::Dark, true, [0.0; 3]);
+        assert!(luma(&out.rgb(266, 326)) < 0.2, "shadow stays tile: {:?}", out.rgb(266, 326));
     }
 
     #[test]
@@ -749,3 +933,4 @@ mod tests {
         assert!(luma(&out.rgb(256, 256)) > luma(&bg) + 0.2);
     }
 }
+

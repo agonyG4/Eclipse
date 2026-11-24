@@ -411,7 +411,11 @@ fn glyph_colour(style: Style, dark: bool, tint: &Rgb, src_px: &Rgb, tone: f64, b
             let l = luma(src_px);
             match backdrop {
                 // a white glyph on a coloured tile takes the tile's colour
-                Some(bg) if c < 28.0 && l > 0.78 && chroma(bg) > 60.0 => with_luma(bg, (0.48 + 0.4 * tone).max(luma(bg))),
+                Some(bg) if c < 28.0 && l > 0.78 && chroma(bg) > 60.0 => with_luma(bg, (0.40 + 0.30 * tone).max(luma(bg))),
+                // a dark coloured glyph on a light coloured tile (Claude's
+                // brown on tan) would vanish on the dark tile: it takes the
+                // tile's colour at a readable brightness instead
+                Some(bg) if c >= 28.0 && l < 0.4 && luma(bg) > 0.4 && chroma(bg) > 40.0 => with_luma(bg, 0.50 + 0.25 * (l / 0.4)),
                 // a black or dark grey glyph turns light, its shading kept
                 _ if c < 28.0 && l < 0.32 => {
                     let v = 255.0 * (0.94 - l * 0.6);

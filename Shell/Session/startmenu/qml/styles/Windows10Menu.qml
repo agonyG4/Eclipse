@@ -14,7 +14,7 @@ Item {
 
     Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
-    readonly property Item blurItem: panel
+    readonly property Item blurItem: blurFrame
     readonly property real blurRadius: 0
 
     readonly property bool dark: !shellMaterial.isLight
@@ -28,6 +28,8 @@ Item {
     readonly property bool taskbarStyle: typeof DockController !== "undefined" && DockController
         && DockController.taskbar
     readonly property int bottomGap: taskbarStyle ? DockController.taskbarHeight : 96
+    // Top edge of the taskbar: the panel slides out below it, behind the bar.
+    readonly property real tuckBottom: taskbarStyle ? height - DockController.taskbarHeight : height
 
     property string query: ""
     property bool railExpanded: false
@@ -88,8 +90,28 @@ Item {
         }
     }
 
+    // Everything below the taskbar is cut off, so the panel enters and leaves
+    // from behind the bar instead of in front of it.
+    Item {
+        id: panelClip
+        width: root.width
+        height: root.tuckBottom
+        clip: true
+    }
+
+    // The blur follows the visible part of the panel only.
+    Item {
+        id: blurFrame
+        x: panel.x
+        y: panel.y
+        width: panel.width
+        height: Math.max(0, Math.min(panel.height, root.tuckBottom - panel.y))
+        visible: height > 0
+    }
+
     Rectangle {
         id: panel
+        parent: panelClip
 
         readonly property real restY: root.height - root.bottomGap - height
 
@@ -100,13 +122,15 @@ Item {
         // height (the first map, a new output size) moves the panel to its
         // rest position without animating it down from the top.
         property real slide: StartMenuController.open ? 1 : 0
-        property real fade: StartMenuController.open ? 1 : 0
-        y: restY + (1 - slide) * 40
+        property real fade: root.taskbarStyle || StartMenuController.open ? 1 : 0
+        readonly property real travel: root.taskbarStyle
+            ? height + root.bottomGap - DockController.taskbarHeight + 2 : 40
+        y: restY + (1 - slide) * travel
         opacity: fade
         color: root.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.88) : Qt.rgba(0.9, 0.9, 0.9, 0.9)
         clip: true
 
-        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 220 : 140; easing.type: StartMenuController.open ? Easing.OutQuart : Easing.OutQuart } }
+        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 260 : 200; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
         Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 140 : 120 } }
 
         MouseArea {

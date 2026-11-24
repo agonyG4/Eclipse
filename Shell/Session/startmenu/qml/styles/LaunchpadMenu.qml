@@ -216,14 +216,13 @@ Item {
             highlightRangeMode: ListView.StrictlyEnforceRange
             highlightMoveDuration: 360
             boundsBehavior: Flickable.DragOverBounds
-            // Each page is as wide as the screen, so the neighbours stay out
-            // of view until a swipe brings them in.
-            clip: false
-            spacing: root.width - root.gridWidth
+            // Pages share the grid's stride so adjacent columns stay evenly
+            // spaced while swiping. Clip at the same margins on both sides.
+            clip: true
             model: root.pageCount
             // Keep every page alive: building 35 icons while a swipe is
             // already moving was the main stall. Pages are cheap once built.
-            cacheBuffer: Math.max(0, root.pageCount * (root.gridWidth + spacing))
+            cacheBuffer: Math.max(0, root.pageCount * root.gridWidth)
             reuseItems: false
 
             WheelHandler { onWheel: event => root.wheelPage(event) }
@@ -236,8 +235,7 @@ Item {
                 // Every page stays instantiated, so hide the ones out of view:
                 // the scene graph does not cull them and would still draw
                 // every icon of every page on each frame of a swipe.
-                visible: x + width > pages.contentX - pages.spacing * 0.5
-                    && x < pages.contentX + pages.width + pages.spacing * 0.5
+                visible: x + width > pages.contentX && x < pages.contentX + pages.width
 
                 // Empty page space closes Launchpad, like on macOS.
                 MouseArea {

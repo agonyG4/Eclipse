@@ -216,13 +216,21 @@ Item {
         }
     }
 
+    // The grid and veil share a transition, including on a quick reopen.
+    property real reveal: StartMenuController.open ? 1 : 0
+    Behavior on reveal {
+        NumberAnimation {
+            duration: 230
+            easing.type: StartMenuController.open ? Easing.OutQuad : Easing.InOutQuad
+        }
+    }
+
     // The blurred desktop with Launchpad's dark veil.
     Rectangle {
         id: backdrop
         anchors.fill: parent
-        color: Qt.rgba(0.06, 0.06, 0.09, 0.34)
-        opacity: StartMenuController.open ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        color: Qt.rgba(0.06, 0.06, 0.09, 0.28)
+        opacity: root.reveal
     }
 
     MouseArea {
@@ -238,10 +246,8 @@ Item {
         clip: true
 
         WheelHandler { onWheel: event => root.wheelPage(event) }
-        opacity: StartMenuController.open ? 1 : 0
-        scale: StartMenuController.open ? 1 : 1.08
-        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        opacity: root.reveal
+        scale: 1 + 0.10 * (1 - root.reveal)
 
         Shared.ShellSearchField {
             id: searchInput

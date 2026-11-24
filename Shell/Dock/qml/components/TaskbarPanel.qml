@@ -65,6 +65,11 @@ Item {
     property int dragSourceIndex: -1
     property int dragTargetIndex: -1
     property real dragTranslation: 0
+    // After a committed drop the dragged button starts from where it was let
+    // go and glides into its slot; every other button is already in place.
+    property string settleKey: ""
+    property real settleOffset: 0
+    property bool cancelling: false
 
     function beginReorder(button) {
         if (root.draggedTaskKey !== "")
@@ -107,12 +112,32 @@ Item {
         const key = root.draggedTaskKey
         const target = root.dragTargetIndex
         const source = root.dragSourceIndex
+        const pitch = root.buttonSize + root.buttonSpacing
+        const translation = root.dragTranslation
         root.draggedTaskKey = ""
         root.dragSourceIndex = -1
         root.dragTargetIndex = -1
         root.dragTranslation = 0
-        if (commit && key !== "" && source !== target)
+        if (commit && key !== "" && source !== target) {
+            root.settleKey = key
+            root.settleOffset = translation - (target - source) * pitch
             DockController.moveTask(key, target)
+            Qt.callLater(function() { root.settleOffset = 0 })
+            settleTimer.restart()
+        } else if (key !== "") {
+            // Cancelled or dropped in place: everything glides back.
+            root.cancelling = true
+            settleTimer.restart()
+        }
+    }
+
+    Timer {
+        id: settleTimer
+        interval: 300
+        onTriggered: {
+            root.settleKey = ""
+            root.cancelling = false
+        }
     }
 
     function openBarMenu(anchorX) {
@@ -435,13 +460,20 @@ Item {
                     required property bool active
                     required property bool launching
                     readonly property bool dragging: root.draggedTaskKey === taskKey
+                    readonly property bool settling: root.settleKey === taskKey
                     property real reorderOffset: root.reorderOffset(index)
+                        + (settling ? root.settleOffset : 0)
                     transform: Translate { x: appButton.reorderOffset }
-                    z: dragging ? 10 : 0
+                    z: dragging || settling ? 10 : 0
                     scale: dragging ? 1.06 : 1
+                    Behavior on scale { NumberAnimation { duration: root.animationDuration(120); easing.type: Easing.OutCubic } }
+                    // Neighbours only glide while a drag previews the swap or is
+                    // cancelled; after a drop the model already moved them.
                     Behavior on reorderOffset {
+                        enabled: root.draggedTaskKey !== "" || appButton.settling || root.cancelling
                         NumberAnimation {
-                            duration: appButton.dragging ? 0 : root.animationDuration(180)
+                            duration: appButton.dragging || (appButton.settling && root.settleOffset !== 0)
+                                ? 0 : root.animationDuration(180)
                             easing.type: Easing.OutCubic
                         }
                     }

@@ -200,7 +200,10 @@ Item {
         editTitle: "Workspaces"
         editGlyph: "󰍹"
         contentItem: root.workspaceItem
+        // A lone workspace draws nothing, so it must not reserve a gap.
         enabledInBar: DockController.taskbarShowWorkspaces
+            && !!root.workspaceItem && !!root.workspaceItem.item
+            && root.workspaceItem.item.workspaceCount > 1
     }
     Slot {
         id: clockSlot

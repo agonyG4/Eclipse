@@ -24,6 +24,8 @@ pub struct AnimationConfiguration {
     pub follow_moved_window: bool,
     #[serde(default = "default_true")]
     pub window_slide_back: bool,
+    #[serde(default = "default_true")]
+    pub fullscreen_workspace: bool,
     pub preset: String,
     pub speed: f64,
     #[serde(default)]
@@ -41,6 +43,7 @@ impl Default for AnimationConfiguration {
             click_wallpaper_reveals_desktop: true,
             follow_moved_window: true,
             window_slide_back: true,
+            fullscreen_workspace: true,
             preset: String::from("astrea"),
             speed: 1.0,
             overrides: BTreeMap::new(),
@@ -115,6 +118,7 @@ pub enum AnimationMutation {
     SetClickWallpaperRevealsDesktop(bool),
     SetFollowMovedWindow(bool),
     SetWindowSlideBack(bool),
+    SetFullscreenWorkspace(bool),
     SetPreset(String),
     SetSlotEffect { slot_id: String, effect_id: String },
     ClearSlotOverride(String),
@@ -336,6 +340,9 @@ fn apply_mutation(configuration: &mut AnimationConfiguration, mutation: &Animati
         }
         AnimationMutation::SetFollowMovedWindow(value) => configuration.follow_moved_window = *value,
         AnimationMutation::SetWindowSlideBack(value) => configuration.window_slide_back = *value,
+        AnimationMutation::SetFullscreenWorkspace(value) => {
+            configuration.fullscreen_workspace = *value
+        }
         AnimationMutation::SetPreset(value) => configuration.preset.clone_from(value),
         AnimationMutation::SetSlotEffect { slot_id, effect_id } => {
             configuration
@@ -549,6 +556,7 @@ mod tests {
             click_wallpaper_reveals_desktop: true,
             follow_moved_window: true,
             window_slide_back: true,
+            fullscreen_workspace: true,
             preset: "astrea".to_owned(),
             speed: 1.0,
             overrides: Default::default(),

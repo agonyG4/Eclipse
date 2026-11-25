@@ -152,6 +152,7 @@ struct AnimationSetArguments {
     click_wallpaper_reveals_desktop: bool,
     follow_moved_window: bool,
     window_slide_back: bool,
+    fullscreen_workspace: bool,
     preset: String,
     speed: f64,
     overrides: std::collections::BTreeMap<String, String>,
@@ -180,6 +181,7 @@ pub fn encode_control_request(id: u64, request: ControlRequest) -> Result<Vec<u8
                 click_wallpaper_reveals_desktop: configuration.click_wallpaper_reveals_desktop,
                 follow_moved_window: configuration.follow_moved_window,
                 window_slide_back: configuration.window_slide_back,
+                fullscreen_workspace: configuration.fullscreen_workspace,
                 preset: configuration.preset,
                 speed: configuration.speed,
                 overrides: configuration.overrides,
@@ -932,6 +934,7 @@ mod tests {
             click_wallpaper_reveals_desktop: true,
             follow_moved_window: true,
             window_slide_back: true,
+            fullscreen_workspace: true,
             preset: "macos".to_owned(),
             speed: 1.25,
             overrides: [("window.move".to_owned(), "geometry.macos".to_owned())]

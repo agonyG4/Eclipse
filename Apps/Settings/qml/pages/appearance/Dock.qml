@@ -1270,7 +1270,6 @@ Item {
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.window_slide_back", "Slide back overlapping windows")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.window_slide_back", "Raising a window slides the windows that covered it out of the way, then back underneath it.")
-                isLast: true
 
                 Controls.ToggleSwitch {
                     objectName: "windowSlideBackToggle"
@@ -1278,6 +1277,19 @@ Item {
                     enabled: SettingsController.animations.available && !SettingsController.animations.busy
                     checked: SettingsController.animations.windowSlideBack
                     onToggled: targetChecked => SettingsController.animations.setWindowSlideBack(targetChecked)
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.fullscreen_workspace", "Open fullscreen windows in their own workspace")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.fullscreen_workspace", "A window entering fullscreen moves to a new workspace and returns to its original one when it leaves fullscreen.")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    objectName: "fullscreenWorkspaceToggle"
+                    accessibleName: I18n.tr("apps.settings.pages.appearance.dock.label.fullscreen_workspace", "Open fullscreen windows in their own workspace")
+                    enabled: SettingsController.animations.available && !SettingsController.animations.busy
+                    checked: SettingsController.animations.fullscreenWorkspace
+                    onToggled: targetChecked => SettingsController.animations.setFullscreenWorkspace(targetChecked)
                 }
             }
         }

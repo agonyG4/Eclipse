@@ -1042,6 +1042,8 @@
     "apps.settings.pages.appearance.dock.sublabel.follow_moved_window": "Mover a janela focada para outro workspace também troca para esse workspace.",
     "apps.settings.pages.appearance.dock.label.window_slide_back": "Afastar janelas sobrepostas",
     "apps.settings.pages.appearance.dock.sublabel.window_slide_back": "Ao levantar uma janela, as que a cobriam deslizam para o lado e depois voltam por baixo dela.",
+    "apps.settings.pages.appearance.dock.label.fullscreen_workspace": "Abrir janelas em tela cheia num workspace próprio",
+    "apps.settings.pages.appearance.dock.sublabel.fullscreen_workspace": "Uma janela que entra em tela cheia vai para um novo workspace e volta ao workspace original quando sai da tela cheia.",
     "apps.settings.pages.appearance.dock.label.hover_effect": "Efeito ao passar o mouse",
     "apps.settings.pages.appearance.dock.label.icon_size": "Tamanho dos ícones",
     "apps.settings.pages.appearance.dock.label.icon_spacing": "Espaçamento dos ícones",

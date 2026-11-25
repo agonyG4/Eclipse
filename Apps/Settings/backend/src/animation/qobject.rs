@@ -25,6 +25,7 @@ pub mod qobject {
         #[qproperty(bool, slide_wallpaper, cxx_name = "slideWallpaper", READ = slide_wallpaper, NOTIFY = snapshot_changed)]
         #[qproperty(bool, follow_moved_window, cxx_name = "followMovedWindow", READ = follow_moved_window, NOTIFY = snapshot_changed)]
         #[qproperty(bool, window_slide_back, cxx_name = "windowSlideBack", READ = window_slide_back, NOTIFY = snapshot_changed)]
+        #[qproperty(bool, fullscreen_workspace, cxx_name = "fullscreenWorkspace", READ = fullscreen_workspace, NOTIFY = snapshot_changed)]
         #[qproperty(bool, click_wallpaper_reveals_desktop, cxx_name = "clickWallpaperRevealsDesktop", READ = click_wallpaper_reveals_desktop, NOTIFY = snapshot_changed)]
         #[qproperty(QString, preset, READ = preset, NOTIFY = snapshot_changed)]
         #[qproperty(f64, speed, READ = speed, NOTIFY = snapshot_changed)]
@@ -51,6 +52,8 @@ pub mod qobject {
         fn follow_moved_window(self: &SettingsAnimationController) -> bool;
         #[cxx_name = "windowSlideBack"]
         fn window_slide_back(self: &SettingsAnimationController) -> bool;
+        #[cxx_name = "fullscreenWorkspace"]
+        fn fullscreen_workspace(self: &SettingsAnimationController) -> bool;
         fn preset(self: &SettingsAnimationController) -> QString;
         fn speed(self: &SettingsAnimationController) -> f64;
         fn generation(self: &SettingsAnimationController) -> u64;
@@ -102,6 +105,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setWindowSlideBack"]
         fn set_window_slide_back(self: Pin<&mut SettingsAnimationController>, value: bool);
+        #[qinvokable]
+        #[cxx_name = "setFullscreenWorkspace"]
+        fn set_fullscreen_workspace(self: Pin<&mut SettingsAnimationController>, value: bool);
         #[qinvokable]
         #[cxx_name = "setPreset"]
         fn set_preset(self: Pin<&mut SettingsAnimationController>, value: &QString);
@@ -324,6 +330,10 @@ impl qobject::SettingsAnimationController {
         self.rust().state.display_configuration().window_slide_back
     }
 
+    fn fullscreen_workspace(&self) -> bool {
+        self.rust().state.display_configuration().fullscreen_workspace
+    }
+
     fn speed(&self) -> f64 {
         self.rust().state.display_configuration().speed
     }
@@ -442,6 +452,14 @@ impl qobject::SettingsAnimationController {
             .rust_mut()
             .state
             .enqueue_mutation(AnimationMutation::SetWindowSlideBack(value));
+        self.submit_pending();
+    }
+
+    fn set_fullscreen_workspace(mut self: Pin<&mut Self>, value: bool) {
+        self.as_mut()
+            .rust_mut()
+            .state
+            .enqueue_mutation(AnimationMutation::SetFullscreenWorkspace(value));
         self.submit_pending();
     }
 

@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Astrea.Shared as Shared
-import "../components"
 
 // "Launcher", after the macOS Apps launcher that replaced Launchpad: a glass
 // search capsule over the blurred desktop and three ways to browse — every
@@ -84,6 +83,17 @@ Item {
         }
     }
 
+    Keys.onEscapePressed: root.handleEscape()
+
+    function handleEscape() {
+        if (searchInput.text.length > 0)
+            searchInput.text = ""
+        else if (root.category !== "")
+            root.category = ""
+        else
+            StartMenuController.close()
+    }
+
     function focusSearch() {
         searchInput.forceActiveFocus()
     }
@@ -143,14 +153,7 @@ Item {
                 height: 46
                 placeholderText: root.tr("shell.startmenu.search_apps", "Search Apps")
                 onTextChanged: root.query = text
-                Keys.onEscapePressed: {
-                    if (text.length > 0)
-                        text = ""
-                    else if (root.category !== "")
-                        root.category = ""
-                    else
-                        StartMenuController.close()
-                }
+                Keys.onEscapePressed: root.handleEscape()
                 Keys.onReturnPressed: root.launchSelected()
                 Keys.onEnterPressed: root.launchSelected()
                 Keys.onDownPressed: root.selectedIndex = Math.min(root.visibleApps.length - 1,
@@ -190,7 +193,7 @@ Item {
                             color: active ? Qt.rgba(1, 1, 1, 0.22)
                                 : modeArea.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
                             Behavior on color { ColorAnimation { duration: 120 } }
-                            StartGlyph {
+                            Shared.ShellActionGlyph {
                                 anchors.centerIn: parent
                                 name: modeButton.modelData.glyph
                                 size: 17
@@ -224,7 +227,7 @@ Item {
                 width: 32
                 height: 32
                 radius: 16
-                StartGlyph {
+                Shared.ShellActionGlyph {
                     anchors.centerIn: parent
                     name: "chevron-left"
                     size: 16
@@ -276,16 +279,16 @@ Item {
                     height: 96
                     radius: 26
                     color: Qt.rgba(1, 1, 1, 0.16)
-                    visible: root.searching && cell.index === root.selectedIndex
+                    visible: cellAction.activeFocus || (root.searching && cell.index === root.selectedIndex)
                 }
 
-                StartAppIcon {
+                Shared.ShellAppEntryIcon {
                     id: icon
                     y: 14
                     anchors.horizontalCenter: parent.horizontalCenter
                     app: cell.modelData
                     size: 76
-                    scale: cellArea.pressed ? 0.92 : cellArea.containsMouse ? 1.04 : 1
+                    scale: cellAction.pressed ? 0.92 : cellAction.hovered ? 1.04 : 1
                     Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                 }
 
@@ -297,19 +300,16 @@ Item {
                     text: cell.modelData.name
                 }
 
-                MouseArea {
-                    id: cellArea
+                Shared.ShellActionItem {
+                    id: cellAction
                     anchors.fill: icon
                     anchors.margins: -8
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: mouse => {
-                        if (mouse.button === Qt.RightButton) {
-                            const p = mapToItem(root, mouse.x, mouse.y)
-                            root.appMenu(cell.modelData, p.x, p.y)
-                        } else {
-                            StartMenuController.launch(cell.modelData.id)
-                        }
+                    acceptsContextMenu: true
+                    accessibleName: cell.modelData.name
+                    onActivated: StartMenuController.launch(cell.modelData.id)
+                    onContextRequested: (x, y) => {
+                        const p = cellAction.mapToItem(root, x, y)
+                        root.appMenu(cell.modelData, p.x, p.y)
                     }
                 }
             }
@@ -369,7 +369,7 @@ Item {
                                 // Three apps open straight from the card…
                                 Repeater {
                                     model: card.apps.slice(0, card.bigCount)
-                                    delegate: StartAppIcon {
+                                    delegate: Shared.ShellAppEntryIcon {
                                         id: big
                                         required property var modelData
                                         app: modelData
@@ -403,7 +403,7 @@ Item {
                                         spacing: 6
                                         Repeater {
                                             model: card.apps.slice(3, 7)
-                                            delegate: StartAppIcon {
+                                            delegate: Shared.ShellAppEntryIcon {
                                                 required property var modelData
                                                 app: modelData
                                                 size: 34
@@ -471,16 +471,18 @@ Item {
                         font.weight: Font.DemiBold
                     }
                 }
-                delegate: Rectangle {
+                delegate: Shared.ShellActionItem {
                     id: row
                     required property var modelData
                     required property int index
                     width: list.width
                     height: 52
                     radius: 14
+                    acceptsContextMenu: true
+                    accessibleName: modelData.name
                     color: row.index === root.selectedIndex && root.searching ? Qt.rgba(1, 1, 1, 0.16)
-                        : rowArea.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
-                    StartAppIcon {
+                        : (row.hovered || row.activeFocus) ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                    Shared.ShellAppEntryIcon {
                         id: rowIcon
                         x: 12
                         anchors.verticalCenter: parent.verticalCenter
@@ -509,19 +511,10 @@ Item {
                         font.family: root.fontFamily
                         font.pixelSize: 13
                     }
-                    MouseArea {
-                        id: rowArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: mouse => {
-                            if (mouse.button === Qt.RightButton) {
-                                const p = mapToItem(root, mouse.x, mouse.y)
-                                root.appMenu(row.modelData, p.x, p.y)
-                            } else {
-                                StartMenuController.launch(row.modelData.id)
-                            }
-                        }
+                    onActivated: StartMenuController.launch(row.modelData.id)
+                    onContextRequested: (x, y) => {
+                        const p = row.mapToItem(root, x, y)
+                        root.appMenu(row.modelData, p.x, p.y)
                     }
                 }
             }

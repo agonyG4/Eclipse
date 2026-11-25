@@ -34,10 +34,87 @@ static QQuickItem *visualItem(QQuickItem *parent, const QString &name)
 class TaskbarQmlTest final : public QObject {
     Q_OBJECT
 private slots:
+    void sdkLauncherItemsActivateAndRequestContext();
+    void startMenuStylesInstantiate();
     void astreaButtonAndOptionalWorkspaces();
     void draggingAppsPersistsPinOrderWithoutLaunching();
     void windowsStartMenuFollowsDockAndPersistsFooterOrder();
 };
+
+void TaskbarQmlTest::sdkLauncherItemsActivateAndRequestContext()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"qml(
+        import QtQuick
+        import Astrea.Shared
+
+        Window {
+            width: 200
+            height: 200
+            ShellAppRow {
+                objectName: "row"
+                width: 190
+                app: ({ name: "Example" })
+            }
+            ShellAppTile {
+                objectName: "tile"
+                y: 60
+                width: 80
+                height: 80
+                app: ({ name: "Example" })
+            }
+        }
+    )qml", QUrl());
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(component.create()));
+    QVERIFY2(window, qPrintable(component.errorString()));
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+
+    for (const auto &name : {QStringLiteral("row"), QStringLiteral("tile")}) {
+        auto *item = visualItem(window->contentItem(), name);
+        QVERIFY(item);
+        QSignalSpy activated(item, SIGNAL(activated()));
+        QSignalSpy context(item, SIGNAL(contextRequested(qreal,qreal)));
+        QVERIFY(activated.isValid() && context.isValid());
+
+        const QPoint point = item->mapToScene(QPointF(12, 14)).toPoint();
+        QTest::mouseClick(window.get(), Qt::RightButton, Qt::NoModifier, point);
+        QCOMPARE(activated.count(), 0);
+        QCOMPARE(context.count(), 1);
+        QCOMPARE(context.first().at(0).toReal(), 12.0);
+        QCOMPARE(context.first().at(1).toReal(), 14.0);
+
+        QTest::mouseClick(window.get(), Qt::LeftButton, Qt::NoModifier, point);
+        QCOMPARE(activated.count(), 1);
+        item->forceActiveFocus();
+        QTest::keyClick(window.get(), Qt::Key_Return);
+        QCOMPARE(activated.count(), 2);
+        QTest::keyClick(window.get(), Qt::Key_F10, Qt::ShiftModifier);
+        QCOMPARE(context.count(), 2);
+        QCOMPARE(context.last().at(0).toReal(), item->width() / 2);
+        QCOMPARE(context.last().at(1).toReal(), item->height() / 2);
+    }
+}
+
+void TaskbarQmlTest::startMenuStylesInstantiate()
+{
+    DockController dock;
+    StartMenuController menu(nullptr, nullptr);
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("DockController", &dock);
+    engine.rootContext()->setContextProperty("StartMenuController", &menu);
+
+    for (const QString &style : {QStringLiteral("LauncherMenu"), QStringLiteral("LaunchpadMenu"),
+                                 QStringLiteral("Windows10Menu"), QStringLiteral("Windows11Menu")}) {
+        QQmlComponent component(&engine, QUrl(QStringLiteral(
+            "qrc:/qt/qml/Astrea/Shell/StartMenu/qml/styles/%1.qml").arg(style)));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> item(component.create());
+        QVERIFY2(item, qPrintable(component.errorString()));
+    }
+}
 
 void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
 {

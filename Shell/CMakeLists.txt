@@ -169,10 +169,6 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/Main.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartGlyph.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAppIcon.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartPopupMenu.qml"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAvatar.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartFormat.js"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/WindowsMenuPlacement.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LauncherMenu.qml"
@@ -264,14 +260,6 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/Overvi
     PROPERTIES QT_RESOURCE_ALIAS "Overview/OverviewMenu.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/Main.qml"
     PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/Main.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartGlyph.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartGlyph.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAppIcon.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartAppIcon.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartPopupMenu.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartPopupMenu.qml")
-set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAvatar.qml"
-    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartAvatar.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartFormat.js"
     PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartFormat.js")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/WindowsMenuPlacement.qml"
@@ -531,12 +519,10 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarPanel.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarStatusArea.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarLayout.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartGlyph.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAppIcon.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartPopupMenu.qml
-            ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartAvatar.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartFormat.js
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/WindowsMenuPlacement.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LauncherMenu.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LaunchpadMenu.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows10Menu.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows11Menu.qml
     )

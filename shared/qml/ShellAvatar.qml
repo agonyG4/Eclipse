@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 
-// The user's picture (~/.face) in a circle, or a person glyph.
+// A circular avatar with a person glyph while the image is unavailable.
 Item {
     id: root
     property string source: ""
@@ -17,7 +17,7 @@ Item {
         radius: width / 2
         color: root.plateColor
         visible: avatar.status !== Image.Ready
-        StartGlyph {
+        ShellActionGlyph {
             anchors.centerIn: parent
             name: "user"
             size: root.size * 0.56

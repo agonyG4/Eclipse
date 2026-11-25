@@ -155,6 +155,11 @@ bool installedSharedTypesWork(QQmlEngine &engine)
         Item {
             property color tokenColor: themeTokens.value("accent", "#123456")
             property alias loader: themeLoader
+            ShellActionGlyph { name: "power" }
+            ShellAvatar {}
+            ShellActionPopup {}
+            ShellAppRow { app: ({ name: "SDK probe" }) }
+            ShellAppTile { app: ({ name: "SDK probe" }) }
             ThemeTokens { id: themeTokens }
             ThemeComponentLoader {
                 id: themeLoader

@@ -56,6 +56,17 @@ Item {
             ? AstreaI18n.tr(key, fallback) : fallback
     }
 
+    Keys.onEscapePressed: root.handleEscape()
+
+    function handleEscape() {
+        if (searchInput.text.length > 0)
+            searchInput.text = ""
+        else if (root.page !== "home")
+            root.page = "home"
+        else
+            StartMenuController.close()
+    }
+
     function focusSearch() {
         searchInput.forceActiveFocus()
     }
@@ -154,14 +165,7 @@ Item {
             height: 40
             placeholderText: root.tr("shell.startmenu.search_w11", "Search for apps, settings, and documents")
             onTextChanged: root.query = text
-            Keys.onEscapePressed: {
-                if (text.length > 0)
-                    text = ""
-                else if (root.page !== "home")
-                    root.page = "home"
-                else
-                    StartMenuController.close()
-            }
+            Keys.onEscapePressed: root.handleEscape()
             Keys.onReturnPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
             Keys.onEnterPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
             Keys.onDownPressed: if (root.searching) root.selectedIndex = Math.min(root.results.length - 1, root.selectedIndex + 1)
@@ -193,7 +197,7 @@ Item {
                 anchors.verticalCenter: pinnedTitle.verticalCenter
                 text: root.tr("shell.startmenu.all_apps", "All apps")
                 glyph: "chevron-right"
-                onClicked: root.page = "all"
+                onActivated: root.page = "all"
             }
 
             ListView {
@@ -319,7 +323,7 @@ Item {
                 anchors.verticalCenter: recommendedTitle.verticalCenter
                 visible: root.showRecommended && StartMenuController.recent.length > 0
                 text: root.tr("shell.startmenu.clear", "Clear")
-                onClicked: StartMenuController.clearRecent()
+                onActivated: StartMenuController.clearRecent()
             }
 
             Grid {
@@ -387,7 +391,7 @@ Item {
                 text: root.tr("shell.startmenu.back", "Back")
                 glyph: "chevron-left"
                 glyphFirst: true
-                onClicked: root.page = "home"
+                onActivated: root.page = "home"
             }
 
             ListView {
@@ -528,7 +532,6 @@ Item {
                     iconSize: index === 0 ? 32 : 24
                     subtitle: index === 0 ? root.tr("shell.startmenu.app", "App") : ""
                     selected: index === root.selectedIndex
-                    accent: root.accent
                     onHoveredChanged: if (hovered) root.selectedIndex = index
                     onActivated: StartMenuController.launch(modelData.id)
                     onContextRequested: (x, y) => {
@@ -564,7 +567,7 @@ Item {
                     y: 32
                     spacing: 6
 
-                    StartAppIcon {
+                    Shared.ShellAppEntryIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
                         app: root.bestMatch
                         size: 64
@@ -610,7 +613,7 @@ Item {
                             height: 36
                             radius: 4
                             color: actionArea.containsMouse ? root.hoverFill : "transparent"
-                            StartGlyph {
+                            Shared.ShellActionGlyph {
                                 x: 12
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: actionRow.modelData.glyph
@@ -660,7 +663,7 @@ Item {
                     x: 12
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 12
-                    StartAvatar {
+                    Shared.ShellAvatar {
                         anchors.verticalCenter: parent.verticalCenter
                         source: StartMenuController.userAvatar
                         size: 32
@@ -724,7 +727,7 @@ Item {
                             }
                         }
 
-                        onClicked: {
+                        onActivated: {
                             switch (modelData) {
                             case "documents":
                             case "home":
@@ -753,7 +756,7 @@ Item {
         }
     }
 
-    StartPopupMenu {
+    Shared.ShellActionPopup {
         id: popup
         property string target: ""
         dark: root.dark
@@ -763,16 +766,16 @@ Item {
 
     // ---- Local components -------------------------------------------------
 
-    component W11PillButton: Rectangle {
+    component W11PillButton: Shared.ShellActionItem {
         id: pill
         property string text: ""
         property string glyph: ""
         property bool glyphFirst: false
-        signal clicked()
+        accessibleName: text
         width: pillRow.width + 20
         height: 24
         radius: 4
-        color: pillArea.pressed ? root.pressFill : pillArea.containsMouse ? root.hoverFill
+        color: pressed ? root.pressFill : (hovered || activeFocus) ? root.hoverFill
             : (root.dark ? Qt.rgba(1, 1, 1, 0.045) : Qt.rgba(1, 1, 1, 0.7))
         border.color: root.strokeColor
         Row {
@@ -780,7 +783,7 @@ Item {
             anchors.centerIn: parent
             spacing: 6
             layoutDirection: pill.glyphFirst ? Qt.LeftToRight : Qt.RightToLeft
-            StartGlyph {
+            Shared.ShellActionGlyph {
                 visible: pill.glyph !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 name: pill.glyph
@@ -795,131 +798,44 @@ Item {
                 font.pixelSize: 12
             }
         }
-        MouseArea { id: pillArea; anchors.fill: parent; hoverEnabled: true; onClicked: pill.clicked() }
     }
 
-    component W11IconButton: Rectangle {
+    component W11IconButton: Shared.ShellActionItem {
         id: iconButton
         property string glyph: ""
         property string tooltip: ""
-        signal clicked()
+        accessibleName: tooltip
         width: 40
         height: 40
         radius: 4
-        color: iconArea.pressed ? root.pressFill : iconArea.containsMouse ? root.hoverFill : "transparent"
-        StartGlyph {
+        color: pressed ? root.pressFill : (hovered || activeFocus) ? root.hoverFill : "transparent"
+        Shared.ShellActionGlyph {
             anchors.centerIn: parent
             name: iconButton.glyph
             size: 16
             color: root.textMain
         }
-        MouseArea { id: iconArea; anchors.fill: parent; hoverEnabled: true; onClicked: iconButton.clicked() }
     }
 
-    component W11Tile: Item {
-        id: tile
-        property var app: null
-        signal activated()
-        signal contextRequested(real x, real y)
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 2
-            radius: 4
-            color: tileArea.pressed ? root.pressFill : tileArea.containsMouse ? root.hoverFill : "transparent"
-        }
-        StartAppIcon {
-            y: 14
-            anchors.horizontalCenter: parent.horizontalCenter
-            app: tile.app
-            size: 32
-            scale: tileArea.pressed ? 0.9 : 1
-            Behavior on scale { NumberAnimation { duration: 90 } }
-        }
-        Text {
-            y: 54
-            width: parent.width - 8
-            anchors.horizontalCenter: parent.horizontalCenter
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: tile.app ? tile.app.name : ""
-            color: root.textMain
-            font.family: root.fontFamily
-            font.pixelSize: 12
-        }
-        MouseArea {
-            id: tileArea
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: mouse => mouse.button === Qt.RightButton
-                ? tile.contextRequested(mouse.x, mouse.y) : tile.activated()
-        }
+    component W11Tile: Shared.ShellAppTile {
+        radius: 4
+        backgroundInset: 2
+        pressColor: root.pressFill
+        hoverColor: root.hoverFill
+        pressedIconScale: 0.9
+        textColor: root.textMain
+        fontFamily: root.fontFamily
     }
 
-    component W11Row: Item {
-        id: row
-        property var app: null
-        property int iconSize: 24
-        property int leftInset: 12
-        property string subtitle: ""
-        property bool selected: false
-        property color accent: root.accent
-        readonly property bool hovered: rowArea.containsMouse
-        signal activated()
-        signal contextRequested(real x, real y)
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 2
-            radius: 4
-            color: row.selected ? (root.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05))
-                : rowArea.pressed ? root.pressFill : rowArea.containsMouse ? root.hoverFill : "transparent"
-            Rectangle {
-                visible: row.selected
-                width: 3
-                height: 16
-                radius: 1.5
-                anchors.verticalCenter: parent.verticalCenter
-                color: row.accent
-            }
-        }
-        StartAppIcon {
-            id: rowIcon
-            x: row.leftInset
-            anchors.verticalCenter: parent.verticalCenter
-            app: row.app
-            size: row.iconSize
-        }
-        Column {
-            anchors.left: rowIcon.right
-            anchors.leftMargin: 12
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            Text {
-                width: parent.width
-                elide: Text.ElideRight
-                text: row.app ? row.app.name : ""
-                color: root.textMain
-                font.family: root.fontFamily
-                font.pixelSize: 13
-            }
-            Text {
-                visible: row.subtitle !== ""
-                width: parent.width
-                elide: Text.ElideRight
-                text: row.subtitle
-                color: root.textSecondary
-                font.family: root.fontFamily
-                font.pixelSize: 12
-            }
-        }
-        MouseArea {
-            id: rowArea
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: mouse => mouse.button === Qt.RightButton
-                ? row.contextRequested(mouse.x, mouse.y) : row.activated()
-        }
+    component W11Row: Shared.ShellAppRow {
+        radius: 4
+        backgroundInset: 2
+        selectionColor: root.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)
+        selectionIndicatorColor: root.accent
+        pressColor: root.pressFill
+        hoverColor: root.hoverFill
+        textColor: root.textMain
+        subtitleColor: root.textSecondary
+        fontFamily: root.fontFamily
     }
 }

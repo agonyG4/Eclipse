@@ -46,11 +46,24 @@ Item {
             ? AstreaI18n.tr(key, fallback) : fallback
     }
 
+    Keys.onEscapePressed: root.handleEscape()
+
+    function handleEscape() {
+        if (searchInput.text.length > 0)
+            searchInput.text = ""
+        else if (letterGrid.visible)
+            letterGrid.visible = false
+        else
+            StartMenuController.close()
+    }
+
     function focusSearch() {
         searchInput.forceActiveFocus()
     }
 
     function appMenu(app, x, y) {
+        if (!app)
+            return
         ContextMenuController.presentStartApp(app.id, Math.round(x), Math.round(y), Screen.name, false)
     }
 
@@ -367,7 +380,7 @@ Item {
                     width: parent.width
                     y: 36
                     spacing: 8
-                    StartAppIcon {
+                    Shared.ShellAppEntryIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
                         app: root.bestMatch
                         size: 64
@@ -407,7 +420,7 @@ Item {
                             width: parent.width
                             height: 36
                             color: actionArea.containsMouse ? root.hoverFill : "transparent"
-                            StartGlyph {
+                            Shared.ShellActionGlyph {
                                 x: 20
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: action.modelData.glyph
@@ -448,14 +461,7 @@ Item {
             opacity: root.searching ? 1 : 0
             placeholderText: root.tr("shell.startmenu.search_apps", "Search Apps")
             onTextChanged: root.query = text
-            Keys.onEscapePressed: {
-                if (text.length > 0)
-                    text = ""
-                else if (letterGrid.visible)
-                    letterGrid.visible = false
-                else
-                    StartMenuController.close()
-            }
+            Keys.onEscapePressed: root.handleEscape()
             Keys.onReturnPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
             Keys.onEnterPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
             Keys.onDownPressed: if (root.searching) root.selectedIndex = Math.min(root.results.length - 1, root.selectedIndex + 1)
@@ -481,7 +487,7 @@ Item {
                     glyph: "menu"
                     label: root.tr("shell.startmenu.start", "START")
                     bold: true
-                    onClicked: root.railExpanded = !root.railExpanded
+                    onActivated: root.railExpanded = !root.railExpanded
                 }
             }
 
@@ -494,7 +500,7 @@ Item {
                     id: accountButton
                     avatar: true
                     label: StartMenuController.userName
-                    onClicked: {
+                    onActivated: {
                         const p = accountButton.mapToItem(root, 48, 0)
                         popup.target = ""
                         popup.popup(p.x, p.y - 60, [
@@ -506,23 +512,23 @@ Item {
                 W10RailButton {
                     glyph: "document"
                     label: root.tr("shell.startmenu.documents", "Documents")
-                    onClicked: StartMenuController.openFolder("documents")
+                    onActivated: StartMenuController.openFolder("documents")
                 }
                 W10RailButton {
                     glyph: "pictures"
                     label: root.tr("shell.startmenu.pictures", "Pictures")
-                    onClicked: StartMenuController.openFolder("pictures")
+                    onActivated: StartMenuController.openFolder("pictures")
                 }
                 W10RailButton {
                     glyph: "settings"
                     label: root.tr("shell.startmenu.settings", "Settings")
-                    onClicked: StartMenuController.openSettings()
+                    onActivated: StartMenuController.openSettings()
                 }
                 W10RailButton {
                     id: powerButton
                     glyph: "power"
                     label: root.tr("shell.startmenu.power", "Power")
-                    onClicked: {
+                    onActivated: {
                         const p = powerButton.mapToItem(root, 48, 0)
                         popup.target = ""
                         popup.popup(p.x, p.y - 100, [
@@ -536,7 +542,7 @@ Item {
         }
     }
 
-    StartPopupMenu {
+    Shared.ShellActionPopup {
         id: popup
         property string target: ""
         dark: root.dark
@@ -547,17 +553,17 @@ Item {
 
     // ---- Local components -------------------------------------------------
 
-    component W10RailButton: Rectangle {
+    component W10RailButton: Shared.ShellActionItem {
         id: railButton
         property string glyph: ""
         property string label: ""
         property bool avatar: false
         property bool bold: false
-        signal clicked()
+        accessibleName: label
         width: parent ? parent.width : 48
         height: 48
-        color: railArea.pressed ? root.pressFill : railArea.containsMouse ? root.hoverFill : "transparent"
-        StartGlyph {
+        color: pressed ? root.pressFill : (hovered || activeFocus) ? root.hoverFill : "transparent"
+        Shared.ShellActionGlyph {
             visible: !railButton.avatar
             x: 16
             anchors.verticalCenter: parent.verticalCenter
@@ -565,7 +571,7 @@ Item {
             size: 16
             color: root.textMain
         }
-        StartAvatar {
+        Shared.ShellAvatar {
             visible: railButton.avatar
             x: 12
             anchors.verticalCenter: parent.verticalCenter
@@ -586,113 +592,55 @@ Item {
             font.weight: railButton.bold ? Font.DemiBold : Font.Normal
             Behavior on opacity { NumberAnimation { duration: 120 } }
         }
-        MouseArea { id: railArea; anchors.fill: parent; hoverEnabled: true; onClicked: railButton.clicked() }
     }
 
-    component W10AppRow: Rectangle {
+    component W10AppRow: Shared.ShellAppRow {
         id: row
-        property var app: null
-        property int iconSize: 24
-        property string subtitle: ""
-        property bool selected: false
-        readonly property bool hovered: rowArea.containsMouse
-        height: 40
-        color: row.selected ? root.pressFill : rowArea.pressed ? root.pressFill
-            : rowArea.containsMouse ? root.hoverFill : "transparent"
-        // Windows 10 sets small icons on an accent plate.
-        Rectangle {
-            id: plate
-            x: 12
-            anchors.verticalCenter: parent.verticalCenter
-            width: row.iconSize + 8
-            height: row.iconSize + 8
-            color: Qt.rgba(0, 0.47, 0.84, 0.85)
-            StartAppIcon {
-                anchors.centerIn: parent
-                app: row.app
-                size: row.iconSize
-            }
+        iconPadding: 4
+        iconPlateColor: Qt.rgba(0, 0.47, 0.84, 0.85)
+        titleSize: 14
+        elideSubtitle: false
+        fontFamily: root.fontFamily
+        textColor: root.textMain
+        subtitleColor: root.textSecondary
+        hoverColor: root.hoverFill
+        pressColor: root.pressFill
+        onActivated: {
+            if (row.app)
+                StartMenuController.launch(row.app.id)
         }
-        Column {
-            anchors.left: plate.right
-            anchors.leftMargin: 12
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            Text {
-                width: parent.width
-                elide: Text.ElideRight
-                text: row.app ? row.app.name : ""
-                color: root.textMain
-                font.family: root.fontFamily
-                font.pixelSize: 14
-            }
-            Text {
-                visible: row.subtitle !== ""
-                text: row.subtitle
-                color: root.textSecondary
-                font.family: root.fontFamily
-                font.pixelSize: 12
-            }
-        }
-        MouseArea {
-            id: rowArea
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: mouse => {
-                if (mouse.button === Qt.RightButton) {
-                    const p = mapToItem(root, mouse.x, mouse.y)
-                    root.appMenu(row.app, p.x, p.y)
-                } else {
-                    StartMenuController.launch(row.app.id)
-                }
-            }
+        onContextRequested: (x, y) => {
+            const p = row.mapToItem(root, x, y)
+            root.appMenu(row.app, p.x, p.y)
         }
     }
 
-    component W10Tile: Rectangle {
+    component W10Tile: Shared.ShellAppTile {
         id: tile
-        property var app: null
         property bool wide: false
         readonly property int unit: Math.floor((tiles.width - 8) / 3)
         width: wide ? unit * 2 + 4 : unit
         height: unit
-        color: tileArea.pressed ? Qt.rgba(0, 0.47, 0.84, 0.65) : Qt.rgba(0, 0.47, 0.84, 0.80)
-        border.color: tileArea.containsMouse ? Qt.rgba(1, 1, 1, 0.45) : "transparent"
-        border.width: 2
-        scale: tileArea.pressed ? 0.97 : 1
+        fillColor: Qt.rgba(0, 0.47, 0.84, 0.80)
+        hoverColor: fillColor
+        pressColor: Qt.rgba(0, 0.47, 0.84, 0.65)
+        hoverBorderColor: Qt.rgba(1, 1, 1, 0.45)
+        backgroundBorderWidth: 2
+        scale: pressed ? 0.97 : 1
         Behavior on scale { NumberAnimation { duration: 80 } }
-        StartAppIcon {
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: -8
-            app: tile.app
-            size: Math.round(tile.unit * 0.36)
+        iconSize: Math.round(unit * 0.36)
+        iconY: Math.round((height - iconSize) / 2) - 8
+        titleY: height - titleHeight - 6
+        titleInset: 8
+        titleAlignment: Text.AlignLeft
+        fontFamily: root.fontFamily
+        onActivated: {
+            if (tile.app)
+                StartMenuController.launch(tile.app.id)
         }
-        Text {
-            x: 8
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 6
-            width: parent.width - 16
-            elide: Text.ElideRight
-            text: tile.app ? tile.app.name : ""
-            color: "white"
-            font.family: root.fontFamily
-            font.pixelSize: 12
-        }
-        MouseArea {
-            id: tileArea
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: mouse => {
-                if (mouse.button === Qt.RightButton) {
-                    const p = mapToItem(root, mouse.x, mouse.y)
-                    root.appMenu(tile.app, p.x, p.y)
-                } else {
-                    StartMenuController.launch(tile.app.id)
-                }
-            }
+        onContextRequested: (x, y) => {
+            const p = tile.mapToItem(root, x, y)
+            root.appMenu(tile.app, p.x, p.y)
         }
     }
 }

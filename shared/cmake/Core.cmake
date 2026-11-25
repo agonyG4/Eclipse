@@ -154,6 +154,13 @@ qt_add_qml_module(astrea-shared-core
         qml/ShellMaterialTheme.qml
         qml/ShellCard.qml
         qml/ShellSearchField.qml
+        qml/ShellActionGlyph.qml
+        qml/ShellAvatar.qml
+        qml/ShellActionPopup.qml
+        qml/ShellAppEntryIcon.qml
+        qml/ShellActionItem.qml
+        qml/ShellAppRow.qml
+        qml/ShellAppTile.qml
         qml/ShellCheckBadge.qml
         qml/ShellStatusChip.qml
         qml/AppTheme.qml

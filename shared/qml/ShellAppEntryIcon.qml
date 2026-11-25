@@ -1,8 +1,7 @@
 import QtQuick
-import Astrea.Shared as Shared
 
-// An application icon from a Start menu app record ({id, name, icon}).
-Shared.AstreaAppIcon {
+// An application icon from a launcher app record ({name, icon}).
+AstreaAppIcon {
     property var app: null
     property int size: 32
 

@@ -1,6 +1,6 @@
 import QtQuick
 
-// A small context menu inside the Start menu surface. `entries` is a list of
+// A small context menu inside a shell surface. `entries` is a list of
 // {text, glyph, action}; an entry without text is a separator. A click
 // anywhere outside closes it.
 Item {
@@ -10,7 +10,12 @@ Item {
     property bool dark: true
     property string fontFamily: ""
     property real menuRadius: 8
-    property color accent: "#0a84ff"
+    property real menuWidth: 232
+    property color menuColor: dark ? Qt.rgba(0.17, 0.17, 0.18, 0.98) : Qt.rgba(0.98, 0.98, 0.98, 0.98)
+    property color strokeColor: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
+    property color hoverColor: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
+    property color glyphColor: dark ? "#e6e6e6" : "#1f1f1f"
+    property color textColor: dark ? "#f2f2f2" : "#1b1b1b"
     signal triggered(string action)
 
     anchors.fill: parent
@@ -35,11 +40,11 @@ Item {
 
     Rectangle {
         id: card
-        width: 232
+        width: root.menuWidth
         height: column.implicitHeight + 10
         radius: root.menuRadius
-        color: root.dark ? Qt.rgba(0.17, 0.17, 0.18, 0.98) : Qt.rgba(0.98, 0.98, 0.98, 0.98)
-        border.color: root.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
+        color: root.menuColor
+        border.color: root.strokeColor
         border.width: 1
 
         Column {
@@ -63,23 +68,21 @@ Item {
                         x: 8
                         width: parent.width - 16
                         height: 1
-                        color: root.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
+                        color: root.strokeColor
                     }
 
                     Rectangle {
                         visible: !entry.separator
                         anchors.fill: parent
                         radius: Math.max(3, root.menuRadius - 3)
-                        color: entryArea.containsMouse
-                            ? (root.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-                            : "transparent"
+                        color: entryArea.containsMouse ? root.hoverColor : "transparent"
                     }
 
-                    StartGlyph {
+                    ShellActionGlyph {
                         visible: !entry.separator && !!entry.modelData.glyph
                         name: entry.modelData.glyph || ""
                         size: 16
-                        color: root.dark ? "#e6e6e6" : "#1f1f1f"
+                        color: root.glyphColor
                         x: 10
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -91,7 +94,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 44
                         elide: Text.ElideRight
-                        color: root.dark ? "#f2f2f2" : "#1b1b1b"
+                        color: root.textColor
                         font.family: root.fontFamily
                         font.pixelSize: 13
                     }

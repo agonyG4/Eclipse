@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Astrea.Shared as Shared
-import "../components"
 
 // "Launchpad", as in macOS Sequoia: the blurred desktop fills the screen,
 // a small search field sits at the top, and every app is a big icon on pages
@@ -378,7 +377,7 @@ Item {
                     visible: cell.selected
                 }
 
-                StartAppIcon {
+                Shared.ShellAppEntryIcon {
                     id: icon
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: Math.round((parent.height - root.iconSize - 24) / 2)
@@ -519,7 +518,7 @@ Item {
         y: root.dragPoint.y - height / 2
         z: 100
         active: !!root.draggedApp
-        sourceComponent: StartAppIcon {
+        sourceComponent: Shared.ShellAppEntryIcon {
             app: root.draggedApp
             size: root.iconSize
             scale: 1.18

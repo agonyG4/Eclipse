@@ -101,6 +101,27 @@ according to the application's Qt deployment process. `SDK/examples/sdk-consumer
 is the package-install integration consumer and does not refer to Eclipse
 source-tree paths.
 
+### Launcher controls
+
+Import `Astrea.Shared` to compose a launcher using `ShellSearchField`,
+`ShellMaterialTheme`, `ShellAppRow`, and `ShellAppTile`. Rows and tiles accept
+an app record with `name` and `icon`. They use `ShellAppEntryIcon` and its
+`AstreaAppIcon` fallback. Their properties expose colors, corner radius, icon
+size, and text styling.
+
+`ShellActionItem` is the base for custom delegates and shortcuts. It exposes
+hover, press, focus, and accessible activation. Connect `activated()` to the
+consumer's action. With `acceptsContextMenu` enabled, right-click or Shift+F10
+emits `contextRequested(x, y)` in item-local coordinates. It is enabled by
+default on app rows and tiles.
+
+Use `ShellAvatar` for a circular image with a glyph fallback and
+`ShellActionGlyph` for shell action icons. `ShellActionPopup` opens at local
+coordinates with `popup(x, y, entries)` and emits `triggered(action)`.
+Entries supply `text`, an optional `glyph`, and `action`. An entry without text
+creates a separator. Consumers own launcher layout, app data, and dispatch
+of actions.
+
 ## Versioning and compatibility
 
 The package currently reports version 0.1.0 and is pre-1.0. Its C++ and QML

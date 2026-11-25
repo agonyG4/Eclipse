@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 
-// Line glyphs for the Start menu chrome (power, folders, arrows), drawn on a
+// Line glyphs for shell actions (power, folders, arrows), drawn on a
 // 24-unit grid and scaled to `size`.
 Item {
     id: root

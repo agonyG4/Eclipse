@@ -92,7 +92,13 @@ CollectedRoot collectDesktopFiles(const QString &root)
 } // namespace
 
 DesktopEntryCatalog::DesktopEntryCatalog(QObject *parent)
-    : QObject(parent), m_snapshot(std::make_shared<const DesktopEntrySnapshot>())
+    : DesktopEntryCatalog(QVector<DesktopEntryRecord>{}, parent)
+{
+}
+
+DesktopEntryCatalog::DesktopEntryCatalog(QVector<DesktopEntryRecord> builtIns, QObject *parent)
+    : QObject(parent), m_snapshot(std::make_shared<const DesktopEntrySnapshot>()),
+      m_builtIns(std::move(builtIns))
 {
     m_debounceTimer.setSingleShot(true);
     m_debounceTimer.setInterval(250);
@@ -274,6 +280,22 @@ void DesktopEntryCatalog::rebuildIndex()
     QStringList watchPaths;
     QStringList filePaths;
     QSet<QString> consumedIds;
+    const auto addEntry = [&](const DesktopEntryRecord &record) {
+        if (consumedIds.contains(record.id))
+            return;
+        consumedIds.insert(record.id);
+        if (record.hidden)
+            return;
+
+        const int index = static_cast<int>(next->entries.size());
+        next->entries.append(record);
+        next->byDesktopFileName.insert(record.desktopFileName, index);
+        next->byDesktopId.insert(record.id, index);
+        if (!record.startupWmClass.isEmpty())
+            next->byStartupWmClass.insert(record.startupWmClass, index);
+    };
+    for (const auto &entry : m_builtIns)
+        addEntry(entry);
     for (const QString &root : roots) {
         watchPaths.append(root);
         const CollectedRoot collected = collectDesktopFiles(root);
@@ -281,22 +303,8 @@ void DesktopEntryCatalog::rebuildIndex()
         filePaths.append(collected.files);
         for (const QString &sourcePath : collected.files) {
             const auto parsed = DesktopEntryParser::parse(sourcePath, root);
-            if (!parsed.has_value())
-                continue;
-
-            const DesktopEntryRecord &record = parsed.value();
-            if (consumedIds.contains(record.id))
-                continue;
-            consumedIds.insert(record.id);
-            if (record.hidden)
-                continue;
-
-            const int index = static_cast<int>(next->entries.size());
-            next->entries.append(record);
-            next->byDesktopFileName.insert(record.desktopFileName, index);
-            next->byDesktopId.insert(record.id, index);
-            if (!record.startupWmClass.isEmpty())
-                next->byStartupWmClass.insert(record.startupWmClass, index);
+            if (parsed)
+                addEntry(*parsed);
         }
     }
 

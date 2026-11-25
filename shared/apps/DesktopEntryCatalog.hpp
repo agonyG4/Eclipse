@@ -27,6 +27,7 @@ class DesktopEntryCatalog : public QObject {
 
 public:
     explicit DesktopEntryCatalog(QObject *parent = nullptr);
+    explicit DesktopEntryCatalog(QVector<DesktopEntryRecord> builtIns, QObject *parent = nullptr);
 
     void initialize(const QString &customHome = QString());
     std::shared_ptr<const DesktopEntrySnapshot> snapshot() const;
@@ -55,4 +56,5 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_debounceTimer;
     QString m_homeDir;
+    QVector<DesktopEntryRecord> m_builtIns;
 };

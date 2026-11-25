@@ -13,6 +13,8 @@
 #include "Topbar/core/BarController.hpp"
 #include "Dock/core/DockController.hpp"
 #include "Spotlight/core/SpotlightController.hpp"
+#include "Spotlight/core/SpotlightResultsModel.hpp"
+#include "startmenu/StartMenuController.hpp"
 #include "Paper/platform/ipc/WallpaperControlServer.hpp"
 #include "launch/ApplicationLauncher.hpp"
 #include "runtime/ShellRuntime.hpp"
@@ -81,6 +83,7 @@ class ShellRuntimeTest final : public QObject {
 
 private slots:
     void createsOneSharedOwnershipGraph();
+    void startMenuCanBeFoundLaunchedAndPinned();
     void barSearchCapabilityTracksSpotlightComposition();
     void systemServicesRemainRestartableAcrossRuntimeLifecycle();
     void failedInitializationRollsBackAndCanRetry();
@@ -146,6 +149,43 @@ void ShellRuntimeTest::createsOneSharedOwnershipGraph()
             != static_cast<QObject *>(runtime.bluetoothService()));
     QVERIFY(static_cast<QObject *>(runtime.networkService())
             != static_cast<QObject *>(runtime.bluetoothService()));
+}
+
+void ShellRuntimeTest::startMenuCanBeFoundLaunchedAndPinned()
+{
+    EnvironmentGuard environmentGuard({"XDG_CONFIG_HOME", "XDG_STATE_HOME"});
+    QTemporaryDir home;
+    QVERIFY(home.isValid());
+    qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
+    qputenv("XDG_STATE_HOME", home.path().toUtf8());
+
+    ShellRuntime runtime;
+    QString error;
+    QVERIFY2(runtime.initialize(QStringLiteral("auto"), &error), qPrintable(error));
+    auto *dock = runtime.dockController();
+    auto *start = runtime.startMenuController();
+    auto *spotlight = runtime.spotlightController();
+    const auto desktopFileName = QStringLiteral("astrea-start-menu.desktop");
+    QVERIFY(!dock->isPinned(desktopFileName));
+    const auto startResults = start->search(QStringLiteral("Menu Iniciar"));
+    QVERIFY(!startResults.isEmpty());
+    QCOMPARE(startResults.constFirst().toMap().value(QStringLiteral("id")).toString(),
+             desktopFileName);
+
+    spotlight->setQuery(QStringLiteral("Start Menu"));
+    auto *results = spotlight->resultsModel();
+    QVERIFY(results->resultCount() > 0);
+    QCOMPARE(results->resultAt(0).desktopFileName, desktopFileName);
+    spotlight->launch(0);
+    QTRY_VERIFY(start->isOpen());
+
+    QVERIFY(dock->setPinned(desktopFileName, true));
+    QVERIFY(dock->isPinned(desktopFileName));
+    start->close();
+    dock->launchByDesktopFileName(desktopFileName);
+    QTRY_VERIFY(start->isOpen());
+    QVERIFY(dock->setPinned(desktopFileName, false));
+    QVERIFY(!dock->isPinned(desktopFileName));
 }
 
 void ShellRuntimeTest::barSearchCapabilityTracksSpotlightComposition()

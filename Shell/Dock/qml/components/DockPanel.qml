@@ -123,22 +123,12 @@ Item {
             ? AstreaI18n.tr(key, fallback) : fallback
     }
 
-    readonly property bool showStartButton: DockController.startMenuStyle === "windows10"
-        || DockController.startMenuStyle === "windows11"
-    readonly property rect startBarRect: startOutputRect(Qt.rect(
-        chromeRestX, chromeRestY, dockChrome.width, dockChrome.height))
-    function startButtonRect() {
-        return startOutputRect(Qt.rect(chromeRestX + appRow.x, chromeRestY + appRow.y,
-            startButton.width, startButton.height))
-    }
-
-    function startOutputRect(rect) {
-        if (!showStartButton || !dockSurfaceGeometry || outputWidth <= 1 || outputHeight <= 1)
-            return Qt.rect(0, 0, 0, 0)
-        return dockSurfaceGeometry.outputLocalDelegateRect(outputWidth, outputHeight,
+    readonly property rect startBarRect: dockSurfaceGeometry && outputWidth > 1 && outputHeight > 1
+        ? dockSurfaceGeometry.outputLocalDelegateRect(outputWidth, outputHeight,
             Math.round(width), Math.round(height), DockController.position,
-            DockController.layerShellEdgeMargin, rect)
-    }
+            DockController.layerShellEdgeMargin,
+            Qt.rect(chromeRestX, chromeRestY, dockChrome.width, dockChrome.height))
+        : Qt.rect(0, 0, 0, 0)
 
     readonly property int appPrimaryExtent: Math.ceil(vertical ? appRow.implicitHeight
                                                                : appRow.implicitWidth)
@@ -406,15 +396,13 @@ Item {
             }
             readonly property real slotExtent: root.vertical ? slotHeightAnimated : slotWidthAnimated
             readonly property real crossExtent: root.vertical ? slotWidthAnimated : slotHeightAnimated
-            readonly property real startExtent: root.showStartButton
-                ? slotExtent + (appRepeater.count > 0 ? spacing : 0) : 0
-            readonly property real primaryTotal: startExtent + (appRepeater.count > 0
+            readonly property real primaryTotal: appRepeater.count > 0
                 ? appRepeater.count * slotExtent + (appRepeater.count - 1) * spacing
                   + (root.unpinnedSeparatorIndex >= 0 ? separatorGap : 0)
-                : 0)
+                : 0
             // Resting start of an app slot along the primary axis.
             function positionFor(index) {
-                return startExtent + index * (slotExtent + spacing)
+                return index * (slotExtent + spacing)
                     + (root.unpinnedSeparatorIndex >= 0 && index >= root.unpinnedSeparatorIndex
                        ? separatorGap : 0)
             }
@@ -427,34 +415,6 @@ Item {
                              : dockChrome.height - implicitHeight - DockController.chromeBottomMargin
             width: root.vertical ? dockChrome.width : implicitWidth
             height: implicitHeight
-
-            Rectangle {
-                id: startButton
-                objectName: "dockStartButton"
-                visible: root.showStartButton
-                width: appRow.slotWidthAnimated
-                height: appRow.slotHeightAnimated
-                radius: 8
-                color: startTap.pressed ? shellMaterial.border : "transparent"
-
-                Image {
-                    anchors.centerIn: parent
-                    source: root.showStartButton ? "qrc:/qt/qml/Astrea/Shell/Bar/assets/astrea.png" : ""
-                    width: DockController.iconSize * 0.72
-                    height: width
-                    sourceSize: Qt.size(width, height)
-                    fillMode: Image.PreserveAspectFit
-                }
-
-                Accessible.role: Accessible.Button
-                Accessible.name: root.translated("shell.taskbar.start", "Start")
-                Accessible.onPressAction: DockController.requestLauncher()
-
-                TapHandler {
-                    id: startTap
-                    onTapped: DockController.requestLauncher()
-                }
-            }
 
             Repeater {
                 id: appRepeater
@@ -533,7 +493,7 @@ Item {
             Behavior on visualOffset {
                 NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
             }
-            readonly property real dividerStart: appRow.startExtent + root.unpinnedSeparatorIndex * (appRow.slotExtent + appRow.spacing)
+            readonly property real dividerStart: root.unpinnedSeparatorIndex * (appRow.slotExtent + appRow.spacing)
                 - appRow.spacing + Math.floor((root.groupGap - 1) / 2)
             x: root.vertical ? (dockChrome.width - width) / 2 : appRow.x + dividerStart
             y: root.vertical ? appRow.y + dividerStart

@@ -247,9 +247,7 @@ bool StartContextMenuProvider::present(ContextMenuController *controller,
     if (!controller || !m_start || !m_dock || desktopFileName.isEmpty())
         return false;
 
-    const QString style = m_dock->startMenuStyle();
-    const bool taskbarWording = style == QStringLiteral("windows10")
-        || style == QStringLiteral("windows11");
+    const bool taskbarWording = m_dock->taskbar();
     const bool startPinned = m_start->isPinned(desktopFileName);
     const bool docked = m_dock->isPinned(desktopFileName);
 

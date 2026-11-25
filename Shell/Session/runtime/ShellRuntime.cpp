@@ -60,6 +60,54 @@
 
 #include <QDebug>
 #include <QScopeGuard>
+#include <QPointer>
+#include <QTimer>
+
+namespace {
+
+constexpr auto kStartMenuDesktopFileName = "astrea-start-menu.desktop";
+
+DesktopEntryRecord startMenuEntry()
+{
+    DesktopEntryRecord entry;
+    entry.id = QStringLiteral("astrea-start-menu");
+    entry.desktopFileName = QString::fromLatin1(kStartMenuDesktopFileName);
+    entry.name = QStringLiteral("Start Menu");
+    entry.localizedNames.insert(QStringLiteral("pt"), QStringLiteral("Menu Iniciar"));
+    entry.keywords = {QStringLiteral("Astrea"), QStringLiteral("Launcher"),
+                      QStringLiteral("Launchpad"), QStringLiteral("Menu Iniciar")};
+    entry.categories = {QStringLiteral("Utility")};
+    entry.icon = QStringLiteral("qrc:/qt/qml/Astrea/Shell/Bar/assets/astrea.png");
+    return entry;
+}
+
+class ShellApplicationLauncher final : public ApplicationLauncher {
+public:
+    using ApplicationLauncher::ApplicationLauncher;
+    QPointer<StartMenuController> startMenu;
+
+    void launchDesktop(const ApplicationLaunchRequest &request) override
+    {
+        if (request.desktopFileName != QLatin1String(kStartMenuDesktopFileName)) {
+            ApplicationLauncher::launchDesktop(request);
+            return;
+        }
+        const auto id = request.desktopFileName;
+        if (!startMenu) {
+            emit launchFailed(id, QStringLiteral("Start Menu is unavailable"));
+            emit launchCompleted(id, false);
+            return;
+        }
+
+        emit launchAccepted(id);
+        // Start and Spotlight process their own dismissal after launching.
+        QTimer::singleShot(0, startMenu, &StartMenuController::show);
+        emit launchSucceeded(id);
+        emit launchCompleted(id, true);
+    }
+};
+
+} // namespace
 
 ShellRuntime::ShellRuntime(QObject *parent)
     : QObject(parent)
@@ -148,11 +196,13 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     resetInitializationState();
     auto rollback = qScopeGuard([this] { resetInitializationState(); });
 
-    m_catalog = std::make_unique<DesktopEntryCatalog>();
+    m_catalog = std::make_unique<DesktopEntryCatalog>(QVector{startMenuEntry()});
     m_catalog->initialize();
 
     const SpotlightRuntimePaths spotlightPaths = SpotlightRuntimePaths::fromEnvironment();
-    m_launcher = std::make_unique<ApplicationLauncher>(spotlightPaths.astreaLaunch());
+    auto launcher = std::make_unique<ShellApplicationLauncher>(spotlightPaths.astreaLaunch());
+    auto *shellLauncher = launcher.get();
+    m_launcher = std::move(launcher);
     m_identityResolver = std::make_unique<AppIdentityResolver>();
     m_identityResolver->initialize(m_catalog.get());
 
@@ -216,6 +266,7 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     m_barController->setWorkspaceController(m_workspaceController.get());
     m_startMenuController = std::make_unique<StartMenuController>(m_catalog.get(),
                                                                    m_launcher.get());
+    shellLauncher->startMenu = m_startMenuController.get();
     m_startMenuController->setSettingsHook([this] { return m_barController->launchSettings(); });
     m_shortcutDispatcher = std::make_unique<ShellShortcutDispatcher>(
         m_altTabController.get(), m_spotlightController.get(), m_screenshotController.get());

@@ -360,7 +360,7 @@ void TaskbarQmlTest::windowsStartMenuFollowsDockAndPersistsFooterOrder()
     auto *recommended = visualItem(window->contentItem(), QStringLiteral("recommendedTitle"));
     QVERIFY(panel && recommended);
     menu.show();
-    QTRY_COMPARE(panel->x(), 425.0);
+    QTRY_COMPARE(panel->x(), 225.0);
     QTRY_COMPARE(panel->y() + panel->height(), 823.0);
     QVERIFY(!recommended->isVisible());
 

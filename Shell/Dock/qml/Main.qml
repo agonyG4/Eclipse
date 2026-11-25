@@ -35,7 +35,10 @@ Window {
     function startMenuAnchor() {
         if (!panel)
             return {}
-        return { startButtonRect: panel.startButtonRect(), startBarRect: panel.startBarRect }
+        return {
+            startButtonRect: taskbarStyle ? panel.startButtonRect() : Qt.rect(0, 0, 0, 0),
+            startBarRect: panel.startBarRect
+        }
     }
 
     Loader {

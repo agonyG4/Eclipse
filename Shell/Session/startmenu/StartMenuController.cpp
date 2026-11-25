@@ -48,7 +48,8 @@ QStringList currentDesktops()
 
 bool visibleHere(const DesktopEntryRecord &record, const QStringList &desktops)
 {
-    if (record.noDisplay || record.hidden || record.exec.isEmpty())
+    // Shell catalog entries have no source file and launch inside the shell.
+    if (record.noDisplay || record.hidden || (record.exec.isEmpty() && !record.sourceFilePath.isEmpty()))
         return false;
     const auto matches = [&desktops](const QStringList &list) {
         for (const QString &entry : list) {

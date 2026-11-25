@@ -48,6 +48,7 @@ public:
     struct AppInfo {
         QString displayName;
         QString icon;
+        bool matchesDesktopEntry = false;
     };
     // Maps (desktop-entry hint, app name, sender pid) to the app's name and icon.
     using AppResolver = std::function<AppInfo(const QString &desktopEntry, const QString &appName,

@@ -42,10 +42,13 @@ void AstreaShellApplication::initializeNotifications()
                 if (name.isEmpty())
                     continue;
                 const AppIdentity identity = resolve(name, 0);
-                if (!iconOf(identity).isEmpty() && !identity.desktopId.isEmpty())
-                    return NotificationService::AppInfo{identity.displayName, iconOf(identity)};
+                const QString icon = iconOf(identity);
+                const bool matchesDesktopEntry = name == desktopEntry
+                    && identity.source == QStringLiteral("desktop-entry");
+                if (!icon.isEmpty() && (matchesDesktopEntry || !identity.desktopId.isEmpty()))
+                    return NotificationService::AppInfo{identity.displayName, icon, matchesDesktopEntry};
                 if (info.icon.isEmpty())
-                    info = {identity.displayName, iconOf(identity)};
+                    info = {identity.displayName, icon};
             }
             if (info.icon.isEmpty() && pid > 0) {
                 const AppIdentity identity = resolve(QString{}, pid);

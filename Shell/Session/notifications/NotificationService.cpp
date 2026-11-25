@@ -189,7 +189,7 @@ uint NotificationService::Notify(const QString &appName, uint replacesId, const 
         app = m_appResolver(desktopEntry, appName, pid);
     }
     QString icon = appIcon.left(1024);
-    if (icon.isEmpty())
+    if (icon.isEmpty() || app.matchesDesktopEntry)
         icon = app.icon;
     if (icon.isEmpty())
         icon = !desktopEntry.isEmpty() ? desktopEntry : appName.toLower();

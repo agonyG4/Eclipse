@@ -159,6 +159,31 @@ echo "$*" > "$ASTREA_PROMPT_TEST_OUTPUT"
         QVERIFY(service.imageStore()->image(image.section(QLatin1Char('/'), 3)).isNull());
     }
 
+    void usesDesktopIconForNotificationsWithAResolvedDesktopEntry()
+    {
+        NotificationService service;
+        QVERIFY(service.start());
+        service.setAppResolver([](const QString &desktopEntry, const QString &, qint64) {
+            if (desktopEntry == QStringLiteral("kitty"))
+                return NotificationService::AppInfo{QStringLiteral("Kitty"), QStringLiteral("kitty"), true};
+            return NotificationService::AppInfo{};
+        });
+
+        const QString suppliedIcon = QStringLiteral("/usr/lib/kitty/logo/kitty.png");
+        const auto send = [&](const QString &desktopEntry) {
+            return call(QStringLiteral("Notify"),
+                {QStringLiteral("kitty"), 0u, suppliedIcon, QStringLiteral("Hello"), QString{},
+                 QStringList{}, QVariantMap{{QStringLiteral("desktop-entry"), desktopEntry}}, 0});
+        };
+        QCOMPARE(send(QStringLiteral("kitty")).type(), QDBusMessage::ReplyMessage);
+        QCOMPARE(service.banners().first().toMap().value(QStringLiteral("appIcon")).toString(),
+                 QStringLiteral("kitty"));
+
+        QCOMPARE(send(QStringLiteral("unresolved")).type(), QDBusMessage::ReplyMessage);
+        QCOMPARE(service.banners().first().toMap().value(QStringLiteral("appIcon")).toString(),
+                 QStringLiteral("file:///usr/lib/kitty/logo/kitty.png"));
+    }
+
     void notifySendReachesTheBannerAndHistory()
     {
         const QString executable = QStandardPaths::findExecutable(QStringLiteral("notify-send"));

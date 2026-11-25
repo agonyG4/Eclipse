@@ -11,6 +11,7 @@ Item {
     required property var model
     required property string taskKey
     required property string desktopFileName
+    readonly property bool opensStartMenu: desktopFileName === "astrea-start-menu.desktop"
     required property string displayName
     required property string iconName
     required property string iconPath
@@ -159,7 +160,7 @@ Item {
     readonly property int maximumBounceHops: 6
     readonly property real bounceHeight: Math.round(root.iconSize * 0.42)
     function startLaunchBounce() {
-        if (!root.dockPanel || root.dockPanel.animationDuration(300) <= 0)
+        if (root.opensStartMenu || !root.dockPanel || root.dockPanel.animationDuration(300) <= 0)
             return
         root.bounceHops = 0
         root.bounceSawRunning = false
@@ -319,6 +320,7 @@ Item {
         // The configured size, not root.iconSize: its glide must not reload art.
         iconSize: DockController.iconSize
         maximumPresentationScale: Math.max(1, DockController.magnificationScale)
+        iconPadding: root.opensStartMenu ? Math.round(root.iconSize * 0.14) : 0
         iconRadius: 10
         fallbackRadius: 10
         // The glass layer draws its own copy while the plate is on screen.

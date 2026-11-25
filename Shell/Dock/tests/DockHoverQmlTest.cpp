@@ -660,6 +660,7 @@ private slots:
     void reorderLiftsOnlyTheDraggedDelegate();
     void iconFeedbackFollowsHoverAndPressOptions();
     void launchBounceEndsOnceTheAppHasShownAWindow();
+    void startMenuIconIsInsetAndDoesNotBounce();
     void frostedPressUsesItsOwnGlassSurface();
     void runtimeOnlyQmlUsesTaskKeyForIdentityAndContextTarget();
     void magnifiedVisualRegionAcceptsContextMenu();
@@ -2678,6 +2679,32 @@ void DockHoverQmlTest::launchBounceEndsOnceTheAppHasShownAWindow()
     QCOMPARE(propertyReal(closed, "bounceHops"), 1.0);
     QCOMPARE(propertyReal(closed, "bounceOffset"), 0.0);
     delete panel;
+}
+
+void DockHoverQmlTest::startMenuIconIsInsetAndDoesNotBounce()
+{
+    const auto startId = QStringLiteral("astrea-start-menu.desktop");
+    DockController controller;
+    controller.applyConfig(configFor(QStringLiteral("none"), {startId}));
+
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(DOCK_BUILD_DIR));
+    engine.rootContext()->setContextProperty(QStringLiteral("DockController"), &controller);
+    QQmlComponent component(&engine, QUrl::fromLocalFile(kDockPanelPath));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QQuickItem> panel(qobject_cast<QQuickItem *>(component.create()));
+    QVERIFY2(panel, qPrintable(component.errorString()));
+
+    auto *start = delegate(panel.get(), startId);
+    auto *icon = iconItem(start);
+    QVERIFY(start && icon);
+    QVERIFY(icon->property("iconPadding").toInt() > 0);
+    QVERIFY(start->setProperty("runtimeKnown", true));
+    QVERIFY(start->setProperty("launching", true));
+    QVERIFY(start->setProperty("launching", false));
+    QTest::qWait(800);
+    QCOMPARE(propertyReal(start, "bounceHops"), 0.0);
+    QCOMPARE(propertyReal(start, "bounceOffset"), 0.0);
 }
 
 void DockHoverQmlTest::reorderLiftsOnlyTheDraggedDelegate()

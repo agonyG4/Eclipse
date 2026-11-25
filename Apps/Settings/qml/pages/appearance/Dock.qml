@@ -579,7 +579,7 @@ Item {
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.start_menu_style", "Style")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.start_menu_style", "What the Super key and the Astrea button open")
-                isLast: true
+                isLast: !exitRow.visible && !blurRow.visible
 
                 Controls.SelectButton {
                     objectName: "startMenuStyleSelect"
@@ -588,6 +588,62 @@ Item {
                     options: root.startMenuOptions
                     selectedIndex: root.indexOf(root.startMenuKeys, root.controller.startMenuStyle)
                     onSelected: index => { root.controller.setStartMenuStyle(root.startMenuKeys[index]); root.controller.flush() }
+                }
+            }
+            Form.SettingRow {
+                id: exitRow
+                visible: root.controller.startMenuStyle === "windows10"
+                    || root.controller.startMenuStyle === "windows11"
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.start_menu_exit", "Close animation")
+                isLast: !recommendedRow.visible
+
+                Controls.SelectButton {
+                    width: 190
+                    options: [
+                        I18n.tr("apps.settings.pages.appearance.dock.option.start_menu_exit_default", "Default"),
+                        I18n.tr("apps.settings.pages.appearance.dock.option.start_menu_exit_edge", "Below the screen")
+                    ]
+                    selectedIndex: root.controller.startMenuExitToScreenEdge ? 1 : 0
+                    label: options[selectedIndex]
+                    onSelected: index => {
+                        root.controller.setStartMenuExitToScreenEdge(index === 1)
+                        root.controller.flush()
+                    }
+                }
+            }
+
+            Form.SettingRow {
+                id: recommendedRow
+                visible: root.controller.startMenuStyle === "windows11"
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.start_menu_recommended", "Show Recommended")
+                isLast: true
+
+                Controls.ToggleSwitch {
+                    checked: root.controller.startMenuShowRecommended
+                    onToggled: targetChecked => {
+                        root.controller.setStartMenuShowRecommended(targetChecked)
+                        root.controller.flush()
+                    }
+                }
+            }
+
+            Form.SettingRow {
+                id: blurRow
+                visible: root.controller.startMenuStyle === "launchpad"
+                label: I18n.tr("apps.settings.pages.appearance.dock.label.launchpad_blur", "Background blur")
+                isLast: true
+
+                Controls.Slider {
+                    from: 1
+                    to: 6
+                    stepSize: 1
+                    showEndpointGlyphs: false
+                    showValueLabel: true
+                    showValueTooltip: false
+                    modelValueEnabled: true
+                    modelValue: root.controller.launchpadBlurPasses
+                    onValueEdited: value => root.controller.setLaunchpadBlurPasses(Math.round(value))
+                    onPressedChanged: if (!pressed) root.controller.flush()
                 }
             }
         }

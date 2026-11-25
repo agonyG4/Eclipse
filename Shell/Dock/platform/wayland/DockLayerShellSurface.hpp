@@ -38,6 +38,7 @@ public:
                                  QString *errorOut = nullptr);
     static bool setOutputGeometry(QQuickWindow *window, QScreen *screen,
                                   QString *errorOut = nullptr);
+    static void setAboveStartMenu(QQuickWindow *window, bool above);
     static bool updateExclusiveZone(QQuickWindow *window, int exclusiveZoneHeight,
                                     QString *errorOut = nullptr);
     static bool setMapped(QQuickWindow *window, bool mapped, int exclusiveZoneHeight,

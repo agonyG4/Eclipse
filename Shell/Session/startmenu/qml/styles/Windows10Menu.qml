@@ -25,11 +25,13 @@ Item {
     readonly property color hoverFill: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08)
     readonly property color pressFill: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.14)
 
-    readonly property bool taskbarStyle: typeof DockController !== "undefined" && DockController
-        && DockController.taskbar
-    readonly property int bottomGap: taskbarStyle ? DockController.taskbarHeight : 96
-    // Top edge of the taskbar: the panel slides out below it, behind the bar.
-    readonly property real tuckBottom: taskbarStyle ? height - DockController.taskbarHeight : height
+    WindowsMenuPlacement {
+        id: placement
+        viewport: root
+        menuPanel: panel
+        centered: false
+        exitToScreenEdge: panel.useScreenTravel
+    }
 
     property string query: ""
     property bool railExpanded: false
@@ -69,8 +71,10 @@ Item {
     Connections {
         target: StartMenuController
         function onOpenChanged() {
-            if (!StartMenuController.open)
+            if (!StartMenuController.open) {
+                panel.useScreenTravel = placement.hasDock && DockController.startMenuExitToScreenEdge
                 return
+            }
             searchInput.text = ""
             root.railExpanded = false
             letterGrid.visible = false
@@ -83,7 +87,7 @@ Item {
     Item {
         id: panelClip
         width: root.width
-        height: root.tuckBottom
+        height: placement.clipBottom
         clip: true
     }
 
@@ -93,27 +97,25 @@ Item {
         x: panel.x
         y: panel.y
         width: panel.width
-        height: Math.max(0, Math.min(panel.height, root.tuckBottom - panel.y))
+        height: Math.max(0, Math.min(panel.height, placement.clipBottom - panel.y))
         visible: height > 0
     }
 
     Rectangle {
         id: panel
+        objectName: "windowsStartPanel"
         parent: panelClip
 
-        readonly property real restY: root.height - root.bottomGap - height
-
         width: Math.min(680, root.width)
-        height: Math.min(660, root.height - root.bottomGap)
-        x: 0
-        // The slide and fade are progress values, so a change of the window
-        // height (the first map, a new output size) moves the panel to its
-        // rest position without animating it down from the top.
+        height: Math.min(660, root.height - placement.bottomGap)
+        x: placement.x
+        // Use progress so geometry can change during a transition without
+        // restarting the animation.
         property real slide: StartMenuController.open ? 1 : 0
-        property real fade: root.taskbarStyle || StartMenuController.open ? 1 : 0
-        readonly property real travel: root.taskbarStyle
-            ? height + root.bottomGap - DockController.taskbarHeight + 2 : 40
-        y: restY + (1 - slide) * travel
+        property bool useScreenTravel: false
+        onSlideChanged: if (slide === 1) useScreenTravel = false
+        property real fade: placement.tuck || useScreenTravel || StartMenuController.open ? 1 : 0
+        y: placement.y + (1 - slide) * placement.travel
         opacity: fade
         color: root.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.88) : Qt.rgba(0.9, 0.9, 0.9, 0.9)
         clip: true

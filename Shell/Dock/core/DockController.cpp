@@ -27,6 +27,9 @@ bool sameConfig(const DockConfig &left, const DockConfig &right)
         && left.taskbarClickAnimation == right.taskbarClickAnimation
         && left.taskbarLaunchAnimation == right.taskbarLaunchAnimation
         && left.startMenuStyle == right.startMenuStyle
+        && left.startMenuExitToScreenEdge == right.startMenuExitToScreenEdge
+        && left.startMenuShowRecommended == right.startMenuShowRecommended
+        && left.launchpadBlurPasses == right.launchpadBlurPasses
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus
@@ -190,6 +193,13 @@ void DockController::setRevealed(bool revealed)
         return;
     m_revealed = revealed;
     emit revealedChanged();
+}
+
+bool DockController::hasActiveFullscreenWindow() const
+{
+    return m_runtimeSnapshot && std::any_of(
+        m_runtimeSnapshot->windows.cbegin(), m_runtimeSnapshot->windows.cend(),
+        [](const auto &window) { return window.active && window.fullscreen; });
 }
 
 void DockController::updateAutoHidePolicy()

@@ -25,6 +25,9 @@ struct DockConfig {
     // The Start menu the taskbar's Start button opens: "launcher" (macOS 27
     // Apps), "launchpad" (macOS Sequoia), "windows10" or "windows11".
     QString startMenuStyle = QStringLiteral("launcher");
+    bool startMenuExitToScreenEdge = false;
+    bool startMenuShowRecommended = true;
+    int launchpadBlurPasses = 5;
     int iconSize = 56;
     // Deprecated source compatibility field. New code uses edgeMargin.
     int bottomMargin = 6;

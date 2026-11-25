@@ -29,7 +29,11 @@ bool DockLayerShellSurface::configure(QQuickWindow *window,
 
     const AstreaLayerShellConfig layerConfig =
         configurationFor(placement, exclusiveZoneHeight, screen);
-    return AstreaLayerShellHelper::configure(window, layerConfig, errorOut);
+    if (!AstreaLayerShellHelper::configure(window, layerConfig, errorOut))
+        return false;
+    if (window->property("aboveStartMenu").toBool())
+        setAboveStartMenu(window, true);
+    return true;
 }
 
 AstreaLayerShellConfig DockLayerShellSurface::configurationFor(const DockConfig &config,
@@ -151,6 +155,20 @@ bool DockLayerShellSurface::setOutputGeometry(QQuickWindow *window, QScreen *scr
         && setProperty("outputHeight", height)
         && setProperty("outputOriginX", geometry.x())
         && setProperty("outputOriginY", geometry.y());
+}
+
+void DockLayerShellSurface::setAboveStartMenu(QQuickWindow *window, bool above)
+{
+    if (!window)
+        return;
+    window->setProperty("aboveStartMenu", above);
+#if defined(ASTREA_HAVE_LAYER_SHELL_QT) && ASTREA_HAVE_LAYER_SHELL_QT
+    if (auto *layer = LayerShellQt::Window::get(window)) {
+        layer->setLayer(above ? LayerShellQt::Window::LayerOverlay : LayerShellQt::Window::LayerTop);
+        if (window->isVisible())
+            window->requestUpdate();
+    }
+#endif
 }
 
 bool DockLayerShellSurface::updateExclusiveZone(QQuickWindow *window, int exclusiveZoneHeight,

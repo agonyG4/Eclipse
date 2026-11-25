@@ -12,6 +12,9 @@ Window {
 
     title: "Astrea Start Menu"
     property bool surfaceReady: false
+    property string surfaceProfile
+    property rect startButtonRect
+    property rect startBarRect
     visible: surfaceReady && StartMenuController.surfaceVisible
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
@@ -79,7 +82,7 @@ Window {
             item: window.loadedStyle ? window.loadedStyle.blurItem : null
             // The blur region is binary: it comes and goes with the menu
             // instead of fading.
-            enabled: StartMenuController.open && !!window.loadedStyle && !!window.loadedStyle.blurItem
+            enabled: StartMenuController.surfaceVisible && !!window.loadedStyle && !!window.loadedStyle.blurItem
                 && window.loadedStyle.blurItem.visible
             radius: window.loadedStyle && Number.isFinite(window.loadedStyle.blurRadius)
                 ? window.loadedStyle.blurRadius : 0

@@ -26,13 +26,23 @@ Item {
     readonly property color pressFill: dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03)
     readonly property color strokeColor: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
 
-    readonly property bool taskbarStyle: typeof DockController !== "undefined" && DockController
-        && DockController.taskbar
-    readonly property int bottomGap: taskbarStyle ? DockController.taskbarHeight + 12 : 96
-    // Top edge of the taskbar: the panel slides out below it, behind the bar.
-    readonly property real tuckBottom: taskbarStyle ? height - DockController.taskbarHeight : height
-    readonly property bool leftAligned: taskbarStyle && DockController.taskbarAlignment === "left"
+    WindowsMenuPlacement {
+        id: placement
+        viewport: root
+        menuPanel: panel
+        centered: true
+        exitToScreenEdge: panel.useScreenTravel
+    }
 
+    readonly property bool showRecommended: !placement.hasDock || DockController.startMenuShowRecommended
+    readonly property var footerActions: ({
+        documents: {glyph: "document", label: tr("shell.startmenu.documents", "Documents")},
+        home: {glyph: "folder", label: tr("shell.startmenu.files", "Files")},
+        settings: {glyph: "settings", label: tr("shell.startmenu.settings", "Settings")},
+        power: {glyph: "power", label: tr("shell.startmenu.power", "Power")}
+    })
+
+    readonly property bool openForReorder: StartMenuController.open && !searching && page === "home"
     property string query: ""
     property string page: "home"
     property int selectedIndex: 0
@@ -73,8 +83,10 @@ Item {
     Connections {
         target: StartMenuController
         function onOpenChanged() {
-            if (!StartMenuController.open)
+            if (!StartMenuController.open) {
+                panel.useScreenTravel = placement.hasDock && DockController.startMenuExitToScreenEdge
                 return
+            }
             root.query = ""
             searchInput.text = ""
             root.page = "home"
@@ -87,7 +99,7 @@ Item {
     Item {
         id: panelClip
         width: root.width
-        height: root.tuckBottom
+        height: placement.clipBottom
         clip: true
     }
 
@@ -97,27 +109,25 @@ Item {
         x: panel.x
         y: panel.y
         width: panel.width
-        height: Math.max(0, Math.min(panel.height, root.tuckBottom - panel.y))
+        height: Math.max(0, Math.min(panel.height, placement.clipBottom - panel.y))
         visible: height > 0
     }
 
     Rectangle {
         id: panel
+        objectName: "windowsStartPanel"
         parent: panelClip
 
-        readonly property real restY: root.height - root.bottomGap - height
-
         width: Math.min(650, root.width - 24)
-        height: Math.min(720, root.height - root.bottomGap - 24)
-        x: root.leftAligned ? 12 : Math.round((root.width - width) / 2)
-        // The slide and fade are progress values, so a change of the window
-        // height (the first map, a new output size) moves the panel to its
-        // rest position without animating it down from the top.
+        height: Math.min(720, root.height - placement.bottomGap - 24)
+        x: placement.x
+        // Use progress so geometry can change during a transition without
+        // restarting the animation.
         property real slide: StartMenuController.open ? 1 : 0
-        property real fade: root.taskbarStyle || StartMenuController.open ? 1 : 0
-        readonly property real travel: root.taskbarStyle
-            ? height + root.bottomGap - DockController.taskbarHeight + 2 : 56
-        y: restY + (1 - slide) * travel
+        property bool useScreenTravel: false
+        onSlideChanged: if (slide === 1) useScreenTravel = false
+        property real fade: placement.tuck || useScreenTravel || StartMenuController.open ? 1 : 0
+        y: placement.y + (1 - slide) * placement.travel
         opacity: fade
         radius: 8
         color: root.dark ? Qt.rgba(0.125, 0.125, 0.125, 0.86) : Qt.rgba(0.953, 0.953, 0.953, 0.88)
@@ -189,7 +199,8 @@ Item {
             ListView {
                 id: pinnedPages
                 readonly property int columns: 6
-                readonly property int rows: 3
+                readonly property int rows: Math.max(1, Math.min(root.showRecommended ? 3 : 6,
+                    Math.floor((home.height - y) / 84)))
                 readonly property int pageSize: columns * rows
                 readonly property var pins: StartMenuController.pinned
                 y: pinnedTitle.height + 14
@@ -216,8 +227,36 @@ Item {
                         model: pinnedPages.pins.slice(pinnedPage.index * pinnedPages.pageSize,
                                                       (pinnedPage.index + 1) * pinnedPages.pageSize)
                         delegate: W11Tile {
+                            id: pinTile
                             required property var modelData
+                            required property int index
                             app: modelData
+                            z: pinDrag.active ? 1 : 0
+                            transform: Translate {
+                                x: pinDrag.active ? pinDrag.activeTranslation.x : 0
+                                y: pinDrag.active ? pinDrag.activeTranslation.y : 0
+                            }
+
+                            DragHandler {
+                                id: pinDrag
+                                target: null
+                                acceptedButtons: Qt.LeftButton
+                                onGrabChanged: (transition, eventPoint) => {
+                                    if (transition !== PointerDevice.UngrabExclusive || !root.openForReorder)
+                                        return
+                                    const point = pinnedPage.mapFromItem(null,
+                                        eventPoint.scenePosition.x, eventPoint.scenePosition.y)
+                                    const column = Math.max(0, Math.min(pinnedPages.columns - 1,
+                                        Math.floor(point.x / pinTile.width)))
+                                    const row = Math.max(0, Math.min(pinnedPages.rows - 1,
+                                        Math.floor(point.y / pinTile.height)))
+                                    const index = Math.min(pinnedPages.pins.length - 1,
+                                        pinnedPage.index * pinnedPages.pageSize + row * pinnedPages.columns + column)
+                                    const targetPin = pinnedPages.pins[index]
+                                    if (targetPin)
+                                        StartMenuController.placePin(pinTile.app.id, targetPin.id)
+                                }
+                            }
                             width: pinnedPages.width / pinnedPages.columns
                             height: 84
                             onActivated: StartMenuController.launch(modelData.id)
@@ -263,6 +302,8 @@ Item {
 
             Text {
                 id: recommendedTitle
+                objectName: "recommendedTitle"
+                visible: root.showRecommended
                 y: pinnedPages.y + pinnedPages.height + 24
                 x: 20
                 text: root.tr("shell.startmenu.recommended", "Recommended")
@@ -276,18 +317,19 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 20
                 anchors.verticalCenter: recommendedTitle.verticalCenter
-                visible: StartMenuController.recent.length > 0
+                visible: root.showRecommended && StartMenuController.recent.length > 0
                 text: root.tr("shell.startmenu.clear", "Clear")
                 onClicked: StartMenuController.clearRecent()
             }
 
             Grid {
                 id: recommendedGrid
+                visible: root.showRecommended
                 y: recommendedTitle.y + recommendedTitle.height + 12
                 width: parent.width
                 columns: 2
                 Repeater {
-                    model: StartMenuController.recent.slice(0, 6)
+                    model: root.showRecommended ? StartMenuController.recent.slice(0, 6) : []
                     delegate: W11Row {
                         required property var modelData
                         app: modelData
@@ -305,7 +347,7 @@ Item {
             }
 
             Text {
-                visible: StartMenuController.recent.length === 0
+                visible: root.showRecommended && StartMenuController.recent.length === 0
                 y: recommendedTitle.y + recommendedTitle.height + 28
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -648,40 +690,63 @@ Item {
             }
 
             Row {
+                id: footerRow
                 anchors.right: parent.right
                 anchors.rightMargin: 52
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 4
 
-                W11IconButton {
-                    glyph: "document"
-                    tooltip: root.tr("shell.startmenu.documents", "Documents")
-                    onClicked: StartMenuController.openFolder("documents")
-                }
-                W11IconButton {
-                    glyph: "folder"
-                    tooltip: root.tr("shell.startmenu.files", "Files")
-                    onClicked: StartMenuController.openFolder("home")
-                }
-                W11IconButton {
-                    glyph: "settings"
-                    tooltip: root.tr("shell.startmenu.settings", "Settings")
-                    onClicked: StartMenuController.openSettings()
-                }
-                W11IconButton {
-                    id: powerButton
-                    glyph: "power"
-                    tooltip: root.tr("shell.startmenu.power", "Power")
-                    onClicked: {
-                        const p = powerButton.mapToItem(root, 0, 0)
-                        popup.target = ""
-                        popup.popup(p.x - 100, p.y - 170, [
-                            { text: root.tr("shell.startmenu.sleep", "Sleep"), glyph: "sleep", action: "sleep" },
-                            { text: root.tr("shell.startmenu.shutdown", "Shut down"), glyph: "power", action: "shutdown" },
-                            { text: root.tr("shell.startmenu.restart", "Restart"), glyph: "restart", action: "restart" },
-                            {},
-                            { text: root.tr("shell.startmenu.lock", "Lock"), glyph: "lock", action: "lock" }
-                        ])
+                Repeater {
+                    model: StartMenuController.footerShortcuts
+                    delegate: W11IconButton {
+                        id: shortcut
+                        objectName: "footerShortcut-" + modelData
+                        required property string modelData
+                        glyph: root.footerActions[modelData].glyph
+                        tooltip: root.footerActions[modelData].label
+                        z: shortcutDrag.active ? 1 : 0
+                        transform: Translate { x: shortcutDrag.active ? shortcutDrag.activeTranslation.x : 0 }
+
+                        DragHandler {
+                            id: shortcutDrag
+                            target: null
+                            acceptedButtons: Qt.LeftButton
+                            xAxis.enabled: true
+                            yAxis.enabled: false
+                            onGrabChanged: (transition, eventPoint) => {
+                                if (transition !== PointerDevice.UngrabExclusive || !StartMenuController.open)
+                                    return
+                                const point = footerRow.mapFromItem(null,
+                                    eventPoint.scenePosition.x, eventPoint.scenePosition.y)
+                                const target = Math.max(0, Math.min(StartMenuController.footerShortcuts.length - 1,
+                                    Math.floor(point.x / (shortcut.width + footerRow.spacing))))
+                                StartMenuController.moveFooterShortcut(shortcut.modelData, target)
+                            }
+                        }
+
+                        onClicked: {
+                            switch (modelData) {
+                            case "documents":
+                            case "home":
+                                StartMenuController.openFolder(modelData)
+                                break
+                            case "settings":
+                                StartMenuController.openSettings()
+                                break
+                            case "power": {
+                                const p = mapToItem(root, 0, 0)
+                                popup.target = ""
+                                popup.popup(p.x - 100, p.y - 170, [
+                                    { text: root.tr("shell.startmenu.sleep", "Sleep"), glyph: "sleep", action: "sleep" },
+                                    { text: root.tr("shell.startmenu.shutdown", "Shut down"), glyph: "power", action: "shutdown" },
+                                    { text: root.tr("shell.startmenu.restart", "Restart"), glyph: "restart", action: "restart" },
+                                    {},
+                                    { text: root.tr("shell.startmenu.lock", "Lock"), glyph: "lock", action: "lock" }
+                                ])
+                                break
+                            }
+                            }
+                        }
                     }
                 }
             }

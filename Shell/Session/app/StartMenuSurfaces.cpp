@@ -1,33 +1,51 @@
 #include "app/AstreaShellApplication.hpp"
 
 #include "Dock/core/DockController.hpp"
+#include "Dock/platform/wayland/DockLayerShellSurface.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 #include "platform/wayland/TransientQmlWindowSlot.hpp"
 #include "runtime/ShellRuntime.hpp"
 #include "startmenu/StartMenuController.hpp"
 
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QTimer>
 
-// The Start menu draws on one full-output overlay surface with exclusive
-// keyboard focus: the menu itself (or the full-screen Launchpad) plus a
-// transparent catcher that closes it on a click anywhere else.
+namespace {
+
+bool startMenuBelowDock(const DockController *dock, const QQuickWindow *dockWindow)
+{
+    const QString style = dock->startMenuStyle();
+    const bool windowsMenu = style == QStringLiteral("windows10")
+        || style == QStringLiteral("windows11");
+    // Fullscreen can suppress top-layer surfaces, including the Dock.
+    return windowsMenu && dockWindow && dockWindow->isVisible() && !dock->hasActiveFullscreenWindow();
+}
+
+} // namespace
+
+// The Start menu and its outside-click catcher share an output-sized surface.
 void AstreaShellApplication::syncStartMenuSurface()
 {
     if (!m_runtime || !m_engine || !m_startMenuSlot)
         return;
     auto *controller = m_runtime->startMenuController();
+    DockLayerShellSurface::setAboveStartMenu(
+        m_dockWindow, controller->surfaceVisible()
+            && startMenuBelowDock(m_runtime->dockController(), m_dockWindow));
     if (!controller->surfaceVisible()) {
         m_startMenuSlot->hide();
         m_startMenuSlot->destroyWhenSafe();
         return;
     }
 
-    if (!prepareStartMenuSurface())
+    if (!prepareStartMenuSurface()) {
+        DockLayerShellSurface::setAboveStartMenu(m_dockWindow, false);
         controller->close();
+    }
 }
 
 void AstreaShellApplication::prewarmLaunchpad()
@@ -58,8 +76,19 @@ QQuickWindow *AstreaShellApplication::prepareStartMenuSurface()
     if (!screen)
         return nullptr;
     AstreaLayerShellConfig config;
-    config.scope = QStringLiteral("astrea-start-menu");
-    config.layer = AstreaLayerShellConfig::Layer::Overlay;
+    const auto *dock = m_runtime->dockController();
+    const QString style = dock->startMenuStyle();
+    const bool belowDock = startMenuBelowDock(dock, m_dockWindow);
+    config.scope = style == QStringLiteral("launchpad")
+        ? QStringLiteral("astrea-launchpad-blur-%1").arg(dock->launchpadBlurPasses())
+        : QStringLiteral("astrea-start-menu");
+    config.layer = belowDock ? AstreaLayerShellConfig::Layer::Top
+                            : AstreaLayerShellConfig::Layer::Overlay;
+    const QString surfaceProfile = style + config.scope
+        + (belowDock ? QStringLiteral(":top") : QStringLiteral(":overlay"));
+    if (auto *existing = m_startMenuSlot->window(); existing && !existing->isVisible()
+        && existing->property("surfaceProfile").toString() != surfaceProfile)
+        m_startMenuSlot->destroyNow();
     config.keyboardInteractivity = AstreaLayerShellConfig::KeyboardInteractivity::Exclusive;
     config.anchorTop = true;
     config.anchorBottom = true;
@@ -73,6 +102,16 @@ QQuickWindow *AstreaShellApplication::prepareStartMenuSurface()
     request.screen = screen;
     request.size = screen->geometry().size();
     request.requireSurfaceReadyGate = true;
+    request.initialProperties.insert(QStringLiteral("surfaceProfile"), surfaceProfile);
+    if (m_dockWindow && m_dockWindow->screen() == screen) {
+        QVariant anchor;
+        if (QMetaObject::invokeMethod(m_dockWindow, "startMenuAnchor", Q_RETURN_ARG(QVariant, anchor))) {
+            const auto geometry = anchor.metaType() == QMetaType::fromType<QJSValue>()
+                ? anchor.value<QJSValue>().toVariant().toMap() : anchor.toMap();
+            for (auto it = geometry.constBegin(); it != geometry.constEnd(); ++it)
+                request.initialProperties.insert(it.key(), it.value());
+        }
+    }
     request.configure = [config](QQuickWindow *window, QString *error) {
         return AstreaLayerShellHelper::configure(window, config, error);
     };

@@ -149,6 +149,9 @@ Item {
     }
 
     // Output-local rect of an item, for context menus.
+    function startButtonRect() { return outputRect(startButton) }
+    readonly property rect startBarRect: Qt.rect(0, outputHeight - barHeight, outputWidth, barHeight)
+
     function outputRect(item) {
         const topLeft = item.mapToItem(root, 0, 0)
         return Qt.rect(Math.round(topLeft.x),

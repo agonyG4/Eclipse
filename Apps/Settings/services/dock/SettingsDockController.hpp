@@ -16,6 +16,9 @@ class SettingsDockController final : public QObject {
     Q_PROPERTY(QString taskbarClickAnimation READ taskbarClickAnimation WRITE setTaskbarClickAnimation NOTIFY taskbarChanged)
     Q_PROPERTY(QString taskbarLaunchAnimation READ taskbarLaunchAnimation WRITE setTaskbarLaunchAnimation NOTIFY taskbarChanged)
     Q_PROPERTY(QString startMenuStyle READ startMenuStyle WRITE setStartMenuStyle NOTIFY taskbarChanged)
+    Q_PROPERTY(bool startMenuExitToScreenEdge READ startMenuExitToScreenEdge WRITE setStartMenuExitToScreenEdge NOTIFY taskbarChanged)
+    Q_PROPERTY(bool startMenuShowRecommended READ startMenuShowRecommended WRITE setStartMenuShowRecommended NOTIFY taskbarChanged)
+    Q_PROPERTY(int launchpadBlurPasses READ launchpadBlurPasses WRITE setLaunchpadBlurPasses NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock WRITE setTaskbarShowClock NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate WRITE setTaskbarShowDate NOTIFY taskbarChanged)
     Q_PROPERTY(bool taskbarShowWorkspaces READ taskbarShowWorkspaces WRITE setTaskbarShowWorkspaces NOTIFY taskbarChanged)
@@ -100,6 +103,9 @@ public:
     QString taskbarClickAnimation() const { return m_config.taskbarClickAnimation; }
     QString taskbarLaunchAnimation() const { return m_config.taskbarLaunchAnimation; }
     QString startMenuStyle() const { return m_config.startMenuStyle; }
+    bool startMenuExitToScreenEdge() const { return m_config.startMenuExitToScreenEdge; }
+    bool startMenuShowRecommended() const { return m_config.startMenuShowRecommended; }
+    int launchpadBlurPasses() const { return m_config.launchpadBlurPasses; }
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }
     bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }
@@ -156,6 +162,9 @@ public slots:
     void setTaskbarClickAnimation(const QString &value);
     void setTaskbarLaunchAnimation(const QString &value);
     void setStartMenuStyle(const QString &value);
+    void setStartMenuExitToScreenEdge(bool value);
+    void setStartMenuShowRecommended(bool value);
+    void setLaunchpadBlurPasses(int value);
     void setTaskbarShowClock(bool value);
     void setTaskbarShowDate(bool value);
     void setTaskbarShowStatus(bool value);

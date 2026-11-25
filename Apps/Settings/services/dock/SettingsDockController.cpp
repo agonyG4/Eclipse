@@ -159,6 +159,9 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.taskbarClickAnimation == right.taskbarClickAnimation
         && left.taskbarLaunchAnimation == right.taskbarLaunchAnimation
         && left.startMenuStyle == right.startMenuStyle
+        && left.startMenuExitToScreenEdge == right.startMenuExitToScreenEdge
+        && left.startMenuShowRecommended == right.startMenuShowRecommended
+        && left.launchpadBlurPasses == right.launchpadBlurPasses
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate
         && left.taskbarShowStatus == right.taskbarShowStatus
@@ -232,6 +235,9 @@ void SettingsDockController::applyLocalConfig(const DockConfig &config)
         || previous.taskbarClickAnimation != m_config.taskbarClickAnimation
         || previous.taskbarLaunchAnimation != m_config.taskbarLaunchAnimation
         || previous.startMenuStyle != m_config.startMenuStyle
+        || previous.startMenuExitToScreenEdge != m_config.startMenuExitToScreenEdge
+        || previous.startMenuShowRecommended != m_config.startMenuShowRecommended
+        || previous.launchpadBlurPasses != m_config.launchpadBlurPasses
         || previous.taskbarShowClock != m_config.taskbarShowClock
         || previous.taskbarShowDate != m_config.taskbarShowDate
         || previous.taskbarShowStatus != m_config.taskbarShowStatus
@@ -556,6 +562,27 @@ void SettingsDockController::setStartMenuStyle(const QString &value)
     DockConfig next = m_config;
     next.startMenuStyle = DockConfigCodec::parse(
         QJsonObject{{QStringLiteral("startMenuStyle"), value}}).startMenuStyle;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setStartMenuExitToScreenEdge(bool value)
+{
+    DockConfig next = m_config;
+    next.startMenuExitToScreenEdge = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setStartMenuShowRecommended(bool value)
+{
+    DockConfig next = m_config;
+    next.startMenuShowRecommended = value;
+    setFieldConfig(next);
+}
+
+void SettingsDockController::setLaunchpadBlurPasses(int value)
+{
+    DockConfig next = m_config;
+    next.launchpadBlurPasses = qBound(1, value, 6);
     setFieldConfig(next);
 }
 

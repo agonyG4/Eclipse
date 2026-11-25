@@ -434,6 +434,29 @@ void StartMenuController::movePin(const QString &desktopFileName, int targetInde
     emit pinnedChanged();
 }
 
+void StartMenuController::placePin(const QString &desktopFileName, const QString &target)
+{
+    const auto index = m_pins.indexOf(target);
+    if (index >= 0)
+        movePin(desktopFileName, int(index));
+}
+
+void StartMenuController::moveFooterShortcut(const QString &shortcut, int targetIndex)
+{
+    loadState();
+    const auto from = m_footerShortcuts.indexOf(shortcut);
+    if (from < 0 || targetIndex < 0 || targetIndex >= m_footerShortcuts.size()
+        || from == targetIndex)
+        return;
+
+    m_footerShortcuts.move(from, targetIndex);
+    if (!saveState()) {
+        m_footerShortcuts.move(targetIndex, from);
+        return;
+    }
+    emit footerShortcutsChanged();
+}
+
 void StartMenuController::clearRecent()
 {
     if (m_recent.isEmpty())
@@ -527,15 +550,33 @@ void StartMenuController::loadState()
     m_stateLoaded = true;
     m_pins.clear();
     m_recent.clear();
+    const QStringList defaultShortcuts{QStringLiteral("documents"), QStringLiteral("home"),
+                                       QStringLiteral("settings"), QStringLiteral("power")};
+    const QStringList previousShortcuts = std::exchange(m_footerShortcuts, defaultShortcuts);
     const QStringList previousOrder = std::exchange(m_launchpadOrder, QStringList{});
     m_pinsSeeded = false;
     QFile file(m_statePath);
     if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024) {
+        if (previousShortcuts != m_footerShortcuts)
+            emit footerShortcutsChanged();
         if (!previousOrder.isEmpty())
             emit launchpadAppsChanged();
         return;
     }
     const QJsonObject object = QJsonDocument::fromJson(file.readAll()).object();
+    QStringList shortcuts;
+    for (const QJsonValue &value : object.value(QStringLiteral("footerShortcuts")).toArray()) {
+        const QString shortcut = value.toString();
+        if (defaultShortcuts.contains(shortcut) && !shortcuts.contains(shortcut))
+            shortcuts.append(shortcut);
+    }
+    for (const QString &shortcut : defaultShortcuts) {
+        if (!shortcuts.contains(shortcut))
+            shortcuts.append(shortcut);
+    }
+    m_footerShortcuts = shortcuts;
+    if (previousShortcuts != m_footerShortcuts)
+        emit footerShortcutsChanged();
     if (object.contains(QStringLiteral("pins"))) {
         m_pinsSeeded = true;
         for (const QJsonValue &value : object.value(QStringLiteral("pins")).toArray()) {
@@ -569,7 +610,8 @@ bool StartMenuController::saveState() const
                                   {QStringLiteral("at"), entry.launchedAt.toString(Qt::ISODate)}});
     }
     QJsonObject object{{QStringLiteral("pins"), QJsonArray::fromStringList(m_pins)},
-                       {QStringLiteral("recent"), recent}};
+                       {QStringLiteral("recent"), recent},
+                       {QStringLiteral("footerShortcuts"), QJsonArray::fromStringList(m_footerShortcuts)}};
     if (!m_launchpadOrder.isEmpty())
         object.insert(QStringLiteral("launchpadOrder"), QJsonArray::fromStringList(m_launchpadOrder));
     QDir().mkpath(QFileInfo(m_statePath).absolutePath());

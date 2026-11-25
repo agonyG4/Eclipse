@@ -19,6 +19,7 @@ private slots:
     void defaultsMatchThePersonalizationContract();
     void windowPreviewPreferencesRoundTripIndependently();
     void layoutPreferencesDefaultsAndRoundTrip();
+    void startMenuPreferencesRoundTrip();
     void parsesNewFieldsAndLegacyEdgeMargin();
     void invalidEnumsFallbackIndependently();
     void nonFiniteNumbersFallbackAndFiniteValuesClamp();
@@ -72,6 +73,23 @@ void DockConfigTest::defaultsMatchThePersonalizationContract()
     QVERIFY(config.animationsEnabled);
     QCOMPARE(config.animationSpeed, 1.0);
     QVERIFY(config.pins.isEmpty());
+}
+
+void DockConfigTest::startMenuPreferencesRoundTrip()
+{
+    const auto defaults = DockConfigCodec::parse({});
+    QVERIFY(!defaults.startMenuExitToScreenEdge);
+    QVERIFY(defaults.startMenuShowRecommended);
+    QCOMPARE(defaults.launchpadBlurPasses, 5);
+
+    auto config = defaults;
+    config.startMenuExitToScreenEdge = true;
+    config.startMenuShowRecommended = false;
+    config.launchpadBlurPasses = 6;
+    const auto parsed = DockConfigCodec::parse(DockConfigCodec::patchKnownFields({}, config, false));
+    QVERIFY(parsed.startMenuExitToScreenEdge);
+    QVERIFY(!parsed.startMenuShowRecommended);
+    QCOMPARE(parsed.launchpadBlurPasses, 6);
 }
 
 void DockConfigTest::parsesNewFieldsAndLegacyEdgeMargin()

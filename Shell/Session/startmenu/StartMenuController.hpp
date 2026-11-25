@@ -25,6 +25,7 @@ class StartMenuController final : public QObject {
     Q_PROPERTY(QVariantList launchpadApps READ launchpadApps NOTIFY launchpadAppsChanged)
     Q_PROPERTY(QVariantList pinned READ pinned NOTIFY pinnedChanged)
     Q_PROPERTY(QVariantList recent READ recent NOTIFY recentChanged)
+    Q_PROPERTY(QStringList footerShortcuts READ footerShortcuts NOTIFY footerShortcutsChanged)
     Q_PROPERTY(QString userName READ userName CONSTANT)
     Q_PROPERTY(QString userAvatar READ userAvatar CONSTANT)
 
@@ -38,6 +39,7 @@ public:
     QVariantList launchpadApps() const;
     QVariantList pinned() const;
     QVariantList recent() const;
+    QStringList footerShortcuts() const { return m_footerShortcuts; }
     QString userName() const;
     QString userAvatar() const;
 
@@ -55,6 +57,8 @@ public:
     Q_INVOKABLE void setPinned(const QString &desktopFileName, bool pinned);
     Q_INVOKABLE void moveLaunchpadApp(const QString &desktopFileName, int targetIndex);
     Q_INVOKABLE void movePin(const QString &desktopFileName, int targetIndex);
+    Q_INVOKABLE void moveFooterShortcut(const QString &shortcut, int targetIndex);
+    Q_INVOKABLE void placePin(const QString &desktopFileName, const QString &target);
     Q_INVOKABLE void clearRecent();
     // "lock", "sleep", "restart", "shutdown" or "logout".
     Q_INVOKABLE void power(const QString &action);
@@ -69,6 +73,7 @@ signals:
     void launchpadAppsChanged();
     void pinnedChanged();
     void recentChanged();
+    void footerShortcutsChanged();
     void focusRequested();
     void launchFailed(const QString &error);
 
@@ -95,6 +100,7 @@ private:
     QHash<QString, int> m_appIndex;
     QStringList m_pins;
     QStringList m_launchpadOrder;
+    QStringList m_footerShortcuts;
     QList<RecentEntry> m_recent;
     QTimer m_closeTimer;
 

@@ -214,6 +214,12 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
         {QLatin1StringView("launcher"), QLatin1StringView("launchpad"),
          QLatin1StringView("windows10"), QLatin1StringView("windows11")},
         diagnostics);
+    result.startMenuExitToScreenEdge = booleanField(object, QStringLiteral("startMenuExitToScreenEdge"),
+                                                   result.startMenuExitToScreenEdge, diagnostics);
+    result.startMenuShowRecommended = booleanField(object, QStringLiteral("startMenuShowRecommended"),
+                                                   result.startMenuShowRecommended, diagnostics);
+    result.launchpadBlurPasses = integerField(object, QStringLiteral("launchpadBlurPasses"),
+                                              result.launchpadBlurPasses, 1, 6, diagnostics);
     result.taskbarShowClock = booleanField(object, QStringLiteral("taskbarShowClock"),
                                            result.taskbarShowClock, diagnostics);
     result.taskbarShowDate = booleanField(object, QStringLiteral("taskbarShowDate"),
@@ -341,6 +347,8 @@ bool validateConfig(const DockConfig &config, QString *errorOut)
     if (!stringIn(config.startMenuStyle, {QLatin1StringView("launcher"), QLatin1StringView("launchpad"),
                                           QLatin1StringView("windows10"), QLatin1StringView("windows11")}))
         return fail(QStringLiteral("startMenuStyle is unsupported"));
+    if (config.launchpadBlurPasses < 1 || config.launchpadBlurPasses > 6)
+        return fail(QStringLiteral("launchpadBlurPasses is outside 1..6"));
     if (config.taskbarHiddenStatus.size() > kMaximumHiddenStatus)
         return fail(QStringLiteral("taskbarHiddenStatus has too many entries"));
     if (!stringIn(config.style, {QLatin1StringView("dock"), QLatin1StringView("taskbar")}))
@@ -397,6 +405,9 @@ QJsonObject patchKnownFields(const QJsonObject &source, const DockConfig &config
     object.insert(QStringLiteral("taskbarClickAnimation"), config.taskbarClickAnimation);
     object.insert(QStringLiteral("taskbarLaunchAnimation"), config.taskbarLaunchAnimation);
     object.insert(QStringLiteral("startMenuStyle"), config.startMenuStyle);
+    object.insert(QStringLiteral("startMenuExitToScreenEdge"), config.startMenuExitToScreenEdge);
+    object.insert(QStringLiteral("startMenuShowRecommended"), config.startMenuShowRecommended);
+    object.insert(QStringLiteral("launchpadBlurPasses"), config.launchpadBlurPasses);
     object.insert(QStringLiteral("taskbarShowClock"), config.taskbarShowClock);
     object.insert(QStringLiteral("taskbarShowDate"), config.taskbarShowDate);
     object.insert(QStringLiteral("taskbarShowStatus"), config.taskbarShowStatus);

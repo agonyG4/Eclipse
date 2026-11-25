@@ -1,5 +1,6 @@
 #include "Dock/core/DockController.hpp"
 #include "Dock/services/DockConfigPersistence.hpp"
+#include "startmenu/StartMenuController.hpp"
 #include "Topbar/core/BarPopupController.hpp"
 #include "Topbar/core/BarController.hpp"
 #include "Topbar/core/BarStatusOrderStore.hpp"
@@ -35,6 +36,7 @@ class TaskbarQmlTest final : public QObject {
 private slots:
     void astreaButtonAndOptionalWorkspaces();
     void draggingAppsPersistsPinOrderWithoutLaunching();
+    void windowsStartMenuFollowsDockAndPersistsFooterOrder();
 };
 
 void TaskbarQmlTest::astreaButtonAndOptionalWorkspaces()
@@ -315,6 +317,69 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
     QVERIFY(dock.lastError().isEmpty());
     QVERIFY(bar.taskbarOrderStore()->resetToDefault());
     panel->setParentItem(nullptr);
+}
+
+void TaskbarQmlTest::windowsStartMenuFollowsDockAndPersistsFooterOrder()
+{
+    DockController dock;
+    auto config = DockConfig::defaults();
+    config.startMenuExitToScreenEdge = true;
+    config.startMenuShowRecommended = false;
+    dock.applyConfig(config);
+
+    QTemporaryDir state;
+    QVERIFY(state.isValid());
+    const QString statePath = state.filePath(QStringLiteral("start.json"));
+    StartMenuController menu(nullptr, nullptr);
+    menu.setStatePath(statePath);
+
+    QQmlEngine engine;
+    engine.rootContext()->setContextProperty("DockController", &dock);
+    engine.rootContext()->setContextProperty("StartMenuController", &menu);
+    QQmlComponent component(&engine);
+    component.setData(R"qml(
+        import QtQuick
+        import QtQuick.Window
+        import "qrc:/qt/qml/Astrea/Shell/StartMenu/qml/styles" as Start
+
+        Window {
+            width: 1100
+            height: 900
+            property rect startButtonRect: Qt.rect(725, 845, 50, 50)
+            property rect startBarRect: Qt.rect(650, 835, 440, 60)
+            Start.Windows11Menu { anchors.fill: parent }
+        }
+    )qml", QUrl());
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(component.create()));
+    QVERIFY2(window, qPrintable(component.errorString()));
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+
+    auto *panel = visualItem(window->contentItem(), QStringLiteral("windowsStartPanel"));
+    auto *recommended = visualItem(window->contentItem(), QStringLiteral("recommendedTitle"));
+    QVERIFY(panel && recommended);
+    menu.show();
+    QTRY_COMPARE(panel->x(), 425.0);
+    QTRY_COMPARE(panel->y() + panel->height(), 823.0);
+    QVERIFY(!recommended->isVisible());
+
+    auto *documents = visualItem(panel, QStringLiteral("footerShortcut-documents"));
+    auto *power = visualItem(panel, QStringLiteral("footerShortcut-power"));
+    QVERIFY(documents && power);
+    const QPoint from = documents->mapToScene(QPointF(20, 20)).toPoint();
+    const QPoint to = power->mapToScene(QPointF(20, 20)).toPoint();
+    QTest::mousePress(window.get(), Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mouseMove(window.get(), from + QPoint(35, 0));
+    QTest::mouseMove(window.get(), to);
+    QTest::mouseRelease(window.get(), Qt::LeftButton, Qt::NoModifier, to);
+    QTRY_COMPARE(menu.footerShortcuts().last(), QStringLiteral("documents"));
+    StartMenuController reopened(nullptr, nullptr);
+    reopened.setStatePath(statePath);
+    QCOMPARE(reopened.footerShortcuts(), menu.footerShortcuts());
+
+    menu.close();
+    QTRY_VERIFY(panel->y() >= window->height());
 }
 
 QTEST_MAIN(TaskbarQmlTest)

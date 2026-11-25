@@ -32,6 +32,12 @@ Window {
     readonly property bool taskbarStyle: DockController.taskbar
     readonly property Item panel: window.taskbarStyle ? taskbarLoader.item : dockLoader.item
 
+    function startMenuAnchor() {
+        if (!panel)
+            return {}
+        return { startButtonRect: panel.startButtonRect(), startBarRect: panel.startBarRect }
+    }
+
     Loader {
         id: dockLoader
         active: !window.taskbarStyle

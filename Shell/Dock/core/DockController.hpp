@@ -50,6 +50,9 @@ class DockController final : public QObject {
     Q_PROPERTY(QString taskbarClickAnimation READ taskbarClickAnimation NOTIFY configChanged)
     Q_PROPERTY(QString taskbarLaunchAnimation READ taskbarLaunchAnimation NOTIFY configChanged)
     Q_PROPERTY(QString startMenuStyle READ startMenuStyle NOTIFY configChanged)
+    Q_PROPERTY(bool startMenuExitToScreenEdge READ startMenuExitToScreenEdge NOTIFY configChanged)
+    Q_PROPERTY(bool startMenuShowRecommended READ startMenuShowRecommended NOTIFY configChanged)
+    Q_PROPERTY(int launchpadBlurPasses READ launchpadBlurPasses NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowWorkspaces READ taskbarShowWorkspaces NOTIFY configChanged)
@@ -123,6 +126,7 @@ public:
     int launchingCount() const;
     QVariantList minimizedWindowEntries() const;
     bool runtimeKnown() const { return m_runtimeKnown; }
+    bool hasActiveFullscreenWindow() const;
     DesktopEntryCatalog *catalog() const { return m_catalog; }
     ApplicationLauncher *launcher() const { return m_launcher; }
     AppIdentityResolver *identityResolver() const { return m_identityResolver; }
@@ -141,6 +145,9 @@ public:
     QString taskbarClickAnimation() const { return m_config.taskbarClickAnimation; }
     QString taskbarLaunchAnimation() const { return m_config.taskbarLaunchAnimation; }
     QString startMenuStyle() const { return m_config.startMenuStyle; }
+    bool startMenuExitToScreenEdge() const { return m_config.startMenuExitToScreenEdge; }
+    bool startMenuShowRecommended() const { return m_config.startMenuShowRecommended; }
+    int launchpadBlurPasses() const { return m_config.launchpadBlurPasses; }
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }
     bool taskbarShowStatus() const { return m_config.taskbarShowStatus; }

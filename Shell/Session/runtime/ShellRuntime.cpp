@@ -99,9 +99,11 @@ public:
             return;
         }
 
+        // Choose the action before Start processes its own dismissal.
+        const auto action = startMenu->isOpen() ? &StartMenuController::close
+                                                : &StartMenuController::show;
         emit launchAccepted(id);
-        // Start and Spotlight process their own dismissal after launching.
-        QTimer::singleShot(0, startMenu, &StartMenuController::show);
+        QTimer::singleShot(0, startMenu, action);
         emit launchSucceeded(id);
         emit launchCompleted(id, true);
     }

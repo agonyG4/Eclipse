@@ -12,6 +12,8 @@
 #include "AltTab/core/AltTabController.hpp"
 #include "Topbar/core/BarController.hpp"
 #include "Dock/core/DockController.hpp"
+#include "Dock/services/DockConfigPersistence.hpp"
+#include "apps/DesktopEntryCatalog.hpp"
 #include "Spotlight/core/SpotlightController.hpp"
 #include "Spotlight/core/SpotlightResultsModel.hpp"
 #include "startmenu/StartMenuController.hpp"
@@ -162,11 +164,13 @@ void ShellRuntimeTest::startMenuCanBeFoundLaunchedAndPinned()
     ShellRuntime runtime;
     QString error;
     QVERIFY2(runtime.initialize(QStringLiteral("auto"), &error), qPrintable(error));
-    auto *dock = runtime.dockController();
+    DockConfigPersistence dockPins(home.filePath(QStringLiteral("dock.json")));
+    DockController dock(runtime.launcher(), runtime.catalog(), &dockPins);
+    dock.setCatalogSnapshot(runtime.catalog()->snapshot());
     auto *start = runtime.startMenuController();
     auto *spotlight = runtime.spotlightController();
     const auto desktopFileName = QStringLiteral("astrea-start-menu.desktop");
-    QVERIFY(!dock->isPinned(desktopFileName));
+    QVERIFY(!dock.isPinned(desktopFileName));
     const auto startResults = start->search(QStringLiteral("Menu Iniciar"));
     QVERIFY(!startResults.isEmpty());
     QCOMPARE(startResults.constFirst().toMap().value(QStringLiteral("id")).toString(),
@@ -179,13 +183,16 @@ void ShellRuntimeTest::startMenuCanBeFoundLaunchedAndPinned()
     spotlight->launch(0);
     QTRY_VERIFY(start->isOpen());
 
-    QVERIFY(dock->setPinned(desktopFileName, true));
-    QVERIFY(dock->isPinned(desktopFileName));
-    start->close();
-    dock->launchByDesktopFileName(desktopFileName);
+    QVERIFY(dock.setPinned(desktopFileName, true));
+    QVERIFY(dock.isPinned(desktopFileName));
+    dock.launchByDesktopFileName(desktopFileName);
+    QTRY_VERIFY(!start->isOpen());
+    dock.launchByDesktopFileName(desktopFileName);
     QTRY_VERIFY(start->isOpen());
-    QVERIFY(dock->setPinned(desktopFileName, false));
-    QVERIFY(!dock->isPinned(desktopFileName));
+    start->launch(desktopFileName);
+    QTRY_VERIFY(!start->surfaceVisible());
+    QVERIFY(dock.setPinned(desktopFileName, false));
+    QVERIFY(!dock.isPinned(desktopFileName));
 }
 
 void ShellRuntimeTest::barSearchCapabilityTracksSpotlightComposition()

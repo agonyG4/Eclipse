@@ -30,13 +30,67 @@ Item {
     property bool keyboardSelection: false
     readonly property bool searching: query.trim().length > 0
     readonly property bool showSelection: keyboardSelection || searching
+    // Edit mode: icons wiggle and carry a remove (hide) badge, as in Launchpad.
+    property bool editing: false
+    // The apps the user hid, each with a badge that shows it again.
+    property bool showHidden: false
     readonly property var visibleApps: {
+        if (showHidden)
+            return StartMenuController.hiddenApps
         let apps = searching ? StartMenuController.search(query)
             : category === "" && mode === "grid" ? StartMenuController.launchpadApps
             : StartMenuController.apps
         if (category !== "")
             apps = apps.filter(app => app.category === category)
         return apps
+    }
+
+    // Recently opened apps above the grid ("" category, grid, not searching).
+    readonly property var recentApps: StartMenuController.recent.slice(0, 7)
+    readonly property bool showRecents: mode === "grid" && !searching && category === ""
+        && !editing && !showHidden && recentApps.length > 0
+
+    // While searching: shell actions and files below the apps.
+    readonly property var systemActions: [
+        { key: "settings", glyph: "settings", text: tr("shell.startmenu.settings", "Settings"), words: "settings preferences control" },
+        { key: "lock", glyph: "lock", text: tr("shell.startmenu.lock", "Lock"), words: "lock screen" },
+        { key: "sleep", glyph: "sleep", text: tr("shell.startmenu.sleep", "Sleep"), words: "sleep suspend" },
+        { key: "restart", glyph: "restart", text: tr("shell.startmenu.restart", "Restart"), words: "restart reboot" },
+        { key: "shutdown", glyph: "power", text: tr("shell.startmenu.shutdown", "Shut down"), words: "shut down power off poweroff" },
+        { key: "logout", glyph: "logout", text: tr("shell.startmenu.sign_out", "Sign out"), words: "sign out log out logout" },
+        { key: "home", glyph: "folder", text: tr("shell.startmenu.home", "Home"), words: "home folder" },
+        { key: "documents", glyph: "document", text: tr("shell.startmenu.documents", "Documents"), words: "documents folder" },
+        { key: "downloads", glyph: "download", text: tr("shell.startmenu.downloads", "Downloads"), words: "downloads folder" },
+        { key: "pictures", glyph: "pictures", text: tr("shell.startmenu.pictures", "Pictures"), words: "pictures images photos folder" },
+        { key: "music", glyph: "music", text: tr("shell.startmenu.music", "Music"), words: "music audio folder" },
+        { key: "videos", glyph: "videos", text: tr("shell.startmenu.videos", "Videos"), words: "videos movies folder" }
+    ]
+    function folded(text) {
+        return String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    }
+    readonly property var actionResults: {
+        if (!searching || showHidden)
+            return []
+        const needle = folded(query.trim())
+        return systemActions.filter(action => {
+            const words = folded(action.text + " " + action.words).split(/\s+/)
+            return words.some(word => word.startsWith(needle)) || folded(action.text).startsWith(needle)
+        }).slice(0, 4)
+    }
+    readonly property var fileResults: {
+        StartMenuController.fileIndexRevision
+        return searching && !showHidden && category === "" ? StartMenuController.searchFiles(query, 6) : []
+    }
+    // Apps first, then actions, then files: one list for the keyboard.
+    readonly property int extrasCount: actionResults.length + fileResults.length
+
+    function runAction(key) {
+        switch (key) {
+        case "settings": StartMenuController.openSettings(); break
+        case "lock": case "sleep": case "restart": case "shutdown": case "logout":
+            StartMenuController.power(key); break
+        default: StartMenuController.openFolder(key)
+        }
     }
 
     // The freedesktop main categories (StartMenuController files each app).
@@ -80,6 +134,8 @@ Item {
     function handleEscape() {
         if (moreMenu.visible)
             moreMenu.dismiss()
+        else if (root.editing || root.showHidden)
+            root.finishEditing()
         else if (searchInput.text.length > 0)
             searchInput.text = ""
         else if (root.category !== "")
@@ -107,8 +163,20 @@ Item {
 
     function launchSelected() {
         const apps = root.visibleApps
+        if (root.editing || root.showHidden)
+            return
         if (apps.length > 0)
             StartMenuController.launch(apps[Math.max(0, Math.min(root.selectedIndex, apps.length - 1))].id)
+        else if (root.actionResults.length > 0)
+            root.runAction(root.actionResults[0].key)
+        else if (root.fileResults.length > 0)
+            StartMenuController.openFile(root.fileResults[0].path)
+    }
+
+    function finishEditing() {
+        root.editing = false
+        root.showHidden = false
+        root.focusSearch()
     }
 
     function appMenu(app, x, y) {
@@ -126,6 +194,8 @@ Item {
     onModeChanged: selectedIndex = 0
 
     function resetView() {
+        root.editing = false
+        root.showHidden = false
         searchInput.text = ""
         moreMenu.dismiss()
         root.category = ""
@@ -141,13 +211,15 @@ Item {
     Shared.ShellReorderModel {
         id: appReorder
         viewport: root
-        enabled: StartMenuController.open && !root.searching && root.category === "" && root.mode === "grid"
+        enabled: StartMenuController.open && !root.searching && !root.showHidden
+            && root.category === "" && root.mode === "grid"
         indexAt: function(point) {
             const local = grid.mapFromItem(root, point.x, point.y)
             if (local.x < 0 || local.x >= grid.width || local.y < 0 || local.y >= grid.height)
                 return -1
             const column = Math.min(grid.columns - 1, Math.floor(local.x / grid.cellWidth))
-            const row = Math.floor((local.y + grid.contentY - grid.originY) / grid.cellHeight)
+            // Items start at content y 0; the Recent header sits above it.
+            const row = Math.max(0, Math.floor((local.y + grid.contentY) / grid.cellHeight))
             return Math.min(root.visibleApps.length - 1, row * grid.columns + column)
         }
         // Dragging out of the menu pins to the Dock (not the taskbar).
@@ -223,7 +295,8 @@ Item {
                 objectName: "launcherSearchInput"
                 x: appsGlyph.x + appsGlyph.width + 14
                 anchors.verticalCenter: parent.verticalCenter
-                width: moreButton.x - x - 12
+                width: (doneButton.visible ? doneButton.x : moreButton.x) - x - 12
+                readOnly: root.showHidden
                 height: 32
                 clip: true
                 focus: true
@@ -239,7 +312,8 @@ Item {
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
                     visible: searchInput.text.length === 0
-                    text: root.category === "" ? root.tr("shell.startmenu.search_apps", "Search Apps")
+                    text: root.showHidden ? root.tr("shell.startmenu.hidden_apps", "Hidden Apps")
+                        : root.category === "" ? root.tr("shell.startmenu.search_apps", "Search Apps")
                         : root.tr("shell.startmenu.search_in", "Search in %1").replace("%1", root.categoryName(root.category))
                     color: root.textSecondary
                     font: searchInput.font
@@ -262,6 +336,30 @@ Item {
             }
 
             Shared.ShellActionItem {
+                id: doneButton
+                objectName: "launcherDoneButton"
+                visible: root.editing || root.showHidden
+                accessibleName: doneText.text
+                anchors.right: moreButton.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: doneText.implicitWidth + 28
+                height: 30
+                radius: 15
+                color: pressed ? Qt.darker(shellMaterial.iconAccent, 1.15) : shellMaterial.iconAccent
+                Text {
+                    id: doneText
+                    anchors.centerIn: parent
+                    text: root.tr("shell.startmenu.done", "Done")
+                    color: shellMaterial.tokens.value("accentForeground", "white")
+                    font.family: shellMaterial.typography.font("caption").family
+                    font.pixelSize: shellMaterial.typography.font("caption").pixelSize
+                    font.weight: Font.DemiBold
+                }
+                onActivated: root.finishEditing()
+            }
+
+            Shared.ShellActionItem {
                 id: moreButton
                 objectName: "launcherMoreButton"
                 accessibleName: root.tr("shell.startmenu.more", "More")
@@ -281,12 +379,20 @@ Item {
                 }
                 onActivated: {
                     const p = moreButton.mapToItem(root, moreButton.width, moreButton.height + 6)
-                    moreMenu.popup(p.x - moreMenu.menuWidth, p.y, [
+                    const hidden = StartMenuController.hiddenApps.length
+                    const items = [
                         { text: root.tr("shell.startmenu.view_grid", "Grid"),
                           glyph: root.mode === "grid" ? "check" : "", action: "grid" },
                         { text: root.tr("shell.startmenu.view_list", "List"),
-                          glyph: root.mode === "list" ? "check" : "", action: "list" }
-                    ])
+                          glyph: root.mode === "list" ? "check" : "", action: "list" },
+                        {},
+                        { text: root.tr("shell.startmenu.edit_apps", "Edit Apps"),
+                          glyph: root.editing ? "check" : "minus", action: "edit" }
+                    ]
+                    if (hidden > 0)
+                        items.push({ text: root.tr("shell.startmenu.show_hidden", "Hidden Apps (%1)").replace("%1", hidden),
+                                     glyph: root.showHidden ? "check" : "eye", action: "hidden" })
+                    moreMenu.popup(p.x - moreMenu.menuWidth, p.y, items)
                 }
             }
 
@@ -302,7 +408,7 @@ Item {
         // Categories along the top of the window.
         ListView {
             id: categoryStrip
-            visible: !root.searching
+            visible: !root.searching && !root.showHidden
             x: 16
             y: header.height + 10
             width: parent.width - 32
@@ -362,6 +468,10 @@ Item {
                 model: root.visibleApps
                 currentIndex: root.selectedIndex
                 highlightFollowsCurrentItem: false
+                header: root.showRecents ? recentsHeader : null
+                // The header sits above item 0: show it whenever it comes back.
+                onHeaderItemChanged: Qt.callLater(grid.positionViewAtBeginning)
+                footer: root.extrasCount > 0 ? extrasFooter : null
 
                 delegate: Item {
                     id: cell
@@ -391,6 +501,19 @@ Item {
                     }
                     // The ghost carries the dragged app; its slot stays empty.
                     opacity: cellDrag.active ? 0 : 1
+
+                    // Edit mode wiggle, out of phase from icon to icon.
+                    readonly property bool wiggling: root.editing || root.showHidden
+                    rotation: 0
+                    SequentialAnimation on rotation {
+                        running: cell.wiggling && !cellDrag.active
+                        loops: Animation.Infinite
+                        onRunningChanged: if (!running) cell.rotation = 0
+                        PauseAnimation { duration: (cell.index * 37) % 90 }
+                        NumberAnimation { from: 0; to: -1.6; duration: 70; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: -1.6; to: 1.6; duration: 140; easing.type: Easing.InOutSine }
+                        NumberAnimation { from: 1.6; to: 0; duration: 70; easing.type: Easing.InOutSine }
+                    }
 
                     Rectangle {
                         anchors.centerIn: icon
@@ -428,7 +551,12 @@ Item {
                         anchors.fill: parent
                         acceptsContextMenu: true
                         accessibleName: cell.modelData.name
-                        onActivated: StartMenuController.launch(cell.modelData.id)
+                        onActivated: {
+                            if (root.showHidden)
+                                StartMenuController.setHidden(cell.modelData.id, false)
+                            else if (!root.editing)
+                                StartMenuController.launch(cell.modelData.id)
+                        }
                         onContextRequested: (x, y) => {
                             const p = cellAction.mapToItem(root, x, y)
                             root.appMenu(cell.modelData, p.x, p.y)
@@ -440,6 +568,32 @@ Item {
                             itemIndex: cell.index
                             itemId: cell.modelData ? cell.modelData.id : ""
                         }
+                    }
+
+                    // Remove (hide) in edit mode, show again among hidden apps.
+                    Shared.ShellActionItem {
+                        id: badge
+                        visible: cell.wiggling
+                        accessibleName: root.showHidden ? root.tr("shell.startmenu.unhide_app", "Show in Start")
+                            : root.tr("shell.startmenu.hide_app", "Hide from Start")
+                        x: icon.x - 7
+                        y: icon.y - 7
+                        width: 22
+                        height: 22
+                        radius: 11
+                        color: pressed ? shellMaterial.pressed : shellMaterial.surfaceElevated
+                        border.width: 1
+                        border.color: shellMaterial.border
+                        scale: visible ? 1 : 0.4
+                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                        Shared.ShellActionGlyph {
+                            anchors.centerIn: parent
+                            name: root.showHidden ? "plus" : "minus"
+                            size: 12
+                            strokeWidth: 2.4
+                            color: shellMaterial.textMain
+                        }
+                        onActivated: StartMenuController.setHidden(cell.modelData.id, !root.showHidden)
                     }
                 }
             }
@@ -453,6 +607,7 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.visibleApps
                 currentIndex: root.selectedIndex
+                footer: root.extrasCount > 0 ? extrasFooter : null
 
                 delegate: Shared.ShellActionItem {
                     id: row
@@ -490,7 +645,8 @@ Item {
                         color: root.textSecondary
                         font: shellMaterial.typography.font("caption")
                     }
-                    onActivated: StartMenuController.launch(row.modelData.id)
+                    onActivated: root.showHidden ? StartMenuController.setHidden(row.modelData.id, false)
+                        : StartMenuController.launch(row.modelData.id)
                     onContextRequested: (x, y) => {
                         const p = row.mapToItem(root, x, y)
                         root.appMenu(row.modelData, p.x, p.y)
@@ -499,12 +655,166 @@ Item {
             }
 
             Text {
-                visible: root.searching && root.visibleApps.length === 0
+                visible: root.searching && root.visibleApps.length === 0 && root.extrasCount === 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 48
                 text: root.tr("shell.startmenu.no_results", "No results for \"%1\"").replace("%1", root.query.trim())
                 color: root.textSecondary
                 font: shellMaterial.typography.font("body")
+            }
+        }
+    }
+
+    // "Recent" row above the grid.
+    Component {
+        id: recentsHeader
+        Item {
+            width: grid.width
+            height: 32 + grid.cellHeight + 6
+            Text {
+                x: 8
+                y: 6
+                text: root.tr("shell.startmenu.recent", "Recent")
+                color: root.textSecondary
+                font.family: shellMaterial.typography.font("caption").family
+                font.pixelSize: shellMaterial.typography.font("caption").pixelSize
+                font.weight: Font.DemiBold
+            }
+            Row {
+                y: 32
+                Repeater {
+                    model: root.recentApps
+                    delegate: Shared.ShellActionItem {
+                        id: recentCell
+                        required property var modelData
+                        width: grid.cellWidth
+                        height: grid.cellHeight
+                        acceptsContextMenu: true
+                        accessibleName: modelData.name
+                        color: "transparent"
+                        Rectangle {
+                            anchors.centerIn: recentIcon
+                            width: grid.iconSize + 16
+                            height: grid.iconSize + 16
+                            radius: 18
+                            color: recentCell.hovered ? shellMaterial.hover : "transparent"
+                        }
+                        Shared.ShellAppEntryIcon {
+                            id: recentIcon
+                            y: 12
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            app: recentCell.modelData
+                            size: grid.iconSize
+                        }
+                        Text {
+                            anchors.top: recentIcon.bottom
+                            anchors.topMargin: 8
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width - 10
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: recentCell.modelData.name
+                            color: root.textMain
+                            font: shellMaterial.typography.font("caption")
+                        }
+                        onActivated: StartMenuController.launch(recentCell.modelData.id)
+                        onContextRequested: (x, y) => {
+                            const p = recentCell.mapToItem(root, x, y)
+                            root.appMenu(recentCell.modelData, p.x, p.y)
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                x: 8
+                width: parent.width - 16
+                height: 1
+                anchors.bottom: parent.bottom
+                color: shellMaterial.separator
+            }
+        }
+    }
+
+    // Actions and files under the app results.
+    Component {
+        id: extrasFooter
+        Column {
+            width: root.mode === "list" ? list.width : grid.width
+            topPadding: 6
+            spacing: 2
+            Repeater {
+                model: [
+                    { title: root.tr("shell.startmenu.actions", "Actions"), items: root.actionResults, files: false },
+                    { title: root.tr("shell.startmenu.files", "Files"), items: root.fileResults, files: true }
+                ]
+                delegate: Column {
+                    id: section
+                    required property var modelData
+                    width: parent.width
+                    visible: modelData.items.length > 0
+                    spacing: 2
+                    Text {
+                        x: 8
+                        height: 28
+                        verticalAlignment: Text.AlignBottom
+                        text: section.modelData.title
+                        color: root.textSecondary
+                        font.family: shellMaterial.typography.font("caption").family
+                        font.pixelSize: shellMaterial.typography.font("caption").pixelSize
+                        font.weight: Font.DemiBold
+                    }
+                    Repeater {
+                        model: section.modelData.items
+                        delegate: Shared.ShellActionItem {
+                            id: extra
+                            required property var modelData
+                            width: section.width
+                            height: 40
+                            radius: shellMaterial.controlRadius
+                            accessibleName: section.modelData.files ? modelData.name : modelData.text
+                            color: pressed ? shellMaterial.pressed : hovered ? shellMaterial.hover : "transparent"
+                            Shared.ShellActionGlyph {
+                                visible: !section.modelData.files
+                                x: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: section.modelData.files ? "" : extra.modelData.glyph
+                                size: 18
+                                color: shellMaterial.iconMain
+                            }
+                            Shared.ShellAppEntryIcon {
+                                visible: section.modelData.files
+                                x: 9
+                                anchors.verticalCenter: parent.verticalCenter
+                                app: section.modelData.files ? ({ name: extra.modelData.name, icon: extra.modelData.icon }) : null
+                                size: 28
+                            }
+                            Text {
+                                id: extraName
+                                x: 48
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, parent.width - x - 16)
+                                elide: Text.ElideMiddle
+                                text: section.modelData.files ? extra.modelData.name : extra.modelData.text
+                                color: root.textMain
+                                font: shellMaterial.typography.font("body")
+                            }
+                            Text {
+                                visible: section.modelData.files
+                                anchors.left: extraName.right
+                                anchors.leftMargin: 10
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideMiddle
+                                text: section.modelData.files ? extra.modelData.folder : ""
+                                color: root.textSecondary
+                                font: shellMaterial.typography.font("caption")
+                            }
+                            onActivated: section.modelData.files ? StartMenuController.openFile(extra.modelData.path)
+                                : root.runAction(extra.modelData.key)
+                        }
+                    }
+                }
             }
         }
     }
@@ -521,7 +831,18 @@ Item {
         textColor: shellMaterial.textMain
         fontFamily: root.fontFamily
         onTriggered: action => {
-            root.mode = action
+            if (action === "edit") {
+                root.showHidden = false
+                root.editing = !root.editing
+            } else if (action === "hidden") {
+                root.editing = false
+                root.showHidden = !root.showHidden
+                searchInput.text = ""
+            } else {
+                root.mode = action
+            }
+            grid.positionViewAtBeginning()
+            list.positionViewAtBeginning()
             root.focusSearch()
         }
     }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import Astrea.Shared as Shared
 import Qt5Compat.GraphicalEffects as Legacy
 
 Rectangle {
@@ -60,34 +61,16 @@ Rectangle {
                 fillMode: Image.PreserveAspectFit
             }
 
-            // "glyph:<name>" draws one of the Start menu's line glyphs.
-            Shape {
+            // "glyph:<name>" draws one of the SDK's shell line glyphs.
+            Shared.ShellActionGlyph {
                 id: lineGlyph
                 readonly property string glyphName: root.icon.indexOf("glyph:") === 0
                     ? root.icon.substring(6) : ""
-                readonly property var paths: ({
-                    "open": "M14 4h6v6 M20 4l-9 9 M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
-                    "taskbar": "M3 17h18v3H3Z M7 18.5h.5 M10.5 18.5h.5",
-                    "pin": "M9 4h6 M10 4v5l-3 4h10l-3-4V4 M12 13v7",
-                    "unpin": "M9 4h6 M10 4v5l-3 4h10l-3-4V4 M12 13v7 M4 4l16 16",
-                    "chevron-up": "M18 15l-6-6-6 6"
-                })
                 anchors.centerIn: parent
-                width: 24
-                height: 24
                 visible: glyphName !== "" && paths[glyphName] !== undefined
-                scale: 16 / 24
-                layer.enabled: visible
-                layer.samples: 4
-                layer.smooth: true
-                ShapePath {
-                    strokeColor: root.destructive ? theme.shellIconWarning : theme.shellIconMain
-                    strokeWidth: 1.7 * 24 / 16
-                    fillColor: "transparent"
-                    capStyle: ShapePath.RoundCap
-                    joinStyle: ShapePath.RoundJoin
-                    PathSvg { path: lineGlyph.glyphName !== "" ? (lineGlyph.paths[lineGlyph.glyphName] || "") : "" }
-                }
+                name: glyphName
+                size: 16
+                color: root.destructive ? theme.shellIconWarning : theme.shellIconMain
             }
 
             Image {

@@ -283,6 +283,17 @@ bool StartContextMenuProvider::present(ContextMenuController *controller,
 
     QVector<ContextMenuModel::NodeSpec> nodes;
     nodes.append(openNode);
+    // The .desktop file's own actions (New Private Window, ...).
+    QStringList actionIds;
+    for (const QVariant &value : m_start->actions(desktopFileName)) {
+        const QVariantMap action = value.toMap();
+        const QString id = action.value(QStringLiteral("id")).toString();
+        actionIds.append(id);
+        nodes.append(ContextMenuModel::NodeSpec{
+            .token = QStringLiteral("start.action.") + id,
+            .label = action.value(QStringLiteral("name")).toString(),
+            .icon = action.value(QStringLiteral("icon")).toString()});
+    }
     nodes.append(ContextMenuModel::NodeSpec{.kind = ContextMenuModel::NodeKind::Separator});
     // The same order the Start menu always used: Dock first for the launcher
     // looks, Start first for the Windows looks.
@@ -300,13 +311,39 @@ bool StartContextMenuProvider::present(ContextMenuController *controller,
                                QStringLiteral("Move to front")),
             .icon = glyph("chevron-up")});
     }
+    nodes.append(ContextMenuModel::NodeSpec{.kind = ContextMenuModel::NodeKind::Separator});
+    nodes.append(ContextMenuModel::NodeSpec{
+        .token = QStringLiteral("start.files"),
+        .label = translate(QStringLiteral("shell.startmenu.show_in_files"),
+                           QStringLiteral("Show in Files")),
+        .icon = glyph("folder")});
+    nodes.append(ContextMenuModel::NodeSpec{
+        .token = QStringLiteral("start.hide"),
+        .label = translate(QStringLiteral("shell.startmenu.hide_app"),
+                           QStringLiteral("Hide from Start")),
+        .icon = glyph("hide")});
 
     const ContextMenuTarget target{ContextMenuTarget::Kind::StartApplication,
                                    desktopFileName, outputKey};
     return controller->present(target, pointAnchor(point), nodes,
-                               [this, desktopFileName](const QString &token) {
+                               [this, desktopFileName, actionIds](const QString &token) {
         if (!m_start || !m_dock)
             return false;
+        if (token.startsWith(QStringLiteral("start.action."))) {
+            const QString id = token.mid(int(qstrlen("start.action.")));
+            if (!actionIds.contains(id))
+                return false;
+            m_start->launchAction(desktopFileName, id);
+            return true;
+        }
+        if (token == QStringLiteral("start.files")) {
+            m_start->showInFiles(desktopFileName);
+            return true;
+        }
+        if (token == QStringLiteral("start.hide")) {
+            m_start->setHidden(desktopFileName, true);
+            return true;
+        }
         if (token == QStringLiteral("start.open")) {
             m_start->launch(desktopFileName);
             return true;

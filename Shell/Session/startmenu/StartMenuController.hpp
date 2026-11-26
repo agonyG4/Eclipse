@@ -3,6 +3,8 @@
 #include <QDateTime>
 #include <QHash>
 #include <QObject>
+#include <QThread>
+#include <QVector>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -26,6 +28,10 @@ class StartMenuController final : public QObject {
     Q_PROPERTY(QVariantList launchpadApps READ launchpadApps NOTIFY launchpadAppsChanged)
     Q_PROPERTY(QVariantList pinned READ pinned NOTIFY pinnedChanged)
     Q_PROPERTY(QVariantList recent READ recent NOTIFY recentChanged)
+    // Apps the user hid from the Start menu (restorable from the menu).
+    Q_PROPERTY(QVariantList hiddenApps READ hiddenApps NOTIFY hiddenChanged)
+    // Bumps when the background file index is rebuilt (search results change).
+    Q_PROPERTY(int fileIndexRevision READ fileIndexRevision NOTIFY fileIndexChanged)
     Q_PROPERTY(QStringList footerShortcuts READ footerShortcuts NOTIFY footerShortcutsChanged)
     Q_PROPERTY(QString userName READ userName CONSTANT)
     Q_PROPERTY(QString userAvatar READ userAvatar CONSTANT)
@@ -33,10 +39,13 @@ class StartMenuController final : public QObject {
 public:
     explicit StartMenuController(DesktopEntryCatalog *catalog, ApplicationLauncher *launcher,
                                  QObject *parent = nullptr);
+    ~StartMenuController() override;
 
     bool isOpen() const { return m_open; }
     bool surfaceVisible() const { return m_surfaceVisible; }
-    QVariantList apps() const { return m_apps; }
+    QVariantList apps() const;
+    QVariantList hiddenApps() const;
+    int fileIndexRevision() const { return m_fileIndexRevision; }
     QVariantList launchpadApps() const;
     QVariantList pinned() const;
     QVariantList recent() const;
@@ -61,6 +70,19 @@ public:
     Q_INVOKABLE void moveFooterShortcut(const QString &shortcut, int targetIndex);
     Q_INVOKABLE void placePin(const QString &desktopFileName, const QString &target);
     Q_INVOKABLE void clearRecent();
+    Q_INVOKABLE bool isHidden(const QString &desktopFileName) const;
+    Q_INVOKABLE void setHidden(const QString &desktopFileName, bool hidden);
+    // The .desktop file's extra actions: [{id, name, icon}].
+    Q_INVOKABLE QVariantList actions(const QString &desktopFileName) const;
+    Q_INVOKABLE void launchAction(const QString &desktopFileName, const QString &actionId);
+    // Reveals the app in the file manager: the AppImage/executable it runs
+    // when that is a file, otherwise its .desktop file.
+    Q_INVOKABLE void showInFiles(const QString &desktopFileName);
+    // Files in the user folders whose name matches: [{name, path, folder, icon}].
+    Q_INVOKABLE QVariantList searchFiles(const QString &query, int limit = 6) const;
+    Q_INVOKABLE void openFile(const QString &path);
+    // Rebuilds the file index in the background (on open, at most once a minute).
+    Q_INVOKABLE void refreshFileIndex();
     // "lock", "sleep", "restart", "shutdown" or "logout".
     Q_INVOKABLE void power(const QString &action);
     Q_INVOKABLE void openSettings();
@@ -75,6 +97,8 @@ signals:
     void launchpadAppsChanged();
     void pinnedChanged();
     void recentChanged();
+    void hiddenChanged();
+    void fileIndexChanged();
     void footerShortcutsChanged();
     void focusRequested();
     void launchFailed(const QString &error);
@@ -86,6 +110,7 @@ private:
     };
 
     void rebuildApps();
+    void recordLaunch(const QString &desktopFileName);
     void loadState();
     bool saveState() const;
     QVariantMap appFor(const QString &desktopFileName) const;
@@ -102,6 +127,16 @@ private:
     QHash<QString, int> m_appIndex;
     QStringList m_pins;
     QStringList m_launchpadOrder;
+    QStringList m_hidden;
+    struct IndexedFile {
+        QString name;
+        QString folded;
+        QString path;
+    };
+    QVector<IndexedFile> m_files;
+    int m_fileIndexRevision = 0;
+    QThread *m_indexThread = nullptr;
+    QDateTime m_indexedAt;
     QStringList m_footerShortcuts;
     QList<RecentEntry> m_recent;
     QTimer m_closeTimer;

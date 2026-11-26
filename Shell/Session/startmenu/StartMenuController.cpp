@@ -4,6 +4,10 @@
 #include "launch/ApplicationLauncher.hpp"
 
 #include <QCollator>
+#include <QDBusConnection>
+#include <QDirIterator>
+#include <QMimeDatabase>
+#include <QDBusMessage>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -18,6 +22,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 #include <pwd.h>
 #include <unistd.h>
@@ -177,6 +182,7 @@ void StartMenuController::setDefaultPins(const QStringList &pins)
 
 void StartMenuController::show()
 {
+    refreshFileIndex();
     loadState();
     m_closeTimer.stop();
     if (!m_surfaceVisible) {
@@ -272,10 +278,243 @@ QVariantMap StartMenuController::appFor(const QString &desktopFileName) const
     return index >= 0 ? m_apps.at(index).toMap() : QVariantMap{};
 }
 
+QVariantList StartMenuController::apps() const
+{
+    if (m_hidden.isEmpty())
+        return m_apps;
+    QVariantList result;
+    result.reserve(m_apps.size());
+    for (const QVariant &app : m_apps) {
+        if (!m_hidden.contains(app.toMap().value(QStringLiteral("id")).toString()))
+            result.append(app);
+    }
+    return result;
+}
+
+QVariantList StartMenuController::hiddenApps() const
+{
+    QVariantList result;
+    for (const QVariant &app : m_apps) {
+        if (m_hidden.contains(app.toMap().value(QStringLiteral("id")).toString()))
+            result.append(app);
+    }
+    return result;
+}
+
+bool StartMenuController::isHidden(const QString &desktopFileName) const
+{
+    return m_hidden.contains(desktopFileName);
+}
+
+void StartMenuController::setHidden(const QString &desktopFileName, bool hidden)
+{
+    loadState();
+    if (hidden == m_hidden.contains(desktopFileName)
+        || (hidden && !m_appIndex.contains(desktopFileName)))
+        return;
+    if (hidden)
+        m_hidden.append(desktopFileName);
+    else
+        m_hidden.removeAll(desktopFileName);
+    if (!saveState()) {
+        if (hidden)
+            m_hidden.removeAll(desktopFileName);
+        else
+            m_hidden.append(desktopFileName);
+        return;
+    }
+    emit hiddenChanged();
+    emit appsChanged();
+    emit launchpadAppsChanged();
+    emit recentChanged();
+}
+
+QVariantList StartMenuController::actions(const QString &desktopFileName) const
+{
+    QVariantList result;
+    if (!m_catalog)
+        return result;
+    const auto record = m_catalog->findByDesktopFileName(desktopFileName);
+    if (!record)
+        return result;
+    const QLocale locale;
+    for (const DesktopEntryAction &action : record->actions) {
+        QString name = action.name;
+        for (const QString &key : {locale.name(), locale.name().section(QLatin1Char('_'), 0, 0)}) {
+            if (action.localizedNames.contains(key)) {
+                name = action.localizedNames.value(key);
+                break;
+            }
+        }
+        if (name.isEmpty() || action.exec.isEmpty())
+            continue;
+        result.append(QVariantMap{{QStringLiteral("id"), action.id},
+                                  {QStringLiteral("name"), name},
+                                  {QStringLiteral("icon"), action.icon}});
+    }
+    return result;
+}
+
+void StartMenuController::launchAction(const QString &desktopFileName, const QString &actionId)
+{
+    if (!m_catalog || !m_launcher)
+        return;
+    const auto record = m_catalog->findByDesktopFileName(desktopFileName);
+    if (!record)
+        return;
+    for (const DesktopEntryAction &action : record->actions) {
+        if (action.id != actionId || action.exec.isEmpty())
+            continue;
+        m_launcher->launchDesktop(ApplicationLaunchRequest{
+            record->id, record->desktopFileName, action.exec, record->name,
+            action.icon.isEmpty() ? record->icon : action.icon, record->sourceFilePath});
+        recordLaunch(desktopFileName);
+        close();
+        return;
+    }
+}
+
+void StartMenuController::showInFiles(const QString &desktopFileName)
+{
+    if (!m_catalog)
+        return;
+    const auto record = m_catalog->findByDesktopFileName(desktopFileName);
+    if (!record)
+        return;
+    // An AppImage or a loose executable is what the user thinks of as the
+    // app; packaged apps only have their .desktop file.
+    QString target = record->sourceFilePath;
+    const QStringList exec = QProcess::splitCommand(record->exec);
+    for (const QString &word : exec) {
+        if (word.contains(QLatin1Char('=')) && !word.startsWith(QLatin1Char('/')))
+            continue; // env KEY=value prefixes
+        if (word == QStringLiteral("env"))
+            continue;
+        const QFileInfo info(word);
+        if (info.isAbsolute() && info.isFile()
+            && !info.absolutePath().startsWith(QStringLiteral("/usr/")))
+            target = info.absoluteFilePath();
+        break;
+    }
+    if (target.isEmpty())
+        return;
+    close();
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("/org/freedesktop/FileManager1"),
+        QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("ShowItems"));
+    call << QStringList{QUrl::fromLocalFile(target).toString()} << QString();
+    if (!QDBusConnection::sessionBus().send(call))
+        QProcess::startDetached(QStringLiteral("xdg-open"), {QFileInfo(target).absolutePath()});
+}
+
+StartMenuController::~StartMenuController()
+{
+    if (m_indexThread) {
+        m_indexThread->requestInterruption();
+        m_indexThread->wait();
+    }
+}
+
+void StartMenuController::refreshFileIndex()
+{
+    if (m_indexThread
+        || (m_indexedAt.isValid() && m_indexedAt.secsTo(QDateTime::currentDateTime()) < 60))
+        return;
+    auto result = std::make_shared<QVector<IndexedFile>>();
+    m_indexThread = QThread::create([result] {
+        // The user folders, a few levels deep: enough to find documents,
+        // downloads and media by name without crawling the whole home.
+        constexpr int kMaximumFiles = 40000;
+        constexpr int kMaximumDepth = 4;
+        QStringList roots;
+        for (const auto location : {QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation,
+                                    QStandardPaths::DownloadLocation, QStandardPaths::PicturesLocation,
+                                    QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation}) {
+            const QString path = QStandardPaths::writableLocation(location);
+            if (!path.isEmpty() && path != QDir::homePath() && !roots.contains(path))
+                roots.append(path);
+        }
+        QThread *self = QThread::currentThread();
+        for (const QString &rootPath : roots) {
+            const int rootDepth = rootPath.count(QLatin1Char('/'));
+            QDirIterator it(rootPath, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot,
+                            QDirIterator::Subdirectories);
+            while (it.hasNext() && result->size() < kMaximumFiles) {
+                if (self->isInterruptionRequested())
+                    return;
+                const QString path = it.next();
+                if (path.count(QLatin1Char('/')) - rootDepth > kMaximumDepth
+                    || path.contains(QStringLiteral("/.")) || path.contains(QStringLiteral("/node_modules/")))
+                    continue;
+                const QString name = it.fileName();
+                result->append({name, name.toCaseFolded(), path});
+            }
+        }
+    });
+    connect(m_indexThread, &QThread::finished, this, [this, result] {
+        m_indexThread->deleteLater();
+        m_indexThread = nullptr;
+        m_files = std::move(*result);
+        m_indexedAt = QDateTime::currentDateTime();
+        ++m_fileIndexRevision;
+        emit fileIndexChanged();
+    });
+    m_indexThread->start(QThread::LowPriority);
+}
+
+QVariantList StartMenuController::searchFiles(const QString &query, int limit) const
+{
+    QVariantList result;
+    const QString needle = query.trimmed().toCaseFolded();
+    if (needle.size() < 2 || limit <= 0)
+        return result;
+    QList<QPair<int, const IndexedFile *>> scored;
+    for (const IndexedFile &file : m_files) {
+        const int at = file.folded.indexOf(needle);
+        if (at < 0)
+            continue;
+        // Prefix matches first, then word starts, then the rest; shorter
+        // names (closer to the query) before longer ones.
+        const bool wordStart = at > 0 && !file.folded.at(at - 1).isLetterOrNumber();
+        scored.append({(at == 0 ? 0 : wordStart ? 1 : 2) * 1000 + qMin(999, int(file.name.size())), &file});
+    }
+    std::stable_sort(scored.begin(), scored.end(),
+                     [](const auto &a, const auto &b) { return a.first < b.first; });
+    static const QMimeDatabase mimes;
+    const QString home = QDir::homePath();
+    for (const auto &entry : scored) {
+        if (result.size() >= limit)
+            break;
+        const IndexedFile &file = *entry.second;
+        const QFileInfo info(file.path);
+        if (!info.exists())
+            continue;
+        QString folder = info.absolutePath();
+        if (folder.startsWith(home))
+            folder.replace(0, home.size(), QStringLiteral("~"));
+        const QMimeType mime = info.isDir() ? mimes.mimeTypeForName(QStringLiteral("inode/directory"))
+                                            : mimes.mimeTypeForFile(info, QMimeDatabase::MatchExtension);
+        result.append(QVariantMap{{QStringLiteral("name"), file.name},
+                                  {QStringLiteral("path"), file.path},
+                                  {QStringLiteral("folder"), folder},
+                                  {QStringLiteral("icon"), mime.iconName()},
+                                  {QStringLiteral("fallbackIcon"), mime.genericIconName()}});
+    }
+    return result;
+}
+
+void StartMenuController::openFile(const QString &path)
+{
+    if (path.isEmpty() || !QFileInfo::exists(path))
+        return;
+    close();
+    QProcess::startDetached(QStringLiteral("xdg-open"), {path});
+}
+
 QVariantList StartMenuController::launchpadApps() const
 {
     if (m_launchpadOrder.isEmpty())
-        return m_apps;
+        return apps();
 
     QVariantList ordered;
     ordered.reserve(m_apps.size());
@@ -290,6 +529,11 @@ QVariantList StartMenuController::launchpadApps() const
     for (const QVariant &app : m_apps) {
         if (!placed.contains(app.toMap().value(QStringLiteral("id")).toString()))
             ordered.append(app);
+    }
+    if (!m_hidden.isEmpty()) {
+        ordered.erase(std::remove_if(ordered.begin(), ordered.end(), [this](const QVariant &app) {
+            return m_hidden.contains(app.toMap().value(QStringLiteral("id")).toString());
+        }), ordered.end());
     }
     return ordered;
 }
@@ -335,7 +579,7 @@ QVariantList StartMenuController::recent() const
     const QDateTime now = QDateTime::currentDateTime();
     for (const RecentEntry &entry : m_recent) {
         QVariantMap app = appFor(entry.desktopFileName);
-        if (app.isEmpty())
+        if (app.isEmpty() || m_hidden.contains(entry.desktopFileName))
             continue;
         app.insert(QStringLiteral("launchedAt"), entry.launchedAt);
         app.insert(QStringLiteral("secondsAgo"), entry.launchedAt.secsTo(now));
@@ -348,10 +592,12 @@ QVariantList StartMenuController::search(const QString &query) const
 {
     const QString needle = folded(query).trimmed();
     if (needle.isEmpty())
-        return m_apps;
+        return apps();
     QList<QPair<int, QVariantMap>> scored;
     for (const QVariant &value : m_apps) {
         const QVariantMap app = value.toMap();
+        if (m_hidden.contains(app.value(QStringLiteral("id")).toString()))
+            continue;
         const QString name = folded(app.value(QStringLiteral("name")).toString());
         int score = -1;
         if (name.startsWith(needle))
@@ -387,7 +633,12 @@ void StartMenuController::launch(const QString &desktopFileName)
     m_launcher->launchDesktop(ApplicationLaunchRequest{
         record->id, record->desktopFileName, record->exec, record->name, record->icon,
         record->sourceFilePath});
+    recordLaunch(desktopFileName);
+    close();
+}
 
+void StartMenuController::recordLaunch(const QString &desktopFileName)
+{
     loadState();
     m_recent.erase(std::remove_if(m_recent.begin(), m_recent.end(),
                                   [&desktopFileName](const RecentEntry &entry) {
@@ -399,7 +650,6 @@ void StartMenuController::launch(const QString &desktopFileName)
         m_recent.removeLast();
     saveState();
     emit recentChanged();
-    close();
 }
 
 bool StartMenuController::isPinned(const QString &desktopFileName) const
@@ -588,6 +838,16 @@ void StartMenuController::loadState()
                 m_pins.append(pin);
         }
     }
+    const QStringList previousHidden = std::exchange(m_hidden, QStringList{});
+    for (const QJsonValue &value : object.value(QStringLiteral("hidden")).toArray()) {
+        const QString id = value.toString();
+        if (!id.isEmpty() && !m_hidden.contains(id))
+            m_hidden.append(id);
+    }
+    if (m_hidden != previousHidden) {
+        emit hiddenChanged();
+        emit appsChanged();
+    }
     for (const QJsonValue &value : object.value(QStringLiteral("launchpadOrder")).toArray()) {
         const QString id = value.toString();
         if (!id.isEmpty())
@@ -617,6 +877,8 @@ bool StartMenuController::saveState() const
                        {QStringLiteral("footerShortcuts"), QJsonArray::fromStringList(m_footerShortcuts)}};
     if (!m_launchpadOrder.isEmpty())
         object.insert(QStringLiteral("launchpadOrder"), QJsonArray::fromStringList(m_launchpadOrder));
+    if (!m_hidden.isEmpty())
+        object.insert(QStringLiteral("hidden"), QJsonArray::fromStringList(m_hidden));
     QDir().mkpath(QFileInfo(m_statePath).absolutePath());
     QSaveFile file(m_statePath);
     if (!file.open(QIODevice::WriteOnly))

@@ -12,10 +12,11 @@ Window {
 
     title: "Astrea Start Menu"
     property bool surfaceReady: false
+    property bool presenting: false
     property string surfaceProfile
     property rect startButtonRect
     property rect startBarRect
-    visible: surfaceReady && StartMenuController.surfaceVisible
+    visible: surfaceReady && presenting
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
 

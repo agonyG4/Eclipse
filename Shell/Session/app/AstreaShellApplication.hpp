@@ -64,7 +64,7 @@ private:
     void syncSpotlightSurface();
     void syncStartMenuSurface();
     QQuickWindow *prepareStartMenuSurface();
-    void prewarmLaunchpad();
+    void prewarmStartMenu();
     void initializeNotifications();
     void syncNotificationSurface(TransientQmlWindowSlot &slot, bool history, QScreen *screen);
     void syncOverviewSurfaces();
@@ -95,6 +95,7 @@ private:
     std::unique_ptr<TransientQmlWindowSlot> m_altTabSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_spotlightSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_startMenuSlot;
+    QPointer<QScreen> m_startMenuScreen;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotOverlaySlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotThumbnailSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotPreviewSlot;

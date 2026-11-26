@@ -101,6 +101,10 @@ Item {
             root.query = ""
             searchInput.text = ""
             root.page = "home"
+            letterGrid.visible = false
+            appList.cancelFlick()
+            appList.positionViewAtBeginning()
+            pinnedPages.cancelFlick()
             pinnedPages.positionViewAtBeginning()
         }
     }
@@ -146,8 +150,8 @@ Item {
         border.width: 1
         clip: true
 
-        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 260 : 200; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
-        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 120 : 140 } }
+        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 180 : 200; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 90 : 140 } }
 
         // Clicks on the panel never reach the close catcher.
         MouseArea {

@@ -259,9 +259,8 @@ Item {
         }
     }
 
-    // The blurred desktop and its veil fade on their own, slightly slower
-    // clock: the grid zooms away first and the desktop clears behind it, as
-    // in macOS, instead of both vanishing in lockstep.
+    // The blurred desktop and its veil fade on their own motion tokens,
+    // tuned to leave together with the grid, as in macOS.
     property real backdropReveal: StartMenuController.open ? 1 : 0
     Behavior on backdropReveal {
         NumberAnimation {

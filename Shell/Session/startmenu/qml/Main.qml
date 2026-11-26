@@ -86,28 +86,9 @@ Window {
         }
     }
 
-    // A style that publishes blurOpacity fades its blur through Typhon's
-    // analytic coverage. Only while the fade runs: fully shown, the plain
-    // region is identical and keeps Typhon's cheaper shell-blur path.
-    readonly property real styleBlurOpacity: window.loadedStyle
-        && Number.isFinite(window.loadedStyle.blurOpacity) ? window.loadedStyle.blurOpacity : 1
-    readonly property bool blurFading: window.styleBlurOpacity < 1 && !!window.loadedStyle
-        && !!window.loadedStyle.blurItem
-
-    BackdropAnalyticCoverage {
-        id: fadeCoverage
-        item: window.loadedStyle ? window.loadedStyle.blurItem : null
-        roundedRectEnabled: true
-        roundedRect: item ? Qt.rect(0, 0, item.width, item.height) : Qt.rect(0, 0, 0, 0)
-        radius: window.loadedStyle && Number.isFinite(window.loadedStyle.blurRadius)
-            ? window.loadedStyle.blurRadius : 0
-        opacity: window.styleBlurOpacity
-    }
-
     BackdropEffectRegions {
         anchors.fill: parent
         enabled: !!window.loadedStyle && !!window.loadedStyle.blurItem
-        analyticCoverage: window.blurFading ? fadeCoverage : null
 
         BackdropRegion {
             item: window.loadedStyle ? window.loadedStyle.blurItem : null

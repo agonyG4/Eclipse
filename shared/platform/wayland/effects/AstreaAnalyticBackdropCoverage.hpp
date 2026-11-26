@@ -27,8 +27,6 @@ struct AstreaAnalyticTriangle final {
 struct AstreaAnalyticBackdropCoverage final {
     std::optional<AstreaAnalyticRoundedRect> roundedRect;
     std::optional<AstreaAnalyticTriangle> triangle;
-    // Scales the composited blur (protocol v2) so it can fade; 1 is opaque.
-    qreal opacity = 1.0;
 
     bool isEmpty() const { return !roundedRect && !triangle; }
 

@@ -21,7 +21,6 @@ class AstreaBackdropAnalyticCoverage : public QObject {
     Q_PROPERTY(QPointF triangleA READ triangleA WRITE setTriangleA NOTIFY triangleAChanged)
     Q_PROPERTY(QPointF triangleB READ triangleB WRITE setTriangleB NOTIFY triangleBChanged)
     Q_PROPERTY(QPointF triangleC READ triangleC WRITE setTriangleC NOTIFY triangleCChanged)
-    Q_PROPERTY(qreal opacity READ opacity WRITE setOpacity NOTIFY opacityChanged)
 
 public:
     explicit AstreaBackdropAnalyticCoverage(QObject *parent = nullptr);
@@ -42,8 +41,6 @@ public:
     void setTriangleB(const QPointF &point);
     QPointF triangleC() const { return m_triangleC; }
     void setTriangleC(const QPointF &point);
-    qreal opacity() const { return m_opacity; }
-    void setOpacity(qreal opacity);
 
 signals:
     void itemChanged();
@@ -54,13 +51,11 @@ signals:
     void triangleAChanged();
     void triangleBChanged();
     void triangleCChanged();
-    void opacityChanged();
 
 private:
     QPointer<QQuickItem> m_item;
     QRectF m_roundedRect;
     qreal m_radius = 0.0;
-    qreal m_opacity = 1.0;
     QPointF m_triangleA;
     QPointF m_triangleB;
     QPointF m_triangleC;

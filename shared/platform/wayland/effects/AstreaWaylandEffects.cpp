@@ -100,7 +100,7 @@ bool AstreaWaylandEffects::initialize()
                     astrea_background_effect_coverage_manager_v1 *>(wl_registry_bind(
                     registry, name,
                     &astrea_background_effect_coverage_manager_v1_interface,
-                    std::min(version, 2u)));
+                    std::min(version, 1u)));
             }
 #endif
         },
@@ -292,11 +292,6 @@ void AstreaWaylandEffects::submitState(
                 wl_fixed_from_double(triangle.c.y()));
         } else {
             astrea_background_effect_coverage_v1_unset_triangle(coverage);
-        }
-        if (astrea_background_effect_coverage_v1_get_version(coverage)
-            >= ASTREA_BACKGROUND_EFFECT_COVERAGE_V1_SET_OPACITY_SINCE_VERSION) {
-            astrea_background_effect_coverage_v1_set_opacity(
-                coverage, wl_fixed_from_double(std::clamp<qreal>(shape.opacity, 0.0, 1.0)));
         }
     } else if (coverage && clearCoverage) {
         astrea_background_effect_coverage_v1_clear(coverage);

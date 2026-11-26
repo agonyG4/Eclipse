@@ -14,8 +14,10 @@ Item {
 
     Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
-    readonly property Item blurItem: blurProxy
-    readonly property real blurRadius: blurProxy.radius
+    readonly property Item blurItem: blurArea
+    readonly property real blurRadius: 0
+    // Typhon fades the blur itself (coverage opacity), with the veil.
+    readonly property real blurOpacity: backdropReveal
 
     readonly property string fontFamily: shellMaterial.fontFamily
     readonly property int columns: 7
@@ -257,27 +259,30 @@ Item {
         }
     }
 
-    // The blurred desktop with Launchpad's dark veil.
+    // The blurred desktop and its veil fade on their own, slightly slower
+    // clock: the grid zooms away first and the desktop clears behind it, as
+    // in macOS, instead of both vanishing in lockstep.
+    property real backdropReveal: StartMenuController.open ? 1 : 0
+    Behavior on backdropReveal {
+        NumberAnimation {
+            duration: StartMenuController.open ? Shared.Motion.duration("startMenu.launchpad.fadeOpen") : Shared.Motion.duration("startMenu.launchpad.fadeClose")
+            easing: StartMenuController.open ? Shared.Motion.curve("startMenu.launchpad.fadeOpen") : Shared.Motion.curve("startMenu.launchpad.fadeClose")
+        }
+    }
+
+    // The area Typhon blurs: the whole screen, faded through blurOpacity.
+    Item {
+        id: blurArea
+        anchors.fill: parent
+        visible: root.backdropReveal > 0
+    }
+
+    // Launchpad's dark veil over the blurred desktop.
     Rectangle {
         id: backdrop
         anchors.fill: parent
         color: Qt.rgba(0.06, 0.06, 0.09, 0.28)
-        opacity: root.reveal
-    }
-
-    // Typhon's blur is all-or-nothing, so it cannot fade with the veil.
-    // Instead its region collapses toward the screen centre with the grid's
-    // zoom and fade (and grows back on open), reaching zero with the fade.
-    // The corners round off as it shrinks so the edge reads as soft.
-    Item {
-        id: blurProxy
-        readonly property real blurScale: Math.min(1, content.scale * content.opacity)
-        readonly property real radius: Math.min(width, height) / 2 * (1 - root.reveal)
-        width: root.width * blurScale
-        height: root.height * blurScale
-        x: (root.width - width) / 2
-        y: (root.height - height) / 2
-        visible: width >= 1 && height >= 1
+        opacity: root.backdropReveal
     }
 
     MouseArea {

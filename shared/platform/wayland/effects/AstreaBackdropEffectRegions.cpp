@@ -338,6 +338,8 @@ void AstreaBackdropEffectRegions::refreshConnections()
                                      this, &AstreaBackdropEffectRegions::scheduleSync));
         m_connections.append(connect(m_analyticCoverage, &AstreaBackdropAnalyticCoverage::triangleCChanged,
                                      this, &AstreaBackdropEffectRegions::scheduleSync));
+        m_connections.append(connect(m_analyticCoverage, &AstreaBackdropAnalyticCoverage::opacityChanged,
+                                     this, &AstreaBackdropEffectRegions::scheduleSync));
         observeItem(m_analyticCoverage->item());
     }
     scheduleSync();
@@ -479,6 +481,7 @@ AstreaBackdropEffectRegions::resolvedAnalyticCoverage() const
     }
     if (result.isEmpty())
         return std::nullopt;
+    result.opacity = m_analyticCoverage->opacity();
     return result;
 }
 

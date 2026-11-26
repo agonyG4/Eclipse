@@ -2,6 +2,9 @@
 
 #include <QQuickItem>
 
+#include <algorithm>
+#include <cmath>
+
 AstreaBackdropAnalyticCoverage::AstreaBackdropAnalyticCoverage(QObject *parent)
     : QObject(parent)
 {
@@ -69,4 +72,13 @@ void AstreaBackdropAnalyticCoverage::setTriangleC(const QPointF &point)
         return;
     m_triangleC = point;
     emit triangleCChanged();
+}
+
+void AstreaBackdropAnalyticCoverage::setOpacity(qreal opacity)
+{
+    opacity = std::isfinite(opacity) ? std::clamp<qreal>(opacity, 0.0, 1.0) : 1.0;
+    if (m_opacity == opacity)
+        return;
+    m_opacity = opacity;
+    emit opacityChanged();
 }

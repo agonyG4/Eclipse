@@ -122,6 +122,15 @@ Entries supply `text`, an optional `glyph`, and `action`. An entry without text
 creates a separator. Consumers own launcher layout, app data, and dispatch
 of actions.
 
+`ShellAppHover` selects a tooltip or window preview for an app item. Supply
+your tooltip and preview surfaces, a `windowEntries(taskKey)` callback, and
+set `previewsEnabled` to enable previews. Configure `minimumEntries`, `edge`,
+and `outputGeometry` for the panel. Call `present(taskKey, label, anchor)`
+when hover activates, using an output-local anchor. Call `refreshPreview()`
+when the open preview's window list changes. It returns false when the preview
+is no longer eligible, so the panel can run its dismissal behavior. Consumers
+own pointer tracking, hover timers, and window data.
+
 ## Versioning and compatibility
 
 The package currently reports version 0.1.0 and is pre-1.0. Its C++ and QML

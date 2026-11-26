@@ -182,6 +182,75 @@ bool installedSharedTypesWork(QQmlEngine &engine)
         && root->property("tokenColor").value<QColor>() == QColor(QStringLiteral("#123456"));
 }
 
+bool installedAppHoverWorks(QQmlEngine &engine)
+{
+    QQmlComponent component(&engine);
+    component.setData(R"qml(
+        import QtQuick
+        import Astrea.Shared 1.0 as Shared
+        Item {
+            property var windows: [{ windowId: "first" }]
+            property string tooltip: ""
+            property string preview: ""
+            property rect iconRect: Qt.rect(20, 30, 40, 40)
+            property bool passed: false
+
+            Shared.ShellAppHover {
+                id: hover
+                minimumEntries: 2
+                previewsEnabled: true
+                edge: "left"
+                outputGeometry: Qt.rect(-800, 0, 800, 600)
+                windowEntries: function(key) { return key === "app" ? windows : [] }
+                // The SDK owns the policy. Consumers supply the popup surfaces.
+                tooltipSurface: QtObject {
+                    function showTooltip(label, rect, edge) { tooltip = label }
+                    function hideTooltip() { tooltip = "" }
+                }
+                previewSurface: QtObject {
+                    property bool previewVisible: preview !== ""
+                    property rect anchorRect: Qt.rect(0, 0, 0, 0)
+                    function showPreview(key, entries, rect, edge, width, height, x, y) {
+                        anchorRect = rect
+                        if (rect === iconRect && edge === "left" && x === -800
+                            && y === 0 && width === 800 && height === 600)
+                            preview = key + ":" + entries.length
+                    }
+                    function hidePreview() { preview = "" }
+                }
+            }
+
+            Component.onCompleted: {
+                hover.present("app", "App", iconRect)
+                if (tooltip !== "App" || preview !== "")
+                    return
+                hover.minimumEntries = 1
+                hover.present("app", "App", iconRect)
+                if (tooltip !== "" || preview !== "app:1")
+                    return
+                windows = [{ windowId: "first" }, { windowId: "second" }]
+                if (!hover.refreshPreview() || preview !== "app:2")
+                    return
+                windows = []
+                if (hover.refreshPreview())
+                    return
+                hover.present("app", "App", iconRect)
+                passed = preview === "" && tooltip === "App" && hover.previewTaskKey === ""
+            }
+        }
+    )qml", QUrl::fromLocalFile(QStringLiteral("/sdk-app-hover.qml")));
+    std::unique_ptr<QObject> root(component.isReady() ? component.create() : nullptr);
+    if (!root) {
+        qCritical().noquote() << "Installed app hover did not load:" << component.errorString();
+        return false;
+    }
+    if (!root->property("passed").toBool()) {
+        qCritical("Installed app hover did not switch between tooltip and preview");
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -257,6 +326,8 @@ int main(int argc, char **argv)
             qCritical("Installed file provider did not preserve icon pixels and DPR");
             return 1;
         }
+        if (!installedAppHoverWorks(engine))
+            return 1;
         if (!installedSharedTypesWork(engine)) {
             qCritical("The relocated SDK did not expose ThemeTokens and ThemeComponentLoader");
             return 1;

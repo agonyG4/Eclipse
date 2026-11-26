@@ -177,7 +177,17 @@ Item {
     // tooltip with its name. hoveredButton is the button under the pointer.
     property Item hoveredButton: null
     property bool previewHovered: false
-    property string previewTaskKey: ""
+    property alias previewTaskKey: appHover.previewTaskKey
+
+    Shared.ShellAppHover {
+        id: appHover
+        tooltipSurface: root.dockTooltipSurface
+        previewSurface: root.dockWindowPreviewSurface
+        previewsEnabled: DockController.windowPreviewsEnabled
+        outputGeometry: Qt.rect(root.outputOriginX, root.outputOriginY,
+                                root.outputWidth, root.outputHeight)
+        windowEntries: function(taskKey) { return DockController.windowPreviewEntries(taskKey) }
+    }
 
     function setButtonHovered(button, hovered) {
         if (root.draggedTaskKey !== "")
@@ -206,9 +216,7 @@ Item {
         previewDismissDelay.stop()
         if (root.dockTooltipSurface)
             root.dockTooltipSurface.hideTooltip()
-        if (root.dockWindowPreviewSurface)
-            root.dockWindowPreviewSurface.hidePreview()
-        root.previewTaskKey = ""
+        appHover.hidePreview()
     }
 
     function presentHover() {
@@ -217,22 +225,7 @@ Item {
             root.dismissHover()
             return
         }
-        const rect = root.outputRect(button)
-        const windows = button.taskKey ? DockController.windowPreviewEntries(button.taskKey) : []
-        if (DockController.windowPreviewsEnabled && windows.length >= 1
-                && root.dockWindowPreviewSurface) {
-            if (root.dockTooltipSurface)
-                root.dockTooltipSurface.hideTooltip()
-            root.previewTaskKey = button.taskKey
-            root.dockWindowPreviewSurface.showPreview(button.taskKey, windows, rect, "bottom",
-                root.outputWidth, root.outputHeight, root.outputOriginX, root.outputOriginY)
-            return
-        }
-        if (root.dockWindowPreviewSurface)
-            root.dockWindowPreviewSurface.hidePreview()
-        root.previewTaskKey = ""
-        if (root.dockTooltipSurface && button.tooltipText)
-            root.dockTooltipSurface.showTooltip(button.tooltipText, rect, "bottom")
+        appHover.present(button.taskKey, button.tooltipText, root.outputRect(button))
     }
 
     // Called by the preview surface while the pointer is over the thumbnails.
@@ -248,26 +241,10 @@ Item {
     function reconcileWindowPreviewCache() {
         if (!root.dockWindowPreviewService)
             return
-        var ids = []
-        for (var row = 0; row < appRepeater.count; ++row) {
-            const item = appRepeater.itemAt(row)
-            if (!item)
-                continue
-            const windows = DockController.windowPreviewEntries(item.taskKey)
-            for (var index = 0; index < windows.length; ++index)
-                ids.push(windows[index].windowId)
-        }
-        root.dockWindowPreviewService.reconcileLiveWindowIds(ids)
+        root.dockWindowPreviewService.reconcileLiveWindowIds(appHover.liveWindowIds(appRepeater))
         if (root.previewTaskKey !== "" && root.dockWindowPreviewSurface
-                && root.dockWindowPreviewSurface.previewVisible) {
-            const live = DockController.windowPreviewEntries(root.previewTaskKey)
-            if (!DockController.windowPreviewsEnabled || live.length < 1)
-                root.dismissHover()
-            else
-                root.dockWindowPreviewSurface.showPreview(root.previewTaskKey, live,
-                    root.dockWindowPreviewSurface.anchorRect, "bottom", root.outputWidth,
-                    root.outputHeight, root.outputOriginX, root.outputOriginY)
-        }
+                && root.dockWindowPreviewSurface.previewVisible && !appHover.refreshPreview())
+            root.dismissHover()
     }
 
     Timer {

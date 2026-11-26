@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as Shared
 
 QtObject {
     id: root
@@ -24,7 +25,19 @@ QtObject {
     required property int outputOriginY
 
     property bool previewHovered: false
-    property string previewTaskKey: ""
+    property alias previewTaskKey: appHover.previewTaskKey
+
+    property Shared.ShellAppHover appHover: Shared.ShellAppHover {
+        id: appHover
+        tooltipSurface: root.tooltipSurface
+        previewSurface: root.previewSurface
+        previewsEnabled: root.controller.windowPreviewsEnabled
+        minimumEntries: 2
+        edge: root.controller.position
+        outputGeometry: Qt.rect(root.outputOriginX, root.outputOriginY,
+                                root.outputWidth, root.outputHeight)
+        windowEntries: function(taskKey) { return root.controller.windowPreviewEntries(taskKey) }
+    }
 
     property DockTooltipTimer tooltipDelay: DockTooltipTimer {
         eligible: root.isTooltipEligible()
@@ -40,9 +53,7 @@ QtObject {
         onTriggered: {
             if (root.pointerInside || root.previewHovered)
                 return
-            if (root.previewSurface)
-                root.previewSurface.hidePreview()
-            root.previewTaskKey = ""
+            appHover.hidePreview()
             root.controller.setPointerInside(false)
         }
     }
@@ -73,9 +84,7 @@ QtObject {
     }
 
     function hidePreview() {
-        if (previewSurface)
-            previewSurface.hidePreview()
-        previewTaskKey = ""
+        appHover.hidePreview()
     }
 
     function present() {
@@ -116,21 +125,9 @@ QtObject {
             return
         }
 
-        const outputRegion = outputRegionFor(region)
-        const windows = controller.windowPreviewEntries(targetItem.taskKey)
-        if (controller.windowPreviewsEnabled && windows.length >= 2 && previewSurface) {
+        appHover.present(targetItem.taskKey, targetItem.displayName, outputRegionFor(region))
+        if (appHover.previewTaskKey !== "")
             previewDismissDelay.stop()
-            previewTaskKey = targetItem.taskKey
-            tooltipSurface.hideTooltip()
-            previewSurface.showPreview(targetItem.taskKey, windows, outputRegion,
-                                                  controller.position,
-                                                  outputWidth, outputHeight,
-                                                  outputOriginX, outputOriginY)
-            return
-        }
-        hidePreview()
-        tooltipSurface.showTooltip(targetItem.displayName, outputRegion,
-                                       controller.position)
     }
 
     function presentTrashTooltip() {
@@ -167,31 +164,13 @@ QtObject {
     function reconcileCache() {
         if (!previewService)
             return
-        var ids = []
-        for (var row = 0; row < apps.count; ++row) {
-            const item = apps.itemAt(row)
-            if (!item)
-                continue
-            const windows = controller.windowPreviewEntries(item.taskKey)
-            for (var index = 0; index < windows.length; ++index)
-                ids.push(windows[index].windowId)
-        }
-        previewService.reconcileLiveWindowIds(ids)
+        previewService.reconcileLiveWindowIds(appHover.liveWindowIds(apps))
         var minimizedIds = []
         const previewEntries = minimizedPreviewEntries || []
         for (var minIndex = 0; minIndex < previewEntries.length; ++minIndex)
             minimizedIds.push(previewEntries[minIndex].windowId)
         previewService.setMinimizedWindowIds(minimizedIds)
-        if (previewSurface && previewSurface.previewVisible) {
-            const liveEntries = controller.windowPreviewEntries(previewTaskKey)
-            if (!controller.windowPreviewsEnabled || liveEntries.length < 2) {
-                previewSurface.hidePreview()
-                previewTaskKey = ""
-            } else {
-                previewSurface.showPreview(previewTaskKey, liveEntries,
-                    previewSurface.anchorRect, controller.position,
-                    outputWidth, outputHeight, outputOriginX, outputOriginY)
-            }
-        }
+        if (previewSurface && previewSurface.previewVisible && !appHover.refreshPreview())
+            appHover.hidePreview()
     }
 }

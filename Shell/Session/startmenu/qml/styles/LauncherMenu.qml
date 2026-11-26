@@ -6,7 +6,7 @@ import "../components"
 
 // "Launcher", after the macOS 27 Apps window in Spotlight: a centred glass
 // panel over the desktop. The header holds the Apps glyph, the search field
-// (a chosen category shows as a token inside it) and the More button (Grid
+// (filtered by the category chips below it) and the More button (Grid
 // or List). Categories sit along the top; the grid keeps the user's order
 // (shared with Launchpad) and can be rearranged by dragging.
 Item {
@@ -39,8 +39,8 @@ Item {
         return apps
     }
 
-    readonly property var categoryOrder: ["productivity", "creativity", "social", "entertainment",
-        "information", "utilities", "developer", "education", "games", "other"]
+    // The freedesktop main categories (StartMenuController files each app).
+    readonly property var categoryOrder: ["utilities", "development", "education", "games", "graphics", "internet", "multimedia", "office", "science", "settings", "system", "other"]
     readonly property var categories: {
         const present = {}
         const apps = StartMenuController.apps
@@ -60,16 +60,17 @@ Item {
 
     function categoryName(key) {
         switch (key) {
-        case "recent": return tr("shell.startmenu.category.recent", "Recents")
-        case "productivity": return tr("shell.startmenu.category.productivity", "Productivity & Finance")
-        case "creativity": return tr("shell.startmenu.category.creativity", "Creativity")
-        case "social": return tr("shell.startmenu.category.social", "Social")
-        case "entertainment": return tr("shell.startmenu.category.entertainment", "Entertainment")
-        case "information": return tr("shell.startmenu.category.information", "Information & Reading")
         case "utilities": return tr("shell.startmenu.category.utilities", "Utilities")
-        case "developer": return tr("shell.startmenu.category.developer", "Developer Tools")
+        case "development": return tr("shell.startmenu.category.development", "Development")
         case "education": return tr("shell.startmenu.category.education", "Education")
         case "games": return tr("shell.startmenu.category.games", "Games")
+        case "graphics": return tr("shell.startmenu.category.graphics", "Graphics")
+        case "internet": return tr("shell.startmenu.category.internet", "Internet")
+        case "multimedia": return tr("shell.startmenu.category.multimedia", "Multimedia")
+        case "office": return tr("shell.startmenu.category.office", "Office")
+        case "science": return tr("shell.startmenu.category.science", "Science")
+        case "settings": return tr("shell.startmenu.category.settings", "Settings")
+        case "system": return tr("shell.startmenu.category.system", "System")
         default: return tr("shell.startmenu.category.other", "Other")
         }
     }
@@ -118,7 +119,6 @@ Item {
         root.category = key
         grid.positionViewAtBeginning()
         list.positionViewAtBeginning()
-        root.focusSearch()
     }
 
     onQueryChanged: selectedIndex = 0
@@ -138,7 +138,7 @@ Item {
         categoryStrip.positionViewAtBeginning()
     }
 
-    StartReorder {
+    Shared.ShellReorderModel {
         id: appReorder
         viewport: root
         enabled: StartMenuController.open && !root.searching && root.category === "" && root.mode === "grid"
@@ -150,6 +150,10 @@ Item {
             const row = Math.floor((local.y + grid.contentY - grid.originY) / grid.cellHeight)
             return Math.min(root.visibleApps.length - 1, row * grid.columns + column)
         }
+        // Dragging out of the menu pins to the Dock (not the taskbar).
+        externalTarget: typeof DockController !== "undefined" && DockController
+            && DockController.enabled && !DockController.taskbar ? DockController : null
+        onExternalDropped: StartMenuController.close()
         onMoveRequested: (id, target) => StartMenuController.moveLaunchpadApp(id, target)
     }
 
@@ -163,11 +167,11 @@ Item {
     }
 
     // Typhon's blur is all-or-nothing, so it cannot fade with the panel.
-    // Instead its region collapses toward the panel's centre as the panel
-    // fades (and grows back on open), reaching zero with the fade.
+    // It follows the panel at once on open; on close its region collapses
+    // toward the panel's centre and reaches zero with the fade.
     Item {
         id: blurProxy
-        readonly property real blurScale: panel.scale * panel.opacity
+        readonly property real blurScale: StartMenuController.open ? panel.scale : panel.scale * panel.opacity
         width: panel.width * blurScale
         height: panel.height * blurScale
         x: panel.x + (panel.width - width) / 2
@@ -199,7 +203,7 @@ Item {
             onWheel: wheel => wheel.accepted = true
         }
 
-        // Header: Apps glyph, search with an optional category token, More.
+        // Header: Apps glyph, search, More.
         Item {
             id: header
             width: parent.width
@@ -214,32 +218,10 @@ Item {
                 color: shellMaterial.iconMain
             }
 
-            Rectangle {
-                id: token
-                visible: root.category !== ""
-                x: appsGlyph.x + appsGlyph.width + 12
-                anchors.verticalCenter: parent.verticalCenter
-                width: visible ? tokenText.implicitWidth + 16 : 0
-                height: 30
-                radius: 8
-                color: shellMaterial.active
-                Text {
-                    id: tokenText
-                    anchors.centerIn: parent
-                    text: root.categoryName(root.category)
-                    color: root.textMain
-                    font: shellMaterial.typography.font("title")
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.focusSearch()
-                }
-            }
-
             TextInput {
                 id: searchInput
                 objectName: "launcherSearchInput"
-                x: token.visible ? token.x + token.width + 8 : appsGlyph.x + appsGlyph.width + 14
+                x: appsGlyph.x + appsGlyph.width + 14
                 anchors.verticalCenter: parent.verticalCenter
                 width: moreButton.x - x - 12
                 height: 32
@@ -256,8 +238,9 @@ Item {
                 Text {
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
-                    visible: searchInput.text.length === 0 && root.category === ""
-                    text: root.tr("shell.startmenu.search_apps", "Search Apps")
+                    visible: searchInput.text.length === 0
+                    text: root.category === "" ? root.tr("shell.startmenu.search_apps", "Search Apps")
+                        : root.tr("shell.startmenu.search_in", "Search in %1").replace("%1", root.categoryName(root.category))
                     color: root.textSecondary
                     font: searchInput.font
                     renderType: Text.NativeRendering
@@ -275,13 +258,6 @@ Item {
                 Keys.onLeftPressed: event => {
                     if (cursorPosition > 0) { event.accepted = false; return }
                     root.moveSelection(-1)
-                }
-                Keys.onPressed: event => {
-                    // Backspace on an empty field removes the category token.
-                    if (event.key === Qt.Key_Backspace && text.length === 0 && root.category !== "") {
-                        root.category = ""
-                        event.accepted = true
-                    }
                 }
             }
 
@@ -326,7 +302,7 @@ Item {
         // Categories along the top of the window.
         ListView {
             id: categoryStrip
-            visible: !root.searching && root.category === ""
+            visible: !root.searching
             x: 16
             y: header.height + 10
             width: parent.width - 32
@@ -335,23 +311,32 @@ Item {
             spacing: 6
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: root.categories
+            // "" is All apps.
+            model: [""].concat(root.categories)
             delegate: Shared.ShellActionItem {
                 id: chip
                 required property string modelData
+                readonly property bool selected: root.category === modelData
                 accessibleName: chipText.text
                 width: chipText.implicitWidth + 24
                 height: 30
                 radius: 15
-                color: pressed ? shellMaterial.pressed : hovered ? shellMaterial.hover : shellMaterial.surface
+                color: selected ? shellMaterial.active : pressed ? shellMaterial.pressed
+                    : hovered ? shellMaterial.hover : shellMaterial.surface
+                border.width: selected ? 1 : 0
+                border.color: shellMaterial.borderHover
                 Text {
                     id: chipText
                     anchors.centerIn: parent
-                    text: root.categoryName(chip.modelData)
+                    text: chip.modelData === "" ? root.tr("shell.startmenu.category.all", "All")
+                        : root.categoryName(chip.modelData)
                     color: root.textMain
-                    font: shellMaterial.typography.font("caption")
+                    font.family: shellMaterial.typography.font("caption").family
+                    font.pixelSize: shellMaterial.typography.font("caption").pixelSize
+                    font.weight: chip.selected ? Font.DemiBold : Font.Normal
                 }
-                onActivated: root.showCategory(chip.modelData)
+                // Clicking the selected category goes back to All.
+                onActivated: root.showCategory(chip.selected ? "" : chip.modelData)
             }
         }
 
@@ -401,9 +386,11 @@ Item {
                         NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.reorder"); easing: Shared.Motion.curve("startMenu.launchpad.reorder") }
                     }
                     transform: Translate {
-                        x: cell.slotX + (cellDrag.active ? cellDrag.translation.x : 0)
-                        y: cell.slotY + (cellDrag.active ? cellDrag.translation.y : 0)
+                        x: cell.slotX
+                        y: cell.slotY
                     }
+                    // The ghost carries the dragged app; its slot stays empty.
+                    opacity: cellDrag.active ? 0 : 1
 
                     Rectangle {
                         anchors.centerIn: icon
@@ -447,9 +434,9 @@ Item {
                             root.appMenu(cell.modelData, p.x, p.y)
                         }
 
-                        StartReorderDrag {
+                        Shared.ShellReorderDrag {
                             id: cellDrag
-                            reorder: appReorder
+                            reorderModel: appReorder
                             itemIndex: cell.index
                             itemId: cell.modelData ? cell.modelData.id : ""
                         }
@@ -537,5 +524,11 @@ Item {
             root.mode = action
             root.focusSearch()
         }
+    }
+
+    Shared.ShellReorderGhost {
+        reorderModel: appReorder
+        app: appReorder.active ? (root.visibleApps)[appReorder.dragIndex] : null
+        size: grid.iconSize
     }
 }

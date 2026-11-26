@@ -6,7 +6,12 @@ Item {
 
     property bool pointerEnabled: true
     property int dragThreshold: 8
-    property alias grabPermissions: handler.grabPermissions
+    // Optional ShellReorderModel this item reports to, with the item's index
+    // and id in it. With a model, a running drag is never stolen by a
+    // surrounding scroll view.
+    property ShellReorderModel reorderModel: null
+    property int itemIndex: -1
+    property string itemId: ""
     readonly property bool active: tracking.active
     readonly property point translation: tracking.translation
 
@@ -21,8 +26,11 @@ Item {
     }
 
     function update(scenePosition: point) {
-        if (active && track(scenePosition))
+        if (active && track(scenePosition)) {
+            if (reorderModel)
+                reorderModel.move(tracking.scenePosition)
             moved(translation, tracking.scenePosition)
+        }
     }
 
     function finish(scenePosition: point) {
@@ -30,6 +38,8 @@ Item {
             return
         track(scenePosition)
         tracking.active = false
+        if (reorderModel)
+            reorderModel.finish(tracking.scenePosition)
         dropped(translation, tracking.scenePosition)
     }
 
@@ -37,6 +47,8 @@ Item {
         if (!active)
             return
         tracking.active = false
+        if (reorderModel)
+            reorderModel.cancel()
         canceled(tracking.scenePosition)
     }
 
@@ -47,6 +59,8 @@ Item {
         if (!track(scenePosition))
             return
         tracking.active = true
+        if (reorderModel)
+            reorderModel.begin(itemIndex, itemId, tracking.scenePosition)
         started(tracking.scenePosition)
     }
 
@@ -79,6 +93,10 @@ Item {
     DragHandler {
         id: handler
         target: null
+        grabPermissions: root.reorderModel
+            ? PointerHandler.CanTakeOverFromAnything
+            : PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType
+              | PointerHandler.ApprovesTakeOverByAnything
         enabled: root.pointerEnabled
         acceptedButtons: Qt.LeftButton
         dragThreshold: root.dragThreshold

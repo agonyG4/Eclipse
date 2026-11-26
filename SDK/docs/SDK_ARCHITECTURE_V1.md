@@ -140,6 +140,19 @@ Surfaces with an existing press-and-hold gesture can set `pointerEnabled` to
 false and call `begin`, `update`, `finish`, and `cancel` directly. Consumers
 own layout, destination selection, and persistence.
 
+`ShellReorderModel` holds the state of a live reorder: lay each item out at
+`slot(index)` and the others slide toward the slot under the pointer while one
+is dragged, as in Launchpad. Give it the `viewport` the pointer is mapped into
+and an `indexAt(point)` function; persist the result in `moveRequested(id,
+target)`. Set `reorderModel`, `itemIndex` and `itemId` on each item's
+`ShellReorderDrag` to drive it; a running drag is then never stolen by a
+surrounding scroll view. `externalTarget` hands the drag to another surface as
+it runs, such as the Dock (`beginExternalDrag`, `moveExternalDrag`,
+`finishExternalDrag`, `cancelExternalDrag`); an accepted drop emits
+`externalDropped(id)`. `ShellReorderGhost` is the dragged app's icon at the
+pointer: place it in the viewport above clipped views and hide the dragged
+item itself.
+
 ## Versioning and compatibility
 
 The package currently reports version 0.1.0 and is pre-1.0. Its C++ and QML

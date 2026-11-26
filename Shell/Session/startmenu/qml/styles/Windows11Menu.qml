@@ -45,7 +45,7 @@ Item {
     })
 
     readonly property bool openForReorder: StartMenuController.open && !searching && page === "home"
-    StartReorder {
+    Shared.ShellReorderModel {
         id: pinReorder
         viewport: root
         enabled: root.openForReorder
@@ -60,6 +60,10 @@ Item {
             return Math.min(pinnedPages.pins.length - 1,
                             page * pinnedPages.pageSize + row * pinnedPages.columns + column)
         }
+        // Dragging out of the menu pins to the Dock (not the taskbar).
+        externalTarget: typeof DockController !== "undefined" && DockController
+            && DockController.enabled && !DockController.taskbar ? DockController : null
+        onExternalDropped: StartMenuController.close()
         onMoveRequested: (id, target) => StartMenuController.movePin(id, target)
     }
 
@@ -285,14 +289,12 @@ Item {
                             enabled: pinReorder.active
                             NumberAnimation { duration: Shared.Motion.duration("startMenu.windows11.reorder"); easing: Shared.Motion.curve("startMenu.windows11.reorder") }
                         }
-                        transform: Translate {
-                            x: pinDrag.active ? pinDrag.translation.x : 0
-                            y: pinDrag.active ? pinDrag.translation.y : 0
-                        }
+                        // The ghost carries the dragged app; its slot stays empty.
+                        opacity: pinDrag.active ? 0 : 1
 
-                        StartReorderDrag {
+                        Shared.ShellReorderDrag {
                             id: pinDrag
-                            reorder: pinReorder
+                            reorderModel: pinReorder
                             itemIndex: pinTile.index
                             itemId: pinTile.app ? pinTile.app.id : ""
                         }
@@ -875,5 +877,11 @@ Item {
         textColor: root.textMain
         subtitleColor: root.textSecondary
         fontFamily: root.fontFamily
+    }
+
+    Shared.ShellReorderGhost {
+        reorderModel: pinReorder
+        app: pinReorder.active ? (StartMenuController.pinned)[pinReorder.dragIndex] : null
+        size: 48
     }
 }

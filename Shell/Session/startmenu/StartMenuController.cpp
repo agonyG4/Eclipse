@@ -103,26 +103,29 @@ QString startMenuCategory(const QStringList &categories)
         }
         return false;
     };
+    // The freedesktop main categories, in the order a multi-category app
+    // is filed under (a game that is also a utility is a game).
     if (has({"Game"}))
         return QStringLiteral("games");
-    if (has({"Development", "IDE", "Debugger", "RevisionControl", "WebDevelopment"}))
-        return QStringLiteral("developer");
-    if (has({"Chat", "InstantMessaging", "Email", "Telephony", "VideoConference", "IRCClient"}))
-        return QStringLiteral("social");
-    if (has({"Graphics", "Photography", "2DGraphics", "3DGraphics", "VectorGraphics",
-             "RasterGraphics", "AudioVideoEditing", "Midi", "Mixer", "Sequencer"}))
-        return QStringLiteral("creativity");
-    if (has({"AudioVideo", "Audio", "Video", "Player", "Music", "TV", "Recorder"}))
-        return QStringLiteral("entertainment");
-    if (has({"Office", "Finance", "ProjectManagement", "WordProcessor", "Spreadsheet",
-             "Presentation", "Calendar", "ContactManagement"}))
-        return QStringLiteral("productivity");
-    if (has({"Education", "Science", "Math", "Languages", "Dictionary"}))
+    if (has({"Development"}))
+        return QStringLiteral("development");
+    if (has({"Graphics"}))
+        return QStringLiteral("graphics");
+    if (has({"AudioVideo", "Audio", "Video"}))
+        return QStringLiteral("multimedia");
+    if (has({"Office"}))
+        return QStringLiteral("office");
+    if (has({"Network"}))
+        return QStringLiteral("internet");
+    if (has({"Education"}))
         return QStringLiteral("education");
-    if (has({"WebBrowser", "News", "Feed", "Documentation", "Viewer", "Network"}))
-        return QStringLiteral("information");
-    if (has({"System", "Utility", "Settings", "FileManager", "TerminalEmulator", "Accessories",
-             "Monitor", "Archiving", "Compression", "PackageManager", "Security"}))
+    if (has({"Science"}))
+        return QStringLiteral("science");
+    if (has({"Settings"}))
+        return QStringLiteral("settings");
+    if (has({"System"}))
+        return QStringLiteral("system");
+    if (has({"Utility"}))
         return QStringLiteral("utilities");
     return QStringLiteral("other");
 }

@@ -161,6 +161,9 @@ bool installedSharedTypesWork(QQmlEngine &engine)
             ShellAppRow { app: ({ name: "SDK probe" }) }
             ShellAppTile { app: ({ name: "SDK probe" }) }
             ShellReorderDrag { pointerEnabled: false }
+            ShellReorderModel { id: reorderProbe; viewport: probeViewport }
+            ShellReorderGhost { reorderModel: reorderProbe }
+            Item { id: probeViewport }
             ThemeTokens { id: themeTokens }
             ThemeComponentLoader {
                 id: themeLoader

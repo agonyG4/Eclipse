@@ -35,11 +35,15 @@ Item {
         exitToScreenEdge: panel.useScreenTravel
     }
 
-    StartReorder {
+    Shared.ShellReorderModel {
         id: tileReorder
         viewport: root
         enabled: StartMenuController.open && !root.searching
         indexAt: function(point) { return tileGrid.indexAt(point) }
+        // Dragging out of the menu pins to the Dock (not the taskbar).
+        externalTarget: typeof DockController !== "undefined" && DockController
+            && DockController.enabled && !DockController.taskbar ? DockController : null
+        onExternalDropped: StartMenuController.close()
         onMoveRequested: (id, target) => StartMenuController.movePin(id, target)
     }
 
@@ -367,14 +371,12 @@ Item {
                                 enabled: tileReorder.active
                                 NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.reorder"); easing: Shared.Motion.curve("startMenu.windows10.reorder") }
                             }
-                            transform: Translate {
-                                x: pinDrag.active ? pinDrag.translation.x : 0
-                                y: pinDrag.active ? pinDrag.translation.y : 0
-                            }
+                            // The ghost carries the dragged app; its slot stays empty.
+                            opacity: pinDrag.active ? 0 : 1
 
-                            StartReorderDrag {
+                            Shared.ShellReorderDrag {
                                 id: pinDrag
-                                reorder: tileReorder
+                                reorderModel: tileReorder
                                 itemIndex: pinTile.index
                                 itemId: pinTile.app ? pinTile.app.id : ""
                             }
@@ -729,5 +731,11 @@ Item {
             const p = tile.mapToItem(root, x, y)
             root.appMenu(tile.app, p.x, p.y)
         }
+    }
+
+    Shared.ShellReorderGhost {
+        reorderModel: tileReorder
+        app: tileReorder.active ? (StartMenuController.pinned)[tileReorder.dragIndex] : null
+        size: 56
     }
 }

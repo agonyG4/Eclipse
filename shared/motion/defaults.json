@@ -106,9 +106,17 @@
         "easing": "outQuad"
       },
       "close": {
-        "duration": 230,
-        "easing": "inOutQuad",
+        "duration": 220,
+        "easing": "outCubic",
         "scale": 1.1
+      },
+      "fadeOpen": {
+        "duration": 230,
+        "easing": "outQuad"
+      },
+      "fadeClose": {
+        "duration": 320,
+        "easing": "inOutQuad"
       },
       "wiggle": {
         "duration": 360,

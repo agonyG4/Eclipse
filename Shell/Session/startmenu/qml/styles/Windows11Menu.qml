@@ -150,7 +150,13 @@ Item {
         border.width: 1
         clip: true
 
-        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 260 : 200; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on slide {
+            id: slideMotion
+            NumberAnimation {
+                duration: slideMotion.targetValue === 1 ? 240 : 200
+                easing.type: slideMotion.targetValue === 1 ? Easing.OutQuad : Easing.InCubic
+            }
+        }
         Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 120 : 140 } }
 
         // Clicks on the panel never reach the close catcher.

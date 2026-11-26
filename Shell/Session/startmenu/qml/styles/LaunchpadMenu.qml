@@ -201,17 +201,23 @@ Item {
         pages.currentIndex = 0
     }
 
+    function resetView() {
+        searchInput.text = ""
+        root.selectedIndex = -1
+        wheelCooldown.stop()
+        root.wheelAccumulated = 0
+        pages.cancelFlick()
+        pages.positionViewAtBeginning()
+        pages.currentIndex = 0
+    }
+
     Connections {
         target: StartMenuController
         function onOpenChanged() {
-            if (!StartMenuController.open) {
+            if (StartMenuController.open)
+                root.resetView()
+            else
                 root.stopReorganizing()
-                return
-            }
-            searchInput.text = ""
-            root.selectedIndex = -1
-            pages.positionViewAtBeginning()
-            pages.currentIndex = 0
         }
     }
 
@@ -219,7 +225,7 @@ Item {
     property real reveal: StartMenuController.open ? 1 : 0
     Behavior on reveal {
         NumberAnimation {
-            duration: 230
+            duration: StartMenuController.open ? 160 : 230
             easing.type: StartMenuController.open ? Easing.OutQuad : Easing.InOutQuad
         }
     }

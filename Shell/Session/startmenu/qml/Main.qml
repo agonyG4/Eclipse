@@ -13,6 +13,7 @@ Window {
     title: "Astrea Start Menu"
     property bool surfaceReady: false
     property bool presenting: false
+    property string menuStyle: "launcher"
     property string surfaceProfile
     property rect startButtonRect
     property rect startBarRect
@@ -23,18 +24,21 @@ Window {
     width: Screen.width > 0 ? Screen.width : 1920
     height: Screen.height > 0 ? Screen.height : 1080
 
-    readonly property string menuStyle: typeof DockController !== "undefined" && DockController
-        ? DockController.startMenuStyle : "launcher"
     readonly property var loadedStyle: styleLoader.item
 
     property bool hadActiveFocus: false
     property bool focusPending: false
 
     onVisibleChanged: {
-        if (visible)
+        if (visible) {
             hadActiveFocus = false
-        else
+        } else {
             focusPending = false
+            // Restore the default app view after the close transition so it is
+            // ready by the next open, including after a search.
+            if (loadedStyle && typeof loadedStyle.resetView === "function")
+                loadedStyle.resetView()
+        }
     }
 
     onActiveChanged: {

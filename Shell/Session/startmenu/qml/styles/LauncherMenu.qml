@@ -111,15 +111,24 @@ Item {
     onQueryChanged: selectedIndex = 0
     onModeChanged: category = ""
 
+    function resetView() {
+        searchInput.text = ""
+        root.mode = "grid"
+        root.category = ""
+        root.selectedIndex = 0
+        grid.cancelFlick()
+        grid.positionViewAtBeginning()
+        list.cancelFlick()
+        list.positionViewAtBeginning()
+        libraryView.cancelFlick()
+        libraryView.contentY = libraryView.originY
+    }
+
     Connections {
         target: StartMenuController
         function onOpenChanged() {
-            if (!StartMenuController.open)
-                return
-            searchInput.text = ""
-            root.category = ""
-            root.selectedIndex = 0
-            grid.positionViewAtBeginning()
+            if (StartMenuController.open)
+                root.resetView()
         }
     }
 
@@ -128,16 +137,23 @@ Item {
         anchors.fill: parent
         color: Qt.rgba(0.04, 0.05, 0.08, 0.30)
         opacity: StartMenuController.open ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on opacity {
+            NumberAnimation { duration: StartMenuController.open ? 130 : 200; easing.type: Easing.OutCubic }
+        }
     }
 
     Item {
         id: content
         anchors.fill: parent
-        opacity: StartMenuController.open ? 1 : 0
+        opacity: backdrop.opacity
         scale: StartMenuController.open ? 1 : 0.96
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
+        Behavior on scale {
+            NumberAnimation {
+                duration: StartMenuController.open ? 180 : 280
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.8
+            }
+        }
 
         // Search capsule and the view switcher.
         Row {

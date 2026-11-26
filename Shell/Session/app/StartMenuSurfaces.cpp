@@ -13,19 +13,15 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QTimer>
 
 namespace {
 
-bool isWindowsMenu(const QString &style)
-{
-    return style == QStringLiteral("windows10") || style == QStringLiteral("windows11");
-}
-
 bool startMenuBelowDock(const DockController *dock, const QQuickWindow *dockWindow)
 {
+    const QString style = dock->startMenuStyle();
+    const bool windowsMenu = style == QStringLiteral("windows10") || style == QStringLiteral("windows11");
     // Fullscreen can suppress top-layer surfaces, including the Dock.
-    return isWindowsMenu(dock->startMenuStyle()) && dockWindow && dockWindow->isVisible()
+    return windowsMenu && dockWindow && dockWindow->isVisible()
         && !dock->hasActiveFullscreenWindow();
 }
 
@@ -43,8 +39,6 @@ void AstreaShellApplication::syncStartMenuSurface()
     if (!controller->surfaceVisible()) {
         if (auto *window = m_startMenuSlot->window())
             window->setProperty("presenting", false);
-        if (!isWindowsMenu(m_runtime->dockController()->startMenuStyle()))
-            m_startMenuSlot->destroyWhenSafe();
         return;
     }
 
@@ -58,24 +52,8 @@ void AstreaShellApplication::syncStartMenuSurface()
 
 void AstreaShellApplication::prewarmStartMenu()
 {
-    const QString style = m_runtime->dockController()->startMenuStyle();
-    if ((!isWindowsMenu(style) && style != QStringLiteral("launchpad"))
-        || m_runtime->startMenuController()->surfaceVisible() || m_startMenuSlot->created())
-        return;
-
-    const QPointer<QQuickWindow> warmWindow(prepareStartMenuSurface());
-    if (!warmWindow || isWindowsMenu(style))
-        return;
-    // Keep the transient Launchpad briefly so its delegates can queue icon loads.
-    connect(&m_application, &QGuiApplication::primaryScreenChanged, warmWindow,
-            [this](QScreen *) {
-        if (!m_runtime->startMenuController()->surfaceVisible())
-            m_startMenuSlot->destroyNow();
-    });
-    QTimer::singleShot(std::chrono::seconds(3), this, [this, warmWindow] {
-        if (warmWindow && !m_runtime->startMenuController()->surfaceVisible())
-            m_startMenuSlot->destroyWhenSafe();
-    });
+    if (!m_runtime->startMenuController()->surfaceVisible() && !m_startMenuSlot->created())
+        prepareStartMenuSurface();
 }
 
 QQuickWindow *AstreaShellApplication::prepareStartMenuSurface()
@@ -114,6 +92,7 @@ QQuickWindow *AstreaShellApplication::prepareStartMenuSurface()
     request.screen = screen;
     request.size = screen->geometry().size();
     request.requireSurfaceReadyGate = true;
+    request.initialProperties.insert(QStringLiteral("menuStyle"), style);
     request.initialProperties.insert(QStringLiteral("surfaceProfile"), surfaceProfile);
     request.initialProperties.insert(QStringLiteral("startButtonRect"), QRectF());
     request.initialProperties.insert(QStringLiteral("startBarRect"), QRectF());
@@ -129,13 +108,11 @@ QQuickWindow *AstreaShellApplication::prepareStartMenuSurface()
     request.configure = [config](QQuickWindow *window, QString *error) {
         return AstreaLayerShellHelper::configure(window, config, error);
     };
-    if (isWindowsMenu(style)) {
-        request.install = [](QQuickWindow *window, QString *) {
-            // Retain the QML items while releasing the hidden native window and its graphics.
-            AstreaHiddenSurface::releaseWhileHidden(window, std::chrono::milliseconds(0));
-            return true;
-        };
-    }
+    request.install = [](QQuickWindow *window, QString *) {
+        // Retain the QML items while releasing the hidden native window and its graphics.
+        AstreaHiddenSurface::releaseWhileHidden(window, std::chrono::milliseconds(0));
+        return true;
+    };
     if (existing && !existing->isVisible()) {
         existing->resize(request.size);
         for (const auto &[name, value] : request.initialProperties.asKeyValueRange())

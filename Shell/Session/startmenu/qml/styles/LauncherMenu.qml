@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Astrea.Shared as Shared
+import "../components"
 
 // "Launcher", after the macOS Apps launcher that replaced Launchpad: a glass
 // search capsule over the blurred desktop and three ways to browse — every
@@ -31,8 +32,26 @@ Item {
     readonly property var visibleApps: {
         if (searching)
             return StartMenuController.search(query)
+        // The full grid keeps the user's order, shared with Launchpad.
+        if (category === "" && mode === "grid")
+            return StartMenuController.launchpadApps
         const apps = StartMenuController.apps
         return category === "" ? apps : apps.filter(app => app.category === category)
+    }
+
+    StartReorder {
+        id: appReorder
+        viewport: root
+        enabled: StartMenuController.open && !root.searching && root.category === "" && root.mode === "grid"
+        indexAt: function(point) {
+            const local = grid.mapFromItem(root, point.x, point.y)
+            if (local.x < 0 || local.x >= grid.width || local.y < 0 || local.y >= grid.height)
+                return -1
+            const column = Math.min(grid.columns - 1, Math.floor(local.x / grid.cellWidth))
+            const row = Math.floor((local.y + grid.contentY - grid.originY) / grid.cellHeight)
+            return Math.min(root.visibleApps.length - 1, row * grid.columns + column)
+        }
+        onMoveRequested: (id, target) => StartMenuController.moveLaunchpadApp(id, target)
     }
 
     readonly property var categoryOrder: ["productivity", "creativity", "social", "entertainment",
@@ -127,6 +146,7 @@ Item {
     Connections {
         target: StartMenuController
         function onOpenChanged() {
+            appReorder.cancel()
             if (StartMenuController.open)
                 root.resetView()
         }
@@ -271,6 +291,7 @@ Item {
             cellHeight: 140
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            interactive: !appReorder.active
             model: root.visibleApps
             currentIndex: root.selectedIndex
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, GridView.Contain)
@@ -281,6 +302,25 @@ Item {
                 required property int index
                 width: grid.cellWidth
                 height: grid.cellHeight
+                z: cellDrag.active ? 2 : 1
+
+                // While an icon is dragged the others slide toward the slot
+                // it would land in (the view keeps laying them out by index).
+                readonly property int slot: appReorder.slot(index)
+                property real slotX: (slot % grid.columns - index % grid.columns) * grid.cellWidth
+                property real slotY: (Math.floor(slot / grid.columns) - Math.floor(index / grid.columns)) * grid.cellHeight
+                Behavior on slotX {
+                    enabled: appReorder.active
+                    NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.reorder"); easing: Shared.Motion.curve("startMenu.launchpad.reorder") }
+                }
+                Behavior on slotY {
+                    enabled: appReorder.active
+                    NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.reorder"); easing: Shared.Motion.curve("startMenu.launchpad.reorder") }
+                }
+                transform: Translate {
+                    x: cell.slotX + (cellDrag.active ? cellDrag.translation.x : 0)
+                    y: cell.slotY + (cellDrag.active ? cellDrag.translation.y : 0)
+                }
 
                 Rectangle {
                     anchors.centerIn: icon
@@ -316,6 +356,13 @@ Item {
                     acceptsContextMenu: true
                     accessibleName: cell.modelData.name
                     onActivated: StartMenuController.launch(cell.modelData.id)
+
+                    StartReorderDrag {
+                        id: cellDrag
+                        reorder: appReorder
+                        itemIndex: cell.index
+                        itemId: cell.modelData ? cell.modelData.id : ""
+                    }
                     onContextRequested: (x, y) => {
                         const p = cellAction.mapToItem(root, x, y)
                         root.appMenu(cell.modelData, p.x, p.y)

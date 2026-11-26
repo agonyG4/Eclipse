@@ -45,6 +45,24 @@ Item {
     })
 
     readonly property bool openForReorder: StartMenuController.open && !searching && page === "home"
+    StartReorder {
+        id: pinReorder
+        viewport: root
+        enabled: root.openForReorder
+        indexAt: function(point) {
+            const local = pinnedPages.mapFromItem(root, point.x, point.y)
+            if (local.x < 0 || local.x >= pinnedPages.width || local.y < 0 || local.y >= pinnedPages.height)
+                return -1
+            const y = local.y + pinnedPages.contentY
+            const page = Math.floor(y / pinnedPages.height)
+            const row = Math.floor((y - page * pinnedPages.height) / 84)
+            const column = Math.floor(local.x / (pinnedPages.width / pinnedPages.columns))
+            return Math.min(pinnedPages.pins.length - 1,
+                            page * pinnedPages.pageSize + row * pinnedPages.columns + column)
+        }
+        onMoveRequested: (id, target) => StartMenuController.movePin(id, target)
+    }
+
     property string query: ""
     property string page: "home"
     property int selectedIndex: 0
@@ -97,6 +115,7 @@ Item {
         target: StartMenuController
         function onOpenChanged() {
             if (!StartMenuController.open) {
+                pinReorder.cancel()
                 panel.useScreenTravel = placement.hasDock && DockController.startMenuExitToScreenEdge
                 return
             }
@@ -232,52 +251,56 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
                 model: Math.max(1, Math.ceil(pins.length / pageSize))
 
-                delegate: Grid {
-                    id: pinnedPage
-                    required property int index
+                interactive: !pinReorder.active
+                // Pages are empty slots; the tiles below live in the content
+                // item so they can slide between slots (and pages) while one
+                // is dragged, like Launchpad.
+                delegate: Item {
                     width: pinnedPages.width
                     height: pinnedPages.height
-                    columns: pinnedPages.columns
+                }
 
-                    Repeater {
-                        model: pinnedPages.pins.slice(pinnedPage.index * pinnedPages.pageSize,
-                                                      (pinnedPage.index + 1) * pinnedPages.pageSize)
-                        delegate: W11Tile {
-                            id: pinTile
-                            required property var modelData
-                            required property int index
-                            app: modelData
-                            z: pinDrag.active ? 1 : 0
-                            transform: Translate {
-                                x: pinDrag.active ? pinDrag.translation.x : 0
-                                y: pinDrag.active ? pinDrag.translation.y : 0
-                            }
+                Repeater {
+                    parent: pinnedPages.contentItem
+                    model: pinnedPages.pins
+                    delegate: W11Tile {
+                        id: pinTile
+                        required property var modelData
+                        required property int index
+                        readonly property int slot: pinReorder.slot(index)
+                        app: modelData
+                        width: pinnedPages.width / pinnedPages.columns
+                        height: 84
+                        x: slot % pinnedPages.columns * width
+                        y: Math.floor(slot / pinnedPages.pageSize) * pinnedPages.height
+                            + Math.floor(slot % pinnedPages.pageSize / pinnedPages.columns) * height
+                        z: pinDrag.active ? 2 : 1
+                        // Only the drag preview animates; opening and
+                        // relayout place tiles directly.
+                        Behavior on x {
+                            enabled: pinReorder.active
+                            NumberAnimation { duration: Shared.Motion.duration("startMenu.windows11.reorder"); easing: Shared.Motion.curve("startMenu.windows11.reorder") }
+                        }
+                        Behavior on y {
+                            enabled: pinReorder.active
+                            NumberAnimation { duration: Shared.Motion.duration("startMenu.windows11.reorder"); easing: Shared.Motion.curve("startMenu.windows11.reorder") }
+                        }
+                        transform: Translate {
+                            x: pinDrag.active ? pinDrag.translation.x : 0
+                            y: pinDrag.active ? pinDrag.translation.y : 0
+                        }
 
-                            Shared.ShellReorderDrag {
-                                id: pinDrag
-                                onDropped: (translation, scenePosition) => {
-                                    if (!root.openForReorder)
-                                        return
-                                    const point = pinnedPage.mapFromItem(null,
-                                        scenePosition.x, scenePosition.y)
-                                    const column = Math.max(0, Math.min(pinnedPages.columns - 1,
-                                        Math.floor(point.x / pinTile.width)))
-                                    const row = Math.max(0, Math.min(pinnedPages.rows - 1,
-                                        Math.floor(point.y / pinTile.height)))
-                                    const index = Math.min(pinnedPages.pins.length - 1,
-                                        pinnedPage.index * pinnedPages.pageSize + row * pinnedPages.columns + column)
-                                    const targetPin = pinnedPages.pins[index]
-                                    if (targetPin)
-                                        StartMenuController.placePin(pinTile.app.id, targetPin.id)
-                                }
-                            }
-                            width: pinnedPages.width / pinnedPages.columns
-                            height: 84
-                            onActivated: StartMenuController.launch(modelData.id)
-                            onContextRequested: (x, y) => {
-                                const p = mapToItem(root, x, y)
-                                root.appMenu(modelData, p.x, p.y, true)
-                            }
+                        StartReorderDrag {
+                            id: pinDrag
+                            reorder: pinReorder
+                            itemIndex: pinTile.index
+                            itemId: pinTile.app ? pinTile.app.id : ""
+                        }
+
+                        onActivated: StartMenuController.launch(modelData.id)
+                        onContextRequested: (x, y) => {
+                            const p = mapToItem(root, x, y)
+                            root.appMenu(modelData, p.x, p.y, true)
                         }
                     }
                 }

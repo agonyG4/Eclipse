@@ -23,6 +23,10 @@
       "sectionResize": {
         "duration": 120,
         "easing": "linear"
+      },
+      "reorder": {
+        "duration": 145,
+        "easing": "outCubic"
       }
     },
     "windows10": {
@@ -44,6 +48,10 @@
       },
       "sidebarResize": {
         "duration": 160,
+        "easing": "outCubic"
+      },
+      "reorder": {
+        "duration": 145,
         "easing": "outCubic"
       },
       "itemFade": {

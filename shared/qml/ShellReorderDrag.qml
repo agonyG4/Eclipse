@@ -6,6 +6,7 @@ Item {
 
     property bool pointerEnabled: true
     property int dragThreshold: 8
+    property alias grabPermissions: handler.grabPermissions
     readonly property bool active: tracking.active
     readonly property point translation: tracking.translation
 
@@ -76,6 +77,7 @@ Item {
     }
 
     DragHandler {
+        id: handler
         target: null
         enabled: root.pointerEnabled
         acceptedButtons: Qt.LeftButton

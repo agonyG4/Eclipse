@@ -35,6 +35,14 @@ Item {
         exitToScreenEdge: panel.useScreenTravel
     }
 
+    StartReorder {
+        id: tileReorder
+        viewport: root
+        enabled: StartMenuController.open && !root.searching
+        indexAt: function(point) { return tileGrid.indexAt(point) }
+        onMoveRequested: (id, target) => StartMenuController.movePin(id, target)
+    }
+
     property string query: ""
     property bool railExpanded: false
     property int selectedIndex: 0
@@ -87,6 +95,7 @@ Item {
         target: StartMenuController
         function onOpenChanged() {
             if (!StartMenuController.open) {
+                tileReorder.cancel()
                 panel.useScreenTravel = placement.hasDock && DockController.startMenuExitToScreenEdge
                 return
             }
@@ -289,6 +298,7 @@ Item {
             clip: true
             contentHeight: tileColumn.height + 24
             boundsBehavior: Flickable.StopAtBounds
+            interactive: !tileReorder.active
 
             Column {
                 id: tileColumn
@@ -305,17 +315,69 @@ Item {
                     font.pixelSize: 13
                 }
 
-                Flow {
+                // Windows 10 groups lead with a wide tile, then rows of
+                // three. Tiles sit at their reorder slot so they can slide
+                // while one is dragged.
+                Item {
+                    id: tileGrid
+                    readonly property int unit: Math.floor((tiles.width - 8) / 3)
+                    readonly property real step: unit + 4
+                    readonly property int count: StartMenuController.pinned.length
                     width: tiles.width
-                    spacing: 4
+                    height: count === 0 ? 0 : (count <= 2 ? 1 : 1 + Math.ceil((count - 2) / 3)) * step - 4
+
+                    function slotPosition(slot) {
+                        if (slot <= 1)
+                            return Qt.point(slot * 2 * step, 0)
+                        return Qt.point((slot - 2) % 3 * step, (1 + Math.floor((slot - 2) / 3)) * step)
+                    }
+
+                    function indexAt(point) {
+                        const local = tileGrid.mapFromItem(root, point.x, point.y)
+                        if (local.x < 0 || local.x >= width || local.y < 0 || local.y >= height)
+                            return -1
+                        const row = Math.floor(local.y / step)
+                        const column = Math.min(2, Math.floor(local.x / step))
+                        const slot = row === 0 ? (column < 2 ? 0 : 1) : 2 + (row - 1) * 3 + column
+                        return Math.min(count - 1, slot)
+                    }
+
                     Repeater {
                         model: StartMenuController.pinned
                         delegate: W10Tile {
+                            id: pinTile
                             required property var modelData
                             required property int index
+                            readonly property int slot: tileReorder.slot(index)
+                            readonly property point slotPosition: tileGrid.slotPosition(slot)
                             app: modelData
-                            // Windows 10 groups lead with a wide tile.
-                            wide: index === 0
+                            wide: slot === 0
+                            x: slotPosition.x
+                            y: slotPosition.y
+                            z: pinDrag.active ? 2 : 1
+                            Behavior on x {
+                                enabled: tileReorder.active
+                                NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.reorder"); easing: Shared.Motion.curve("startMenu.windows10.reorder") }
+                            }
+                            Behavior on y {
+                                enabled: tileReorder.active
+                                NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.reorder"); easing: Shared.Motion.curve("startMenu.windows10.reorder") }
+                            }
+                            Behavior on width {
+                                enabled: tileReorder.active
+                                NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.reorder"); easing: Shared.Motion.curve("startMenu.windows10.reorder") }
+                            }
+                            transform: Translate {
+                                x: pinDrag.active ? pinDrag.translation.x : 0
+                                y: pinDrag.active ? pinDrag.translation.y : 0
+                            }
+
+                            StartReorderDrag {
+                                id: pinDrag
+                                reorder: tileReorder
+                                itemIndex: pinTile.index
+                                itemId: pinTile.app ? pinTile.app.id : ""
+                            }
                         }
                     }
                 }
@@ -641,7 +703,7 @@ Item {
     component W10Tile: Shared.ShellAppTile {
         id: tile
         property bool wide: false
-        readonly property int unit: Math.floor((tiles.width - 8) / 3)
+        readonly property int unit: tileGrid.unit
         width: wide ? unit * 2 + 4 : unit
         height: unit
         radius: palette.tileRadius

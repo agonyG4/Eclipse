@@ -174,6 +174,7 @@ qt_add_qml_module(astrea-shared-core
         qml/ShellReorderDrag.qml
         qml/ShellReorderModel.qml
         qml/ShellReorderGhost.qml
+        qml/ShellAppFolderIcon.qml
         qml/ShellActionItem.qml
         qml/ShellAppRow.qml
         qml/ShellAppTile.qml

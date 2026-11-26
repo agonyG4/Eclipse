@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Astrea.Shared as Shared
+import "../components"
+import "../components/StartFormat.js" as Format
 
 // "Launchpad", as in macOS Sequoia: the blurred desktop fills the screen,
 // a small search field sits at the top, and every app is a big icon on pages
@@ -35,12 +37,27 @@ Item {
 
     property bool reorganizing: false
     property real editPhase: 0
-    property var draggedApp: null
+    // The drag state lives in the SDK's reorder model; the cell that started
+    // it keeps the pointer grab.
     property Item dragSource: null
-    property int dragIndex: -1
-    property point dragPoint: Qt.point(0, 0)
-    property bool dockDrag: false
-    readonly property int dropIndex: draggedApp && !searching ? appIndexAt(dragPoint) : -1
+    readonly property var draggedApp: launchReorder.active ? source[launchReorder.dragIndex] || null : null
+    readonly property int dragIndex: launchReorder.dragIndex
+    readonly property point dragPoint: launchReorder.dragPoint
+    readonly property int dropIndex: launchReorder.dropIndex
+
+    // The open folder ("" when none); its record follows the model.
+    property string openFolderId: ""
+    readonly property var openFolder: {
+        if (openFolderId === "")
+            return null
+        const entries = StartMenuController.launchpadApps
+        for (let i = 0; i < entries.length; ++i) {
+            if (entries[i].id === openFolderId)
+                return entries[i]
+        }
+        return null
+    }
+    onOpenFolderChanged: if (!openFolder) openFolderId = ""
     readonly property int edgeDirection: {
         if (!draggedApp || searching || dragPoint.y < pages.y
                 || dragPoint.y >= pages.y + pages.height)
@@ -65,46 +82,50 @@ Item {
         return Math.min(source.length - 1, page * pageSize + row * columns + column)
     }
 
-    function previewSlot(index) {
-        if (dropIndex < 0 || index === dragIndex)
-            return index
-        if (dragIndex < index && index <= dropIndex)
-            return index - 1
-        if (dropIndex <= index && index < dragIndex)
-            return index + 1
-        return index
+    // Where the centre of the icon at grid slot s is, in grid coordinates.
+    function mergeSlotAt(point) {
+        const s = appIndexAt(point)
+        if (s < 0)
+            return -1
+        const local = pages.mapFromItem(root, point.x, point.y)
+        const p = Qt.point(local.x + pages.contentX, local.y + pages.contentY)
+        const page = Math.floor(s / pageSize)
+        const column = s % columns
+        const row = Math.floor(s % pageSize / columns)
+        const cx = page * gridWidth + (column + 0.5) * cellWidth
+        const cy = row * cellHeight + Math.round((cellHeight - iconSize - 24) / 2) + iconSize / 2
+        const reach = iconSize * 0.38
+        return Math.abs(p.x - cx) <= reach && Math.abs(p.y - cy) <= reach ? s : -1
     }
 
-    function beginDrag(area, app, index, point) {
-        dragPoint = point
-        dragSource = area
-        dragIndex = index
-        draggedApp = app
-        dockDrag = DockController.enabled && !DockController.taskbar && !DockController.externalDragActive
-        if (dockDrag) {
-            DockController.beginExternalDrag(app.id)
-            DockController.moveExternalDrag(point.x, point.y)
+    Shared.ShellReorderModel {
+        id: launchReorder
+        viewport: root
+        indexAt: point => root.searching ? -1 : root.appIndexAt(point)
+        reorderDelay: 180
+        // Dragging out of Launchpad pins to the Dock (not the taskbar).
+        externalTarget: DockController.enabled && !DockController.taskbar ? DockController : null
+        externalAllowed: id => !id.startsWith("folder:")
+        mergeAllowed: id => !root.searching && !id.startsWith("folder:")
+        mergeSlotAt: point => root.searching ? -1 : root.mergeSlotAt(point)
+        onActiveChanged: if (!active) root.dragSource = null
+        onExternalDropped: StartMenuController.close()
+        onMoveRequested: (id, target) => StartMenuController.moveLaunchpadApp(id, target)
+        onMergeRequested: (id, target) => {
+            const entry = root.source[target]
+            if (!entry)
+                return
+            const folder = StartMenuController.createFolder(id, entry.id,
+                entry.folder ? "" : Format.categoryName(entry.category, root.tr))
+            if (folder !== "" && !entry.folder)
+                root.openFolderId = folder
         }
     }
 
-    function moveDrag(point) {
-        dragPoint = point
-        if (dockDrag)
-            DockController.moveExternalDrag(point.x, point.y)
-    }
-
-    function clearDrag() {
-        draggedApp = null
-        dragSource = null
-        dragIndex = -1
-        dockDrag = false
-    }
-
     function cancelDrag() {
-        if (dockDrag)
-            DockController.cancelExternalDrag()
-        clearDrag()
         heldDrag.cancel()
+        launchReorder.cancel()
+        dragSource = null
     }
 
     function stopReorganizing() {
@@ -113,22 +134,19 @@ Item {
     }
 
     function dismiss() {
-        if (reorganizing)
+        if (openFolderId !== "")
+            openFolderId = ""
+        else if (reorganizing)
             stopReorganizing()
         else
             StartMenuController.close()
     }
 
-    function finishDrag(point) {
-        moveDrag(point)
-        const id = draggedApp.id
-        const index = dropIndex
-        const pinned = dockDrag && DockController.finishExternalDrag()
-        clearDrag()
-        if (pinned)
-            StartMenuController.close()
-        else if (index >= 0)
-            StartMenuController.moveLaunchpadApp(id, index)
+    function activate(entry) {
+        if (entry.folder)
+            openFolderId = entry.id
+        else
+            StartMenuController.launch(entry.id)
     }
 
     onSourceChanged: if (draggedApp) cancelDrag()
@@ -136,15 +154,7 @@ Item {
     Shared.ShellReorderDrag {
         id: heldDrag
         pointerEnabled: false
-        onMoved: (translation, scenePosition) => {
-            if (root.dragSource)
-                root.moveDrag(root.mapFromItem(null, scenePosition.x, scenePosition.y))
-        }
-        onDropped: (translation, scenePosition) => {
-            if (root.dragSource)
-                root.finishDrag(root.mapFromItem(null, scenePosition.x, scenePosition.y))
-        }
-        onCanceled: if (root.dragSource) root.cancelDrag()
+        reorderModel: launchReorder
     }
 
     NumberAnimation on editPhase {
@@ -156,7 +166,7 @@ Item {
         running: root.reorganizing && Shared.Motion.enabled && Shared.Motion.duration("startMenu.launchpad.wiggle") > 0
     }
 
-    Component.onDestruction: if (dockDrag) DockController.cancelExternalDrag()
+    Component.onDestruction: launchReorder.cancel()
 
     onEdgeDirectionChanged: {
         if (edgeDirection !== 0)
@@ -207,7 +217,7 @@ Item {
             return
         const index = root.selectedIndex >= 0 ? root.selectedIndex : (root.searching ? 0 : -1)
         if (index >= 0 && index < root.source.length)
-            StartMenuController.launch(root.source[index].id)
+            root.activate(root.source[index])
     }
 
     onQueryChanged: {
@@ -218,6 +228,7 @@ Item {
     }
 
     function resetView() {
+        root.openFolderId = ""
         searchInput.text = ""
         root.selectedIndex = -1
         wheelCooldown.stop()
@@ -279,7 +290,9 @@ Item {
             placeholderText: root.tr("shell.startmenu.search", "Search")
             onTextChanged: root.query = text
             Keys.onEscapePressed: {
-                if (root.reorganizing)
+                if (root.openFolderId !== "")
+                    root.openFolderId = ""
+                else if (root.reorganizing)
                     root.stopReorganizing()
                 else if (root.draggedApp)
                     root.cancelDrag()
@@ -367,7 +380,9 @@ Item {
                 id: cell
                 required property var modelData
                 required property int index
-                readonly property int slot: root.previewSlot(index)
+                readonly property int slot: launchReorder.slot(index)
+                readonly property bool isFolder: !!modelData.folder
+                readonly property bool mergeTarget: launchReorder.mergeIndex === index
                 readonly property real pageX: Math.floor(slot / root.pageSize) * root.gridWidth
                 readonly property real overlap: Math.min(pageX + root.gridWidth, pages.contentX + pages.width)
                     - Math.max(pageX, pages.contentX)
@@ -399,12 +414,34 @@ Item {
                     visible: cell.selected
                 }
 
-                Shared.ShellAppEntryIcon {
+                Item {
                     id: icon
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: Math.round((parent.height - root.iconSize - 24) / 2)
-                    app: cell.modelData
-                    size: root.iconSize
+                    width: root.iconSize
+                    height: root.iconSize
+                    // An app held over another shows the folder it would make.
+                    Rectangle {
+                        visible: cell.mergeTarget && !cell.isFolder
+                        anchors.centerIn: parent
+                        width: parent.width + 16
+                        height: parent.height + 16
+                        radius: Math.round(width * 0.24)
+                        color: Qt.rgba(1, 1, 1, 0.24)
+                        border.width: 1
+                        border.color: Qt.rgba(1, 1, 1, 0.42)
+                    }
+                    Shared.ShellAppEntryIcon {
+                        visible: !cell.isFolder
+                        app: cell.isFolder ? null : cell.modelData
+                        size: root.iconSize
+                    }
+                    Shared.ShellAppFolderIcon {
+                        visible: cell.isFolder
+                        apps: cell.isFolder ? cell.modelData.apps : []
+                        size: root.iconSize
+                        targeted: cell.mergeTarget
+                    }
                     transform: Rotation {
                         origin.x: icon.width / 2
                         origin.y: icon.height / 2
@@ -413,6 +450,7 @@ Item {
                     }
                     transformOrigin: Item.Bottom
                     scale: (cellArea.pressedButtons & Qt.LeftButton) ? Shared.Motion.number("startMenu.launchpad.tile", "pressScale")
+                        : cell.mergeTarget && !cell.isFolder ? 1.12
                         : cellArea.containsMouse && !root.draggedApp ? 1.08 : 1
                     Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.tile"); easing: Shared.Motion.curve("startMenu.launchpad.tile") } }
                 }
@@ -425,7 +463,8 @@ Item {
                     width: parent.width - 12
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    text: cell.modelData.name
+                    text: cell.isFolder ? (cell.modelData.name || root.tr("shell.startmenu.folder", "Folder"))
+                        : cell.modelData.name
                     color: "white"
                     font.family: root.fontFamily
                     font.pixelSize: 13
@@ -464,8 +503,10 @@ Item {
                     }
                     function startDrag(x, y) {
                         suppressClick = true
+                        heldDrag.itemIndex = cell.index
+                        heldDrag.itemId = cell.modelData.id
+                        root.dragSource = cellArea
                         heldDrag.begin(mapToItem(null, x, y))
-                        root.beginDrag(cellArea, cell.modelData, cell.index, mapToItem(root, x, y))
                     }
                     onPositionChanged: mouse => {
                         if (root.dragSource === cellArea) {
@@ -491,10 +532,12 @@ Item {
                     }
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton) {
-                            const p = mapToItem(root, mouse.x, mouse.y)
-                            root.appMenu(cell.modelData, p.x, p.y)
-                        } else if (!suppressClick && !root.reorganizing) {
-                            StartMenuController.launch(cell.modelData.id)
+                            if (!cell.isFolder) {
+                                const p = mapToItem(root, mouse.x, mouse.y)
+                                root.appMenu(cell.modelData, p.x, p.y)
+                            }
+                        } else if (!suppressClick && (!root.reorganizing || cell.isFolder)) {
+                            root.activate(cell.modelData)
                         }
                     }
                 }
@@ -536,16 +579,28 @@ Item {
         }
     }
 
-    Loader {
-        x: root.dragPoint.x - width / 2
-        y: root.dragPoint.y - height / 2
-        z: 100
-        active: !!root.draggedApp
-        sourceComponent: Shared.ShellAppEntryIcon {
-            app: root.draggedApp
-            size: root.iconSize
-            scale: 1.18
+    // The open folder, over the grid.
+    StartFolderPanel {
+        id: folderPanel
+        anchors.fill: parent
+        z: 50
+        material: shellMaterial
+        dimRadius: 0
+        iconSize: Math.min(root.iconSize, 72)
+        folderEntry: root.openFolder
+        fallbackName: root.tr("shell.startmenu.folder", "Folder")
+        onCloseRequested: root.openFolderId = ""
+        onAppContextRequested: (app, x, y) => {
+            const p = folderPanel.mapToItem(root, x, y)
+            root.appMenu(app, p.x, p.y)
         }
+    }
+
+    Shared.ShellReorderGhost {
+        reorderModel: launchReorder
+        app: root.draggedApp
+        size: root.iconSize
+        scale: 1.18
     }
 
     function appMenu(app, x, y) {

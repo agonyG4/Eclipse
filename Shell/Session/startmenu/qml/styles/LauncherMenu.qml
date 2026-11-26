@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Astrea.Shared as Shared
 import "../components"
+import "../components/StartFormat.js" as Format
 
 // "Launcher", after the macOS 27 Apps window in Spotlight: a centred glass
 // panel over the desktop. The header holds the Apps glyph, the search field
@@ -34,6 +35,18 @@ Item {
     property bool editing: false
     // The apps the user hid, each with a badge that shows it again.
     property bool showHidden: false
+    // The open folder's id ("" when none); its record follows the model.
+    property string openFolderId: ""
+    readonly property var openFolder: {
+        if (openFolderId === "")
+            return null
+        const entries = StartMenuController.launchpadApps
+        for (let i = 0; i < entries.length; ++i) {
+            if (entries[i].id === openFolderId)
+                return entries[i]
+        }
+        return null
+    }
     readonly property var visibleApps: {
         if (showHidden)
             return StartMenuController.hiddenApps
@@ -51,32 +64,7 @@ Item {
         && !editing && !showHidden && recentApps.length > 0
 
     // While searching: shell actions and files below the apps.
-    readonly property var systemActions: [
-        { key: "settings", glyph: "settings", text: tr("shell.startmenu.settings", "Settings"), words: "settings preferences control" },
-        { key: "lock", glyph: "lock", text: tr("shell.startmenu.lock", "Lock"), words: "lock screen" },
-        { key: "sleep", glyph: "sleep", text: tr("shell.startmenu.sleep", "Sleep"), words: "sleep suspend" },
-        { key: "restart", glyph: "restart", text: tr("shell.startmenu.restart", "Restart"), words: "restart reboot" },
-        { key: "shutdown", glyph: "power", text: tr("shell.startmenu.shutdown", "Shut down"), words: "shut down power off poweroff" },
-        { key: "logout", glyph: "logout", text: tr("shell.startmenu.sign_out", "Sign out"), words: "sign out log out logout" },
-        { key: "home", glyph: "folder", text: tr("shell.startmenu.home", "Home"), words: "home folder" },
-        { key: "documents", glyph: "document", text: tr("shell.startmenu.documents", "Documents"), words: "documents folder" },
-        { key: "downloads", glyph: "download", text: tr("shell.startmenu.downloads", "Downloads"), words: "downloads folder" },
-        { key: "pictures", glyph: "pictures", text: tr("shell.startmenu.pictures", "Pictures"), words: "pictures images photos folder" },
-        { key: "music", glyph: "music", text: tr("shell.startmenu.music", "Music"), words: "music audio folder" },
-        { key: "videos", glyph: "videos", text: tr("shell.startmenu.videos", "Videos"), words: "videos movies folder" }
-    ]
-    function folded(text) {
-        return String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    }
-    readonly property var actionResults: {
-        if (!searching || showHidden)
-            return []
-        const needle = folded(query.trim())
-        return systemActions.filter(action => {
-            const words = folded(action.text + " " + action.words).split(/\s+/)
-            return words.some(word => word.startsWith(needle)) || folded(action.text).startsWith(needle)
-        }).slice(0, 4)
-    }
+    readonly property var actionResults: searching && !showHidden ? Format.matchActions(query, root.tr, 4) : []
     readonly property var fileResults: {
         StartMenuController.fileIndexRevision
         return searching && !showHidden && category === "" ? StartMenuController.searchFiles(query, 6) : []
@@ -85,16 +73,10 @@ Item {
     readonly property int extrasCount: actionResults.length + fileResults.length
 
     function runAction(key) {
-        switch (key) {
-        case "settings": StartMenuController.openSettings(); break
-        case "lock": case "sleep": case "restart": case "shutdown": case "logout":
-            StartMenuController.power(key); break
-        default: StartMenuController.openFolder(key)
-        }
+        Format.runSystemAction(StartMenuController, key)
     }
 
-    // The freedesktop main categories (StartMenuController files each app).
-    readonly property var categoryOrder: ["utilities", "development", "education", "games", "graphics", "internet", "multimedia", "office", "science", "settings", "system", "other"]
+    readonly property var categoryOrder: Format.categoryOrder
     readonly property var categories: {
         const present = {}
         const apps = StartMenuController.apps
@@ -113,20 +95,7 @@ Item {
     }
 
     function categoryName(key) {
-        switch (key) {
-        case "utilities": return tr("shell.startmenu.category.utilities", "Utilities")
-        case "development": return tr("shell.startmenu.category.development", "Development")
-        case "education": return tr("shell.startmenu.category.education", "Education")
-        case "games": return tr("shell.startmenu.category.games", "Games")
-        case "graphics": return tr("shell.startmenu.category.graphics", "Graphics")
-        case "internet": return tr("shell.startmenu.category.internet", "Internet")
-        case "multimedia": return tr("shell.startmenu.category.multimedia", "Multimedia")
-        case "office": return tr("shell.startmenu.category.office", "Office")
-        case "science": return tr("shell.startmenu.category.science", "Science")
-        case "settings": return tr("shell.startmenu.category.settings", "Settings")
-        case "system": return tr("shell.startmenu.category.system", "System")
-        default: return tr("shell.startmenu.category.other", "Other")
-        }
+        return Format.categoryName(key, root.tr)
     }
 
     Keys.onEscapePressed: root.handleEscape()
@@ -134,6 +103,8 @@ Item {
     function handleEscape() {
         if (moreMenu.visible)
             moreMenu.dismiss()
+        else if (root.openFolderId !== "")
+            root.openFolderId = ""
         else if (root.editing || root.showHidden)
             root.finishEditing()
         else if (searchInput.text.length > 0)
@@ -166,11 +137,22 @@ Item {
         if (root.editing || root.showHidden)
             return
         if (apps.length > 0)
-            StartMenuController.launch(apps[Math.max(0, Math.min(root.selectedIndex, apps.length - 1))].id)
+            root.activate(apps[Math.max(0, Math.min(root.selectedIndex, apps.length - 1))])
         else if (root.actionResults.length > 0)
             root.runAction(root.actionResults[0].key)
         else if (root.fileResults.length > 0)
             StartMenuController.openFile(root.fileResults[0].path)
+    }
+
+    function activate(entry) {
+        if (entry.folder)
+            root.openFolderId = entry.id
+        else
+            StartMenuController.launch(entry.id)
+    }
+
+    function folderName(entry) {
+        return entry.name || root.tr("shell.startmenu.folder", "Folder")
     }
 
     function finishEditing() {
@@ -189,11 +171,14 @@ Item {
         list.positionViewAtBeginning()
     }
 
+    // A folder that dissolved (its last app taken out) closes.
+    onOpenFolderChanged: if (!openFolder) openFolderId = ""
     onQueryChanged: selectedIndex = 0
     onCategoryChanged: selectedIndex = 0
     onModeChanged: selectedIndex = 0
 
     function resetView() {
+        root.openFolderId = ""
         root.editing = false
         root.showHidden = false
         searchInput.text = ""
@@ -225,8 +210,32 @@ Item {
         // Dragging out of the menu pins to the Dock (not the taskbar).
         externalTarget: typeof DockController !== "undefined" && DockController
             && DockController.enabled && !DockController.taskbar ? DockController : null
+        externalAllowed: id => !id.startsWith("folder:")
         onExternalDropped: StartMenuController.close()
         onMoveRequested: (id, target) => StartMenuController.moveLaunchpadApp(id, target)
+        // Holding an app on another app's icon makes a folder (named after
+        // that app's category); on a folder, it goes in.
+        mergeAllowed: id => !id.startsWith("folder:")
+        reorderDelay: 180
+        mergeSlotAt: function(point) {
+            const s = indexAt(point)
+            if (s < 0)
+                return -1
+            const local = grid.mapFromItem(root, point.x, point.y)
+            const cx = (s % grid.columns + 0.5) * grid.cellWidth
+            const cy = Math.floor(s / grid.columns) * grid.cellHeight - grid.contentY + 12 + grid.iconSize / 2
+            const reach = grid.iconSize * 0.38
+            return Math.abs(local.x - cx) <= reach && Math.abs(local.y - cy) <= reach ? s : -1
+        }
+        onMergeRequested: (id, target) => {
+            const entry = root.visibleApps[target]
+            if (!entry)
+                return
+            const folder = StartMenuController.createFolder(id, entry.id,
+                entry.folder ? "" : root.categoryName(entry.category))
+            if (folder !== "" && !entry.folder)
+                root.openFolderId = folder
+        }
     }
 
     Connections {
@@ -524,14 +533,40 @@ Item {
                             : cellAction.hovered && !appReorder.active ? shellMaterial.hover : "transparent"
                     }
 
-                    Shared.ShellAppEntryIcon {
+                    readonly property bool isFolder: !!modelData.folder
+                    readonly property bool mergeTarget: appReorder.mergeIndex === index
+
+                    Item {
                         id: icon
                         y: 12
+                        width: grid.iconSize
+                        height: grid.iconSize
                         anchors.horizontalCenter: parent.horizontalCenter
-                        app: cell.modelData
-                        size: grid.iconSize
-                        scale: cellAction.pressed ? Shared.Motion.number("startMenu.launcher.tile", "pressScale") : 1
+                        scale: cellAction.pressed ? Shared.Motion.number("startMenu.launcher.tile", "pressScale")
+                            : cell.mergeTarget && !cell.isFolder ? 1.12 : 1
                         Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("startMenu.launcher.tile"); easing: Shared.Motion.curve("startMenu.launcher.tile") } }
+                        // An app held over another shows the folder it would make.
+                        Rectangle {
+                            visible: cell.mergeTarget && !cell.isFolder
+                            anchors.centerIn: parent
+                            width: parent.width + 14
+                            height: parent.height + 14
+                            radius: Math.round(width * 0.24)
+                            color: Qt.rgba(1, 1, 1, 0.22)
+                            border.width: 1
+                            border.color: Qt.rgba(1, 1, 1, 0.4)
+                        }
+                        Shared.ShellAppEntryIcon {
+                            visible: !cell.isFolder
+                            app: cell.isFolder ? null : cell.modelData
+                            size: grid.iconSize
+                        }
+                        Shared.ShellAppFolderIcon {
+                            visible: cell.isFolder
+                            apps: cell.isFolder ? cell.modelData.apps : []
+                            size: grid.iconSize
+                            targeted: cell.mergeTarget
+                        }
                     }
 
                     Text {
@@ -541,7 +576,7 @@ Item {
                         width: parent.width - 10
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        text: cell.modelData.name
+                        text: cell.isFolder ? root.folderName(cell.modelData) : cell.modelData.name
                         color: root.textMain
                         font: shellMaterial.typography.font("caption")
                     }
@@ -549,13 +584,13 @@ Item {
                     Shared.ShellActionItem {
                         id: cellAction
                         anchors.fill: parent
-                        acceptsContextMenu: true
+                        acceptsContextMenu: !cell.isFolder
                         accessibleName: cell.modelData.name
                         onActivated: {
                             if (root.showHidden)
                                 StartMenuController.setHidden(cell.modelData.id, false)
-                            else if (!root.editing)
-                                StartMenuController.launch(cell.modelData.id)
+                            else if (!root.editing || cell.isFolder)
+                                root.activate(cell.modelData)
                         }
                         onContextRequested: (x, y) => {
                             const p = cellAction.mapToItem(root, x, y)
@@ -573,7 +608,7 @@ Item {
                     // Remove (hide) in edit mode, show again among hidden apps.
                     Shared.ShellActionItem {
                         id: badge
-                        visible: cell.wiggling
+                        visible: cell.wiggling && !cell.isFolder
                         accessibleName: root.showHidden ? root.tr("shell.startmenu.unhide_app", "Show in Start")
                             : root.tr("shell.startmenu.hide_app", "Hide from Start")
                         x: icon.x - 7
@@ -663,6 +698,23 @@ Item {
                 font: shellMaterial.typography.font("body")
             }
         }
+
+        // The open folder, over the grid.
+        StartFolderPanel {
+            id: folderPanel
+            anchors.fill: parent
+            z: 10
+            material: shellMaterial
+            cardRadius: panel.radius
+            iconSize: grid.iconSize
+            folderEntry: root.openFolder
+            fallbackName: root.tr("shell.startmenu.folder", "Folder")
+            onCloseRequested: root.openFolderId = ""
+            onAppContextRequested: (app, x, y) => {
+                const p = folderPanel.mapToItem(root, x, y)
+                root.appMenu(app, p.x, p.y)
+            }
+        }
     }
 
     // "Recent" row above the grid.
@@ -738,84 +790,19 @@ Item {
     // Actions and files under the app results.
     Component {
         id: extrasFooter
-        Column {
+        StartSearchExtras {
             width: root.mode === "list" ? list.width : grid.width
-            topPadding: 6
-            spacing: 2
-            Repeater {
-                model: [
-                    { title: root.tr("shell.startmenu.actions", "Actions"), items: root.actionResults, files: false },
-                    { title: root.tr("shell.startmenu.files", "Files"), items: root.fileResults, files: true }
-                ]
-                delegate: Column {
-                    id: section
-                    required property var modelData
-                    width: parent.width
-                    visible: modelData.items.length > 0
-                    spacing: 2
-                    Text {
-                        x: 8
-                        height: 28
-                        verticalAlignment: Text.AlignBottom
-                        text: section.modelData.title
-                        color: root.textSecondary
-                        font.family: shellMaterial.typography.font("caption").family
-                        font.pixelSize: shellMaterial.typography.font("caption").pixelSize
-                        font.weight: Font.DemiBold
-                    }
-                    Repeater {
-                        model: section.modelData.items
-                        delegate: Shared.ShellActionItem {
-                            id: extra
-                            required property var modelData
-                            width: section.width
-                            height: 40
-                            radius: shellMaterial.controlRadius
-                            accessibleName: section.modelData.files ? modelData.name : modelData.text
-                            color: pressed ? shellMaterial.pressed : hovered ? shellMaterial.hover : "transparent"
-                            Shared.ShellActionGlyph {
-                                visible: !section.modelData.files
-                                x: 14
-                                anchors.verticalCenter: parent.verticalCenter
-                                name: section.modelData.files ? "" : extra.modelData.glyph
-                                size: 18
-                                color: shellMaterial.iconMain
-                            }
-                            Shared.ShellAppEntryIcon {
-                                visible: section.modelData.files
-                                x: 9
-                                anchors.verticalCenter: parent.verticalCenter
-                                app: section.modelData.files ? ({ name: extra.modelData.name, icon: extra.modelData.icon }) : null
-                                size: 28
-                            }
-                            Text {
-                                id: extraName
-                                x: 48
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, parent.width - x - 16)
-                                elide: Text.ElideMiddle
-                                text: section.modelData.files ? extra.modelData.name : extra.modelData.text
-                                color: root.textMain
-                                font: shellMaterial.typography.font("body")
-                            }
-                            Text {
-                                visible: section.modelData.files
-                                anchors.left: extraName.right
-                                anchors.leftMargin: 10
-                                anchors.right: parent.right
-                                anchors.rightMargin: 14
-                                anchors.verticalCenter: parent.verticalCenter
-                                elide: Text.ElideMiddle
-                                text: section.modelData.files ? extra.modelData.folder : ""
-                                color: root.textSecondary
-                                font: shellMaterial.typography.font("caption")
-                            }
-                            onActivated: section.modelData.files ? StartMenuController.openFile(extra.modelData.path)
-                                : root.runAction(extra.modelData.key)
-                        }
-                    }
-                }
-            }
+            actions: root.actionResults
+            files: root.fileResults
+            tr: root.tr
+            fontFamily: root.fontFamily
+            textMain: root.textMain
+            textSecondary: root.textSecondary
+            glyphColor: shellMaterial.iconMain
+            hoverFill: shellMaterial.hover
+            pressFill: shellMaterial.pressed
+            rowRadius: shellMaterial.controlRadius
+            onActionTriggered: key => root.runAction(key)
         }
     }
 

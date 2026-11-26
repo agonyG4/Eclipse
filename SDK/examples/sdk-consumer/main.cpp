@@ -163,6 +163,7 @@ bool installedSharedTypesWork(QQmlEngine &engine)
             ShellReorderDrag { pointerEnabled: false }
             ShellReorderModel { id: reorderProbe; viewport: probeViewport }
             ShellReorderGhost { reorderModel: reorderProbe }
+            ShellAppFolderIcon { apps: [{ name: "SDK probe" }] }
             Item { id: probeViewport }
             ThemeTokens { id: themeTokens }
             ThemeComponentLoader {

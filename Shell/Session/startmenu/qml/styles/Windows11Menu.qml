@@ -72,6 +72,20 @@ Item {
     property int selectedIndex: 0
     readonly property bool searching: query.trim().length > 0
     readonly property var results: searching ? StartMenuController.search(query) : []
+    // Shell actions and files under the app results.
+    readonly property var actionResults: searching ? Format.matchActions(query, root.tr, 3) : []
+    readonly property var fileResults: {
+        StartMenuController.fileIndexRevision
+        return searching ? StartMenuController.searchFiles(query, 5) : []
+    }
+    function activateFirstResult() {
+        if (root.bestMatch)
+            StartMenuController.launch(root.bestMatch.id)
+        else if (root.actionResults.length > 0)
+            Format.runSystemAction(StartMenuController, root.actionResults[0].key)
+        else if (root.fileResults.length > 0)
+            StartMenuController.openFile(root.fileResults[0].path)
+    }
     readonly property var bestMatch: results.length > 0
         ? results[Math.max(0, Math.min(selectedIndex, results.length - 1))] : null
 
@@ -201,8 +215,8 @@ Item {
             placeholderText: root.tr("shell.startmenu.search_w11", "Search for apps, settings, and documents")
             onTextChanged: root.query = text
             Keys.onEscapePressed: root.handleEscape()
-            Keys.onReturnPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
-            Keys.onEnterPressed: if (root.bestMatch) StartMenuController.launch(root.bestMatch.id)
+            Keys.onReturnPressed: root.activateFirstResult()
+            Keys.onEnterPressed: root.activateFirstResult()
             Keys.onDownPressed: if (root.searching) root.selectedIndex = Math.min(root.results.length - 1, root.selectedIndex + 1)
             Keys.onUpPressed: if (root.searching) root.selectedIndex = Math.max(0, root.selectedIndex - 1)
         }
@@ -541,6 +555,25 @@ Item {
             height: footer.y - y - 16
             visible: root.searching
 
+            Component {
+                id: searchExtras
+                StartSearchExtras {
+                    width: resultList.width
+                    actions: root.actionResults
+                    files: root.fileResults
+                    tr: root.tr
+                    fontFamily: root.fontFamily
+                    textMain: root.textMain
+                    textSecondary: root.textSecondary
+                    glyphColor: root.accent
+                    hoverFill: root.hoverFill
+                    pressFill: root.pressFill
+                    rowRadius: palette.controlRadius
+                    bodySize: 13
+                    onActionTriggered: key => Format.runSystemAction(StartMenuController, key)
+                }
+            }
+
             ListView {
                 id: resultList
                 width: Math.round(parent.width * 0.48)
@@ -548,6 +581,7 @@ Item {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.results
+                footer: root.actionResults.length + root.fileResults.length > 0 ? searchExtras : null
                 currentIndex: root.selectedIndex
                 header: Text {
                     width: resultList.width
@@ -576,7 +610,7 @@ Item {
                 }
 
                 Text {
-                    visible: root.results.length === 0
+                    visible: root.results.length === 0 && root.actionResults.length + root.fileResults.length === 0
                     y: 40
                     width: searchPage.width
                     horizontalAlignment: Text.AlignHCenter

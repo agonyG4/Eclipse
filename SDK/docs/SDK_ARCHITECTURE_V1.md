@@ -153,6 +153,15 @@ it runs, such as the Dock (`beginExternalDrag`, `moveExternalDrag`,
 pointer: place it in the viewport above clipped views and hide the dragged
 item itself.
 
+Merging (Launchpad folders): `mergeSlotAt(point)` returns the slot whose
+icon centre is under the pointer; held there `mergeDelay` ms it becomes
+`mergeIndex` and the drop emits `mergeRequested(id, target)`. `reorderDelay`
+keeps the others from sliding until the pointer rests, so an icon's centre
+can be reached. A drop outside every item emits `releasedOutside(id)`;
+`externalAllowed(id)` and `mergeAllowed(id)` filter what may leave or merge.
+`ShellAppFolderIcon` draws a folder tile from its apps (2x2, or 3x3 beyond
+four), and the ghost draws one for a `{folder: true, apps}` record.
+
 ## Versioning and compatibility
 
 The package currently reports version 0.1.0 and is pre-1.0. Its C++ and QML

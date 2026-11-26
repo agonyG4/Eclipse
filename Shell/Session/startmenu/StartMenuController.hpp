@@ -65,7 +65,18 @@ public:
     Q_INVOKABLE void launch(const QString &desktopFileName);
     Q_INVOKABLE bool isPinned(const QString &desktopFileName) const;
     Q_INVOKABLE void setPinned(const QString &desktopFileName, bool pinned);
+    // Launchpad/Launcher grid entries are apps or folders: {id: "folder:N",
+    // folder: true, name, apps: [...]}. Folders only exist in that order.
     Q_INVOKABLE void moveLaunchpadApp(const QString &desktopFileName, int targetIndex);
+    // Drops an app on another app (new folder named name) or on a folder.
+    Q_INVOKABLE QString createFolder(const QString &desktopFileName, const QString &targetId,
+                                     const QString &name);
+    // Takes an app out of its folder, next to it; a folder left with one app
+    // turns back into that app.
+    Q_INVOKABLE void removeFromFolder(const QString &desktopFileName);
+    Q_INVOKABLE void renameFolder(const QString &folderId, const QString &name);
+    Q_INVOKABLE void moveInFolder(const QString &folderId, const QString &desktopFileName,
+                                  int targetIndex);
     Q_INVOKABLE void movePin(const QString &desktopFileName, int targetIndex);
     Q_INVOKABLE void moveFooterShortcut(const QString &shortcut, int targetIndex);
     Q_INVOKABLE void placePin(const QString &desktopFileName, const QString &target);
@@ -128,6 +139,15 @@ private:
     QStringList m_pins;
     QStringList m_launchpadOrder;
     QStringList m_hidden;
+    struct Folder {
+        QString id;
+        QString name;
+        QStringList apps;
+    };
+    QList<Folder> m_folders;
+    Folder *folder(const QString &id);
+    QStringList launchpadOrderIds() const;
+    bool commitLaunchpad(QStringList order, QList<Folder> folders);
     struct IndexedFile {
         QString name;
         QString folded;

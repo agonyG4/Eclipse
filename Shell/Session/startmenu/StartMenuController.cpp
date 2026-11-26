@@ -327,6 +327,7 @@ void StartMenuController::setHidden(const QString &desktopFileName, bool hidden)
     emit appsChanged();
     emit launchpadAppsChanged();
     emit recentChanged();
+    emit pinnedChanged();
 }
 
 QVariantList StartMenuController::actions(const QString &desktopFileName) const
@@ -513,29 +514,169 @@ void StartMenuController::openFile(const QString &path)
 
 QVariantList StartMenuController::launchpadApps() const
 {
-    if (m_launchpadOrder.isEmpty())
-        return apps();
-
+    QSet<QString> inFolder;
+    for (const Folder &entry : m_folders) {
+        for (const QString &app : entry.apps)
+            inFolder.insert(app);
+    }
     QVariantList ordered;
     ordered.reserve(m_apps.size());
     QSet<QString> placed;
-    for (const QString &id : m_launchpadOrder) {
-        const auto it = m_appIndex.constFind(id);
-        if (it != m_appIndex.cend() && !placed.contains(id)) {
-            ordered.append(m_apps.at(it.value()));
-            placed.insert(id);
+    const auto place = [&](const QString &id) {
+        if (placed.contains(id))
+            return;
+        placed.insert(id);
+        if (id.startsWith(QStringLiteral("folder:"))) {
+            for (const Folder &entry : m_folders) {
+                if (entry.id != id)
+                    continue;
+                QVariantList children;
+                for (const QString &app : entry.apps) {
+                    if (!m_hidden.contains(app) && m_appIndex.contains(app))
+                        children.append(appFor(app));
+                }
+                if (!children.isEmpty()) {
+                    ordered.append(QVariantMap{{QStringLiteral("id"), entry.id},
+                                               {QStringLiteral("folder"), true},
+                                               {QStringLiteral("name"), entry.name},
+                                               {QStringLiteral("apps"), children}});
+                }
+                break;
+            }
+            return;
         }
-    }
-    for (const QVariant &app : m_apps) {
-        if (!placed.contains(app.toMap().value(QStringLiteral("id")).toString()))
-            ordered.append(app);
-    }
-    if (!m_hidden.isEmpty()) {
-        ordered.erase(std::remove_if(ordered.begin(), ordered.end(), [this](const QVariant &app) {
-            return m_hidden.contains(app.toMap().value(QStringLiteral("id")).toString());
-        }), ordered.end());
-    }
+        if (inFolder.contains(id) || m_hidden.contains(id))
+            return;
+        const auto it = m_appIndex.constFind(id);
+        if (it != m_appIndex.cend())
+            ordered.append(m_apps.at(it.value()));
+    };
+    for (const QString &id : m_launchpadOrder)
+        place(id);
+    for (const Folder &entry : m_folders)
+        place(entry.id);
+    for (const QVariant &app : m_apps)
+        place(app.toMap().value(QStringLiteral("id")).toString());
     return ordered;
+}
+
+StartMenuController::Folder *StartMenuController::folder(const QString &id)
+{
+    for (Folder &entry : m_folders) {
+        if (entry.id == id)
+            return &entry;
+    }
+    return nullptr;
+}
+
+QStringList StartMenuController::launchpadOrderIds() const
+{
+    QStringList order;
+    for (const QVariant &entry : launchpadApps())
+        order.append(entry.toMap().value(QStringLiteral("id")).toString());
+    return order;
+}
+
+bool StartMenuController::commitLaunchpad(QStringList order, QList<Folder> folders)
+{
+    m_launchpadOrder.swap(order);
+    m_folders.swap(folders);
+    if (!saveState()) {
+        m_launchpadOrder.swap(order);
+        m_folders.swap(folders);
+        return false;
+    }
+    emit launchpadAppsChanged();
+    return true;
+}
+
+QString StartMenuController::createFolder(const QString &desktopFileName, const QString &targetId,
+                                          const QString &name)
+{
+    loadState();
+    if (desktopFileName == targetId || !m_appIndex.contains(desktopFileName))
+        return {};
+    QStringList order = launchpadOrderIds();
+    QList<Folder> folders = m_folders;
+    if (targetId.startsWith(QStringLiteral("folder:"))) {
+        for (Folder &entry : folders) {
+            if (entry.id == targetId && !entry.apps.contains(desktopFileName))
+                entry.apps.append(desktopFileName);
+        }
+        order.removeAll(desktopFileName);
+        return commitLaunchpad(order, folders) ? targetId : QString();
+    }
+    const qsizetype at = order.indexOf(targetId);
+    if (at < 0 || !m_appIndex.contains(targetId))
+        return {};
+    QString id;
+    for (int n = 1; id.isEmpty() || std::any_of(folders.cbegin(), folders.cend(),
+                                                  [&id](const Folder &f) { return f.id == id; }); ++n)
+        id = QStringLiteral("folder:%1").arg(n);
+    folders.append({id, name.trimmed(), {targetId, desktopFileName}});
+    order[at] = id;
+    order.removeAll(desktopFileName);
+    return commitLaunchpad(order, folders) ? id : QString();
+}
+
+void StartMenuController::removeFromFolder(const QString &desktopFileName)
+{
+    loadState();
+    QStringList order = launchpadOrderIds();
+    QList<Folder> folders = m_folders;
+    for (qsizetype index = 0; index < folders.size(); ++index) {
+        Folder &entry = folders[index];
+        if (!entry.apps.removeAll(desktopFileName))
+            continue;
+        qsizetype at = order.indexOf(entry.id);
+        if (at < 0)
+            at = order.size() - 1;
+        order.insert(at + 1, desktopFileName);
+        if (entry.apps.size() <= 1) {
+            // One app left: the folder becomes that app.
+            if (at >= 0 && at < order.size() && order.at(at) == entry.id) {
+                if (entry.apps.isEmpty())
+                    order.removeAt(at);
+                else
+                    order[at] = entry.apps.first();
+            }
+            folders.removeAt(index);
+        }
+        commitLaunchpad(order, folders);
+        return;
+    }
+}
+
+void StartMenuController::renameFolder(const QString &folderId, const QString &name)
+{
+    loadState();
+    Folder *entry = folder(folderId);
+    if (!entry || entry->name == name.trimmed())
+        return;
+    const QString previous = std::exchange(entry->name, name.trimmed());
+    if (!saveState()) {
+        entry->name = previous;
+        return;
+    }
+    emit launchpadAppsChanged();
+}
+
+void StartMenuController::moveInFolder(const QString &folderId, const QString &desktopFileName,
+                                       int targetIndex)
+{
+    loadState();
+    Folder *entry = folder(folderId);
+    if (!entry)
+        return;
+    const qsizetype from = entry->apps.indexOf(desktopFileName);
+    if (from < 0 || targetIndex < 0 || targetIndex >= entry->apps.size() || from == targetIndex)
+        return;
+    entry->apps.move(from, targetIndex);
+    if (!saveState()) {
+        entry->apps.move(targetIndex, from);
+        return;
+    }
+    emit launchpadAppsChanged();
 }
 
 void StartMenuController::moveLaunchpadApp(const QString &desktopFileName, int targetIndex)
@@ -567,7 +708,7 @@ QVariantList StartMenuController::pinned() const
     QVariantList result;
     for (const QString &pin : m_pins) {
         const QVariantMap app = appFor(pin);
-        if (!app.isEmpty())
+        if (!app.isEmpty() && !m_hidden.contains(pin))
             result.append(app);
     }
     return result;
@@ -838,6 +979,18 @@ void StartMenuController::loadState()
                 m_pins.append(pin);
         }
     }
+    m_folders.clear();
+    for (const QJsonValue &value : object.value(QStringLiteral("folders")).toArray()) {
+        const QJsonObject entry = value.toObject();
+        Folder folder{entry.value(QStringLiteral("id")).toString(),
+                      entry.value(QStringLiteral("name")).toString(), {}};
+        for (const QJsonValue &app : entry.value(QStringLiteral("apps")).toArray()) {
+            if (!app.toString().isEmpty() && !folder.apps.contains(app.toString()))
+                folder.apps.append(app.toString());
+        }
+        if (folder.id.startsWith(QStringLiteral("folder:")) && !folder.apps.isEmpty())
+            m_folders.append(folder);
+    }
     const QStringList previousHidden = std::exchange(m_hidden, QStringList{});
     for (const QJsonValue &value : object.value(QStringLiteral("hidden")).toArray()) {
         const QString id = value.toString();
@@ -879,6 +1032,15 @@ bool StartMenuController::saveState() const
         object.insert(QStringLiteral("launchpadOrder"), QJsonArray::fromStringList(m_launchpadOrder));
     if (!m_hidden.isEmpty())
         object.insert(QStringLiteral("hidden"), QJsonArray::fromStringList(m_hidden));
+    if (!m_folders.isEmpty()) {
+        QJsonArray folders;
+        for (const Folder &entry : m_folders) {
+            folders.append(QJsonObject{{QStringLiteral("id"), entry.id},
+                                       {QStringLiteral("name"), entry.name},
+                                       {QStringLiteral("apps"), QJsonArray::fromStringList(entry.apps)}});
+        }
+        object.insert(QStringLiteral("folders"), folders);
+    }
     QDir().mkpath(QFileInfo(m_statePath).absolutePath());
     QSaveFile file(m_statePath);
     if (!file.open(QIODevice::WriteOnly))

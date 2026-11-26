@@ -159,6 +159,7 @@ qt_add_qml_module(astrea-shared-core
         qml/ShellActionPopup.qml
         qml/ShellAppEntryIcon.qml
         qml/ShellAppHover.qml
+        qml/ShellReorderDrag.qml
         qml/ShellActionItem.qml
         qml/ShellAppRow.qml
         qml/ShellAppTile.qml

@@ -487,24 +487,28 @@ Item {
                             rect.width, rect.height, root.outputKey)
                     }
 
-                    DragHandler {
-                        target: null
-                        acceptedButtons: Qt.LeftButton
-                        dragThreshold: 8
+                    Shared.ShellReorderDrag {
+                        id: appDrag
                         enabled: !root.barEditing && (root.draggedTaskKey === "" || appButton.dragging)
-                        onGrabChanged: (transition, point) => {
-                            if (transition === PointerDevice.GrabExclusive) {
-                                root.beginReorder(appButton)
-                                root.updateReorder(point.scenePosition.x - point.scenePressPosition.x)
-                            } else if (transition === PointerDevice.UngrabExclusive && appButton.dragging) {
-                                root.updateReorder(point.scenePosition.x - point.scenePressPosition.x)
+                        onStarted: {
+                            root.beginReorder(appButton)
+                            if (appButton.dragging)
+                                root.updateReorder(appDrag.translation.x)
+                        }
+                        onMoved: translation => {
+                            if (appButton.dragging)
+                                root.updateReorder(translation.x)
+                        }
+                        onDropped: translation => {
+                            if (appButton.dragging) {
+                                root.updateReorder(translation.x)
                                 root.finishReorder(true)
-                            } else if (transition === PointerDevice.CancelGrabExclusive && appButton.dragging) {
-                                root.finishReorder(false)
                             }
                         }
-                        onCentroidChanged: if (active && appButton.dragging)
-                            root.updateReorder(centroid.scenePosition.x - centroid.scenePressPosition.x)
+                        onCanceled: {
+                            if (appButton.dragging)
+                                root.finishReorder(false)
+                        }
                     }
 
                     Shared.AstreaAppIcon {

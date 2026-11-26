@@ -53,8 +53,6 @@ Item {
                                                        interactionTarget.y,
                                                        interactionTarget.width,
                                                        interactionTarget.height)
-    // 0 = idle, 1 = exclusively grabbed and dragging.
-    property int dragLifecycle: 0
 
     property int iconSize: 48
     signal activated(string taskKey)
@@ -85,26 +83,6 @@ Item {
         if (root.dockPanel && root.hasLastDragPanelPosition)
             root.dockPanel.updatePointerAtPoint(root.lastDragPanelX,
                                                 root.lastDragPanelY)
-    }
-
-    function handleGrabTransition(transition) {
-        if (transition === PointerDevice.GrabExclusive) {
-            if (root.dragLifecycle !== 0)
-                return
-            root.dragLifecycle = 1
-            root.dragWasActive = true
-            root.dragStarted(root.dragKey)
-        } else if (transition === PointerDevice.UngrabExclusive) {
-            if (root.dragLifecycle !== 1)
-                return
-            root.dragLifecycle = 0
-            root.dragFinished(root.dragKey)
-        } else if (transition === PointerDevice.CancelGrabExclusive) {
-            if (root.dragLifecycle !== 1)
-                return
-            root.dragLifecycle = 0
-            root.dragCanceled(root.dragKey)
-        }
     }
 
     function updateInteractionTargetGeometry() {
@@ -462,35 +440,31 @@ Item {
             }
         }
 
-        DragHandler {
+        Shared.ShellReorderDrag {
             id: dragHandler
+            objectName: "dockReorderDrag"
             enabled: !root.dockPanel || root.dockPanel.draggedDesktopFileName === ""
                      || root.dockPanel.draggedDesktopFileName === root.dragKey
-            target: null
-            dragThreshold: 8
-            onGrabChanged: function(transition) {
-                if (transition === PointerDevice.GrabExclusive) {
-                    root.hasLastDragPanelPosition = false
-                    const scenePosition = centroid.scenePosition
-                    root.recordDragPointer(scenePosition.x, scenePosition.y)
-                } else if (transition === PointerDevice.UngrabExclusive
-                           || transition === PointerDevice.CancelGrabExclusive) {
-                    // Once the handler loses its exclusive grab, centroid can
-                    // already be reset. The last active centroid is the
-                    // release pointer and remains authoritative for hover.
-                    root.restoreLastDragPointer()
-                }
-                root.handleGrabTransition(transition)
+            onStarted: scenePosition => {
+                root.hasLastDragPanelPosition = false
+                root.recordDragPointer(scenePosition.x, scenePosition.y)
+                root.dragWasActive = true
+                root.dragStarted(root.dragKey)
             }
-            onTranslationChanged: {
-                if (!active)
-                    return
-                const scenePosition = centroid.scenePosition
+            onMoved: (translation, scenePosition) => {
                 root.recordDragPointer(scenePosition.x, scenePosition.y)
                 root.dragMoved(root.dragKey,
                                root.dockPanel && root.dockPanel.vertical
-                                   ? activeTranslation.y : activeTranslation.x,
+                                   ? translation.y : translation.x,
                                scenePosition.x, scenePosition.y)
+            }
+            onDropped: {
+                root.restoreLastDragPointer()
+                root.dragFinished(root.dragKey)
+            }
+            onCanceled: {
+                root.restoreLastDragPointer()
+                root.dragCanceled(root.dragKey)
             }
         }
     }

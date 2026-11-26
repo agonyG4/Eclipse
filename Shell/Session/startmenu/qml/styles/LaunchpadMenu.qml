@@ -104,6 +104,7 @@ Item {
         if (dockDrag)
             DockController.cancelExternalDrag()
         clearDrag()
+        heldDrag.cancel()
     }
 
     function stopReorganizing() {
@@ -131,6 +132,20 @@ Item {
     }
 
     onSourceChanged: if (draggedApp) cancelDrag()
+
+    Shared.ShellReorderDrag {
+        id: heldDrag
+        pointerEnabled: false
+        onMoved: (translation, scenePosition) => {
+            if (root.dragSource)
+                root.moveDrag(root.mapFromItem(null, scenePosition.x, scenePosition.y))
+        }
+        onDropped: (translation, scenePosition) => {
+            if (root.dragSource)
+                root.finishDrag(root.mapFromItem(null, scenePosition.x, scenePosition.y))
+        }
+        onCanceled: if (root.dragSource) root.cancelDrag()
+    }
 
     NumberAnimation on editPhase {
         from: 0
@@ -448,29 +463,30 @@ Item {
                     }
                     function startDrag(x, y) {
                         suppressClick = true
+                        heldDrag.begin(mapToItem(null, x, y))
                         root.beginDrag(cellArea, cell.modelData, cell.index, mapToItem(root, x, y))
                     }
                     onPositionChanged: mouse => {
                         if (root.dragSource === cellArea) {
-                            root.moveDrag(mapToItem(root, mouse.x, mouse.y))
+                            heldDrag.update(mapToItem(null, mouse.x, mouse.y))
                             return
                         }
                         if (!pressedForReorder || !root.reorganizing || root.draggedApp)
                             return
                         const dx = mouse.x - pressedAt.x
                         const dy = mouse.y - pressedAt.y
-                        if (dx * dx + dy * dy >= 64)
+                        if (dx * dx + dy * dy >= heldDrag.dragThreshold * heldDrag.dragThreshold)
                             startDrag(mouse.x, mouse.y)
                     }
                     onReleased: mouse => {
                         pressedForReorder = false
                         if (root.dragSource === cellArea)
-                            root.finishDrag(mapToItem(root, mouse.x, mouse.y))
+                            heldDrag.finish(mapToItem(null, mouse.x, mouse.y))
                     }
                     onCanceled: {
                         pressedForReorder = false
                         if (root.dragSource === cellArea)
-                            root.cancelDrag()
+                            heldDrag.cancel()
                     }
                     onClicked: mouse => {
                         if (mouse.button === Qt.RightButton) {

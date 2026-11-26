@@ -35,11 +35,70 @@ class TaskbarQmlTest final : public QObject {
     Q_OBJECT
 private slots:
     void sdkLauncherItemsActivateAndRequestContext();
+    void sdkReorderDragTracksPointerAndCancelsManualDrag();
     void startMenuStylesInstantiate();
     void astreaButtonAndOptionalWorkspaces();
     void draggingAppsPersistsPinOrderWithoutLaunching();
     void windowsStartMenuFollowsDockAndPersistsFooterOrder();
 };
+
+void TaskbarQmlTest::sdkReorderDragTracksPointerAndCancelsManualDrag()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"qml(
+        import QtQuick
+        import Astrea.Shared
+
+        Window {
+            width: 200
+            height: 100
+            Item {
+                width: 80
+                height: 80
+                ShellReorderDrag {
+                    objectName: "pointerDrag"
+                }
+            }
+            ShellReorderDrag { objectName: "heldDrag"; pointerEnabled: false }
+        }
+    )qml", QUrl());
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(component.create()));
+    QVERIFY2(window, qPrintable(component.errorString()));
+    window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+
+    auto *pointer = window->findChild<QObject *>(QStringLiteral("pointerDrag"));
+    auto *held = window->findChild<QObject *>(QStringLiteral("heldDrag"));
+    QVERIFY(pointer && held);
+    QSignalSpy started(pointer, SIGNAL(started(QPointF)));
+    QSignalSpy dropped(pointer, SIGNAL(dropped(QPointF,QPointF)));
+    QSignalSpy canceled(held, SIGNAL(canceled(QPointF)));
+    QSignalSpy heldDrop(held, SIGNAL(dropped(QPointF,QPointF)));
+    QVERIFY(started.isValid() && dropped.isValid() && canceled.isValid() && heldDrop.isValid());
+
+    QTest::mousePress(window.get(), Qt::LeftButton, Qt::NoModifier, QPoint(20, 20));
+    QTest::mouseMove(window.get(), QPoint(23, 20));
+    QCOMPARE(started.count(), 0);
+    QTest::mouseMove(window.get(), QPoint(42, 20));
+    QTRY_COMPARE(started.count(), 1);
+    QTest::mouseMove(window.get(), QPoint(125, 30));
+    QTest::mouseRelease(window.get(), Qt::LeftButton, Qt::NoModifier, QPoint(125, 30));
+    QCOMPARE(dropped.count(), 1);
+    QCOMPARE(dropped.first().at(0).toPointF(), QPointF(105, 10));
+    QCOMPARE(dropped.first().at(1).toPointF(), QPointF(125, 30));
+    QVERIFY(!pointer->property("active").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(held, "begin", Q_ARG(QPointF, QPointF(3, 5))));
+    QVERIFY(QMetaObject::invokeMethod(held, "update", Q_ARG(QPointF, QPointF(8, 9))));
+    QVERIFY(QMetaObject::invokeMethod(held, "cancel"));
+    QVERIFY(QMetaObject::invokeMethod(held, "finish", Q_ARG(QPointF, QPointF(10, 12))));
+    QCOMPARE(canceled.count(), 1);
+    QCOMPARE(canceled.first().at(0).toPointF(), QPointF(8, 9));
+    QCOMPARE(heldDrop.count(), 0);
+    QVERIFY(!held->property("active").toBool());
+}
 
 void TaskbarQmlTest::sdkLauncherItemsActivateAndRequestContext()
 {

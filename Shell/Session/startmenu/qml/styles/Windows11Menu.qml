@@ -247,19 +247,17 @@ Item {
                             app: modelData
                             z: pinDrag.active ? 1 : 0
                             transform: Translate {
-                                x: pinDrag.active ? pinDrag.activeTranslation.x : 0
-                                y: pinDrag.active ? pinDrag.activeTranslation.y : 0
+                                x: pinDrag.active ? pinDrag.translation.x : 0
+                                y: pinDrag.active ? pinDrag.translation.y : 0
                             }
 
-                            DragHandler {
+                            Shared.ShellReorderDrag {
                                 id: pinDrag
-                                target: null
-                                acceptedButtons: Qt.LeftButton
-                                onGrabChanged: (transition, eventPoint) => {
-                                    if (transition !== PointerDevice.UngrabExclusive || !root.openForReorder)
+                                onDropped: (translation, scenePosition) => {
+                                    if (!root.openForReorder)
                                         return
                                     const point = pinnedPage.mapFromItem(null,
-                                        eventPoint.scenePosition.x, eventPoint.scenePosition.y)
+                                        scenePosition.x, scenePosition.y)
                                     const column = Math.max(0, Math.min(pinnedPages.columns - 1,
                                         Math.floor(point.x / pinTile.width)))
                                     const row = Math.max(0, Math.min(pinnedPages.rows - 1,

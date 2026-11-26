@@ -2169,51 +2169,40 @@ void DockHoverQmlTest::pointerHandlerGrabTransitionsFinalizeExactlyOnce()
     QVERIFY(startedSpy.isValid() && finishSpy.isValid() && cancelSpy.isValid()
             && reorderSpy.isValid());
 
-    const auto transition = [](QPointingDevice::GrabTransition value) {
-        return QVariant::fromValue(static_cast<int>(value));
+    auto *drag = item->findChild<QObject *>(QStringLiteral("dockReorderDrag"));
+    QVERIFY(drag);
+    const auto sendTransition = [drag](QPointingDevice::GrabTransition value) {
+        return QMetaObject::invokeMethod(drag, "handleGrabTransition",
+                                         Q_ARG(int, static_cast<int>(value)),
+                                         Q_ARG(QPointF, QPointF(20, 20)),
+                                         Q_ARG(QPointF, QPointF(10, 20)));
     };
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::GrabPassive))));
+    QVERIFY(sendTransition(QPointingDevice::GrabPassive));
     QCOMPARE(startedSpy.count(), 0);
     QCOMPARE(finishSpy.count(), 0);
     QCOMPARE(cancelSpy.count(), 0);
 
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::GrabExclusive))));
+    QVERIFY(sendTransition(QPointingDevice::GrabExclusive));
     QCOMPARE(startedSpy.count(), 1);
     QVERIFY(item->property("dragging").toBool());
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::UngrabPassive))));
+    QVERIFY(sendTransition(QPointingDevice::UngrabPassive));
     QCOMPARE(finishSpy.count(), 0);
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::UngrabExclusive))));
+    QVERIFY(sendTransition(QPointingDevice::UngrabExclusive));
     QCOMPARE(finishSpy.count(), 1);
     QCOMPARE(cancelSpy.count(), 0);
     QCOMPARE(reorderSpy.count(), 0);
     QVERIFY(!item->property("dragging").toBool());
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::UngrabExclusive))));
+    QVERIFY(sendTransition(QPointingDevice::UngrabExclusive));
     QCOMPARE(finishSpy.count(), 1);
 
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::GrabExclusive))));
+    QVERIFY(sendTransition(QPointingDevice::GrabExclusive));
     QCOMPARE(startedSpy.count(), 2);
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::CancelGrabExclusive))));
+    QVERIFY(sendTransition(QPointingDevice::CancelGrabExclusive));
     QCOMPARE(finishSpy.count(), 1);
     QCOMPARE(cancelSpy.count(), 1);
     QCOMPARE(reorderSpy.count(), 0);
     QVERIFY(!item->property("dragging").toBool());
-    QVERIFY(QMetaObject::invokeMethod(item, "handleGrabTransition",
-                                      Q_ARG(QVariant, transition(
-                                          QPointingDevice::CancelGrabExclusive))));
+    QVERIFY(sendTransition(QPointingDevice::CancelGrabExclusive));
     QCOMPARE(cancelSpy.count(), 1);
 
     delete panel;

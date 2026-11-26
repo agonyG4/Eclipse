@@ -160,6 +160,7 @@ bool installedSharedTypesWork(QQmlEngine &engine)
             ShellActionPopup {}
             ShellAppRow { app: ({ name: "SDK probe" }) }
             ShellAppTile { app: ({ name: "SDK probe" }) }
+            ShellReorderDrag { pointerEnabled: false }
             ThemeTokens { id: themeTokens }
             ThemeComponentLoader {
                 id: themeLoader

@@ -131,6 +131,15 @@ when the open preview's window list changes. It returns false when the preview
 is no longer eligible, so the panel can run its dismissal behavior. Consumers
 own pointer tracking, hover timers, and window data.
 
+`ShellReorderDrag` handles the lifetime of an app drag. Declare it inside
+the item that receives the left-button gesture. The shared threshold is eight
+pixels by default. Observe `started`, `moved`, `dropped`, and `canceled` to
+update the preview or commit a drop. Signals report scene coordinates and
+`moved` and `dropped` also report the displacement from the press.
+Surfaces with an existing press-and-hold gesture can set `pointerEnabled` to
+false and call `begin`, `update`, `finish`, and `cancel` directly. Consumers
+own layout, destination selection, and persistence.
+
 ## Versioning and compatibility
 
 The package currently reports version 0.1.0 and is pre-1.0. Its C++ and QML

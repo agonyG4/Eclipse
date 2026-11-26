@@ -225,7 +225,7 @@ Item {
     property real reveal: StartMenuController.open ? 1 : 0
     Behavior on reveal {
         NumberAnimation {
-            duration: StartMenuController.open ? 160 : 230
+            duration: 230
             easing.type: StartMenuController.open ? Easing.OutQuad : Easing.InOutQuad
         }
     }

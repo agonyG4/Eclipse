@@ -136,8 +136,8 @@ Item {
         color: root.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.88) : Qt.rgba(0.9, 0.9, 0.9, 0.9)
         clip: true
 
-        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 180 : 200; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
-        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 90 : 120 } }
+        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 260 : 200; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
+        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 140 : 120 } }
 
         MouseArea {
             anchors.fill: parent

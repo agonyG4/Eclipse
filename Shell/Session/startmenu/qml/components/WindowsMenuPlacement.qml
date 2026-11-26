@@ -6,6 +6,9 @@ QtObject {
     required property Item menuPanel
     required property bool centered
     property bool exitToScreenEdge: false
+    // Keep a margin from the bar and the screen edge instead of sitting flush.
+    property bool floating: false
+    readonly property real edgeInset: floating ? 12 : 0
 
     readonly property bool hasDock: typeof DockController !== "undefined" && !!DockController
     readonly property bool taskbar: hasDock && DockController.taskbar
@@ -20,7 +23,7 @@ QtObject {
     readonly property real clipBottom: exitToScreenEdge ? viewport.height : barTop
     readonly property bool tuck: barTop < viewport.height
     readonly property real bottomGap: edge !== "bottom" ? 12
-        : tuck ? viewport.height - barTop + (taskbar && !centered ? 0 : 12) : 96
+        : tuck ? viewport.height - barTop + (taskbar && !centered && !floating ? 0 : 12) : 96
 
     readonly property real x: {
         if (!taskbar)
@@ -28,7 +31,7 @@ QtObject {
         const preferred = button.width > 0
             ? button.x + (centered ? (button.width - menuPanel.width) / 2 : 0)
             : centered ? (viewport.width - menuPanel.width) / 2 : 0
-        return Math.max(0, Math.min(viewport.width - menuPanel.width, Math.round(preferred)))
+        return Math.max(edgeInset, Math.min(viewport.width - menuPanel.width - edgeInset, Math.round(preferred)))
     }
     readonly property real y: viewport.height - bottomGap - menuPanel.height
     readonly property real travel: exitToScreenEdge || tuck

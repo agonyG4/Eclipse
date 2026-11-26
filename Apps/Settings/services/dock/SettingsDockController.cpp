@@ -161,6 +161,7 @@ bool SettingsDockController::samePersonalization(const DockConfig &left,
         && left.startMenuStyle == right.startMenuStyle
         && left.startMenuExitToScreenEdge == right.startMenuExitToScreenEdge
         && left.startMenuShowRecommended == right.startMenuShowRecommended
+        && left.startMenuTheme == right.startMenuTheme
         && left.launchpadBlurPasses == right.launchpadBlurPasses
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate

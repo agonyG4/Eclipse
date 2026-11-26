@@ -52,6 +52,7 @@ class DockController final : public QObject {
     Q_PROPERTY(QString startMenuStyle READ startMenuStyle NOTIFY configChanged)
     Q_PROPERTY(bool startMenuExitToScreenEdge READ startMenuExitToScreenEdge NOTIFY configChanged)
     Q_PROPERTY(bool startMenuShowRecommended READ startMenuShowRecommended NOTIFY configChanged)
+    Q_PROPERTY(QString startMenuTheme READ startMenuTheme NOTIFY configChanged)
     Q_PROPERTY(int launchpadBlurPasses READ launchpadBlurPasses NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowClock READ taskbarShowClock NOTIFY configChanged)
     Q_PROPERTY(bool taskbarShowDate READ taskbarShowDate NOTIFY configChanged)
@@ -147,6 +148,7 @@ public:
     QString startMenuStyle() const { return m_config.startMenuStyle; }
     bool startMenuExitToScreenEdge() const { return m_config.startMenuExitToScreenEdge; }
     bool startMenuShowRecommended() const { return m_config.startMenuShowRecommended; }
+    QString startMenuTheme() const { return m_config.startMenuTheme; }
     int launchpadBlurPasses() const { return m_config.launchpadBlurPasses; }
     bool taskbarShowClock() const { return m_config.taskbarShowClock; }
     bool taskbarShowDate() const { return m_config.taskbarShowDate; }

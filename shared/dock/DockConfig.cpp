@@ -218,6 +218,9 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
                                                    result.startMenuExitToScreenEdge, diagnostics);
     result.startMenuShowRecommended = booleanField(object, QStringLiteral("startMenuShowRecommended"),
                                                    result.startMenuShowRecommended, diagnostics);
+    result.startMenuTheme = stringField(
+        object, QStringLiteral("startMenuTheme"), result.startMenuTheme,
+        {QLatin1StringView("astrea"), QLatin1StringView("windows")}, diagnostics);
     result.launchpadBlurPasses = integerField(object, QStringLiteral("launchpadBlurPasses"),
                                               result.launchpadBlurPasses, 1, 6, diagnostics);
     result.taskbarShowClock = booleanField(object, QStringLiteral("taskbarShowClock"),
@@ -347,6 +350,8 @@ bool validateConfig(const DockConfig &config, QString *errorOut)
     if (!stringIn(config.startMenuStyle, {QLatin1StringView("launcher"), QLatin1StringView("launchpad"),
                                           QLatin1StringView("windows10"), QLatin1StringView("windows11")}))
         return fail(QStringLiteral("startMenuStyle is unsupported"));
+    if (!stringIn(config.startMenuTheme, {QLatin1StringView("astrea"), QLatin1StringView("windows")}))
+        return fail(QStringLiteral("startMenuTheme is unsupported"));
     if (config.launchpadBlurPasses < 1 || config.launchpadBlurPasses > 6)
         return fail(QStringLiteral("launchpadBlurPasses is outside 1..6"));
     if (config.taskbarHiddenStatus.size() > kMaximumHiddenStatus)
@@ -407,6 +412,7 @@ QJsonObject patchKnownFields(const QJsonObject &source, const DockConfig &config
     object.insert(QStringLiteral("startMenuStyle"), config.startMenuStyle);
     object.insert(QStringLiteral("startMenuExitToScreenEdge"), config.startMenuExitToScreenEdge);
     object.insert(QStringLiteral("startMenuShowRecommended"), config.startMenuShowRecommended);
+    object.insert(QStringLiteral("startMenuTheme"), config.startMenuTheme);
     object.insert(QStringLiteral("launchpadBlurPasses"), config.launchpadBlurPasses);
     object.insert(QStringLiteral("taskbarShowClock"), config.taskbarShowClock);
     object.insert(QStringLiteral("taskbarShowDate"), config.taskbarShowDate);

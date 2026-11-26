@@ -19,18 +19,20 @@ Item {
 
     readonly property bool dark: !shellMaterial.isLight
     readonly property string fontFamily: shellMaterial.fontFamily
-    readonly property color accent: dark ? "#4cc2ff" : "#005fb8"
-    readonly property color textMain: dark ? "#ffffff" : "#1b1b1b"
-    readonly property color textSecondary: dark ? Qt.rgba(1, 1, 1, 0.66) : Qt.rgba(0, 0, 0, 0.62)
-    readonly property color hoverFill: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.04)
-    readonly property color pressFill: dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03)
-    readonly property color strokeColor: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+    StartMenuPalette { id: palette; material: shellMaterial; variant: "windows11" }
+    readonly property color accent: palette.accent
+    readonly property color textMain: palette.textMain
+    readonly property color textSecondary: palette.textSecondary
+    readonly property color hoverFill: palette.hoverFill
+    readonly property color pressFill: palette.pressFill
+    readonly property color strokeColor: palette.strokeColor
 
     WindowsMenuPlacement {
         id: placement
         viewport: root
         menuPanel: panel
         centered: true
+        floating: palette.floating
         exitToScreenEdge: panel.useScreenTravel
     }
 
@@ -144,10 +146,10 @@ Item {
         property real fade: placement.tuck || useScreenTravel || StartMenuController.open ? 1 : 0
         y: placement.y + (1 - slide) * placement.travel
         opacity: fade
-        radius: 8
-        color: root.dark ? Qt.rgba(0.125, 0.125, 0.125, 0.86) : Qt.rgba(0.953, 0.953, 0.953, 0.88)
-        border.color: root.strokeColor
-        border.width: 1
+        radius: palette.panelRadius
+        color: palette.panelColor
+        border.color: palette.panelBorder
+        border.width: palette.panelBorderWidth
         clip: true
 
         Behavior on slide {
@@ -421,7 +423,7 @@ Item {
                         width: 32
                         height: 32
                         anchors.verticalCenter: parent.verticalCenter
-                        radius: 4
+                        radius: palette.controlRadius
                         color: letterArea.containsMouse ? root.hoverFill : "transparent"
                         Text {
                             anchors.centerIn: parent
@@ -459,7 +461,7 @@ Item {
                 id: letterGrid
                 anchors.fill: appList
                 visible: false
-                color: root.dark ? Qt.rgba(0.125, 0.125, 0.125, 0.97) : Qt.rgba(0.953, 0.953, 0.953, 0.97)
+                color: palette.overlayColor
                 onVisibleChanged: if (!visible) root.focusSearch()
 
                 MouseArea { anchors.fill: parent; onClicked: letterGrid.visible = false }
@@ -477,7 +479,7 @@ Item {
                             readonly property bool available: allApps.index.firstIndex[modelData] !== undefined
                             width: 64
                             height: 48
-                            radius: 4
+                            radius: palette.controlRadius
                             color: cellArea.containsMouse && available ? root.hoverFill : "transparent"
                             Text {
                                 anchors.centerIn: parent
@@ -566,9 +568,9 @@ Item {
                 anchors.leftMargin: 12
                 anchors.right: parent.right
                 height: parent.height
-                radius: 8
-                color: root.dark ? Qt.rgba(1, 1, 1, 0.035) : Qt.rgba(1, 1, 1, 0.6)
-                border.color: root.strokeColor
+                radius: palette.cardRadius
+                color: palette.cardColor
+                border.color: palette.astrea ? "transparent" : root.strokeColor
 
                 Column {
                     width: parent.width
@@ -619,7 +621,7 @@ Item {
                             x: 12
                             width: parent.width - 24
                             height: 36
-                            radius: 4
+                            radius: palette.controlRadius
                             color: actionArea.containsMouse ? root.hoverFill : "transparent"
                             Shared.ShellActionGlyph {
                                 x: 12
@@ -654,7 +656,7 @@ Item {
             y: parent.height - height
             width: parent.width
             height: 64
-            color: root.dark ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(0, 0, 0, 0.03)
+            color: palette.footerColor
 
             Rectangle { width: parent.width; height: 1; color: root.strokeColor }
 
@@ -664,7 +666,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: userRow.width + 24
                 height: 40
-                radius: 4
+                radius: palette.astrea ? height / 2 : 4
                 color: userArea.containsMouse ? root.hoverFill : "transparent"
                 Row {
                     id: userRow
@@ -768,6 +770,12 @@ Item {
         id: popup
         property string target: ""
         dark: root.dark
+        menuRadius: palette.menuRadius
+        menuColor: palette.menuColor
+        strokeColor: palette.menuStroke
+        hoverColor: palette.menuHover
+        glyphColor: palette.menuGlyph
+        textColor: palette.menuText
         fontFamily: root.fontFamily
         onTriggered: action => root.runAction(action, popup.target)
     }
@@ -782,10 +790,9 @@ Item {
         accessibleName: text
         width: pillRow.width + 20
         height: 24
-        radius: 4
-        color: pressed ? root.pressFill : (hovered || activeFocus) ? root.hoverFill
-            : (root.dark ? Qt.rgba(1, 1, 1, 0.045) : Qt.rgba(1, 1, 1, 0.7))
-        border.color: root.strokeColor
+        radius: palette.astrea ? height / 2 : 4
+        color: pressed ? root.pressFill : (hovered || activeFocus) ? root.hoverFill : palette.buttonFill
+        border.color: palette.buttonBorder
         Row {
             id: pillRow
             anchors.centerIn: parent
@@ -815,7 +822,7 @@ Item {
         accessibleName: tooltip
         width: 40
         height: 40
-        radius: 4
+        radius: palette.astrea ? height / 2 : 4
         color: pressed ? root.pressFill : (hovered || activeFocus) ? root.hoverFill : "transparent"
         Shared.ShellActionGlyph {
             anchors.centerIn: parent
@@ -826,7 +833,7 @@ Item {
     }
 
     component W11Tile: Shared.ShellAppTile {
-        radius: 4
+        radius: palette.tileRadius
         backgroundInset: 2
         pressColor: root.pressFill
         hoverColor: root.hoverFill
@@ -836,9 +843,9 @@ Item {
     }
 
     component W11Row: Shared.ShellAppRow {
-        radius: 4
+        radius: palette.controlRadius
         backgroundInset: 2
-        selectionColor: root.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.05)
+        selectionColor: palette.selectionFill
         selectionIndicatorColor: root.accent
         pressColor: root.pressFill
         hoverColor: root.hoverFill

@@ -29,6 +29,7 @@ bool sameConfig(const DockConfig &left, const DockConfig &right)
         && left.startMenuStyle == right.startMenuStyle
         && left.startMenuExitToScreenEdge == right.startMenuExitToScreenEdge
         && left.startMenuShowRecommended == right.startMenuShowRecommended
+        && left.startMenuTheme == right.startMenuTheme
         && left.launchpadBlurPasses == right.launchpadBlurPasses
         && left.taskbarShowClock == right.taskbarShowClock
         && left.taskbarShowDate == right.taskbarShowDate

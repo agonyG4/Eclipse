@@ -27,6 +27,10 @@ struct DockConfig {
     QString startMenuStyle = QStringLiteral("launcher");
     bool startMenuExitToScreenEdge = false;
     bool startMenuShowRecommended = true;
+    // Look of the panel Start menus (windows10/windows11): "astrea" follows
+    // the shell material; "windows" is the Windows-like acrylic look. Not in
+    // Settings yet: set it in dock.json.
+    QString startMenuTheme = QStringLiteral("astrea");
     int launchpadBlurPasses = 5;
     int iconSize = 56;
     // Deprecated source compatibility field. New code uses edgeMargin.

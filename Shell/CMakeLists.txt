@@ -171,6 +171,7 @@ set(_shell_qml_files
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/Main.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartFormat.js"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/WindowsMenuPlacement.qml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartMenuPalette.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LauncherMenu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LaunchpadMenu.qml"
     "${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows10Menu.qml"
@@ -264,6 +265,8 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/c
     PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartFormat.js")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/WindowsMenuPlacement.qml"
     PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/WindowsMenuPlacement.qml")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartMenuPalette.qml"
+    PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/components/StartMenuPalette.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LauncherMenu.qml"
     PROPERTIES QT_RESOURCE_ALIAS "StartMenu/qml/styles/LauncherMenu.qml")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LaunchpadMenu.qml"
@@ -522,6 +525,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/TaskbarLayout.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartFormat.js
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/WindowsMenuPlacement.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/components/StartMenuPalette.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LauncherMenu.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/LaunchpadMenu.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/startmenu/qml/styles/Windows10Menu.qml

@@ -81,15 +81,20 @@ void DockConfigTest::startMenuPreferencesRoundTrip()
     QVERIFY(!defaults.startMenuExitToScreenEdge);
     QVERIFY(defaults.startMenuShowRecommended);
     QCOMPARE(defaults.launchpadBlurPasses, 5);
+    QCOMPARE(defaults.startMenuTheme, QStringLiteral("astrea"));
 
     auto config = defaults;
     config.startMenuExitToScreenEdge = true;
     config.startMenuShowRecommended = false;
     config.launchpadBlurPasses = 6;
+    config.startMenuTheme = QStringLiteral("windows");
     const auto parsed = DockConfigCodec::parse(DockConfigCodec::patchKnownFields({}, config, false));
     QVERIFY(parsed.startMenuExitToScreenEdge);
     QVERIFY(!parsed.startMenuShowRecommended);
     QCOMPARE(parsed.launchpadBlurPasses, 6);
+    QCOMPARE(parsed.startMenuTheme, QStringLiteral("windows"));
+    QCOMPARE(DockConfigCodec::parse(QJsonObject{{QStringLiteral("startMenuTheme"), QStringLiteral("aero")}}).startMenuTheme,
+             QStringLiteral("astrea"));
 }
 
 void DockConfigTest::parsesNewFieldsAndLegacyEdgeMargin()

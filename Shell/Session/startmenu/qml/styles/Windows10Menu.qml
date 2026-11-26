@@ -15,21 +15,23 @@ Item {
     Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
     readonly property Item blurItem: blurFrame
-    readonly property real blurRadius: 0
+    readonly property real blurRadius: panel.radius
 
     readonly property bool dark: !shellMaterial.isLight
     readonly property string fontFamily: shellMaterial.fontFamily
-    readonly property color accent: "#0078d7"
-    readonly property color textMain: dark ? "#ffffff" : "#000000"
-    readonly property color textSecondary: dark ? Qt.rgba(1, 1, 1, 0.6) : Qt.rgba(0, 0, 0, 0.6)
-    readonly property color hoverFill: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08)
-    readonly property color pressFill: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.14)
+    StartMenuPalette { id: palette; material: shellMaterial; variant: "windows10" }
+    readonly property color accent: palette.accent
+    readonly property color textMain: palette.textMain
+    readonly property color textSecondary: palette.textSecondary
+    readonly property color hoverFill: palette.hoverFill
+    readonly property color pressFill: palette.pressFill
 
     WindowsMenuPlacement {
         id: placement
         viewport: root
         menuPanel: panel
         centered: false
+        floating: palette.floating
         exitToScreenEdge: panel.useScreenTravel
     }
 
@@ -122,8 +124,8 @@ Item {
         objectName: "windowsStartPanel"
         parent: panelClip
 
-        width: Math.min(680, root.width)
-        height: Math.min(660, root.height - placement.bottomGap)
+        width: Math.min(680, root.width - 2 * placement.edgeInset)
+        height: Math.min(660, root.height - placement.bottomGap - placement.edgeInset)
         x: placement.x
         // Use progress so geometry can change during a transition without
         // restarting the animation.
@@ -133,7 +135,10 @@ Item {
         property real fade: placement.tuck || useScreenTravel || StartMenuController.open ? 1 : 0
         y: placement.y + (1 - slide) * placement.travel
         opacity: fade
-        color: root.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.88) : Qt.rgba(0.9, 0.9, 0.9, 0.9)
+        radius: palette.panelRadius
+        color: palette.panelColor
+        border.color: palette.panelBorder
+        border.width: palette.panelBorderWidth
         clip: true
 
         Behavior on slide { NumberAnimation { duration: StartMenuController.open ? Shared.Motion.duration("startMenu.windows10.open") : Shared.Motion.duration("startMenu.windows10.close"); easing: StartMenuController.open ? Shared.Motion.curve("startMenu.windows10.open") : Shared.Motion.curve("startMenu.windows10.close") } }
@@ -194,6 +199,8 @@ Item {
                     height: 40
                     Rectangle {
                         anchors.fill: parent
+                        anchors.margins: palette.astrea ? 2 : 0
+                        radius: palette.controlRadius
                         color: headerArea.containsMouse ? root.hoverFill : "transparent"
                     }
                     Text {
@@ -224,7 +231,7 @@ Item {
                 id: letterGrid
                 anchors.fill: parent
                 visible: false
-                color: root.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.98) : Qt.rgba(0.9, 0.9, 0.9, 0.98)
+                color: palette.overlayColor
 
                 MouseArea { anchors.fill: parent; onClicked: letterGrid.visible = false }
 
@@ -241,8 +248,10 @@ Item {
                             readonly property bool available: listColumn.index.firstIndex[modelData] !== undefined
                             width: 60
                             height: 60
+                            radius: palette.controlRadius
                             color: cellArea.containsMouse && available ? root.hoverFill : "transparent"
-                            border.color: cellArea.containsMouse && available ? Qt.rgba(1, 1, 1, 0.35) : "transparent"
+                            border.color: cellArea.containsMouse && available && !palette.astrea
+                                ? Qt.rgba(1, 1, 1, 0.35) : "transparent"
                             Text {
                                 anchors.centerIn: parent
                                 text: cell.modelData
@@ -377,7 +386,8 @@ Item {
                 anchors.left: resultList.right
                 anchors.right: parent.right
                 height: parent.height
-                color: root.dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(1, 1, 1, 0.5)
+                radius: palette.cardRadius
+                color: palette.cardColor
 
                 Column {
                     width: parent.width
@@ -406,7 +416,7 @@ Item {
                         font.pixelSize: 12
                     }
                     Item { width: 1; height: 8 }
-                    Rectangle { x: 12; width: parent.width - 24; height: 1; color: Qt.rgba(1, 1, 1, 0.12) }
+                    Rectangle { x: 12; width: parent.width - 24; height: 1; color: palette.strokeColor }
                     Repeater {
                         model: root.bestMatch ? [
                             { text: root.tr("shell.startmenu.open", "Open"), glyph: "open", action: "open" },
@@ -420,8 +430,10 @@ Item {
                         delegate: Rectangle {
                             id: action
                             required property var modelData
-                            width: parent.width
+                            x: palette.astrea ? 8 : 0
+                            width: parent.width - 2 * x
                             height: 36
+                            radius: palette.controlRadius
                             color: actionArea.containsMouse ? root.hoverFill : "transparent"
                             Shared.ShellActionGlyph {
                                 x: 20
@@ -476,9 +488,8 @@ Item {
             id: rail
             width: root.railExpanded ? 256 : 48
             height: parent.height
-            color: root.railExpanded
-                ? (root.dark ? Qt.rgba(0.16, 0.16, 0.16, 0.98) : Qt.rgba(0.95, 0.95, 0.95, 0.98))
-                : "transparent"
+            radius: palette.panelRadius
+            color: root.railExpanded ? palette.railColor : "transparent"
             clip: true
             z: 5
 
@@ -549,7 +560,12 @@ Item {
         id: popup
         property string target: ""
         dark: root.dark
-        menuRadius: 0
+        menuRadius: palette.menuRadius
+        menuColor: palette.menuColor
+        strokeColor: palette.menuStroke
+        hoverColor: palette.menuHover
+        glyphColor: palette.menuGlyph
+        textColor: palette.menuText
         fontFamily: root.fontFamily
         onTriggered: action => root.runAction(action, popup.target)
     }
@@ -565,6 +581,7 @@ Item {
         accessibleName: label
         width: parent ? parent.width : 48
         height: 48
+        radius: palette.astrea ? palette.controlRadius : 0
         color: pressed ? root.pressFill : (hovered || activeFocus) ? root.hoverFill : "transparent"
         Shared.ShellActionGlyph {
             visible: !railButton.avatar
@@ -600,7 +617,10 @@ Item {
     component W10AppRow: Shared.ShellAppRow {
         id: row
         iconPadding: 4
-        iconPlateColor: Qt.rgba(0, 0.47, 0.84, 0.85)
+        iconPlateColor: palette.iconPlate
+        radius: palette.controlRadius
+        backgroundInset: palette.astrea ? 2 : 0
+        selectionColor: palette.selectionFill
         titleSize: 14
         elideSubtitle: false
         fontFamily: root.fontFamily
@@ -624,11 +644,13 @@ Item {
         readonly property int unit: Math.floor((tiles.width - 8) / 3)
         width: wide ? unit * 2 + 4 : unit
         height: unit
-        fillColor: Qt.rgba(0, 0.47, 0.84, 0.80)
-        hoverColor: fillColor
-        pressColor: Qt.rgba(0, 0.47, 0.84, 0.65)
-        hoverBorderColor: Qt.rgba(1, 1, 1, 0.45)
-        backgroundBorderWidth: 2
+        radius: palette.tileRadius
+        fillColor: palette.tileFill
+        hoverColor: palette.tileHover
+        pressColor: palette.tilePress
+        hoverBorderColor: palette.tileHoverBorder
+        backgroundBorderWidth: palette.tileBorderWidth
+        textColor: palette.astrea ? root.textMain : "white"
         scale: pressed ? Shared.Motion.number("startMenu.windows10.press", "scale") : 1
         Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.press"); easing: Shared.Motion.curve("startMenu.windows10.press") } }
         iconSize: Math.round(unit * 0.36)

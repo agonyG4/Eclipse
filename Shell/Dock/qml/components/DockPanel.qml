@@ -85,16 +85,16 @@ Item {
     readonly property int tileHandoffLeadBaseMs: 48
     // After the landing the tile gives one soft bounce, starting from the
     // size the Genie left it at: 1.0 -> overshoot -> 1.0.
-    readonly property real tilePopStartScale: 1.0
-    readonly property real tilePopOvershootScale: 1.06
+    readonly property real tilePopStartScale: Shared.Motion.number("dock.minimize.tile", "startScale")
+    readonly property real tilePopOvershootScale: Shared.Motion.number("dock.minimize.tile", "overshootScale")
     readonly property int tilePopRiseBaseMs: 150
     readonly property int tilePopSettleBaseMs: 190
     readonly property int tileBadgePopDelayBaseMs: 60
-    readonly property real tileBadgePopStartScale: 0.8
-    readonly property real tileBadgePopOvershootScale: 1.15
+    readonly property real tileBadgePopStartScale: Shared.Motion.number("dock.minimize.tile", "badgeStartScale")
+    readonly property real tileBadgePopOvershootScale: Shared.Motion.number("dock.minimize.tile", "badgeOvershootScale")
     // The app icon absorbing a window minimized into it (minimize to app).
-    readonly property real iconAbsorbStartScale: 0.92
-    readonly property real iconAbsorbOvershootScale: 1.04
+    readonly property real iconAbsorbStartScale: Shared.Motion.number("dock.minimize.icon", "startScale")
+    readonly property real iconAbsorbOvershootScale: Shared.Motion.number("dock.minimize.icon", "overshootScale")
     readonly property int iconAbsorbRiseBaseMs: 130
     readonly property int iconAbsorbSettleBaseMs: 190
 
@@ -107,7 +107,7 @@ Item {
     property bool appsPopulated: false
     property real trashProgress: trashActive ? 1 : 0
     Behavior on trashProgress {
-        NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.animationDuration(220); easing: Shared.Motion.curve("curves.outCubic") }
     }
 
     readonly property var trailingNow: DockLayout.layoutTrailing(
@@ -276,12 +276,17 @@ Item {
     }
 
     function animationDuration(base) {
-        if (!DockController.animationsEnabled)
+        return namedAnimationDuration(base, "dock.timing.ms" + base)
+    }
+
+    function namedAnimationDuration(base, key) {
+        if (!DockController.animationsEnabled || !Shared.Motion.enabled)
             return 0
+        const configuredBase = Shared.Motion.rawDuration(key, base)
         const themedDuration = shellMaterial.tokens.value("animationFast", undefined)
         if (themedDuration !== undefined)
-            return Math.max(0, Math.round(base * themedDuration / 150 / root.animationSpeed))
-        return Math.max(1, Math.round(base / root.animationSpeed))
+            return Shared.Motion.adjust(configuredBase * themedDuration / 150, root.animationSpeed, "dock")
+        return Shared.Motion.adjust(configuredBase, root.animationSpeed, "dock")
     }
 
     function crossOffset(value) {
@@ -300,8 +305,8 @@ Item {
     Behavior on revealProgress {
         NumberAnimation {
             id: revealAnimation
-            duration: root.animationDuration(DockController.revealed ? 260 : 200)
-            easing.type: DockController.revealed ? Easing.OutCubic : Easing.InCubic
+            duration: root.namedAnimationDuration(DockController.revealed ? 260 : 200, DockController.revealed ? "dock.panel.reveal" : "dock.panel.hide")
+            easing: Shared.Motion.curve(DockController.revealed ? "dock.panel.reveal" : "dock.panel.hide")
         }
     }
     onRevealProgressChanged: {
@@ -354,18 +359,18 @@ Item {
         property real primaryBase: root.appPrimaryExtent + DockController.panelPadding * 2
             + root.magnificationExtraPrimary
         Behavior on primaryBase {
-            NumberAnimation { duration: dockChrome.resizeDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: dockChrome.resizeDuration; easing: Shared.Motion.curve("curves.outCubic") }
         }
         Behavior on width {
             enabled: root.vertical
-            NumberAnimation { duration: dockChrome.resizeDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: dockChrome.resizeDuration; easing: Shared.Motion.curve("curves.outCubic") }
         }
         Behavior on height {
             enabled: !root.vertical
-            NumberAnimation { duration: dockChrome.resizeDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: dockChrome.resizeDuration; easing: Shared.Motion.curve("curves.outCubic") }
         }
         Behavior on radius {
-            NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
+            NumberAnimation { duration: root.animationDuration(220); easing: Shared.Motion.curve("curves.outCubic") }
         }
         onWidthChanged: root.scheduleInputRegionUpdate()
         onHeightChanged: root.scheduleInputRegionUpdate()
@@ -383,16 +388,16 @@ Item {
             property real separatorGap: root.unpinnedSeparatorIndex >= 0
                 ? root.groupGap - DockController.itemSpacing : 0
             Behavior on slotWidthAnimated {
-                NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.animationDuration(220); easing: Shared.Motion.curve("curves.outCubic") }
             }
             Behavior on slotHeightAnimated {
-                NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.animationDuration(220); easing: Shared.Motion.curve("curves.outCubic") }
             }
             Behavior on spacing {
-                NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.animationDuration(220); easing: Shared.Motion.curve("curves.outCubic") }
             }
             Behavior on separatorGap {
-                NumberAnimation { duration: root.animationDuration(220); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.animationDuration(220); easing: Shared.Motion.curve("curves.outCubic") }
             }
             readonly property real slotExtent: root.vertical ? slotHeightAnimated : slotWidthAnimated
             readonly property real crossExtent: root.vertical ? slotWidthAnimated : slotHeightAnimated
@@ -467,8 +472,8 @@ Item {
                     // Icons joining the Dock pop in.
                     ParallelAnimation {
                         id: popIn
-                        NumberAnimation { target: appDelegate; property: "opacity"; from: 0; to: 1; duration: root.animationDuration(220); easing.type: Easing.OutCubic }
-                        NumberAnimation { target: appDelegate; property: "scale"; from: 0.4; to: 1; duration: root.animationDuration(320); easing.type: Easing.OutBack }
+                        NumberAnimation { target: appDelegate; property: "opacity"; from: 0; to: 1; duration: root.animationDuration(220); easing: Shared.Motion.curve("curves.outCubic") }
+                        NumberAnimation { target: appDelegate; property: "scale"; from: 0.4; to: 1; duration: root.animationDuration(320); easing: Shared.Motion.curve("curves.outBack") }
                     }
                     Component.onCompleted: {
                         if (root.appsPopulated && root.animationDuration(220) > 0)
@@ -491,7 +496,7 @@ Item {
                 y: root.vertical ? pinnedDivider.visualOffset : 0
             }
             Behavior on visualOffset {
-                NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.animationDuration(110); easing: Shared.Motion.curve("curves.outCubic") }
             }
             readonly property real dividerStart: root.unpinnedSeparatorIndex * (appRow.slotExtent + appRow.spacing)
                 - appRow.spacing + Math.floor((root.groupGap - 1) / 2)
@@ -502,7 +507,7 @@ Item {
             // A group that a drag would empty has no divider.
             opacity: root.isReordering() && root.dragPinnedCount() <= 0 ? 0 : 1
             Behavior on opacity {
-                NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.animationDuration(110); easing: Shared.Motion.curve("curves.outCubic") }
             }
         }
 
@@ -518,7 +523,7 @@ Item {
                 y: root.vertical ? minimizedDivider.visualOffset : 0
             }
             Behavior on visualOffset {
-                NumberAnimation { duration: root.animationDuration(110); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: root.animationDuration(110); easing: Shared.Motion.curve("curves.outCubic") }
             }
             x: root.vertical ? (dockChrome.width - width) / 2
                              : appRow.x + appRow.implicitWidth + Math.floor((root.groupGap - 1) / 2)

@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import "../components"
 
 TopbarIndicator {
@@ -43,16 +44,16 @@ TopbarIndicator {
 
             SequentialAnimation on opacity {
                 objectName: "scanPulseOpacityAnimation"
-                running: root.scanning
+                running: root.scanning && theme.animationPulse > 0
                 loops: Animation.Infinite
                 NumberAnimation { to: 0; duration: theme.animationPulse }
                 NumberAnimation { to: 0.9; duration: 0 }
             }
             SequentialAnimation on scale {
                 objectName: "scanPulseScaleAnimation"
-                running: root.scanning
+                running: root.scanning && theme.animationPulse > 0
                 loops: Animation.Infinite
-                NumberAnimation { to: 1.8; duration: theme.animationPulse; easing.type: Easing.OutCubic }
+                NumberAnimation { to: 1.8; duration: theme.animationPulse; easing: MotionShared.Motion.curve("curves.outCubic") }
                 NumberAnimation { to: 1.0; duration: 0 }
             }
         }

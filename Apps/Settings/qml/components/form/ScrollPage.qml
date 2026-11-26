@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
@@ -245,7 +246,7 @@ ScrollView {
         id: wheelGlide
         target: root.contentItem
         property: "contentY"
-        easing.type: Components.Theme.easingStandard
+        easing: MotionShared.Motion.curve("curves.standard")
     }
 
     NumberAnimation {
@@ -269,14 +270,14 @@ ScrollView {
             id: bounceOut
             target: root.contentItem
             property: "contentY"
-            easing.type: Components.Theme.easingStandard
+            easing: MotionShared.Motion.curve("curves.standard")
         }
         NumberAnimation {
             id: bounceBack
             target: root.contentItem
             property: "contentY"
             duration: Components.Theme.animationPopover
-            easing.type: Components.Theme.easingEnter
+            easing: MotionShared.Motion.curve("curves.enter")
         }
     }
 
@@ -295,7 +296,7 @@ ScrollView {
         target: root.contentItem
         property: "contentY"
         duration: Components.Theme.animationPopover
-        easing.type: Components.Theme.easingEnter
+        easing: MotionShared.Motion.curve("curves.enter")
     }
 
     ColumnLayout {

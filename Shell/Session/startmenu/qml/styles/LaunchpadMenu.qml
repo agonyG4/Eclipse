@@ -150,9 +150,10 @@ Item {
     NumberAnimation on editPhase {
         from: 0
         to: Math.PI * 2
-        duration: 360
+        duration: Shared.Motion.duration("startMenu.launchpad.wiggle")
+        easing: Shared.Motion.curve("startMenu.launchpad.wiggle")
         loops: Animation.Infinite
-        running: root.reorganizing
+        running: root.reorganizing && Shared.Motion.enabled && Shared.Motion.duration("startMenu.launchpad.wiggle") > 0
     }
 
     Component.onDestruction: if (dockDrag) DockController.cancelExternalDrag()
@@ -240,8 +241,8 @@ Item {
     property real reveal: StartMenuController.open ? 1 : 0
     Behavior on reveal {
         NumberAnimation {
-            duration: 230
-            easing.type: StartMenuController.open ? Easing.OutQuad : Easing.InOutQuad
+            duration: StartMenuController.open ? Shared.Motion.duration("startMenu.launchpad.open") : Shared.Motion.duration("startMenu.launchpad.close")
+            easing: StartMenuController.open ? Shared.Motion.curve("startMenu.launchpad.open") : Shared.Motion.curve("startMenu.launchpad.close")
         }
     }
 
@@ -267,7 +268,7 @@ Item {
 
         WheelHandler { onWheel: event => root.wheelPage(event) }
         opacity: root.reveal
-        scale: 1 + 0.10 * (1 - root.reveal)
+        scale: 1 + (Shared.Motion.number("startMenu.launchpad.close", "scale") - 1) * (1 - root.reveal)
 
         Shared.ShellSearchField {
             id: searchInput
@@ -382,11 +383,11 @@ Item {
                 // preview animates moves between grid slots.
                 Behavior on x {
                     enabled: root.dragIndex >= 0 && !root.searching
-                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.reorder"); easing: Shared.Motion.curve("startMenu.launchpad.reorder") }
                 }
                 Behavior on y {
                     enabled: root.dragIndex >= 0 && !root.searching
-                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.reorder"); easing: Shared.Motion.curve("startMenu.launchpad.reorder") }
                 }
 
                 Rectangle {
@@ -408,12 +409,12 @@ Item {
                         origin.x: icon.width / 2
                         origin.y: icon.height / 2
                         angle: root.reorganizing && cell.overlap > 0
-                            ? Math.sin(root.editPhase + cell.index * 1.7) * 0.8 : 0
+                            ? (Shared.Motion.enabled && Shared.Motion.duration("startMenu.launchpad.wiggle") > 0 ? Math.sin(root.editPhase + cell.index * 1.7) * Shared.Motion.number("startMenu.launchpad.wiggle", "amplitude") : 0) : 0
                     }
                     transformOrigin: Item.Bottom
-                    scale: (cellArea.pressedButtons & Qt.LeftButton) ? 1.13
+                    scale: (cellArea.pressedButtons & Qt.LeftButton) ? Shared.Motion.number("startMenu.launchpad.tile", "pressScale")
                         : cellArea.containsMouse && !root.draggedApp ? 1.08 : 1
-                    Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.tile"); easing: Shared.Motion.curve("startMenu.launchpad.tile") } }
                 }
 
                 Text {
@@ -524,7 +525,7 @@ Item {
                     radius: 4
                     color: "white"
                     opacity: pages.currentIndex === index ? 0.95 : 0.35
-                    Behavior on opacity { NumberAnimation { duration: 160 } }
+                    Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("startMenu.launchpad.itemFade"); easing: Shared.Motion.curve("startMenu.launchpad.itemFade") } }
                     MouseArea {
                         anchors.fill: parent
                         anchors.margins: -6

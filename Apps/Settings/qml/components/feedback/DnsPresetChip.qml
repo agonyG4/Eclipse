@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import ".." as Components
 
 Rectangle {
@@ -20,8 +21,8 @@ Rectangle {
     border.width: 1
     border.color: root.selected || chipArea.containsMouse ? root.chipColor : Components.Theme.cardBorder
 
-    Behavior on color { ColorAnimation { duration: 120 } }
-    Behavior on border.color { ColorAnimation { duration: 120 } }
+    Behavior on color { ColorAnimation { duration: MotionShared.Motion.duration("settings.dnsPresetChip.ms120Linear"); easing: MotionShared.Motion.curve("settings.dnsPresetChip.ms120Linear") } }
+    Behavior on border.color { ColorAnimation { duration: MotionShared.Motion.duration("settings.dnsPresetChip.ms120Linear"); easing: MotionShared.Motion.curve("settings.dnsPresetChip.ms120Linear") } }
 
     Row {
         id: chipRow

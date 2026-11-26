@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Window
 import "./" as ScreenshotComponents
 
@@ -144,8 +145,7 @@ Window {
         property: "transitionProgress"
         from: 0.0
         to: 1.0
-        duration: 250
-        easing.type: Easing.OutCubic
+        duration: MotionShared.Motion.duration("screenshot.screenshotPreview.open"); easing: MotionShared.Motion.curve("screenshot.screenshotPreview.open")
     }
 
     NumberAnimation {
@@ -153,8 +153,7 @@ Window {
         target: root
         property: "transitionProgress"
         to: 0.0
-        duration: 220
-        easing.type: Easing.OutCubic
+        duration: MotionShared.Motion.duration("screenshot.screenshotPreview.close"); easing: MotionShared.Motion.curve("screenshot.screenshotPreview.close")
         onFinished: {
             if (root.closing) {
                 root.closing = false

@@ -43,10 +43,10 @@ Item {
                 ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.40)
                 : "transparent"
             border.width: 1
-            scale: windowSelected ? 1.06 : 1.0
+            scale: windowSelected ? Shared.Motion.number("altTab.altTabWindowDelegate.scale", "selectedScale") : 1.0
 
-            Behavior on color { ColorAnimation { duration: themeTokens.value("animationInstant", 90) } }
-            Behavior on scale { NumberAnimation { duration: themeTokens.value("animationInstant", 90); easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: Shared.Motion.duration("altTab.altTabWindowDelegate.color", 1, themeTokens.value("animationInstant", 90)); easing: Shared.Motion.curve("altTab.altTabWindowDelegate.color") } }
+            Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("altTab.altTabWindowDelegate.scale", 1, themeTokens.value("animationInstant", 90)); easing: Shared.Motion.curve("altTab.altTabWindowDelegate.scale") } }
         }
 
         AstreaAppIcon {
@@ -66,9 +66,9 @@ Item {
             fallbackColor: shellMaterial.surface
             fallbackFontSize: themeTokens.value("fontSizeIconLarge", 27)
 
-            Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-            Behavior on height { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-            Behavior on iconRadius { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: Shared.Motion.duration("altTab.altTabWindowDelegate.ms110OutCubic"); easing: Shared.Motion.curve("altTab.altTabWindowDelegate.ms110OutCubic") } }
+            Behavior on height { NumberAnimation { duration: Shared.Motion.duration("altTab.altTabWindowDelegate.ms110OutCubic"); easing: Shared.Motion.curve("altTab.altTabWindowDelegate.ms110OutCubic") } }
+            Behavior on iconRadius { NumberAnimation { duration: Shared.Motion.duration("altTab.altTabWindowDelegate.ms110OutCubic"); easing: Shared.Motion.curve("altTab.altTabWindowDelegate.ms110OutCubic") } }
         }
 
         MouseArea {

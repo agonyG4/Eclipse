@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls
 import ".." as Components
 
@@ -21,6 +22,6 @@ Label {
     color: textColor
 
     Behavior on color {
-        ColorAnimation { duration: Components.Theme.animationFast; easing.type: Components.Theme.easingStandard }
+        ColorAnimation { duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.standard") }
     }
 }

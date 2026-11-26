@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -218,7 +219,7 @@ Item {
                         anchors.fill: parent
                         radius: 14
                         color: Qt.rgba(0, 0, 0, previewMouse.containsMouse ? 0.45 : 0)
-                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Behavior on color { ColorAnimation { duration: MotionShared.Motion.duration("settings.wallpaper.ms150Linear"); easing: MotionShared.Motion.curve("settings.wallpaper.ms150Linear") } }
 
                         Column {
                             anchors.centerIn: parent
@@ -717,7 +718,7 @@ Item {
                        : Qt.rgba(1, 1, 1, 0.06)
                 border.width: 1
                 border.color: addButtonMouse.containsMouse ? Components.Theme.accent : Components.Theme.cardBorder
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: MotionShared.Motion.duration("settings.wallpaper.ms120Linear"); easing: MotionShared.Motion.curve("settings.wallpaper.ms120Linear") } }
 
                 Text {
                     anchors.centerIn: parent
@@ -808,7 +809,7 @@ Item {
                                                : tileHover.hovered
                                                ? Components.Theme.accent
                                                : Components.Theme.cardBorder
-                                Behavior on border.color { ColorAnimation { duration: 120 } }
+                                Behavior on border.color { ColorAnimation { duration: MotionShared.Motion.duration("settings.wallpaper.ms120Linear"); easing: MotionShared.Motion.curve("settings.wallpaper.ms120Linear") } }
 
                                 Item {
                                     id: tileMask

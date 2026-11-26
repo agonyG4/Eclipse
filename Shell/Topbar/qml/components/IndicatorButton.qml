@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 
 Item {
     id: control
@@ -61,21 +62,22 @@ Item {
         id: jiggle
         objectName: "editJiggle"
         loops: Animation.Infinite
-        running: control.editing && control.reorderable && !mouseArea.dragging
-        property real amplitude: 1.0
+        running: control.editing && control.reorderable && !mouseArea.dragging && MotionShared.Motion.enabled
+            && (MotionShared.Motion.duration("topbar.indicatorButton.wiggleForward") + MotionShared.Motion.duration("topbar.indicatorButton.wiggleBack") > 0)
+        property real amplitude: MotionShared.Motion.number("topbar.indicatorButton.wiggleForward", "amplitude")
         NumberAnimation {
             target: control.reorderItem || control
             property: "rotation"
             to: jiggle.amplitude
-            duration: 95 + (control.orderKey.length % 5) * 7
-            easing.type: Easing.InOutSine
+            duration: MotionShared.Motion.adjust(MotionShared.Motion.rawDuration("topbar.indicatorButton.wiggleForward") + (control.orderKey.length % 5) * MotionShared.Motion.number("topbar.indicatorButton.wiggleForward", "variation"), 1, "topbar")
+            easing: MotionShared.Motion.curve("topbar.indicatorButton.wiggleForward")
         }
         NumberAnimation {
             target: control.reorderItem || control
             property: "rotation"
             to: -jiggle.amplitude
-            duration: 105 + (control.orderKey.length % 3) * 9
-            easing.type: Easing.InOutSine
+            duration: MotionShared.Motion.adjust(MotionShared.Motion.rawDuration("topbar.indicatorButton.wiggleBack") + (control.orderKey.length % 3) * MotionShared.Motion.number("topbar.indicatorButton.wiggleBack", "variation"), 1, "topbar")
+            easing: MotionShared.Motion.curve("topbar.indicatorButton.wiggleBack")
         }
         onRunningChanged: {
             if (!running) {

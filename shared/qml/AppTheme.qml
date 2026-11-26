@@ -12,6 +12,7 @@ QtObject {
     // Settings State singleton).
     property var state: typeof ThemeController === "undefined" ? null : ThemeController
     property string typographySurface: "settings"
+    property string motionScope: "shared"
     readonly property ThemeTokens tokens: ThemeTokens { state: root.state; typographySurface: root.typographySurface }
 
     readonly property int themeMode: state ? state.themeMode : 0
@@ -64,12 +65,12 @@ QtObject {
     readonly property real spacingXLarge: tokens.value("spacingXLarge", 18)
     readonly property real pageMargin: tokens.value("pageMargin", 28)
 
-    readonly property int animationMicro: tokens.value("animationMicro", 100)
-    readonly property int animationQuick: tokens.value("animationQuick", 120)
-    readonly property int animationFast: tokens.value("animationFast", 150)
-    readonly property int animationNormal: tokens.value("animationNormal", 200)
-    readonly property int animationSlow: tokens.value("animationSlow", 250)
-    readonly property int animationPopover: tokens.value("animationPopover", 300)
+    readonly property int animationMicro: Motion.duration("theme.app.micro", 1, tokens.value("animationMicro", 100), root.motionScope)
+    readonly property int animationQuick: Motion.duration("theme.app.quick", 1, tokens.value("animationQuick", 120), root.motionScope)
+    readonly property int animationFast: Motion.duration("theme.app.fast", 1, tokens.value("animationFast", 150), root.motionScope)
+    readonly property int animationNormal: Motion.duration("theme.app.normal", 1, tokens.value("animationNormal", 200), root.motionScope)
+    readonly property int animationSlow: Motion.duration("theme.app.slow", 1, tokens.value("animationSlow", 250), root.motionScope)
+    readonly property int animationPopover: Motion.duration("theme.app.popover", 1, tokens.value("animationPopover", 300), root.motionScope)
 
     readonly property real opacityDisabled: 0.3
     readonly property real opacitySecondary: 0.5

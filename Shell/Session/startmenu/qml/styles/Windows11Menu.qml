@@ -153,11 +153,11 @@ Item {
         Behavior on slide {
             id: slideMotion
             NumberAnimation {
-                duration: slideMotion.targetValue === 1 ? 240 : 200
-                easing.type: slideMotion.targetValue === 1 ? Easing.OutQuad : Easing.InCubic
+                duration: slideMotion.targetValue === 1 ? Shared.Motion.duration("startMenu.windows11.open") : Shared.Motion.duration("startMenu.windows11.close")
+                easing: slideMotion.targetValue === 1 ? Shared.Motion.curve("startMenu.windows11.open") : Shared.Motion.curve("startMenu.windows11.close")
             }
         }
-        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 120 : 140 } }
+        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? Shared.Motion.duration("startMenu.windows11.fadeOpen") : Shared.Motion.duration("startMenu.windows11.fadeClose"); easing: StartMenuController.open ? Shared.Motion.curve("startMenu.windows11.fadeOpen") : Shared.Motion.curve("startMenu.windows11.fadeClose") } }
 
         // Clicks on the panel never reach the close catcher.
         MouseArea {
@@ -306,7 +306,7 @@ Item {
                         radius: 3
                         color: pinnedPages.currentIndex === index ? root.textMain : root.textSecondary
                         opacity: pinnedPages.currentIndex === index ? 0.9 : 0.5
-                        Behavior on height { NumberAnimation { duration: 120 } }
+                        Behavior on height { NumberAnimation { duration: Shared.Motion.duration("startMenu.windows11.sectionResize"); easing: Shared.Motion.curve("startMenu.windows11.sectionResize") } }
                         MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: pinnedPages.currentIndex = parent.index }
                     }
                 }

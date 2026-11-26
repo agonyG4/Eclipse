@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import ".." as Components
 
 Rectangle {
@@ -76,10 +77,10 @@ Rectangle {
     border.color: Components.Theme.cardBorder
     clip: true
 
-    Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
-    Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
-    Behavior on leftFillColor { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
-    Behavior on rightFillColor { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
+    Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
+    Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
+    Behavior on leftFillColor { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
+    Behavior on rightFillColor { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
 
     onLeftFillColorChanged: segmentFill.requestPaint()
     onRightFillColorChanged: segmentFill.requestPaint()
@@ -169,8 +170,8 @@ Rectangle {
                 ? root.iconOutlinePressedBorderColor
                 : root.iconOutlineBorderColor
 
-            Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
-            Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
+            Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
+            Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
         }
 
         Row {
@@ -251,8 +252,8 @@ Rectangle {
                 ? root.iconOutlinePressedBorderColor
                 : root.iconOutlineBorderColor
 
-            Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
-            Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
+            Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
+            Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
         }
 
         Row {

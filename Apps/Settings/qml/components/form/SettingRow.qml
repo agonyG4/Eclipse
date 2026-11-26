@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Layouts
 import ".." as Components
 import "../controls" as Controls
@@ -49,7 +50,7 @@ Item {
         anchors { fill: parent; leftMargin: Components.Theme.spacingMicro; rightMargin: Components.Theme.spacingMicro; topMargin: Components.Theme.spacingTiny; bottomMargin: Components.Theme.spacingTiny }
         radius: Components.Theme.controlRadius
         color: rowArea.containsMouse && sr.clickable ? sr.rowHoverBg : "transparent"
-        Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
+        Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
 
         Controls.PressTint {
             anchors.fill: parent

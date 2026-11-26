@@ -20,6 +20,7 @@ class ApplicationLauncher;
 class StartMenuController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool open READ isOpen NOTIFY openChanged)
+    Q_PROPERTY(int closeAnimationMs MEMBER m_closeAnimationMs NOTIFY closeAnimationMsChanged)
     Q_PROPERTY(bool surfaceVisible READ surfaceVisible NOTIFY surfaceVisibleChanged)
     Q_PROPERTY(QVariantList apps READ apps NOTIFY appsChanged)
     Q_PROPERTY(QVariantList launchpadApps READ launchpadApps NOTIFY launchpadAppsChanged)
@@ -68,6 +69,7 @@ public:
 
 signals:
     void openChanged();
+    void closeAnimationMsChanged();
     void surfaceVisibleChanged();
     void appsChanged();
     void launchpadAppsChanged();
@@ -104,7 +106,7 @@ private:
     QList<RecentEntry> m_recent;
     QTimer m_closeTimer;
 
-    static constexpr int kCloseAnimationMs = 260;
+    int m_closeAnimationMs = 260; // fallback before the QML surface exists
     static constexpr int kMaximumRecent = 12;
     static constexpr int kMaximumPins = 96;
 };

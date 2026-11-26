@@ -24,7 +24,6 @@ SpotlightController::SpotlightController(const SpotlightControllerPaths &paths,
     connect(&m_searchDebounce, &QTimer::timeout, this, &SpotlightController::runSearch);
 
     m_closeAnimationTimer.setSingleShot(true);
-    m_closeAnimationTimer.setInterval(kCloseAnimationMs);
     connect(&m_closeAnimationTimer, &QTimer::timeout, this, [this] {
         if (m_open) return;
         m_surfaceVisible = false;
@@ -156,7 +155,7 @@ void SpotlightController::close() {
         m_open = false;
         emit openChanged();
     }
-    m_closeAnimationTimer.start();
+    m_closeAnimationTimer.start(m_closeAnimationMs);
 }
 
 void SpotlightController::toggle() {

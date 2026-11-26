@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Layouts
 import ".." as Components
 
@@ -10,6 +11,6 @@ Rectangle {
     color: lineColor
 
     Behavior on color {
-        ColorAnimation { duration: Components.Theme.animationFast; easing.type: Components.Theme.easingStandard }
+        ColorAnimation { duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.standard") }
     }
 }

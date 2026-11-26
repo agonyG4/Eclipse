@@ -174,7 +174,7 @@ Window {
     // Shrinking waits for the cards below a removed one to glide up first.
     Timer {
         id: shrinkTimer
-        interval: 340
+        interval: Math.max(Shared.Motion.duration("notifications.notificationSurface.stackMove"), Shared.Motion.duration("notifications.notificationSurface.historyMove")) + 20
         onTriggered: window.heldExtent = stack.implicitHeight
     }
 
@@ -243,7 +243,7 @@ Window {
             }
 
             move: Transition {
-                NumberAnimation { properties: "y"; duration: 320; easing.type: Easing.OutCubic }
+                NumberAnimation { properties: "y"; duration: Shared.Motion.duration("notifications.notificationSurface.stackMove"); easing: Shared.Motion.curve("notifications.notificationSurface.stackMove") }
             }
 
             Repeater {
@@ -299,7 +299,7 @@ Window {
             spacing: window.stackSpacing
 
             move: Transition {
-                NumberAnimation { properties: "y"; duration: 280; easing.type: Easing.OutCubic }
+                NumberAnimation { properties: "y"; duration: Shared.Motion.duration("notifications.notificationSurface.historyMove"); easing: Shared.Motion.curve("notifications.notificationSurface.historyMove") }
             }
 
             RowLayout {
@@ -410,26 +410,21 @@ Window {
                 target: slot
                 property: "offset"
                 to: 0
-                duration: 520
-                easing.type: Easing.OutBack
-                easing.overshoot: 0.7
+                duration: Shared.Motion.duration("notifications.notificationSurface.enter"); easing: Shared.Motion.curve("notifications.notificationSurface.enter")
             }
             NumberAnimation {
                 id: settleAnimation
                 target: slot
                 property: "offset"
                 to: 0
-                duration: 360
-                easing.type: Easing.OutBack
-                easing.overshoot: 1.1
+                duration: Shared.Motion.duration("notifications.notificationSurface.settle"); easing: Shared.Motion.curve("notifications.notificationSurface.settle")
             }
             NumberAnimation {
                 id: exitAnimation
                 target: slot
                 property: "offset"
                 to: slot.exitOffset
-                duration: 260
-                easing.type: Easing.InCubic
+                duration: Shared.Motion.duration("notifications.notificationSurface.exit"); easing: Shared.Motion.curve("notifications.notificationSurface.exit")
                 onFinished: window.finishLeave(slot.nid)
             }
 
@@ -471,7 +466,7 @@ Window {
                     }
                 }
 
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: Shared.Motion.duration("notifications.notificationSurface.hoverColor"); easing: Shared.Motion.curve("notifications.notificationSurface.hoverColor") } }
 
                 HoverHandler { id: cardHover }
 
@@ -749,8 +744,8 @@ Window {
                         }
                     }
 
-                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("notifications.notificationSurface.hoverFade"); easing: Shared.Motion.curve("notifications.notificationSurface.hoverFade") } }
+                    Behavior on color { ColorAnimation { duration: Shared.Motion.duration("notifications.notificationSurface.hoverColor"); easing: Shared.Motion.curve("notifications.notificationSurface.hoverColor") } }
 
                     Row {
                         id: pillRow
@@ -776,7 +771,7 @@ Window {
                             width: 7
                             height: 4
                             rotation: slot.optionsOpen ? 180 : 0
-                            Behavior on rotation { NumberAnimation { duration: 160 } }
+                            Behavior on rotation { NumberAnimation { duration: Shared.Motion.duration("notifications.notificationSurface.expandRotation"); easing: Shared.Motion.curve("notifications.notificationSurface.expandRotation") } }
                             Repeater {
                                 model: 2
                                 Rectangle {
@@ -829,8 +824,8 @@ Window {
                     Accessible.name: slot.active ? window.tr("Dismiss notification", "Dispensar notificação")
                                                  : window.tr("Remove notification", "Remover notificação")
 
-                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+                    Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("notifications.notificationSurface.hoverFade"); easing: Shared.Motion.curve("notifications.notificationSurface.hoverFade") } }
+                    Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("notifications.notificationSurface.actionScale"); easing: Shared.Motion.curve("notifications.notificationSurface.actionScale") } }
 
                     Repeater {
                         model: 2

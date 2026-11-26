@@ -19,8 +19,8 @@ Rectangle {
     color: active ? Qt.rgba(accent.r, accent.g, accent.b, 0.16)
         : (theme.isLight ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.07))
 
-    Behavior on color { ColorAnimation { duration: 200 } }
-    Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+    Behavior on color { ColorAnimation { duration: Motion.duration("shared.shellStatusChip.ms200Linear"); easing: Motion.curve("shared.shellStatusChip.ms200Linear") } }
+    Behavior on width { NumberAnimation { duration: Motion.duration("shared.shellStatusChip.ms240OutCubic"); easing: Motion.curve("shared.shellStatusChip.ms240OutCubic") } }
 
     Row {
         id: chipRow

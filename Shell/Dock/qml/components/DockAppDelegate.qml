@@ -119,13 +119,13 @@ Item {
     // Config changes (icon size, slot size) glide instead of snapping.
     readonly property int configDuration: root.dockPanel ? root.dockPanel.animationDuration(220) : 220
     Behavior on iconSize {
-        NumberAnimation { duration: root.configDuration; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.configDuration; easing: Shared.Motion.curve("curves.outCubic") }
     }
     Behavior on slotWidth {
-        NumberAnimation { duration: root.configDuration; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.configDuration; easing: Shared.Motion.curve("curves.outCubic") }
     }
     Behavior on slotHeight {
-        NumberAnimation { duration: root.configDuration; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.configDuration; easing: Shared.Motion.curve("curves.outCubic") }
     }
 
     // Launch bounce, macOS style: the icon hops off the Dock edge until the
@@ -135,10 +135,10 @@ Item {
     // Once the app has shown a window during this launch the bounce ends,
     // even if that window is already gone again.
     property bool bounceSawRunning: false
-    readonly property int maximumBounceHops: 6
-    readonly property real bounceHeight: Math.round(root.iconSize * 0.42)
+    readonly property int maximumBounceHops: Math.round(Shared.Motion.number("dock.launchBounce", "maximumHops"))
+    readonly property real bounceHeight: Math.round(root.iconSize * Shared.Motion.number("dock.launchBounce", "height"))
     function startLaunchBounce() {
-        if (root.opensStartMenu || !root.dockPanel || root.dockPanel.animationDuration(300) <= 0)
+        if (root.opensStartMenu || !root.dockPanel || root.dockPanel.animationDuration(300) <= 0 || root.maximumBounceHops <= 0)
             return
         root.bounceHops = 0
         root.bounceSawRunning = false
@@ -158,13 +158,13 @@ Item {
             target: root; property: "bounceOffset"
             to: root.bounceHeight
             duration: root.dockPanel ? root.dockPanel.animationDuration(300) : 300
-            easing.type: Easing.OutQuad
+            easing: Shared.Motion.curve("curves.outQuad")
         }
         NumberAnimation {
             target: root; property: "bounceOffset"
             to: 0
             duration: root.dockPanel ? root.dockPanel.animationDuration(300) : 300
-            easing.type: Easing.InQuad
+            easing: Shared.Motion.curve("curves.inQuad")
         }
         // A short squash where the icon lands sells the weight.
         PauseAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(90) : 90 }
@@ -189,7 +189,7 @@ Item {
     Behavior on pressAmount {
         NumberAnimation {
             duration: root.dockPanel ? root.dockPanel.animationDuration(root.iconHeld ? 90 : 200) : 120
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
 
@@ -201,7 +201,7 @@ Item {
     Behavior on frostedAmount {
         NumberAnimation {
             duration: root.dockPanel ? root.dockPanel.animationDuration(root.frostedWanted ? 90 : 180) : 120
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
     readonly property bool frostedGlassActive: root.frostedAmount > 0.01
@@ -235,13 +235,13 @@ Item {
         NumberAnimation {
             duration: root.dockPanel
                 ? root.dockPanel.animationDuration(root.pointerTarget ? 90 : 180) : 120
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
     Behavior on pressScale {
         NumberAnimation {
             duration: root.dockPanel ? root.dockPanel.animationDuration(tapHandler.pressed ? 90 : 200) : 120
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
 
@@ -270,14 +270,14 @@ Item {
             target: root
             property: "absorbScale"
             to: root.dockPanel ? root.dockPanel.iconAbsorbOvershootScale : 1
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
         NumberAnimation {
             id: absorbSettle
             target: root
             property: "absorbScale"
             to: 1
-            easing.type: Easing.InOutQuad
+            easing: Shared.Motion.curve("curves.inOutQuad")
         }
     }
 
@@ -332,16 +332,16 @@ Item {
     z: root.dragging ? 100 : root.magnificationScale
     Behavior on visualOffsetX {
         enabled: !root.dragging
-        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing: Shared.Motion.curve("curves.outCubic") }
     }
     Behavior on visualOffsetY {
-        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing: Shared.Motion.curve("curves.outCubic") }
     }
     Behavior on magnificationScale {
-        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing: Shared.Motion.curve("curves.outCubic") }
     }
     Behavior on dragScale {
-        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.dockPanel ? root.dockPanel.animationDuration(110) : 110; easing: Shared.Motion.curve("curves.outCubic") }
     }
 
     Item {
@@ -546,10 +546,10 @@ Item {
         opacity: shown ? 1 : 0
         scale: shown ? 1 : 0.2
         readonly property int indicatorDuration: root.dockPanel ? root.dockPanel.animationDuration(220) : 220
-        Behavior on opacity { NumberAnimation { duration: runningIndicator.indicatorDuration; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: runningIndicator.indicatorDuration; easing.type: Easing.OutBack } }
-        Behavior on width { NumberAnimation { duration: runningIndicator.indicatorDuration; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: runningIndicator.indicatorDuration; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outCubic") } }
+        Behavior on scale { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outBack") } }
+        Behavior on width { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outCubic") } }
+        Behavior on height { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outCubic") } }
     }
 
     DockUnreadBadge {

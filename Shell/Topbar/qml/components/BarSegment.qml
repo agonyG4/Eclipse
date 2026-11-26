@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 
 Item {
     id: root
@@ -61,6 +62,6 @@ Item {
     }
 
     Behavior on opacity {
-        NumberAnimation { duration: theme.animationSlow; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: theme.animationSlow; easing: MotionShared.Motion.curve("curves.outCubic") }
     }
 }

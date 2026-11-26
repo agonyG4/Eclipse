@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls
 import ".." as Components
 
@@ -61,7 +62,7 @@ Popup {
             from: 0
             to: 1
             duration: Components.Theme.animationQuick
-            easing.type: Easing.OutCubic
+            easing: MotionShared.Motion.curve("curves.outCubic")
         }
     }
     exit: Transition {
@@ -70,7 +71,7 @@ Popup {
             from: 1
             to: 0
             duration: Components.Theme.animationQuick
-            easing.type: Easing.InCubic
+            easing: MotionShared.Motion.curve("curves.inCubic")
         }
     }
     background: Rectangle {

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Astrea.Shared as MotionShared
 
 Item {
     id: root
@@ -133,7 +134,7 @@ Item {
                     target: collapser
                     property: "progress"
                     to: 0
-                    easing.type: Easing.OutCubic
+                    easing: MotionShared.Motion.curve("curves.outCubic")
                 }
                 onFinished: root.dropCollapsedSlot(collapser.modelData)
             }

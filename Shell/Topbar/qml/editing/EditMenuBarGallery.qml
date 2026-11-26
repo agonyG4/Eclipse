@@ -398,9 +398,9 @@ PopupCard {
                 ParallelAnimation {
                     id: pageEnter
                     NumberAnimation { target: page; property: "opacity"; from: 0; to: 1
-                                      duration: 200; easing.type: root.easeOut }
+                                      duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms200Linear"); easing: Shared.Motion.curve("curves.outCubic") }
                     NumberAnimation { target: page; property: "pageShift"; from: 10; to: 0
-                                      duration: 320; easing.type: Easing.OutQuint }
+                                      duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms320OutQuint"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms320OutQuint") }
                 }
 
                 // The item's header: its icon, name, and whether it is in the bar.
@@ -471,8 +471,8 @@ PopupCard {
                       opacity: shown ? 1 : 0
                       visible: opacity > 0.01
                       clip: height < section.height
-                      Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-                      Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                      Behavior on height { NumberAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms240OutCubic"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms240OutCubic") } }
+                      Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms180OutCubic"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms180OutCubic") } }
 
                       Column {
                         id: section
@@ -499,7 +499,7 @@ PopupCard {
                                 spacing: 8
                                 move: Transition {
                                     enabled: root.layoutAnimated
-                                    NumberAnimation { properties: "x,y"; duration: 260; easing.type: root.easeOut }
+                                    NumberAnimation { properties: "x,y"; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms260Linear"); easing: Shared.Motion.curve("curves.outCubic") }
                                 }
 
                                 Repeater {
@@ -628,8 +628,8 @@ PopupCard {
                                                 color: root.app.tokens.value("editMenuBarPreviewHover", root.app.rowHoverFill)
                                                 opacity: tileMouse.containsMouse && !tile.lifted ? 1 : 0
                                                 scale: tileMouse.containsMouse ? 1 : 0.92
-                                                Behavior on opacity { NumberAnimation { duration: 160; easing.type: root.easeOut } }
-                                                Behavior on scale { NumberAnimation { duration: 220; easing.type: root.easeOut } }
+                                                Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms160Linear"); easing: Shared.Motion.curve("curves.outCubic") } }
+                                                Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms220Linear"); easing: Shared.Motion.curve("curves.outCubic") } }
                                             }
 
                                             Item {
@@ -643,8 +643,8 @@ PopupCard {
                                                 scale: tile.lifted ? 0.9
                                                     : tileMouse.pressed ? 0.94
                                                     : tileMouse.containsMouse ? 1.08 : 1
-                                                Behavior on scale { SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.002 } }
-                                                Behavior on opacity { NumberAnimation { duration: 180; easing.type: root.easeOut } }
+                                                Behavior on scale { enabled: Shared.Motion.enabled; SpringAnimation { spring: Shared.Motion.number("topbar.editMenuBarGallery.tileSpring", "spring"); damping: Shared.Motion.number("topbar.editMenuBarGallery.tileSpring", "damping"); epsilon: Shared.Motion.number("topbar.editMenuBarGallery.tileSpring", "epsilon") } }
+                                                Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms180Linear"); easing: Shared.Motion.curve("curves.outCubic") } }
 
                                                 MenuBarItemPreview {
                                                     id: previewItem
@@ -679,10 +679,10 @@ PopupCard {
                                                 // shake, as macOS does for a wrong move.
                                                 SequentialAnimation {
                                                     id: nudge
-                                                    NumberAnimation { target: previewCard; property: "rotation"; to: -6; duration: 60; easing.type: Easing.OutQuad }
-                                                    NumberAnimation { target: previewCard; property: "rotation"; to: 6; duration: 90; easing.type: Easing.InOutQuad }
-                                                    NumberAnimation { target: previewCard; property: "rotation"; to: -3; duration: 80; easing.type: Easing.InOutQuad }
-                                                    NumberAnimation { target: previewCard; property: "rotation"; to: 0; duration: 90; easing.type: Easing.OutQuad }
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: -6; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms60OutQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms60OutQuad") }
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: 6; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms90InOutQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms90InOutQuad") }
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: -3; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms80InOutQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms80InOutQuad") }
+                                                    NumberAnimation { target: previewCard; property: "rotation"; to: 0; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms90OutQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms90OutQuad") }
                                                 }
                                             }
                                         }
@@ -737,7 +737,7 @@ PopupCard {
             wrapMode: Text.WordWrap
             opacity: root.previewCount === 0 ? 1 : 0
             visible: opacity > 0.01
-            Behavior on opacity { NumberAnimation { duration: 180; easing.type: root.easeOut } }
+            Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms180Linear"); easing: Shared.Motion.curve("curves.outCubic") } }
             typographyRole: "title"
             text: root.searchText !== "" ? "No Results" : "Nothing Here"
             color: root.textTertiary
@@ -774,9 +774,9 @@ PopupCard {
 
             SequentialAnimation {
                 id: hintSwap
-                NumberAnimation { target: hint; property: "opacity"; to: 0; duration: 80; easing.type: Easing.InQuad }
+                NumberAnimation { target: hint; property: "opacity"; to: 0; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms80InQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms80InQuad") }
                 ScriptAction { script: footer.shownHint = footer.hintText }
-                NumberAnimation { target: hint; property: "opacity"; to: 1; duration: 140; easing.type: Easing.OutQuad }
+                NumberAnimation { target: hint; property: "opacity"; to: 1; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms140OutQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms140OutQuad") }
             }
 
             GalleryText {
@@ -792,13 +792,13 @@ PopupCard {
                 text: footer.shownHint
                 font.weight: Font.DemiBold
                 color: footer.hintActive || hintPulse.running ? root.accent : root.textPrimary
-                Behavior on color { ColorAnimation { duration: 180 } }
+                Behavior on color { ColorAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms180Linear"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms180Linear") } }
 
                 SequentialAnimation {
                     id: hintPulse
-                    NumberAnimation { target: hint; property: "scale"; to: 1.04; duration: 110; easing.type: Easing.OutQuad }
-                    NumberAnimation { target: hint; property: "scale"; to: 1; duration: 260; easing.type: Easing.OutBack }
-                    PauseAnimation { duration: 700 }
+                    NumberAnimation { target: hint; property: "scale"; to: 1.04; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms110OutQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms110OutQuad") }
+                    NumberAnimation { target: hint; property: "scale"; to: 1; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms260OutBack"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms260OutBack") }
+                    PauseAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms700Linear") }
                 }
                 transformOrigin: Item.Left
             }
@@ -854,7 +854,7 @@ PopupCard {
         property point grab: Qt.point(40, 39)
         // 0 = card, 1 = bar item; follows the drop probe.
         property real morph: root.dropOverBar || landing ? 1 : 0
-        Behavior on morph { SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.004 } }
+        Behavior on morph { enabled: Shared.Motion.enabled; SpringAnimation { spring: Shared.Motion.number("topbar.editMenuBarGallery.morphSpring", "spring"); damping: Shared.Motion.number("topbar.editMenuBarGallery.morphSpring", "damping"); epsilon: Shared.Motion.number("topbar.editMenuBarGallery.morphSpring", "epsilon") } }
         // Picked up: a small lift that is given back as it becomes the bar item.
         property real lift: 0
         scale: 1 + 0.05 * lift * (1 - morph)
@@ -904,8 +904,8 @@ PopupCard {
         }
         property real slotX: slotTarget
         Behavior on slotX {
-            enabled: ghost.morph > 0.05 && !ghost.landing
-            SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.25 }
+            enabled: Shared.Motion.enabled && ghost.morph > 0.05 && !ghost.landing
+            SpringAnimation { spring: Shared.Motion.number("topbar.editMenuBarGallery.slotSpring", "spring"); damping: Shared.Motion.number("topbar.editMenuBarGallery.slotSpring", "damping"); epsilon: Shared.Motion.number("topbar.editMenuBarGallery.slotSpring", "epsilon") }
         }
         property real barCenterY: 0
         Binding on barCenterY {
@@ -957,9 +957,9 @@ PopupCard {
             returning = true
             flight.toX = home.x + grab.x
             flight.toY = home.y + grab.y
-            flight.travel = 300
-            flight.hold = 110
-            flight.fade = 170
+            flight.travel = Shared.Motion.duration("topbar.editMenuBarGallery.landingTravel")
+            flight.hold = Shared.Motion.duration("topbar.editMenuBarGallery.landingHold")
+            flight.fade = Shared.Motion.duration("topbar.editMenuBarGallery.landingFade")
             flight.restart()
         }
 
@@ -973,9 +973,9 @@ PopupCard {
             returning = true
             flight.toX = pointerX
             flight.toY = pointerY
-            flight.travel = 1
-            flight.hold = 60
-            flight.fade = 120
+            flight.travel = Shared.Motion.duration("topbar.editMenuBarGallery.rejectTravel")
+            flight.hold = Shared.Motion.duration("topbar.editMenuBarGallery.rejectHold")
+            flight.fade = Shared.Motion.duration("topbar.editMenuBarGallery.rejectFade")
             flight.restart()
         }
 
@@ -986,8 +986,7 @@ PopupCard {
             property: "lift"
             from: 0
             to: 1
-            duration: 180
-            easing.type: Easing.OutCubic
+            duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms180OutCubic"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms180OutCubic")
         }
 
         // The bar item at its final size, only to measure it.
@@ -1044,22 +1043,22 @@ PopupCard {
             id: flight
             property real toX: 0
             property real toY: 0
-            property int travel: 300
-            property int hold: 100
-            property int fade: 160
+            property int travel: Shared.Motion.duration("topbar.editMenuBarGallery.flightTravel")
+            property int hold: Shared.Motion.duration("topbar.editMenuBarGallery.flightHold")
+            property int fade: Shared.Motion.duration("topbar.editMenuBarGallery.flightFade")
             NumberAnimation {
                 target: ghost; property: "pointerX"; to: flight.toX
-                duration: flight.travel; easing.type: Easing.OutCubic
+                duration: flight.travel; easing: Shared.Motion.curve("curves.outCubic")
             }
             NumberAnimation {
                 target: ghost; property: "pointerY"; to: flight.toY
-                duration: flight.travel; easing.type: Easing.OutCubic
+                duration: flight.travel; easing: Shared.Motion.curve("curves.outCubic")
             }
             SequentialAnimation {
                 PauseAnimation { duration: flight.hold }
                 NumberAnimation {
                     target: ghost; property: "opacity"; to: 0
-                    duration: flight.fade; easing.type: Easing.OutCubic
+                    duration: flight.fade; easing: Shared.Motion.curve("curves.outCubic")
                 }
             }
             onFinished: {
@@ -1168,7 +1167,7 @@ PopupCard {
                 border.width: 1.5
                 border.color: root.app.tokens.value("editMenuBarRemoveBorder", root.light ? "#ffffff" : "#1c1c1e")
                 scale: pulled.live ? 1 : 0.4
-                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 } }
+                Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms220OutBackOvershoot1_4"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms220OutBackOvershoot1_4") } }
                 Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: root.removeInk; rotation: 45 }
                 Rectangle { anchors.centerIn: parent; width: 8; height: 1.8; radius: 1; color: root.removeInk; rotation: -45 }
             }
@@ -1177,16 +1176,16 @@ PopupCard {
         // Out of the bar: it drops in with a little bounce.
         ParallelAnimation {
             id: popIn
-            NumberAnimation { target: pulledBody; property: "scale"; from: 0.6; to: 1; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-            NumberAnimation { target: pulledBody; property: "opacity"; from: 0; to: 1; duration: 120 }
+            NumberAnimation { target: pulledBody; property: "scale"; from: 0.6; to: 1; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms260OutBackOvershoot1_2"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms260OutBackOvershoot1_2") }
+            NumberAnimation { target: pulledBody; property: "opacity"; from: 0; to: 1; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms120Linear"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms120Linear") }
         }
 
         // Put back: it rises into the bar and fades.
         ParallelAnimation {
             id: leave
-            NumberAnimation { target: pulled; property: "pointerY"; to: pulled.pointerY - 30; duration: 220; easing.type: Easing.OutCubic }
-            NumberAnimation { target: pulledBody; property: "opacity"; to: 0; duration: 180; easing.type: Easing.OutCubic }
-            NumberAnimation { target: pulledBody; property: "scale"; to: 0.7; duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { target: pulled; property: "pointerY"; to: pulled.pointerY - 30; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms220OutCubic"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms220OutCubic") }
+            NumberAnimation { target: pulledBody; property: "opacity"; to: 0; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms180OutCubic"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms180OutCubic") }
+            NumberAnimation { target: pulledBody; property: "scale"; to: 0.7; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms220OutCubic"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms220OutCubic") }
             onFinished: pulled.leaving = false
         }
 
@@ -1195,9 +1194,9 @@ PopupCard {
         SequentialAnimation {
             id: puff
             ParallelAnimation {
-                NumberAnimation { target: pulledBody; property: "scale"; to: 1.3; duration: 180; easing.type: Easing.OutQuad }
-                NumberAnimation { target: pulledBody; property: "opacity"; to: 0; duration: 160 }
-                NumberAnimation { target: pulled; property: "puffProgress"; from: 0; to: 1; duration: 520; easing.type: Easing.OutCubic }
+                NumberAnimation { target: pulledBody; property: "scale"; to: 1.3; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms180OutQuad"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms180OutQuad") }
+                NumberAnimation { target: pulledBody; property: "opacity"; to: 0; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms160Linear"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms160Linear") }
+                NumberAnimation { target: pulled; property: "puffProgress"; from: 0; to: 1; duration: Shared.Motion.duration("topbar.editMenuBarGallery.ms520OutCubic"); easing: Shared.Motion.curve("topbar.editMenuBarGallery.ms520OutCubic") }
             }
             ScriptAction { script: { pulled.leaving = false; pulled.puffProgress = 0 } }
         }

@@ -49,7 +49,7 @@ Item {
         asynchronous: false
         visible: root.imageReady
         opacity: root.pressed ? 0.72 : 1
-        Behavior on opacity { NumberAnimation { duration: 90 } }
+        Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("dock.dockMinimizedWindowTile.ms90Linear"); easing: Shared.Motion.curve("dock.dockMinimizedWindowTile.ms90Linear") } }
     }
 
     Shared.AstreaAppIcon {

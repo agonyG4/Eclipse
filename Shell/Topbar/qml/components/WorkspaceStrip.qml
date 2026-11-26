@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 
 Item {
     id: root
@@ -53,7 +54,7 @@ Item {
                     NumberAnimation {
                         objectName: "workspaceWidthAnimation"
                         duration: theme.animationNormal
-                        easing.type: Easing.OutExpo
+                        easing: MotionShared.Motion.curve("curves.outExpo")
                     }
                 }
 
@@ -67,7 +68,7 @@ Item {
                     Behavior on color {
                         ColorAnimation {
                             objectName: "workspaceColorAnimation"
-                            duration: theme.animationNormal - 20
+                            duration: Math.max(0, theme.animationNormal - 20)
                         }
                     }
                 }

@@ -41,6 +41,12 @@ Window {
     property bool hadActiveFocus: false
     property bool focusPending: false
     property var loadedPanel: panel.item
+    Binding {
+        target: SpotlightController
+        property: "closeAnimationMs"
+        when: !!window.loadedPanel
+        value: window.loadedPanel && Number.isFinite(window.loadedPanel.closeMotionMs) ? window.loadedPanel.closeMotionMs : 190
+    }
 
     onVisibleChanged: {
         if (visible) {

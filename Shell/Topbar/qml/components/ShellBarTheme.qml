@@ -113,19 +113,19 @@ QtObject {
     readonly property int shellFontWeightNormal: Font.Normal
     readonly property int shellFontWeightMedium: Font.Medium
     readonly property real shellClockTracking: 0
-    readonly property int animationSlider: material.tokens.value("animationSlider", 60)
-    readonly property int animationInstant: material.tokens.value("animationInstant", 90)
-    readonly property int animationMicro: material.tokens.value("animationMicro", 100)
-    readonly property int animationQuick: material.tokens.value("animationQuick", 120)
-    readonly property int animationSubtle: material.tokens.value("animationSubtle", 130)
-    readonly property int animationHover: material.tokens.value("animationHover", 140)
-    readonly property int animationFast: material.tokens.value("animationFast", 150)
-    readonly property int animationStandard: material.tokens.value("animationStandard", 160)
-    readonly property int animationNormal: material.tokens.value("animationNormal", 200)
-    readonly property int animationSlow: material.tokens.value("animationSlow", 400)
-    readonly property int animationPulse: material.tokens.value("animationPulse", 900)
-    readonly property int animationSpin: material.tokens.value("animationSpin", 1200)
-    readonly property int animationPopover: material.tokens.value("animationPopover", 300)
+    readonly property int animationSlider: Shared.Motion.duration("theme.topbar.slider", 1, material.tokens.value("animationSlider", 60))
+    readonly property int animationInstant: Shared.Motion.duration("theme.topbar.instant", 1, material.tokens.value("animationInstant", 90))
+    readonly property int animationMicro: Shared.Motion.duration("theme.topbar.micro", 1, material.tokens.value("animationMicro", 100))
+    readonly property int animationQuick: Shared.Motion.duration("theme.topbar.quick", 1, material.tokens.value("animationQuick", 120))
+    readonly property int animationSubtle: Shared.Motion.duration("theme.topbar.subtle", 1, material.tokens.value("animationSubtle", 130))
+    readonly property int animationHover: Shared.Motion.duration("theme.topbar.hover", 1, material.tokens.value("animationHover", 140))
+    readonly property int animationFast: Shared.Motion.duration("theme.topbar.fast", 1, material.tokens.value("animationFast", 150))
+    readonly property int animationStandard: Shared.Motion.duration("theme.topbar.standard", 1, material.tokens.value("animationStandard", 160))
+    readonly property int animationNormal: Shared.Motion.duration("theme.topbar.normal", 1, material.tokens.value("animationNormal", 200))
+    readonly property int animationSlow: Shared.Motion.duration("theme.topbar.slow", 1, material.tokens.value("animationSlow", 400))
+    readonly property int animationPulse: Shared.Motion.duration("theme.topbar.pulse", 1, material.tokens.value("animationPulse", 900))
+    readonly property int animationSpin: Shared.Motion.duration("theme.topbar.spin", 1, material.tokens.value("animationSpin", 1200))
+    readonly property int animationPopover: Shared.Motion.duration("theme.topbar.popover", 1, material.tokens.value("animationPopover", 300))
     readonly property real opacityMuted: 0.80
     readonly property real opacitySecondary: 0.85
     readonly property real opacitySubtle: 0.86

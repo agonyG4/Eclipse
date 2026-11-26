@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import ".." as Components
 
 Item {
@@ -45,7 +46,7 @@ Item {
         color: hoverArea.containsMouse && actionRoot.actionEnabled
             ? actionRoot.hoverColor
             : "transparent"
-        Behavior on color { ColorAnimation { duration: 60 } }
+        Behavior on color { ColorAnimation { duration: MotionShared.Motion.duration("settings.contextMenuAction.ms60Linear"); easing: MotionShared.Motion.curve("settings.contextMenuAction.ms60Linear") } }
     }
 
     Text {

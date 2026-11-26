@@ -55,10 +55,10 @@ Item {
             ? AstreaI18n.tr(key, fallback) : fallback
     }
 
-    function animationDuration(base) {
+    function animationDuration(key) {
         if (!DockController.animationsEnabled)
             return 0
-        return Math.round(base / Math.max(0.25, DockController.animationSpeed))
+        return Shared.Motion.duration(key, DockController.animationSpeed)
     }
 
     property string draggedTaskKey: ""
@@ -347,7 +347,7 @@ Item {
         y: root.revealOffset
         color: shellMaterial.background
         Behavior on y {
-            NumberAnimation { duration: root.animationDuration(200); easing.type: Easing.OutCubic }
+            NumberAnimation { duration: root.animationDuration("taskbar.reveal"); easing: Shared.Motion.curve("taskbar.reveal") }
         }
 
         MouseArea {
@@ -447,15 +447,15 @@ Item {
                     transform: Translate { x: appButton.reorderOffset }
                     z: dragging || settling ? 10 : 0
                     scale: dragging ? 1.06 : 1
-                    Behavior on scale { NumberAnimation { duration: root.animationDuration(120); easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: root.animationDuration("taskbar.buttonScale"); easing: Shared.Motion.curve("taskbar.buttonScale") } }
                     // Neighbours only glide while a drag previews the swap or is
                     // cancelled; after a drop the model already moved them.
                     Behavior on reorderOffset {
                         enabled: root.draggedTaskKey !== "" || appButton.settling || root.cancelling
                         NumberAnimation {
                             duration: appButton.dragging || (appButton.settling && root.settleOffset !== 0)
-                                ? 0 : root.animationDuration(180)
-                            easing.type: Easing.OutCubic
+                                ? 0 : root.animationDuration("taskbar.reorder")
+                            easing: Shared.Motion.curve("taskbar.reorder")
                         }
                     }
                     readonly property alias iconItem: appIcon
@@ -464,11 +464,13 @@ Item {
                     tooltipText: displayName
                     // Icon lift for the click and launch animations.
                     property real hop: 0
-                    readonly property bool animate: DockController.animationsEnabled
+                    readonly property bool animate: DockController.animationsEnabled && Shared.Motion.enabled
                     readonly property bool launchBounce: animate && launching
                         && DockController.taskbarLaunchAnimation === "bounce"
+                        && (root.animationDuration("taskbar.launch.bounce.rise") + root.animationDuration("taskbar.launch.bounce.fall") + root.animationDuration("taskbar.launch.bounce.pause") > 0)
                     readonly property bool launchPulse: animate && launching
                         && DockController.taskbarLaunchAnimation === "pulse"
+                        && root.animationDuration("taskbar.launch.pulse") > 0
                     onLaunchBounceChanged: if (!launchBounce && !clickHop.running) hop = 0
                     onClicked: {
                         if (animate && DockController.taskbarClickAnimation === "bounce"
@@ -527,22 +529,22 @@ Item {
                         iconRadius: 4
                         fallbackRadius: 4
                         transform: Translate { y: -appButton.hop }
-                        scale: !appButton.pressed ? 1
-                            : DockController.taskbarClickAnimation === "shrink" ? 0.86
-                            : DockController.taskbarClickAnimation === "bounce" ? 0.94 : 1
+                        scale: !appButton.pressed || !appButton.animate ? 1
+                            : DockController.taskbarClickAnimation === "shrink" ? Shared.Motion.number("taskbar.click.shrink", "scale")
+                            : DockController.taskbarClickAnimation === "bounce" ? Shared.Motion.number("taskbar.click.bounce", "pressScale") : 1
                         opacity: appButton.launchPulse ? appIcon.pulseOpacity
                             : appButton.launching && !appButton.launchBounce ? 0.6 : 1
                         property real pulseOpacity: 1
                         Behavior on scale {
-                            NumberAnimation { duration: root.animationDuration(120); easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: DockController.taskbarClickAnimation === "bounce" ? root.animationDuration("taskbar.buttonScale") : root.animationDuration("taskbar.click.shrink"); easing: DockController.taskbarClickAnimation === "bounce" ? Shared.Motion.curve("taskbar.buttonScale") : Shared.Motion.curve("taskbar.click.shrink") }
                         }
 
                         SequentialAnimation on pulseOpacity {
                             running: appButton.launchPulse
                             loops: Animation.Infinite
                             alwaysRunToEnd: true
-                            NumberAnimation { to: 0.35; duration: root.animationDuration(450); easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 1; duration: root.animationDuration(450); easing.type: Easing.InOutSine }
+                            NumberAnimation { to: Shared.Motion.number("taskbar.launch.pulse", "minOpacity"); duration: root.animationDuration("taskbar.launch.pulse"); easing: Shared.Motion.curve("taskbar.launch.pulse") }
+                            NumberAnimation { to: 1; duration: root.animationDuration("taskbar.launch.pulse"); easing: Shared.Motion.curve("taskbar.launch.pulse") }
                         }
                     }
 
@@ -551,12 +553,12 @@ Item {
                         id: clickHop
                         NumberAnimation {
                             target: appButton; property: "hop"
-                            to: Math.round(root.iconSize * 0.2)
-                            duration: root.animationDuration(90); easing.type: Easing.OutQuad
+                            to: Math.round(root.iconSize * Shared.Motion.number("taskbar.click.bounce.rise", "height"))
+                            duration: root.animationDuration("taskbar.click.bounce.rise"); easing: Shared.Motion.curve("taskbar.click.bounce.rise")
                         }
                         NumberAnimation {
                             target: appButton; property: "hop"; to: 0
-                            duration: root.animationDuration(260); easing.type: Easing.OutBounce
+                            duration: root.animationDuration("taskbar.click.bounce.fall"); easing: Shared.Motion.curve("taskbar.click.bounce.fall")
                         }
                     }
 
@@ -567,14 +569,14 @@ Item {
                         alwaysRunToEnd: true
                         NumberAnimation {
                             target: appButton; property: "hop"
-                            to: Math.round(root.iconSize * 0.25)
-                            duration: root.animationDuration(200); easing.type: Easing.OutQuad
+                            to: Math.round(root.iconSize * Shared.Motion.number("taskbar.launch.bounce.rise", "height"))
+                            duration: root.animationDuration("taskbar.launch.bounce.rise"); easing: Shared.Motion.curve("taskbar.launch.bounce.rise")
                         }
                         NumberAnimation {
                             target: appButton; property: "hop"; to: 0
-                            duration: root.animationDuration(320); easing.type: Easing.OutBounce
+                            duration: root.animationDuration("taskbar.launch.bounce.fall"); easing: Shared.Motion.curve("taskbar.launch.bounce.fall")
                         }
-                        PauseAnimation { duration: root.animationDuration(180) }
+                        PauseAnimation { duration: root.animationDuration("taskbar.launch.bounce.pause") }
                     }
 
                     // Running pill: short and grey, long and accent-coloured
@@ -589,7 +591,7 @@ Item {
                         visible: appButton.running || appButton.launching
                         color: appButton.active ? root.accent : shellMaterial.textSecondary
                         Behavior on width {
-                            NumberAnimation { duration: root.animationDuration(180); easing.type: Easing.OutCubic }
+                            NumberAnimation { duration: root.animationDuration("taskbar.indicator"); easing: Shared.Motion.curve("taskbar.indicator") }
                         }
                     }
                 }
@@ -719,7 +721,7 @@ Item {
             border.width: button.selected || button.hovered ? 1 : 0
             border.color: root.plateBorder
             Behavior on color {
-                ColorAnimation { duration: root.animationDuration(100) }
+                ColorAnimation { duration: root.animationDuration("taskbar.hoverColor"); easing: Shared.Motion.curve("taskbar.hoverColor") }
             }
         }
 

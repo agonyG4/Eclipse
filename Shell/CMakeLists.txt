@@ -445,13 +445,14 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
     target_link_libraries(screenshot-thumbnail-qml-test PRIVATE
-        astrea-shell-runtime
+        astrea-shell-runtime astrea-shared-coreplugin
         Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test
     )
+    qt_import_qml_plugins(screenshot-thumbnail-qml-test)
     shell_enable_sanitizers(screenshot-thumbnail-qml-test)
     add_test(NAME screenshot-thumbnail-qml-test COMMAND screenshot-thumbnail-qml-test)
     set_tests_properties(screenshot-thumbnail-qml-test PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}")
 
     add_executable(context-menu-qml-interaction-test
         Session/tests/ContextMenuQmlInteractionTest.cpp

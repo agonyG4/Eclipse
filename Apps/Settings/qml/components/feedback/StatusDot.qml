@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 
 Item {
     id: root
@@ -20,17 +21,17 @@ Item {
         scale: 1.0
 
         SequentialAnimation on scale {
-            running: root.pulse
+            running: root.pulse && MotionShared.Motion.duration("settings.statusDot.ms700OutCubic") + MotionShared.Motion.duration("settings.statusDot.ms700InOutCubic") > 0
             loops: Animation.Infinite
-            NumberAnimation { from: 1.0; to: 1.22; duration: 700; easing.type: Easing.OutCubic }
-            NumberAnimation { from: 1.22; to: 1.0; duration: 700; easing.type: Easing.InOutCubic }
+            NumberAnimation { from: 1.0; to: 1.22; duration: MotionShared.Motion.duration("settings.statusDot.ms700OutCubic"); easing: MotionShared.Motion.curve("settings.statusDot.ms700OutCubic") }
+            NumberAnimation { from: 1.22; to: 1.0; duration: MotionShared.Motion.duration("settings.statusDot.ms700InOutCubic"); easing: MotionShared.Motion.curve("settings.statusDot.ms700InOutCubic") }
         }
 
         SequentialAnimation on opacity {
-            running: root.pulse
+            running: root.pulse && MotionShared.Motion.duration("settings.statusDot.ms700OutCubic") + MotionShared.Motion.duration("settings.statusDot.ms700InOutCubic") > 0
             loops: Animation.Infinite
-            NumberAnimation { from: 0.95; to: 0.55; duration: 700; easing.type: Easing.OutCubic }
-            NumberAnimation { from: 0.55; to: 0.95; duration: 700; easing.type: Easing.InOutCubic }
+            NumberAnimation { from: 0.95; to: 0.55; duration: MotionShared.Motion.duration("settings.statusDot.ms700OutCubic"); easing: MotionShared.Motion.curve("settings.statusDot.ms700OutCubic") }
+            NumberAnimation { from: 0.55; to: 0.95; duration: MotionShared.Motion.duration("settings.statusDot.ms700InOutCubic"); easing: MotionShared.Motion.curve("settings.statusDot.ms700InOutCubic") }
         }
     }
 }

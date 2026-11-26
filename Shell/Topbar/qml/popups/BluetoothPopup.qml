@@ -1,5 +1,6 @@
 import Astrea.System 1.0
 import QtQuick
+import Astrea.Shared as MotionShared
 import "../components"
 
 PopupCard {
@@ -94,7 +95,7 @@ PopupCard {
                 color: root.powered ? theme.shellIconAccent : theme.shellIconMuted
                 font { family: theme.iconFontFamily; pixelSize: theme.fontSizeIcon }
                 RotationAnimation on rotation {
-                    running: root.powerPending
+                    running: root.powerPending && theme.animationPulse > 0
                     from: 0
                     to: 360
                     duration: theme.animationPulse
@@ -110,7 +111,7 @@ PopupCard {
                 iconKey: root.powerPending ? "refresh" : "bluetooth"
                 foreground: root.powered ? theme.shellIconAccent : theme.shellIconMuted
                 RotationAnimation on rotation {
-                    running: root.powerPending
+                    running: root.powerPending && theme.animationPulse > 0
                     from: 0
                     to: 360
                     duration: theme.animationPulse
@@ -216,7 +217,7 @@ PopupCard {
                 color: root.scanning ? theme.shellIconAccent : theme.shellTextSecondary
                 font { family: theme.iconFontFamily; pixelSize: theme.fontSizeIcon }
                 RotationAnimation on rotation {
-                    running: root.scanning
+                    running: root.scanning && theme.animationSpin > 0
                     from: 0
                     to: 360
                     duration: theme.animationSpin
@@ -231,7 +232,7 @@ PopupCard {
                 foreground: root.scanning ? theme.shellIconAccent
                     : theme.isLight ? theme.shellTextSecondary : "#ffffff"
                 RotationAnimation on rotation {
-                    running: root.scanning && appleScan.visible
+                    running: root.scanning && appleScan.visible && theme.animationSpin > 0
                     from: 0
                     to: 360
                     duration: theme.animationSpin

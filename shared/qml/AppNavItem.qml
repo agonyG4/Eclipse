@@ -54,8 +54,8 @@ Item {
         border.width: root.selected || hma.containsMouse ? 1 : 0
         border.color: root.selected ? root.theme.selectedBorder : root.theme.hairline
 
-        Behavior on color { ColorAnimation { duration: root.theme.animationFast; easing.type: root.theme.easingStandard } }
-        Behavior on border.color { ColorAnimation { duration: root.theme.animationFast; easing.type: root.theme.easingStandard } }
+        Behavior on color { ColorAnimation { duration: root.theme.animationFast; easing: Motion.curve("curves.standard") } }
+        Behavior on border.color { ColorAnimation { duration: root.theme.animationFast; easing: Motion.curve("curves.standard") } }
 
         // Subtle left indicator for selected state
         Rectangle {
@@ -65,7 +65,7 @@ Item {
             radius: 1.5
             color: root.accent
             opacity: root.selected ? 1.0 : 0.0
-            Behavior on height { NumberAnimation { duration: root.theme.animationSlow; easing.type: root.theme.easingEnter } }
+            Behavior on height { NumberAnimation { duration: root.theme.animationSlow; easing: Motion.curve("curves.enter") } }
             Behavior on opacity { NumberAnimation { duration: root.theme.animationNormal } }
         }
     }
@@ -80,7 +80,7 @@ Item {
             height: 28
             radius: 8
             color: root.selected ? root.accent : (hma.containsMouse ? (root.isLight ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.1)) : (root.isLight ? Qt.rgba(0, 0, 0, 0.04) : Qt.rgba(1, 1, 1, 0.05)))
-            Behavior on color { ColorAnimation { duration: root.theme.animationNormal; easing.type: root.theme.easingStandard } }
+            Behavior on color { ColorAnimation { duration: root.theme.animationNormal; easing: Motion.curve("curves.standard") } }
 
             // Adds a gentle inner shadow / highlight effect overlay
             Rectangle {
@@ -146,8 +146,8 @@ Item {
         color: root.accent
         opacity: root.indicator ? 0.9 : 0
         scale: root.indicator ? 1 : 0.2
-        Behavior on opacity { NumberAnimation { duration: 180 } }
-        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Behavior on opacity { NumberAnimation { duration: Motion.duration("shared.appNavItem.ms180Linear"); easing: Motion.curve("shared.appNavItem.ms180Linear") } }
+        Behavior on scale { NumberAnimation { duration: Motion.duration("shared.appNavItem.ms260OutBack"); easing: Motion.curve("shared.appNavItem.ms260OutBack") } }
     }
 
     // ── Interação ─────────────────────────────────────────────────────────

@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Layouts
 import QtQuick.Controls
 import "../../components" as Components
@@ -109,7 +110,7 @@ Item {
                 ColorAnimation { duration: Components.Theme.animationQuick }
             }
             Behavior on scale {
-                NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.outCubic") }
             }
         }
 

@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import ".." as Components
 
 Item {
@@ -43,7 +44,7 @@ Item {
         anchors.centerIn: parent
         color: toggle.checked ? Components.Theme.accent
             : (Components.Theme.isLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(1, 1, 1, 0.18))
-        Behavior on color { ColorAnimation { duration: Components.Theme.animationFast; easing.type: Components.Theme.easingStandard } }
+        Behavior on color { ColorAnimation { duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.standard") } }
     }
 
     Rectangle {
@@ -55,8 +56,8 @@ Item {
         color: "#ffffff"
         anchors.verticalCenter: track.verticalCenter
         x: track.x + (toggle.checked ? track.width - width - 3 : 3)
-        Behavior on x { NumberAnimation { duration: Components.Theme.animationFast; easing.type: Components.Theme.easingStandard } }
-        Behavior on width { NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
+        Behavior on x { NumberAnimation { duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.standard") } }
+        Behavior on width { NumberAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
     }
 
     MouseArea {

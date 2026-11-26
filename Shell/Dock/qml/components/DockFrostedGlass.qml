@@ -79,7 +79,7 @@ GlassLayer {
         target: root
         property: "glide"
         to: 0
-        easing.type: Easing.OutCubic
+        easing: Shared.Motion.curve("curves.outCubic")
     }
 
     // The icon only moves when the Dock's window renders, so following that window

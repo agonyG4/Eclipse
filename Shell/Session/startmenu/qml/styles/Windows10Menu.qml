@@ -136,8 +136,8 @@ Item {
         color: root.dark ? Qt.rgba(0.12, 0.12, 0.12, 0.88) : Qt.rgba(0.9, 0.9, 0.9, 0.9)
         clip: true
 
-        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? 260 : 200; easing.type: StartMenuController.open ? Easing.OutCubic : Easing.InCubic } }
-        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? 140 : 120 } }
+        Behavior on slide { NumberAnimation { duration: StartMenuController.open ? Shared.Motion.duration("startMenu.windows10.open") : Shared.Motion.duration("startMenu.windows10.close"); easing: StartMenuController.open ? Shared.Motion.curve("startMenu.windows10.open") : Shared.Motion.curve("startMenu.windows10.close") } }
+        Behavior on fade { NumberAnimation { duration: StartMenuController.open ? Shared.Motion.duration("startMenu.windows10.fadeOpen") : Shared.Motion.duration("startMenu.windows10.fadeClose"); easing: StartMenuController.open ? Shared.Motion.curve("startMenu.windows10.fadeOpen") : Shared.Motion.curve("startMenu.windows10.fadeClose") } }
 
         MouseArea {
             anchors.fill: parent
@@ -482,7 +482,7 @@ Item {
             clip: true
             z: 5
 
-            Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.sidebarResize"); easing: Shared.Motion.curve("startMenu.windows10.sidebarResize") } }
 
             Column {
                 width: parent.width
@@ -593,7 +593,7 @@ Item {
             font.family: root.fontFamily
             font.pixelSize: 14
             font.weight: railButton.bold ? Font.DemiBold : Font.Normal
-            Behavior on opacity { NumberAnimation { duration: 120 } }
+            Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.itemFade"); easing: Shared.Motion.curve("startMenu.windows10.itemFade") } }
         }
     }
 
@@ -629,8 +629,8 @@ Item {
         pressColor: Qt.rgba(0, 0.47, 0.84, 0.65)
         hoverBorderColor: Qt.rgba(1, 1, 1, 0.45)
         backgroundBorderWidth: 2
-        scale: pressed ? 0.97 : 1
-        Behavior on scale { NumberAnimation { duration: 80 } }
+        scale: pressed ? Shared.Motion.number("startMenu.windows10.press", "scale") : 1
+        Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("startMenu.windows10.press"); easing: Shared.Motion.curve("startMenu.windows10.press") } }
         iconSize: Math.round(unit * 0.36)
         iconY: Math.round((height - iconSize) / 2) - 8
         titleY: height - titleHeight - 6

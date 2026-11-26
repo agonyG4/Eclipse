@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../components" as Components
@@ -150,7 +151,7 @@ Item {
         default property alias content: holder.data
         property real revealHeight: shown ? contentHeight + gap : 0
         Behavior on revealHeight {
-            NumberAnimation { duration: Components.Theme.animationSlow; easing.type: Components.Theme.easingStandard }
+            NumberAnimation { duration: Components.Theme.animationSlow; easing: MotionShared.Motion.curve("curves.standard") }
         }
         Layout.fillWidth: true
         Layout.preferredHeight: revealHeight
@@ -159,7 +160,7 @@ Item {
         opacity: shown ? 1 : 0
         clip: true
         Behavior on opacity {
-            NumberAnimation { duration: Components.Theme.animationNormal; easing.type: Components.Theme.easingStandard }
+            NumberAnimation { duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.standard") }
         }
         Item {
             id: holder

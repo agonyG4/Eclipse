@@ -92,6 +92,13 @@ function(astrea_shared_enable_sanitizers target)
 endfunction()
 
 function(astrea_shared_add_theme_tokens_test)
+    add_executable(astrea-motion-registry-test tests/MotionRegistryTest.cpp)
+    target_compile_definitions(astrea-motion-registry-test PRIVATE ASTREA_QML_IMPORT_PATH="${CMAKE_BINARY_DIR}")
+    target_link_libraries(astrea-motion-registry-test PRIVATE astrea-shared-core astrea-shared-coreplugin Qt6::Test Qt6::Qml Qt6::Quick)
+    astrea_shared_enable_sanitizers(astrea-motion-registry-test)
+    add_test(NAME astrea-motion-registry-test COMMAND astrea-motion-registry-test)
+    set_tests_properties(astrea-motion-registry-test PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}")
+
     add_executable(astrea-system-fontconfig-test tests/SystemFontConfigTest.cpp)
     target_link_libraries(astrea-system-fontconfig-test PRIVATE astrea-shared-core Qt6::Test)
     astrea_shared_enable_sanitizers(astrea-system-fontconfig-test)
@@ -131,13 +138,18 @@ endfunction()
 
 astrea_shared_enable_sanitizers(astrea-shared-core)
 
-set_source_files_properties(qml/AppThemeDefault.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/AppThemeDefault.qml qml/Motion.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+target_include_directories(astrea-shared-core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/motion")
 
 qt_add_qml_module(astrea-shared-core
     URI Astrea.Shared
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Astrea/Shared"
+    SOURCES
+        motion/MotionRegistry.hpp
+        motion/MotionRegistry.cpp
     QML_FILES
+        qml/Motion.qml
         qml/AstreaIcon.qml
         qml/AstreaFileIcon.qml
         qml/AstreaAppIcon.qml
@@ -176,6 +188,9 @@ qt_add_qml_module(astrea-shared-core
         qml/AppSidebarFrame.qml
         qml/AppWindowFrame.qml
 )
+
+qt_add_resources(astrea-shared-core astrea_motion_defaults
+    PREFIX "/astrea/motion" BASE motion FILES motion/defaults.json)
 
 set_target_properties(astrea-shared-coreplugin PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

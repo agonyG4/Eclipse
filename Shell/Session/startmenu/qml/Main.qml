@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import Astrea.Effects
+import Astrea.Shared as Shared
 import "styles" as Styles
 
 // The Start menu surface: a full-output overlay that hosts one of the four
@@ -25,6 +26,12 @@ Window {
     height: Screen.height > 0 ? Screen.height : 1080
 
     readonly property var loadedStyle: styleLoader.item
+
+    Binding {
+        target: StartMenuController
+        property: "closeAnimationMs"
+        value: Shared.Motion.startMenuCloseDuration(window.menuStyle)
+    }
 
     property bool hadActiveFocus: false
     property bool focusPending: false

@@ -1,0 +1,991 @@
+{
+  "version": 1,
+  "enabled": true,
+  "speed": 1.0,
+  "startMenu": {
+    "windows11": {
+      "open": {
+        "duration": 240,
+        "easing": "outQuad"
+      },
+      "close": {
+        "duration": 200,
+        "easing": "inCubic"
+      },
+      "fadeOpen": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "fadeClose": {
+        "duration": 140,
+        "easing": "linear"
+      },
+      "sectionResize": {
+        "duration": 120,
+        "easing": "linear"
+      }
+    },
+    "windows10": {
+      "open": {
+        "duration": 260,
+        "easing": "outCubic"
+      },
+      "close": {
+        "duration": 200,
+        "easing": "inCubic"
+      },
+      "fadeOpen": {
+        "duration": 140,
+        "easing": "linear"
+      },
+      "fadeClose": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "sidebarResize": {
+        "duration": 160,
+        "easing": "outCubic"
+      },
+      "itemFade": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "press": {
+        "duration": 80,
+        "easing": "linear",
+        "scale": 0.97
+      }
+    },
+    "launcher": {
+      "open": {
+        "duration": 280,
+        "easing": "outBack",
+        "overshoot": 0.8
+      },
+      "close": {
+        "duration": 280,
+        "easing": "outBack",
+        "overshoot": 0.8,
+        "scale": 0.96
+      },
+      "fadeOpen": {
+        "duration": 200,
+        "easing": "outCubic"
+      },
+      "fadeClose": {
+        "duration": 200,
+        "easing": "outCubic"
+      },
+      "hoverColor": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "tile": {
+        "duration": 140,
+        "easing": "outCubic",
+        "pressScale": 0.92,
+        "hoverScale": 1.04
+      },
+      "bigTile": {
+        "duration": 120,
+        "easing": "linear",
+        "scale": 0.92
+      }
+    },
+    "launchpad": {
+      "open": {
+        "duration": 230,
+        "easing": "outQuad"
+      },
+      "close": {
+        "duration": 230,
+        "easing": "inOutQuad",
+        "scale": 1.1
+      },
+      "wiggle": {
+        "duration": 360,
+        "easing": "linear",
+        "amplitude": 0.8
+      },
+      "reorder": {
+        "duration": 145,
+        "easing": "outCubic"
+      },
+      "tile": {
+        "duration": 130,
+        "easing": "outCubic",
+        "pressScale": 1.13
+      },
+      "itemFade": {
+        "duration": 160,
+        "easing": "linear"
+      }
+    }
+  },
+  "taskbar": {
+    "reveal": {
+      "duration": 200,
+      "easing": "outCubic"
+    },
+    "buttonScale": {
+      "duration": 120,
+      "easing": "outCubic"
+    },
+    "reorder": {
+      "duration": 180,
+      "easing": "outCubic"
+    },
+    "click": {
+      "shrink": {
+        "duration": 120,
+        "easing": "outCubic",
+        "scale": 0.86
+      },
+      "bounce": {
+        "pressScale": 0.94,
+        "rise": {
+          "duration": 90,
+          "easing": "outQuad",
+          "height": 0.2
+        },
+        "fall": {
+          "duration": 260,
+          "easing": "outBounce"
+        }
+      }
+    },
+    "launch": {
+      "bounce": {
+        "rise": {
+          "duration": 200,
+          "easing": "outQuad",
+          "height": 0.25
+        },
+        "fall": {
+          "duration": 320,
+          "easing": "outBounce"
+        },
+        "pause": {
+          "duration": 180,
+          "easing": "linear"
+        }
+      },
+      "pulse": {
+        "duration": 450,
+        "easing": "inOutSine",
+        "minOpacity": 0.35
+      }
+    },
+    "indicator": {
+      "duration": 180,
+      "easing": "outCubic"
+    },
+    "hoverColor": {
+      "duration": 100,
+      "easing": "linear"
+    }
+  },
+  "theme": {
+    "app": {
+      "micro": {
+        "duration": 100,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "quick": {
+        "duration": 120,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "fast": {
+        "duration": 150,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "normal": {
+        "duration": 200,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "slow": {
+        "duration": 250,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "popover": {
+        "duration": 300,
+        "easing": "linear",
+        "themeAware": true
+      }
+    },
+    "topbar": {
+      "slider": {
+        "duration": 60,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "instant": {
+        "duration": 90,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "micro": {
+        "duration": 100,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "quick": {
+        "duration": 120,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "subtle": {
+        "duration": 130,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "hover": {
+        "duration": 140,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "fast": {
+        "duration": 150,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "standard": {
+        "duration": 160,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "normal": {
+        "duration": 200,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "slow": {
+        "duration": 400,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "pulse": {
+        "duration": 900,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "spin": {
+        "duration": 1200,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "popover": {
+        "duration": 300,
+        "easing": "linear",
+        "themeAware": true
+      }
+    }
+  },
+  "spotlight": {
+    "spotlightPanel": {
+      "resize": {
+        "duration": 140,
+        "easing": "outCubic",
+        "themeAware": true
+      },
+      "scale": {
+        "duration": 180,
+        "easing": "outBack",
+        "themeAware": true
+      },
+      "fade": {
+        "duration": 120,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "closedScale": {
+        "duration": 0,
+        "easing": "linear",
+        "scale": 0.98
+      }
+    }
+  },
+  "altTab": {
+    "altTabPanel": {
+      "scale": {
+        "duration": 130,
+        "easing": "outCubic",
+        "themeAware": true,
+        "closedScale": 0.96
+      },
+      "fade": {
+        "duration": 90,
+        "easing": "linear",
+        "themeAware": true
+      }
+    },
+    "altTabWindowDelegate": {
+      "color": {
+        "duration": 90,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "scale": {
+        "duration": 90,
+        "easing": "outCubic",
+        "themeAware": true,
+        "selectedScale": 1.06
+      },
+      "ms110OutCubic": {
+        "duration": 110,
+        "easing": "outCubic"
+      }
+    }
+  },
+  "topbar": {
+    "popup": {
+      "attachedEnter": {
+        "duration": 340,
+        "easing": "outQuint"
+      },
+      "floatingEnter": {
+        "duration": 280,
+        "easing": "outBack",
+        "overshoot": 1.15
+      },
+      "attachedExit": {
+        "duration": 260,
+        "easing": "inOutCubic"
+      },
+      "floatingExit": {
+        "duration": 220,
+        "easing": "inOutQuad"
+      }
+    },
+    "volumeStateIcon": {
+      "ms165OutCubic": {
+        "duration": 165,
+        "easing": "outCubic"
+      },
+      "ms110OutQuad": {
+        "duration": 110,
+        "easing": "outQuad"
+      }
+    },
+    "statusItemLayout": {
+      "ms160OutCubic": {
+        "duration": 160,
+        "easing": "outCubic"
+      },
+      "settleMove": {
+        "duration": 260,
+        "easing": "outBack",
+        "overshoot": 1.4
+      },
+      "liftMove": {
+        "duration": 180,
+        "easing": "outCubic"
+      },
+      "settleFade": {
+        "duration": 140,
+        "easing": "outCubic"
+      },
+      "liftFade": {
+        "duration": 160,
+        "easing": "outCubic"
+      },
+      "slideSpring": {
+        "spring": 8,
+        "damping": 0.55,
+        "epsilon": 0.2
+      },
+      "gapSpring": {
+        "spring": 7,
+        "damping": 0.55,
+        "epsilon": 0.15
+      },
+      "slideSettle": {
+        "duration": 220,
+        "easing": "linear"
+      }
+    },
+    "editMenuBarGallery": {
+      "ms200Linear": {
+        "duration": 200,
+        "easing": "linear"
+      },
+      "ms320OutQuint": {
+        "duration": 320,
+        "easing": "outQuint"
+      },
+      "ms240OutCubic": {
+        "duration": 240,
+        "easing": "outCubic"
+      },
+      "ms180OutCubic": {
+        "duration": 180,
+        "easing": "outCubic"
+      },
+      "ms260Linear": {
+        "duration": 260,
+        "easing": "linear"
+      },
+      "ms160Linear": {
+        "duration": 160,
+        "easing": "linear"
+      },
+      "ms220Linear": {
+        "duration": 220,
+        "easing": "linear"
+      },
+      "ms180Linear": {
+        "duration": 180,
+        "easing": "linear"
+      },
+      "ms60OutQuad": {
+        "duration": 60,
+        "easing": "outQuad"
+      },
+      "ms90InOutQuad": {
+        "duration": 90,
+        "easing": "inOutQuad"
+      },
+      "ms80InOutQuad": {
+        "duration": 80,
+        "easing": "inOutQuad"
+      },
+      "ms90OutQuad": {
+        "duration": 90,
+        "easing": "outQuad"
+      },
+      "ms80InQuad": {
+        "duration": 80,
+        "easing": "inQuad"
+      },
+      "ms140OutQuad": {
+        "duration": 140,
+        "easing": "outQuad"
+      },
+      "ms110OutQuad": {
+        "duration": 110,
+        "easing": "outQuad"
+      },
+      "ms260OutBack": {
+        "duration": 260,
+        "easing": "outBack"
+      },
+      "ms700Linear": {
+        "duration": 700,
+        "easing": "linear"
+      },
+      "ms220OutBackOvershoot1_4": {
+        "duration": 220,
+        "easing": "outBack",
+        "overshoot": 1.4
+      },
+      "ms260OutBackOvershoot1_2": {
+        "duration": 260,
+        "easing": "outBack",
+        "overshoot": 1.2
+      },
+      "ms120Linear": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "ms220OutCubic": {
+        "duration": 220,
+        "easing": "outCubic"
+      },
+      "ms180OutQuad": {
+        "duration": 180,
+        "easing": "outQuad"
+      },
+      "ms520OutCubic": {
+        "duration": 520,
+        "easing": "outCubic"
+      },
+      "flightTravel": {
+        "duration": 300,
+        "easing": "linear"
+      },
+      "flightHold": {
+        "duration": 100,
+        "easing": "linear"
+      },
+      "flightFade": {
+        "duration": 160,
+        "easing": "linear"
+      },
+      "tileSpring": {
+        "spring": 7,
+        "damping": 0.55,
+        "epsilon": 0.002
+      },
+      "morphSpring": {
+        "spring": 7,
+        "damping": 0.55,
+        "epsilon": 0.004
+      },
+      "slotSpring": {
+        "spring": 7,
+        "damping": 0.55,
+        "epsilon": 0.25
+      },
+      "landingTravel": {
+        "duration": 300,
+        "easing": "linear"
+      },
+      "landingHold": {
+        "duration": 110,
+        "easing": "linear"
+      },
+      "landingFade": {
+        "duration": 170,
+        "easing": "linear"
+      },
+      "rejectTravel": {
+        "duration": 1,
+        "easing": "linear"
+      },
+      "rejectHold": {
+        "duration": 60,
+        "easing": "linear"
+      },
+      "rejectFade": {
+        "duration": 120,
+        "easing": "linear"
+      }
+    },
+    "barDropMarker": {
+      "ms140OutCubic": {
+        "duration": 140,
+        "easing": "outCubic"
+      },
+      "ms200OutCubic": {
+        "duration": 200,
+        "easing": "outCubic"
+      },
+      "spring": {
+        "spring": 7,
+        "damping": 0.55,
+        "epsilon": 0.25
+      }
+    },
+    "indicatorButton": {
+      "wiggleForward": {
+        "duration": 95,
+        "easing": "inOutSine",
+        "variation": 7,
+        "amplitude": 1.0
+      },
+      "wiggleBack": {
+        "duration": 105,
+        "easing": "inOutSine",
+        "variation": 9
+      }
+    }
+  },
+  "dock": {
+    "timing": {
+      "ms0": {
+        "duration": 0,
+        "easing": "linear"
+      },
+      "ms48": {
+        "duration": 48,
+        "easing": "linear"
+      },
+      "ms60": {
+        "duration": 60,
+        "easing": "linear"
+      },
+      "ms90": {
+        "duration": 90,
+        "easing": "linear"
+      },
+      "ms110": {
+        "duration": 110,
+        "easing": "linear"
+      },
+      "ms120": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "ms130": {
+        "duration": 130,
+        "easing": "linear"
+      },
+      "ms140": {
+        "duration": 140,
+        "easing": "linear"
+      },
+      "ms150": {
+        "duration": 150,
+        "easing": "linear"
+      },
+      "ms180": {
+        "duration": 180,
+        "easing": "linear"
+      },
+      "ms190": {
+        "duration": 190,
+        "easing": "linear"
+      },
+      "ms200": {
+        "duration": 200,
+        "easing": "linear"
+      },
+      "ms220": {
+        "duration": 220,
+        "easing": "linear"
+      },
+      "ms260": {
+        "duration": 260,
+        "easing": "linear"
+      },
+      "ms300": {
+        "duration": 300,
+        "easing": "linear"
+      },
+      "ms320": {
+        "duration": 320,
+        "easing": "linear"
+      }
+    },
+    "windowPreview": {
+      "scale": {
+        "duration": 190,
+        "easing": "outBack",
+        "overshoot": 0.9,
+        "themeAware": true
+      },
+      "fade": {
+        "duration": 90,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "hoverColor": {
+        "duration": 90,
+        "easing": "linear",
+        "themeAware": true
+      },
+      "stagger": {
+        "duration": 40,
+        "easing": "linear",
+        "step": 35
+      }
+    },
+    "dockMinimizedWindowTile": {
+      "ms90Linear": {
+        "duration": 90,
+        "easing": "linear"
+      }
+    },
+    "dockWindowPreviewSurface": {
+      "ms180OutCubic": {
+        "duration": 180,
+        "easing": "outCubic"
+      },
+      "ms240OutCubic": {
+        "duration": 240,
+        "easing": "outCubic"
+      },
+      "ms160OutCubic": {
+        "duration": 160,
+        "easing": "outCubic"
+      },
+      "ms160Linear": {
+        "duration": 160,
+        "easing": "linear"
+      },
+      "ms150OutQuad": {
+        "duration": 150,
+        "easing": "outQuad"
+      },
+      "ms120Linear": {
+        "duration": 120,
+        "easing": "linear"
+      }
+    },
+    "panel": {
+      "reveal": {
+        "duration": 260,
+        "easing": "outCubic"
+      },
+      "hide": {
+        "duration": 200,
+        "easing": "inCubic"
+      }
+    },
+    "minimize": {
+      "tile": {
+        "startScale": 1.0,
+        "overshootScale": 1.06,
+        "badgeStartScale": 0.8,
+        "badgeOvershootScale": 1.15
+      },
+      "icon": {
+        "startScale": 0.92,
+        "overshootScale": 1.04
+      }
+    },
+    "launchBounce": {
+      "height": 0.42,
+      "maximumHops": 6
+    }
+  },
+  "screenshot": {
+    "screenshotPreview": {
+      "open": {
+        "duration": 250,
+        "easing": "outCubic"
+      },
+      "close": {
+        "duration": 220,
+        "easing": "outCubic"
+      }
+    },
+    "screenshotThumbnail": {
+      "transition": {
+        "duration": 220,
+        "easing": "outCubic"
+      }
+    }
+  },
+  "overview": {
+    "overviewChrome": {
+      "ms120Linear": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "ms110Linear": {
+        "duration": 110,
+        "easing": "linear"
+      }
+    }
+  },
+  "notifications": {
+    "notificationSurface": {
+      "stackMove": {
+        "duration": 320,
+        "easing": "outCubic"
+      },
+      "historyMove": {
+        "duration": 280,
+        "easing": "outCubic"
+      },
+      "enter": {
+        "duration": 520,
+        "easing": "outBack",
+        "overshoot": 0.7
+      },
+      "settle": {
+        "duration": 360,
+        "easing": "outBack",
+        "overshoot": 1.1
+      },
+      "exit": {
+        "duration": 260,
+        "easing": "inCubic"
+      },
+      "hoverColor": {
+        "duration": 120,
+        "easing": "linear"
+      },
+      "hoverFade": {
+        "duration": 140,
+        "easing": "outCubic"
+      },
+      "expandRotation": {
+        "duration": 160,
+        "easing": "linear"
+      },
+      "actionScale": {
+        "duration": 180,
+        "easing": "outBack"
+      }
+    }
+  },
+  "contextMenu": {
+    "contextMenuOverlaySurface": {
+      "enterFade": {
+        "duration": 120,
+        "easing": "outCubic"
+      },
+      "enterScale": {
+        "duration": 140,
+        "easing": "outCubic"
+      },
+      "exit": {
+        "duration": 100,
+        "easing": "inCubic"
+      }
+    }
+  },
+  "shared": {
+    "appNavItem": {
+      "ms180Linear": {
+        "duration": 180,
+        "easing": "linear"
+      },
+      "ms260OutBack": {
+        "duration": 260,
+        "easing": "outBack"
+      }
+    },
+    "shellCheckBadge": {
+      "ms160Linear": {
+        "duration": 160,
+        "easing": "linear"
+      },
+      "ms320OutBackOvershoot2_4": {
+        "duration": 320,
+        "easing": "outBack",
+        "overshoot": 2.4
+      }
+    },
+    "shellStatusChip": {
+      "ms200Linear": {
+        "duration": 200,
+        "easing": "linear"
+      },
+      "ms240OutCubic": {
+        "duration": 240,
+        "easing": "outCubic"
+      }
+    },
+    "shellAppTile": {
+      "ms90Linear": {
+        "duration": 90,
+        "easing": "linear"
+      }
+    }
+  },
+  "settings": {
+    "wallpaper": {
+      "ms150Linear": {
+        "duration": 150,
+        "easing": "linear"
+      },
+      "ms120Linear": {
+        "duration": 120,
+        "easing": "linear"
+      }
+    },
+    "slider": {
+      "ms50Linear": {
+        "duration": 50,
+        "easing": "linear"
+      },
+      "ms70InOutCubic": {
+        "duration": 70,
+        "easing": "inOutCubic"
+      }
+    },
+    "dnsPresetChip": {
+      "ms120Linear": {
+        "duration": 120,
+        "easing": "linear"
+      }
+    },
+    "progressCard": {
+      "ms1100InOutQuad": {
+        "duration": 1100,
+        "easing": "inOutQuad"
+      },
+      "ms120OutCubic": {
+        "duration": 120,
+        "easing": "outCubic"
+      }
+    },
+    "statusDot": {
+      "ms700OutCubic": {
+        "duration": 700,
+        "easing": "outCubic"
+      },
+      "ms700InOutCubic": {
+        "duration": 700,
+        "easing": "inOutCubic"
+      }
+    },
+    "contextMenuAction": {
+      "ms60Linear": {
+        "duration": 60,
+        "easing": "linear"
+      }
+    }
+  },
+  "curves": {
+    "outCubic": {
+      "duration": 0,
+      "easing": "outCubic"
+    },
+    "outExpo": {
+      "duration": 0,
+      "easing": "outExpo"
+    },
+    "inOutSine": {
+      "duration": 0,
+      "easing": "inOutSine"
+    },
+    "inQuad": {
+      "duration": 0,
+      "easing": "inQuad"
+    },
+    "outQuad": {
+      "duration": 0,
+      "easing": "outQuad"
+    },
+    "inOutQuad": {
+      "duration": 0,
+      "easing": "inOutQuad"
+    },
+    "outBack": {
+      "duration": 0,
+      "easing": "outBack"
+    },
+    "outBackOvershoot1_2": {
+      "duration": 0,
+      "easing": "outBack",
+      "overshoot": 1.2
+    },
+    "inCubic": {
+      "duration": 0,
+      "easing": "inCubic"
+    },
+    "enter": {
+      "duration": 0,
+      "easing": "outQuart"
+    },
+    "standard": {
+      "duration": 0,
+      "easing": "outCubic"
+    },
+    "move": {
+      "duration": 0,
+      "easing": "inOutCubic"
+    },
+    "exit": {
+      "duration": 0,
+      "easing": "inCubic"
+    },
+    "linear": {
+      "duration": 0,
+      "easing": "linear"
+    }
+  },
+  "componentSpeeds": {
+    "startMenu": 1.0,
+    "taskbar": 1.0,
+    "dock": 1.0,
+    "spotlight": 1.0,
+    "altTab": 1.0,
+    "topbar": 1.0,
+    "notifications": 1.0,
+    "contextMenu": 1.0,
+    "screenshot": 1.0,
+    "overview": 1.0,
+    "shared": 1.0,
+    "settings": 1.0
+  }
+}

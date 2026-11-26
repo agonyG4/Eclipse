@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml.Models
@@ -615,13 +616,13 @@ FocusScope {
                     property: "opacity"
                     from: 0; to: 1
                     duration: Components.Theme.animationNormal
-                    easing.type: Easing.OutCubic
+                    easing: MotionShared.Motion.curve("curves.outCubic")
                 }
                 NumberAnimation {
                     property: "scale"
                     from: 0.92; to: 1
                     duration: Components.Theme.animationNormal
-                    easing.type: Components.Theme.easingEnter
+                    easing: MotionShared.Motion.curve("curves.enter")
                 }
             }
         }
@@ -631,13 +632,13 @@ FocusScope {
                     property: "opacity"
                     from: 1; to: 0
                     duration: Components.Theme.animationQuick
-                    easing.type: Easing.InCubic
+                    easing: MotionShared.Motion.curve("curves.inCubic")
                 }
                 NumberAnimation {
                     property: "scale"
                     from: 1; to: 0.97
                     duration: Components.Theme.animationQuick
-                    easing.type: Easing.InCubic
+                    easing: MotionShared.Motion.curve("curves.inCubic")
                 }
             }
         }
@@ -733,13 +734,13 @@ FocusScope {
                         Behavior on x {
                             NumberAnimation {
                                 duration: Components.Theme.animationNormal
-                                easing.type: Easing.OutCubic
+                                easing: MotionShared.Motion.curve("curves.outCubic")
                             }
                         }
                         Behavior on width {
                             NumberAnimation {
                                 duration: Components.Theme.animationQuick
-                                easing.type: Easing.OutCubic
+                                easing: MotionShared.Motion.curve("curves.outCubic")
                             }
                         }
                     }

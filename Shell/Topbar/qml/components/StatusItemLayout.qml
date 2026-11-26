@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Effects
 
 Item {
@@ -44,7 +45,7 @@ Item {
     property bool dragMoved: false
     // Neighbours glide to their new slots while dragging and the dropped item
     // settles into place; ordinary relayouts (clock ticks, tray churn) snap.
-    property int slideDuration: 220
+    property int slideDuration: MotionShared.Motion.duration("topbar.statusItemLayout.slideSettle")
     property bool settling: false
     readonly property real liftScale: 1.06
     readonly property real liftOpacity: 0.96
@@ -379,6 +380,7 @@ Item {
 
     function retargetGap(width) {
         gapSpring.stop()
+        if (!MotionShared.Motion.enabled) { gapEff = width; return }
         gapSpring.to = width
         gapSpring.start()
     }
@@ -658,9 +660,9 @@ Item {
         id: slideComponent
         SpringAnimation {
             property: "x"
-            spring: 8
-            damping: 0.55
-            epsilon: 0.2
+            spring: MotionShared.Motion.number("topbar.statusItemLayout.slideSpring", "spring")
+            damping: MotionShared.Motion.number("topbar.statusItemLayout.slideSpring", "damping")
+            epsilon: MotionShared.Motion.number("topbar.statusItemLayout.slideSpring", "epsilon")
         }
     }
 
@@ -683,16 +685,15 @@ Item {
                 target: lift.target
                 property: "scale"
                 to: lift.scaleTo
-                duration: lift.settle ? 260 : 180
-                easing.type: lift.settle ? Easing.OutBack : Easing.OutCubic
-                easing.overshoot: 1.4
+                duration: MotionShared.Motion.duration(lift.settle ? "topbar.statusItemLayout.settleMove" : "topbar.statusItemLayout.liftMove")
+                easing: MotionShared.Motion.curve(lift.settle ? "topbar.statusItemLayout.settleMove" : "topbar.statusItemLayout.liftMove")
             }
             NumberAnimation {
                 target: lift.target
                 property: "opacity"
                 to: lift.opacityTo
-                duration: lift.settle ? 140 : 160
-                easing.type: Easing.OutCubic
+                duration: MotionShared.Motion.duration(lift.settle ? "topbar.statusItemLayout.settleFade" : "topbar.statusItemLayout.liftFade")
+                easing: MotionShared.Motion.curve(lift.settle ? "topbar.statusItemLayout.settleFade" : "topbar.statusItemLayout.liftFade")
             }
         }
     }
@@ -701,9 +702,9 @@ Item {
         id: gapSpring
         target: layout
         property: "gapEff"
-        spring: 7
-        damping: 0.55
-        epsilon: 0.15
+        spring: MotionShared.Motion.number("topbar.statusItemLayout.gapSpring", "spring")
+        damping: MotionShared.Motion.number("topbar.statusItemLayout.gapSpring", "damping")
+        epsilon: MotionShared.Motion.number("topbar.statusItemLayout.gapSpring", "epsilon")
     }
 
     // Safety net: an item pulled out that never got hidden stops holding room.
@@ -775,7 +776,7 @@ Item {
             blur: 12
             offset.y: 2
             color: Qt.rgba(0, 0, 0, 0.34)
-            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: MotionShared.Motion.duration("topbar.statusItemLayout.ms160OutCubic"); easing: MotionShared.Motion.curve("topbar.statusItemLayout.ms160OutCubic") } }
             Connections {
                 target: layout
                 function onDraggedItemChanged() {

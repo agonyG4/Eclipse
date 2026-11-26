@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Astrea.Shared as MotionShared
 
 Item {
     id: minimizedWindowDelegate
@@ -24,7 +25,7 @@ Item {
     property real badgePopScale: 1
     property real ghostOpacity: hiddenForWindowGhost ? 0 : 1
     Behavior on ghostOpacity {
-        NumberAnimation { duration: dockPanel.animationDuration(120); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: dockPanel.animationDuration(120); easing: MotionShared.Motion.curve("curves.outCubic") }
     }
     opacity: ghostOpacity * reveal
     onSlotOpenChanged: dockPanel.minimizedSlots.setSlotGrowth(modelData.windowId, slotOpen)
@@ -36,7 +37,7 @@ Item {
         target: minimizedWindowDelegate
         property: "slotOpen"
         to: 1
-        easing.type: Easing.OutCubic
+        easing: MotionShared.Motion.curve("curves.outCubic")
     }
     SequentialAnimation {
         id: revealAnimation
@@ -46,7 +47,7 @@ Item {
             target: minimizedWindowDelegate
             property: "reveal"
             to: 1
-            easing.type: Easing.OutCubic
+            easing: MotionShared.Motion.curve("curves.outCubic")
         }
     }
     SequentialAnimation {
@@ -57,14 +58,14 @@ Item {
             target: minimizedWindowDelegate
             property: "popScale"
             to: dockPanel.tilePopOvershootScale
-            easing.type: Easing.OutCubic
+            easing: MotionShared.Motion.curve("curves.outCubic")
         }
         NumberAnimation {
             id: tilePopSettle
             target: minimizedWindowDelegate
             property: "popScale"
             to: 1
-            easing.type: Easing.InOutQuad
+            easing: MotionShared.Motion.curve("curves.inOutQuad")
         }
     }
     SequentialAnimation {
@@ -75,14 +76,14 @@ Item {
             target: minimizedWindowDelegate
             property: "badgePopScale"
             to: dockPanel.tileBadgePopOvershootScale
-            easing.type: Easing.OutCubic
+            easing: MotionShared.Motion.curve("curves.outCubic")
         }
         NumberAnimation {
             id: badgePopSettle
             target: minimizedWindowDelegate
             property: "badgePopScale"
             to: 1
-            easing.type: Easing.InOutQuad
+            easing: MotionShared.Motion.curve("curves.inOutQuad")
         }
     }
     // Called once per delegate; a rebuilt delegate resumes where
@@ -157,17 +158,17 @@ Item {
     // A dragged tile follows the pointer rather than animating to it.
     Behavior on visualOffsetX {
         enabled: !minimizedWindowDelegate.dragging
-        NumberAnimation { duration: dockPanel.animationDuration(110); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: dockPanel.animationDuration(110); easing: MotionShared.Motion.curve("curves.outCubic") }
     }
     Behavior on visualOffsetY {
         enabled: !minimizedWindowDelegate.dragging
-        NumberAnimation { duration: dockPanel.animationDuration(110); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: dockPanel.animationDuration(110); easing: MotionShared.Motion.curve("curves.outCubic") }
     }
     Behavior on magnificationScale {
-        NumberAnimation { duration: dockPanel.animationDuration(110); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: dockPanel.animationDuration(110); easing: MotionShared.Motion.curve("curves.outCubic") }
     }
     Behavior on dragScale {
-        NumberAnimation { duration: dockPanel.animationDuration(110); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: dockPanel.animationDuration(110); easing: MotionShared.Motion.curve("curves.outCubic") }
     }
     onMagnificationScaleChanged: dockPanel.scheduleInputRegionUpdate()
     onDragScaleChanged: dockPanel.scheduleInputRegionUpdate()
@@ -215,10 +216,10 @@ Item {
             // rect, so a shrunken placeholder would read as a jump.
             opacity: imageReady ? 1 : 0.9
             Behavior on opacity {
-                NumberAnimation { duration: dockPanel.animationDuration(220); easing.type: Easing.OutCubic }
+                NumberAnimation { duration: dockPanel.animationDuration(220); easing: MotionShared.Motion.curve("curves.outCubic") }
             }
             Behavior on scale {
-                NumberAnimation { duration: dockPanel.animationDuration(260); easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+                NumberAnimation { duration: dockPanel.animationDuration(260); easing: MotionShared.Motion.curve("curves.outBackOvershoot1_2") }
             }
 
             Connections {

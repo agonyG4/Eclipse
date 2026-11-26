@@ -132,7 +132,7 @@ Window {
                     border.width: 3
                     border.color: "white"
                     opacity: root.barPresence * (space.modelData.highlighted ? 1 : 0)
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                    Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("overview.overviewChrome.ms120Linear"); easing: Shared.Motion.curve("overview.overviewChrome.ms120Linear") } }
                 }
 
                 Text {
@@ -157,7 +157,7 @@ Window {
                     color: Qt.rgba(1, 1, 1, space.modelData.highlighted ? 0.26 : 0.14)
                     opacity: (1 - root.barPresence)
                              * (space.modelData.highlighted || space.modelData.active ? 1 : 0)
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on color { ColorAnimation { duration: Shared.Motion.duration("overview.overviewChrome.ms120Linear"); easing: Shared.Motion.curve("overview.overviewChrome.ms120Linear") } }
                 }
 
                 Text {
@@ -201,7 +201,7 @@ Window {
                 Behavior on height { NumberAnimation { duration: root.controller.barDurationMs; easing.type: Easing.OutCubic } }
 
                 property real hover: shown ? 1 : 0
-                Behavior on hover { NumberAnimation { duration: 110 } }
+                Behavior on hover { NumberAnimation { duration: Shared.Motion.duration("overview.overviewChrome.ms110Linear"); easing: Shared.Motion.curve("overview.overviewChrome.ms110Linear") } }
                 // Titles come in once the windows have arrived.
                 opacity: hover * (root.motion ? Math.max(0, root.presence * 5 - 4) : 1)
                 visible: opacity > 0.001

@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -105,7 +106,7 @@ Item {
                 color: dropdown.visible ? Components.Theme.accent : Components.Theme.textSecondary
                 font.pixelSize: 13
                 rotation: dropdown.visible ? 180 : 0
-                Behavior on rotation { NumberAnimation { duration: Components.Theme.animationNormal; easing.type: Components.Theme.easingMove } }
+                Behavior on rotation { NumberAnimation { duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.move") } }
             }
         }
 
@@ -158,14 +159,14 @@ Item {
 
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Components.Theme.animationNormal; easing.type: Components.Theme.easingStandard }
-                NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Components.Theme.animationNormal; easing.type: Components.Theme.easingEnter }
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.standard") }
+                NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.enter") }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Components.Theme.animationFast; easing.type: Components.Theme.easingExit }
-                NumberAnimation { property: "scale"; from: 1; to: 0.95; duration: Components.Theme.animationFast; easing.type: Components.Theme.easingExit }
+                NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.exit") }
+                NumberAnimation { property: "scale"; from: 1; to: 0.95; duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.exit") }
             }
         }
 

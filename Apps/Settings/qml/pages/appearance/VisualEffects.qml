@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls as QQC2
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -379,7 +380,7 @@ Item {
                     lineHeightMode: Text.ProportionalHeight
                     font.letterSpacing: Components.Theme.typography.role("label").letterSpacing
                     rotation: root.advancedExpanded ? 90 : 0
-                    Behavior on rotation { NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic } }
+                    Behavior on rotation { NumberAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.outCubic") } }
                 }
             }
 

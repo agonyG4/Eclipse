@@ -132,7 +132,6 @@ StartMenuController::StartMenuController(DesktopEntryCatalog *catalog,
     : QObject(parent), m_catalog(catalog), m_launcher(launcher), m_statePath(defaultStatePath())
 {
     m_closeTimer.setSingleShot(true);
-    m_closeTimer.setInterval(kCloseAnimationMs);
     connect(&m_closeTimer, &QTimer::timeout, this, [this] {
         if (m_open || !m_surfaceVisible)
             return;
@@ -196,7 +195,7 @@ void StartMenuController::close()
         m_open = false;
         emit openChanged();
     }
-    m_closeTimer.start();
+    m_closeTimer.start(m_closeAnimationMs);
 }
 
 void StartMenuController::toggle()

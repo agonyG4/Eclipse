@@ -37,37 +37,37 @@ Item {
     Behavior on pressAmount {
         NumberAnimation {
             duration: root.animationDuration(trashTap.pressed ? 90 : 200)
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
     Behavior on pressScale {
         NumberAnimation {
             duration: root.animationDuration(trashTap.pressed ? 90 : 200)
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
     Behavior on dropScale {
         NumberAnimation {
             duration: root.animationDuration(140)
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
     Behavior on visualOffsetX {
         NumberAnimation {
             duration: root.animationDuration(110)
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
     Behavior on visualOffsetY {
         NumberAnimation {
             duration: root.animationDuration(110)
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
     Behavior on magnificationScale {
         NumberAnimation {
             duration: root.animationDuration(110)
-            easing.type: Easing.OutCubic
+            easing: Shared.Motion.curve("curves.outCubic")
         }
     }
 
@@ -93,7 +93,7 @@ Item {
         Behavior on alpha {
             NumberAnimation {
                 duration: root.animationDuration(120)
-                easing.type: Easing.OutCubic
+                easing: Shared.Motion.curve("curves.outCubic")
             }
         }
     }

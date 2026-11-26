@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import "../components"
 
 PopupCard {
@@ -135,7 +136,7 @@ PopupCard {
                         }
                     }
                     Behavior on width {
-                        NumberAnimation { duration: theme.animationSlider; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: theme.animationSlider; easing: MotionShared.Motion.curve("curves.outCubic") }
                     }
                 }
             }
@@ -152,7 +153,7 @@ PopupCard {
                 color: "white"
 
                 Behavior on width {
-                    NumberAnimation { duration: theme.animationMicro; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: theme.animationMicro; easing: MotionShared.Motion.curve("curves.outCubic") }
                 }
 
                 Behavior on x {
@@ -161,7 +162,7 @@ PopupCard {
                     NumberAnimation {
                         objectName: "volumeThumbXAnimation"
                         duration: theme.animationSlider
-                        easing.type: Easing.OutCubic
+                        easing: MotionShared.Motion.curve("curves.outCubic")
                     }
                 }
 

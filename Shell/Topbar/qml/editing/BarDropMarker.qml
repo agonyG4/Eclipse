@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import "../components"
 
 // Insertion marker while an item is dragged in from the edit gallery: an
@@ -31,11 +32,11 @@ Rectangle {
     radius: 1.5
     color: theme.shellIconAccent
     Behavior on x {
-        enabled: marker.opacity > 0.01
-        SpringAnimation { spring: 7; damping: 0.55; epsilon: 0.25 }
+        enabled: marker.opacity > 0.01 && MotionShared.Motion.enabled
+        SpringAnimation { spring: MotionShared.Motion.number("topbar.barDropMarker.spring", "spring"); damping: MotionShared.Motion.number("topbar.barDropMarker.spring", "damping"); epsilon: MotionShared.Motion.number("topbar.barDropMarker.spring", "epsilon") }
     }
-    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-    Behavior on height { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    Behavior on opacity { NumberAnimation { duration: MotionShared.Motion.duration("topbar.barDropMarker.ms140OutCubic"); easing: MotionShared.Motion.curve("topbar.barDropMarker.ms140OutCubic") } }
+    Behavior on height { NumberAnimation { duration: MotionShared.Motion.duration("topbar.barDropMarker.ms200OutCubic"); easing: MotionShared.Motion.curve("topbar.barDropMarker.ms200OutCubic") } }
 
     // Soft glow so the marker reads on any wallpaper.
     Rectangle {

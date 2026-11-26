@@ -137,16 +137,16 @@ Item {
         anchors.fill: parent
         color: Qt.rgba(0.04, 0.05, 0.08, 0.30)
         opacity: StartMenuController.open ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: StartMenuController.open ? Shared.Motion.duration("startMenu.launcher.fadeOpen") : Shared.Motion.duration("startMenu.launcher.fadeClose"); easing: StartMenuController.open ? Shared.Motion.curve("startMenu.launcher.fadeOpen") : Shared.Motion.curve("startMenu.launcher.fadeClose") } }
     }
 
     Item {
         id: content
         anchors.fill: parent
         opacity: StartMenuController.open ? 1 : 0
-        scale: StartMenuController.open ? 1 : 0.96
-        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
+        scale: StartMenuController.open ? 1 : Shared.Motion.number("startMenu.launcher.close", "scale")
+        Behavior on opacity { NumberAnimation { duration: StartMenuController.open ? Shared.Motion.duration("startMenu.launcher.fadeOpen") : Shared.Motion.duration("startMenu.launcher.fadeClose"); easing: StartMenuController.open ? Shared.Motion.curve("startMenu.launcher.fadeOpen") : Shared.Motion.curve("startMenu.launcher.fadeClose") } }
+        Behavior on scale { NumberAnimation { duration: StartMenuController.open ? Shared.Motion.duration("startMenu.launcher.open") : Shared.Motion.duration("startMenu.launcher.close"); easing: StartMenuController.open ? Shared.Motion.curve("startMenu.launcher.open") : Shared.Motion.curve("startMenu.launcher.close") } }
 
         // Search capsule and the view switcher.
         Row {
@@ -201,7 +201,7 @@ Item {
                             radius: 19
                             color: active ? Qt.rgba(1, 1, 1, 0.22)
                                 : modeArea.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on color { ColorAnimation { duration: Shared.Motion.duration("startMenu.launcher.hoverColor"); easing: Shared.Motion.curve("startMenu.launcher.hoverColor") } }
                             Shared.ShellActionGlyph {
                                 anchors.centerIn: parent
                                 name: modeButton.modelData.glyph
@@ -297,8 +297,8 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     app: cell.modelData
                     size: 76
-                    scale: cellAction.pressed ? 0.92 : cellAction.hovered ? 1.04 : 1
-                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    scale: cellAction.pressed ? Shared.Motion.number("startMenu.launcher.tile", "pressScale") : cellAction.hovered ? Shared.Motion.number("startMenu.launcher.tile", "hoverScale") : 1
+                    Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("startMenu.launcher.tile"); easing: Shared.Motion.curve("startMenu.launcher.tile") } }
                 }
 
                 ShadowText {
@@ -383,8 +383,8 @@ Item {
                                         required property var modelData
                                         app: modelData
                                         size: 80
-                                        scale: bigArea.pressed ? 0.92 : 1
-                                        Behavior on scale { NumberAnimation { duration: 120 } }
+                                        scale: bigArea.pressed ? Shared.Motion.number("startMenu.launcher.bigTile", "scale") : 1
+                                        Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("startMenu.launcher.bigTile"); easing: Shared.Motion.curve("startMenu.launcher.bigTile") } }
                                         MouseArea {
                                             id: bigArea
                                             anchors.fill: parent

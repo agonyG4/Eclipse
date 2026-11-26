@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import ".." as Components
 
 Rectangle {
@@ -47,9 +48,9 @@ Rectangle {
     border.color: primary ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.55) : Components.Theme.cardBorder
     scale: enabled && pressed ? 0.97 : 1.0
 
-    Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
-    Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
-    Behavior on scale { NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Components.Theme.easingStandard } }
+    Behavior on color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
+    Behavior on border.color { ColorAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
+    Behavior on scale { NumberAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.standard") } }
 
     HoverHandler { id: hoverArea; enabled: root.enabled }
 

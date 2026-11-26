@@ -143,7 +143,7 @@ ApplicationWindow {
                             property: "opacity"
                             to: 1
                             duration: Theme.animationNormal
-                            easing.type: Theme.easingStandard
+                            easing: Shared.Motion.curve("curves.standard")
                         }
                     }
                 }

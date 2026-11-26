@@ -19,11 +19,11 @@ Item {
     implicitWidth: width
     implicitHeight: height
 
-    scale: open ? 1.0 : 0.96
+    scale: open ? 1.0 : Shared.Motion.number("altTab.altTabPanel.scale", "closedScale")
     opacity: open ? 1.0 : 0.0
 
-    Behavior on scale { NumberAnimation { duration: themeTokens.value("animationSubtle", 130); easing.type: Easing.OutCubic } }
-    Behavior on opacity { NumberAnimation { duration: themeTokens.value("animationInstant", 90) } }
+    Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("altTab.altTabPanel.scale", 1, themeTokens.value("animationSubtle", 130)); easing: Shared.Motion.curve("altTab.altTabPanel.scale") } }
+    Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("altTab.altTabPanel.fade", 1, themeTokens.value("animationInstant", 90)); easing: Shared.Motion.curve("altTab.altTabPanel.fade") } }
 
     onOpenChanged: {
         if (open) {

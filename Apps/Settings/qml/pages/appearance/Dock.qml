@@ -162,10 +162,10 @@ Item {
                 ? Components.Theme.accent : Components.Theme.cardBorder
             scale: styleMouse.pressed ? 0.985 : 1.0
             Behavior on border.color {
-                ColorAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic }
+                ColorAnimation { duration: Components.Theme.animationQuick; easing: Shared.Motion.curve("curves.outCubic") }
             }
             Behavior on scale {
-                NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Components.Theme.animationQuick; easing: Shared.Motion.curve("curves.outCubic") }
             }
         }
 
@@ -847,7 +847,7 @@ Item {
                     color: Components.Theme.accent
                     font.pixelSize: 18
                     Behavior on rotation {
-                        NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: Components.Theme.animationQuick; easing: Shared.Motion.curve("curves.outCubic") }
                     }
                 }
 
@@ -1131,17 +1131,18 @@ Item {
         Form.SectionHeader {
             text: I18n.tr("apps.settings.pages.appearance.dock.text.motion", "MOTION")
             Layout.bottomMargin: 12
-            visible: !root.taskbarSelected && root.showAdvanced
+            visible: root.taskbarSelected || root.showAdvanced
         }
 
         Form.FormCard {
             objectName: "dockMotionCard"
             Layout.bottomMargin: 24
-            visible: !root.taskbarSelected && root.showAdvanced
+            visible: root.taskbarSelected || root.showAdvanced
 
             Form.SettingRow {
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.animations", "Animations")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animations", "Animate Dock movement and hover transitions")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animations", "Animate Dock and Taskbar movement and hover transitions")
+                isLast: root.taskbarSelected && !root.controller.animationsEnabled
 
                 Controls.ToggleSwitch {
                     checked: root.controller.animationsEnabled
@@ -1150,9 +1151,10 @@ Item {
             }
             Form.SettingRow {
                 objectName: "animationSpeedRow"
+                isLast: root.taskbarSelected
                 visible: root.controller.animationsEnabled
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.animation_speed", "Animation speed")
-                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animation_speed", "Adjust how quickly Dock transitions complete")
+                sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.animation_speed", "Adjust how quickly Dock and Taskbar transitions complete")
 
                 Controls.Slider {
                     showEndpointGlyphs: false
@@ -1173,6 +1175,7 @@ Item {
                 }
             }
             Form.SettingRow {
+                visible: !root.taskbarSelected
                 label: I18n.tr("apps.settings.pages.appearance.dock.label.minimized_thumbnails", "Show minimized windows")
                 sublabel: I18n.tr("apps.settings.pages.appearance.dock.sublabel.minimized_thumbnails", "Show minimized windows as thumbnails at the end of the Dock")
                 isLast: true
@@ -1389,7 +1392,7 @@ Item {
         Behavior on opacity {
             NumberAnimation {
                 duration: Components.Theme.animationQuick
-                easing.type: Easing.OutCubic
+                easing: Shared.Motion.curve("curves.outCubic")
             }
         }
     }

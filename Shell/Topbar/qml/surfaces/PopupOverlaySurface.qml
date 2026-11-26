@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Window
 import Astrea.Effects
 import Astrea.System
@@ -33,8 +34,8 @@ Window {
     readonly property bool attachedStyle: popupStyle === "attached" && !fromBottom
     readonly property real hiddenScale: 0.94
     readonly property int floatingLift: 8
-    readonly property int enterDuration: attachedStyle ? 340 : 280
-    readonly property int exitDuration: attachedStyle ? 260 : 220
+    readonly property int enterDuration: MotionShared.Motion.duration(attachedStyle ? "topbar.popup.attachedEnter" : "topbar.popup.floatingEnter")
+    readonly property int exitDuration: MotionShared.Motion.duration(attachedStyle ? "topbar.popup.attachedExit" : "topbar.popup.floatingExit")
     // 0 = hidden, 1 = presented. Every visual of the active popup derives
     // from this one value so an interrupted enter/exit reverses in place.
     property real presentation: 0
@@ -273,8 +274,7 @@ Window {
         duration: window.enterDuration
         // Floating cards settle with a slight spring; attached sheets glide
         // out from under the bar and must not overshoot past its edge.
-        easing.type: window.attachedStyle ? Easing.OutQuint : Easing.OutBack
-        easing.overshoot: 1.15
+        easing: MotionShared.Motion.curve(window.attachedStyle ? "topbar.popup.attachedEnter" : "topbar.popup.floatingEnter")
     }
 
     NumberAnimation {
@@ -284,7 +284,7 @@ Window {
         property: "presentation"
         to: 0
         duration: window.exitDuration
-        easing.type: window.attachedStyle ? Easing.InOutCubic : Easing.InOutQuad
+        easing: MotionShared.Motion.curve(window.attachedStyle ? "topbar.popup.attachedExit" : "topbar.popup.floatingExit")
         onFinished: {
             if (popupController && popupController.closing
                     && panelLoader.sourceComponent === window.componentForKind(popupController.kind))

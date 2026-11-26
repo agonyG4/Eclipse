@@ -68,13 +68,13 @@ Item {
             Behavior on border.color {
                 ColorAnimation {
                     duration: Components.Theme.animationQuick
-                    easing.type: Easing.OutCubic
+                    easing: Shared.Motion.curve("curves.outCubic")
                 }
             }
             Behavior on scale {
                 NumberAnimation {
                     duration: Components.Theme.animationQuick
-                    easing.type: Easing.OutCubic
+                    easing: Shared.Motion.curve("curves.outCubic")
             }
         }
 
@@ -94,7 +94,7 @@ Item {
             Behavior on color {
                 ColorAnimation {
                     duration: Components.Theme.animationQuick
-                    easing.type: Easing.OutCubic
+                    easing: Shared.Motion.curve("curves.outCubic")
                 }
             }
         }
@@ -227,7 +227,7 @@ Item {
             Behavior on border.color {
                 ColorAnimation {
                     duration: Components.Theme.animationQuick
-                    easing.type: Easing.OutCubic
+                    easing: Shared.Motion.curve("curves.outCubic")
                 }
             }
         }
@@ -246,7 +246,7 @@ Item {
             Behavior on scale {
                 NumberAnimation {
                     duration: Components.Theme.animationQuick
-                    easing.type: Easing.OutCubic
+                    easing: Shared.Motion.curve("curves.outCubic")
                 }
             }
         }

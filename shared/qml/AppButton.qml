@@ -69,8 +69,8 @@ Rectangle {
     border.width: flat ? 0 : 1
     border.color: primary ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.55) : root.theme.cardBorder
 
-    Behavior on color { ColorAnimation { duration: root.theme.animationQuick; easing.type: root.theme.easingStandard } }
-    Behavior on border.color { ColorAnimation { duration: root.theme.animationQuick; easing.type: root.theme.easingStandard } }
+    Behavior on color { ColorAnimation { duration: root.theme.animationQuick; easing: Motion.curve("curves.standard") } }
+    Behavior on border.color { ColorAnimation { duration: root.theme.animationQuick; easing: Motion.curve("curves.standard") } }
 
     HoverHandler { id: hoverArea; enabled: root.enabled }
 

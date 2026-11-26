@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import "../components"
 
 Item {
@@ -97,8 +98,8 @@ Item {
                     renderType: Text.NativeRendering
                     Behavior on text {
                         SequentialAnimation {
-                            NumberAnimation { target: time; property: "opacity"; to: 0; duration: theme.animationFast; easing.type: Easing.InQuad }
-                            NumberAnimation { target: time; property: "opacity"; to: 1; duration: theme.animationNormal; easing.type: Easing.OutQuad }
+                            NumberAnimation { target: time; property: "opacity"; to: 0; duration: theme.animationFast; easing: MotionShared.Motion.curve("curves.inQuad") }
+                            NumberAnimation { target: time; property: "opacity"; to: 1; duration: theme.animationNormal; easing: MotionShared.Motion.curve("curves.outQuad") }
                         }
                     }
                 }

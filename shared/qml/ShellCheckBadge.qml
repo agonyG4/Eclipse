@@ -20,8 +20,8 @@ Rectangle {
     border.width: 2
     border.color: theme.isLight ? "white" : "#1c1c1e"
 
-    Behavior on opacity { NumberAnimation { duration: 160 } }
-    Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 2.4 } }
+    Behavior on opacity { NumberAnimation { duration: Motion.duration("shared.shellCheckBadge.ms160Linear"); easing: Motion.curve("shared.shellCheckBadge.ms160Linear") } }
+    Behavior on scale { NumberAnimation { duration: Motion.duration("shared.shellCheckBadge.ms320OutBackOvershoot2_4"); easing: Motion.curve("shared.shellCheckBadge.ms320OutBackOvershoot2_4") } }
 
     Text {
         anchors.centerIn: parent

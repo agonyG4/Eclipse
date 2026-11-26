@@ -48,7 +48,7 @@ Item {
 
     // The shared app theme these values come from; shared components take it as
     // their `theme`, which keeps them identical to Settings by construction.
-    readonly property Shared.AppTheme appTheme: Shared.AppTheme { state: Borealis.State }
+    readonly property Shared.AppTheme appTheme: Shared.AppTheme { state: Borealis.State; motionScope: "settings" }
 
     readonly property var packStyle: Borealis.State.styleTokens
     readonly property var typography: appTheme.typography
@@ -100,8 +100,7 @@ Item {
 
     readonly property int animationMicro: appTheme.animationMicro
     readonly property int animationQuick: appTheme.animationQuick
-    readonly property int animationFast: packStyle.animationFast !== undefined
-        ? packStyle.animationFast : appTheme.animationFast
+    readonly property int animationFast: appTheme.animationFast
     readonly property int animationNormal: appTheme.animationNormal
     readonly property int animationSlow: appTheme.animationSlow
     readonly property int animationPopover: appTheme.animationPopover

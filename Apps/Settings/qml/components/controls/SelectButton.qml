@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Effects
@@ -99,7 +100,7 @@ Item {
 
                 // Add a subtle rotation instead of snapping character
                 rotation: dropdown.visible ? 180 : 0
-                Behavior on rotation { NumberAnimation { duration: Components.Theme.animationNormal; easing.type: Components.Theme.easingMove } }
+                Behavior on rotation { NumberAnimation { duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.move") } }
             }
             Text {
                 visible: sel.isButton && sel.showButtonIcon && sel.enabled
@@ -160,16 +161,16 @@ Item {
         // Extremely snappy/premium enter transition
         enter: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Components.Theme.animationNormal; easing.type: Components.Theme.easingStandard }
-                NumberAnimation { property: "scale"; from: 0.97; to: 1.0; duration: Components.Theme.animationNormal; easing.type: Components.Theme.easingEnter }
-                NumberAnimation { property: "y"; from: sel.popupDirection === "up" ? -(sel.listH + 1) : sel.height - 5; to: sel.popupDirection === "up" ? -(sel.listH + 6) : sel.height + 6; duration: Components.Theme.animationSlow; easing.type: Components.Theme.easingStandard }
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.standard") }
+                NumberAnimation { property: "scale"; from: 0.97; to: 1.0; duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.enter") }
+                NumberAnimation { property: "y"; from: sel.popupDirection === "up" ? -(sel.listH + 1) : sel.height - 5; to: sel.popupDirection === "up" ? -(sel.listH + 6) : sel.height + 6; duration: Components.Theme.animationSlow; easing: MotionShared.Motion.curve("curves.standard") }
             }
         }
         exit: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Components.Theme.animationFast; easing.type: Components.Theme.easingExit }
-                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Components.Theme.animationFast; easing.type: Components.Theme.easingExit }
-                NumberAnimation { property: "y"; from: sel.popupDirection === "up" ? -(sel.listH + 6) : sel.height + 6; to: sel.popupDirection === "up" ? -(sel.listH + 2) : sel.height + 2; duration: Components.Theme.animationFast; easing.type: Components.Theme.easingExit }
+                NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.exit") }
+                NumberAnimation { property: "scale"; from: 1.0; to: 0.95; duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.exit") }
+                NumberAnimation { property: "y"; from: sel.popupDirection === "up" ? -(sel.listH + 6) : sel.height + 6; to: sel.popupDirection === "up" ? -(sel.listH + 2) : sel.height + 2; duration: Components.Theme.animationFast; easing: MotionShared.Motion.curve("curves.exit") }
             }
         }
 

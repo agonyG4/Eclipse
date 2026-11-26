@@ -30,6 +30,6 @@ Rectangle {
         property: "opacity"
         to: 0
         duration: tint.theme.animationNormal
-        easing.type: tint.theme.easingStandard
+        easing: Motion.curve("curves.standard")
     }
 }

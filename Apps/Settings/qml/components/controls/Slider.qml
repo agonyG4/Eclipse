@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls as QQC2
 import "../.." as Components
 
@@ -196,15 +197,14 @@ QQC2.Slider {
             target: root
             property: "pulseScale"
             to: 1.06
-            duration: 50
-            easing.type: Components.Theme.easingStandard
+            duration: MotionShared.Motion.duration("settings.slider.ms50Linear")
+            easing: MotionShared.Motion.curve("curves.standard")
         }
         NumberAnimation {
             target: root
             property: "pulseScale"
             to: 1.0
-            duration: 70
-            easing.type: Easing.InOutCubic
+            duration: MotionShared.Motion.duration("settings.slider.ms70InOutCubic"); easing: MotionShared.Motion.curve("settings.slider.ms70InOutCubic")
         }
     }
 
@@ -319,7 +319,7 @@ QQC2.Slider {
                 Behavior on opacity {
                     NumberAnimation {
                         duration: Components.Theme.animationMicro
-                        easing.type: Components.Theme.easingStandard
+                        easing: MotionShared.Motion.curve("curves.standard")
                     }
                 }
             }
@@ -359,7 +359,7 @@ QQC2.Slider {
         Behavior on scale {
             NumberAnimation {
                 duration: Components.Theme.animationMicro
-                easing.type: Components.Theme.easingStandard
+                easing: MotionShared.Motion.curve("curves.standard")
             }
         }
         Behavior on opacity {

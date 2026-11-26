@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Layouts
 import ".." as Components
 
@@ -91,14 +92,14 @@ Rectangle {
                     color: card.failed ? card.errorColor : card.fillColor
 
                     SequentialAnimation on x {
-                        running: card.visible && card.indeterminate
+                        running: card.visible && card.indeterminate && MotionShared.Motion.duration("settings.progressCard.ms1100InOutQuad") > 0
                         loops: Animation.Infinite
-                        NumberAnimation { from: -progressFill.width; to: progressFill.parent.width; duration: 1100; easing.type: Easing.InOutQuad }
+                        NumberAnimation { from: -progressFill.width; to: progressFill.parent.width; duration: MotionShared.Motion.duration("settings.progressCard.ms1100InOutQuad"); easing: MotionShared.Motion.curve("settings.progressCard.ms1100InOutQuad") }
                     }
 
                     Behavior on width {
                         enabled: !card.indeterminate
-                        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                        NumberAnimation { duration: MotionShared.Motion.duration("settings.progressCard.ms120OutCubic"); easing: MotionShared.Motion.curve("settings.progressCard.ms120OutCubic") }
                     }
                 }
             }

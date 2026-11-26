@@ -316,10 +316,10 @@ Window {
         scale: root.previewVisible ? 1 : 0.94
         opacity: root.previewVisible ? 1 : 0
         Behavior on scale {
-            NumberAnimation { duration: material.tokens.value("animationSubtle", 130) + 60; easing.type: Easing.OutBack; easing.overshoot: 0.9 }
+            NumberAnimation { duration: Shared.Motion.duration("dock.windowPreview.scale", 1, material.tokens.value("animationSubtle", 130) + 60); easing: Shared.Motion.curve("dock.windowPreview.scale") }
         }
         Behavior on opacity {
-            NumberAnimation { duration: material.tokens.value("animationInstant", 90) }
+            NumberAnimation { duration: Shared.Motion.duration("dock.windowPreview.fade", 1, material.tokens.value("animationInstant", 90)); easing: Shared.Motion.curve("dock.windowPreview.fade") }
         }
 
         Rectangle {
@@ -372,10 +372,10 @@ Window {
                     ParallelAnimation {
                         id: cardEntrance
                         SequentialAnimation {
-                            PauseAnimation { duration: 40 + card.index * 35 }
+                            PauseAnimation { duration: Shared.Motion.adjust(Shared.Motion.rawDuration("dock.windowPreview.stagger") + card.index * Shared.Motion.number("dock.windowPreview.stagger", "step"), 1, "dock") }
                             ParallelAnimation {
-                                NumberAnimation { target: card; property: "opacity"; to: 1; duration: 180; easing.type: Easing.OutCubic }
-                                NumberAnimation { target: cardLift; property: "y"; to: 0; duration: 240; easing.type: Easing.OutCubic }
+                                NumberAnimation { target: card; property: "opacity"; to: 1; duration: Shared.Motion.duration("dock.dockWindowPreviewSurface.ms180OutCubic"); easing: Shared.Motion.curve("dock.dockWindowPreviewSurface.ms180OutCubic") }
+                                NumberAnimation { target: cardLift; property: "y"; to: 0; duration: Shared.Motion.duration("dock.dockWindowPreviewSurface.ms240OutCubic"); easing: Shared.Motion.curve("dock.dockWindowPreviewSurface.ms240OutCubic") }
                             }
                         }
                     }
@@ -405,7 +405,7 @@ Window {
                             ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.40)
                             : "transparent"
                         Behavior on color {
-                            ColorAnimation { duration: material.tokens.value("animationInstant", 90) }
+                            ColorAnimation { duration: Shared.Motion.duration("dock.windowPreview.hoverColor", 1, material.tokens.value("animationInstant", 90)); easing: Shared.Motion.curve("dock.windowPreview.hoverColor") }
                         }
                     }
 
@@ -429,7 +429,7 @@ Window {
                             visible: card.imageReady
                             scale: card.hovered ? 1.035 : 1
                             Behavior on scale {
-                                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Shared.Motion.duration("dock.dockWindowPreviewSurface.ms160OutCubic"); easing: Shared.Motion.curve("dock.dockWindowPreviewSurface.ms160OutCubic") }
                             }
 
                             RectangularShadow {
@@ -438,7 +438,7 @@ Window {
                                 blur: card.hovered ? 16 : 10
                                 offset.y: card.hovered ? 5 : 3
                                 color: Qt.rgba(0, 0, 0, card.hovered ? 0.5 : 0.35)
-                                Behavior on blur { NumberAnimation { duration: 160 } }
+                                Behavior on blur { NumberAnimation { duration: Shared.Motion.duration("dock.dockWindowPreviewSurface.ms160Linear"); easing: Shared.Motion.curve("dock.dockWindowPreviewSurface.ms160Linear") } }
                             }
 
                             Shared.AstreaAppIcon {
@@ -591,12 +591,12 @@ Window {
     ParallelAnimation {
         id: ghostAnimation
         property int duration: 200
-        NumberAnimation { id: ghostXAnimation; target: root; property: "ghostX"; duration: ghostAnimation.duration; easing.type: Easing.OutCubic }
-        NumberAnimation { id: ghostYAnimation; target: root; property: "ghostY"; duration: ghostAnimation.duration; easing.type: Easing.OutCubic }
-        NumberAnimation { id: ghostWidthAnimation; target: root; property: "ghostWidth"; duration: ghostAnimation.duration; easing.type: Easing.OutCubic }
-        NumberAnimation { id: ghostHeightAnimation; target: root; property: "ghostHeight"; duration: ghostAnimation.duration; easing.type: Easing.OutCubic }
-        NumberAnimation { id: ghostRadiusAnimation; target: root; property: "ghostRadius"; duration: ghostAnimation.duration; easing.type: Easing.OutCubic }
-        NumberAnimation { id: ghostLiftAnimation; target: root; property: "ghostLift"; duration: ghostAnimation.duration; easing.type: Easing.OutCubic }
+        NumberAnimation { id: ghostXAnimation; target: root; property: "ghostX"; duration: ghostAnimation.duration; easing: Shared.Motion.curve("curves.outCubic") }
+        NumberAnimation { id: ghostYAnimation; target: root; property: "ghostY"; duration: ghostAnimation.duration; easing: Shared.Motion.curve("curves.outCubic") }
+        NumberAnimation { id: ghostWidthAnimation; target: root; property: "ghostWidth"; duration: ghostAnimation.duration; easing: Shared.Motion.curve("curves.outCubic") }
+        NumberAnimation { id: ghostHeightAnimation; target: root; property: "ghostHeight"; duration: ghostAnimation.duration; easing: Shared.Motion.curve("curves.outCubic") }
+        NumberAnimation { id: ghostRadiusAnimation; target: root; property: "ghostRadius"; duration: ghostAnimation.duration; easing: Shared.Motion.curve("curves.outCubic") }
+        NumberAnimation { id: ghostLiftAnimation; target: root; property: "ghostLift"; duration: ghostAnimation.duration; easing: Shared.Motion.curve("curves.outCubic") }
         onFinished: root.finishGhostAnimation()
     }
 
@@ -624,7 +624,7 @@ Window {
     SequentialAnimation {
         id: ghostFade
         PauseAnimation { id: ghostFadeDelay; duration: 0 }
-        NumberAnimation { target: ghostItem; property: "opacity"; to: 0; duration: 150; easing.type: Easing.OutQuad }
+        NumberAnimation { target: ghostItem; property: "opacity"; to: 0; duration: Shared.Motion.duration("dock.dockWindowPreviewSurface.ms150OutQuad"); easing: Shared.Motion.curve("dock.dockWindowPreviewSurface.ms150OutQuad") }
         // Deferred: hideGhost stops this very animation.
         ScriptAction { script: Qt.callLater(root.hideGhost) }
     }
@@ -697,7 +697,7 @@ Window {
             anchors.fill: parent
             visible: ghostDetailImage.status === Image.Ready
             opacity: visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 120 } }
+            Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("dock.dockWindowPreviewSurface.ms120Linear"); easing: Shared.Motion.curve("dock.dockWindowPreviewSurface.ms120Linear") } }
             property variant source: ghostDetailImage
             property real roundedRadius: root.ghostRadius / Math.max(1, Math.min(width, height))
             property real presentationMode: 0

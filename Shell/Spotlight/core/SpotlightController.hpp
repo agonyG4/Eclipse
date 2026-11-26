@@ -15,6 +15,7 @@
 
 class SpotlightController : public QObject {
     Q_OBJECT
+    Q_PROPERTY(int closeAnimationMs MEMBER m_closeAnimationMs NOTIFY closeAnimationMsChanged)
     Q_PROPERTY(bool open READ isOpen NOTIFY openChanged)
     Q_PROPERTY(bool componentEnabled READ componentEnabled NOTIFY componentEnabledChanged)
     Q_PROPERTY(bool surfaceVisible READ surfaceVisible NOTIFY surfaceVisibleChanged)
@@ -86,6 +87,7 @@ public:
     void applyConfig(const QJsonObject &config);
 
 signals:
+    void closeAnimationMsChanged();
     void openChanged();
     void componentEnabledChanged();
     void surfaceVisibleChanged();
@@ -145,5 +147,5 @@ private:
     static constexpr int kSearchDebounceMs = 35;
     static constexpr int kWeatherStaleThresholdSec = 30 * 60;
     static constexpr int kWeatherRefreshIntervalMs = 30 * 60 * 1000;
-    static constexpr int kCloseAnimationMs = 190;
+    int m_closeAnimationMs = 190;
 };

@@ -20,12 +20,14 @@ Shared.ShellCard {
     cardRadius: themeTokens.value("spotlightRadius", 24)
     clip: true
 
-    scale: SpotlightController.open ? 1.0 : 0.98
+    scale: SpotlightController.open ? 1.0 : Shared.Motion.number("spotlight.spotlightPanel.closedScale", "scale")
     opacity: SpotlightController.open ? 1.0 : 0.0
 
-    Behavior on height { NumberAnimation { duration: themeTokens.value("animationHover", 140); easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: themeTokens.value("animationStandard", 180); easing.type: Easing.OutBack } }
-    Behavior on opacity { NumberAnimation { duration: themeTokens.value("animationQuick", 120) } }
+    Behavior on height { NumberAnimation { duration: Shared.Motion.duration("spotlight.spotlightPanel.resize", 1, themeTokens.value("animationHover", 140)); easing: Shared.Motion.curve("spotlight.spotlightPanel.resize") } }
+    Behavior on scale { NumberAnimation { duration: Shared.Motion.duration("spotlight.spotlightPanel.scale", 1, themeTokens.value("animationStandard", 180)); easing: Shared.Motion.curve("spotlight.spotlightPanel.scale") } }
+    Behavior on opacity { NumberAnimation { duration: Shared.Motion.duration("spotlight.spotlightPanel.fade", 1, themeTokens.value("animationQuick", 120)); easing: Shared.Motion.curve("spotlight.spotlightPanel.fade") } }
+
+    readonly property int closeMotionMs: Math.max(Shared.Motion.duration("spotlight.spotlightPanel.scale", 1, themeTokens.value("animationStandard", 180)), Shared.Motion.duration("spotlight.spotlightPanel.fade", 1, themeTokens.value("animationQuick", 120)))
 
     function focusSearch() {
         searchInput.forceActiveFocus()

@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -406,28 +407,28 @@ FocusScope {
                     enabled: preview.previewReady
                     NumberAnimation {
                         duration: Components.Theme.animationNormal
-                        easing.type: Easing.OutCubic
+                        easing: MotionShared.Motion.curve("curves.outCubic")
                     }
                 }
                 Behavior on y {
                     enabled: preview.previewReady
                     NumberAnimation {
                         duration: Components.Theme.animationNormal
-                        easing.type: Easing.OutCubic
+                        easing: MotionShared.Motion.curve("curves.outCubic")
                     }
                 }
                 Behavior on width {
                     enabled: preview.previewReady
                     NumberAnimation {
                         duration: Components.Theme.animationNormal
-                        easing.type: Easing.OutCubic
+                        easing: MotionShared.Motion.curve("curves.outCubic")
                     }
                 }
                 Behavior on height {
                     enabled: preview.previewReady
                     NumberAnimation {
                         duration: Components.Theme.animationNormal
-                        easing.type: Easing.OutCubic
+                        easing: MotionShared.Motion.curve("curves.outCubic")
                     }
                 }
 

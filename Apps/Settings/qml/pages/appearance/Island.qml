@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Layouts
 import "../../components" as Components
 import "../../components/controls" as Controls
@@ -56,7 +57,7 @@ Item {
                     border.width: 1
                     border.color: Components.Theme.shellBorder
                     opacity: root.islandEnabled ? 1 : 0.5
-                    Behavior on height { NumberAnimation { duration: Components.Theme.animationNormal; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: Components.Theme.animationNormal; easing: MotionShared.Motion.curve("curves.outCubic") } }
 
                     RowLayout {
                         anchors.fill: parent

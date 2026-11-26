@@ -1,6 +1,8 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import Astrea.Shared as Shared
 import "../../components" as Components
 import "../../components/controls" as Controls
 import "../../components/form" as Form
@@ -10,6 +12,22 @@ Item {
     objectName: "animationsPage"
 
     readonly property var controller: SettingsController.animations
+    readonly property var shellMotion: Shared.Motion.registry
+    property bool editShellMotion: false
+    property string motionBaseline: ""
+    readonly property bool motionDirty: motionEditor.text !== motionBaseline
+    function loadMotionEditor() {
+        motionBaseline = shellMotion.configText
+        motionEditor.text = motionBaseline
+    }
+
+    Connections {
+        target: root.shellMotion
+        function onChanged() {
+            if (!root.motionDirty)
+                root.loadMotionEditor()
+        }
+    }
     // Speed is a multiplier on duration: above 1x is faster. Fixed stops keep
     // the value readable and stop the thumb from wobbling between neighbours.
     readonly property var slotSpeedStops: [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0]
@@ -227,7 +245,7 @@ Item {
                         font.family: Components.Theme.iconFontFamily
                         font.pixelSize: 11
                         rotation: slotRow.expanded ? 180 : 0
-                        Behavior on rotation { NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic } }
+                        Behavior on rotation { NumberAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.outCubic") } }
                     }
                     MouseArea {
                         id: speedToggleMouse
@@ -251,7 +269,7 @@ Item {
             Layout.fillWidth: true
             implicitHeight: slotRow.expanded ? panelColumn.implicitHeight + Components.Theme.spacingMedium * 2 : 0
             clip: true
-            Behavior on implicitHeight { NumberAnimation { duration: Components.Theme.animationQuick; easing.type: Easing.OutCubic } }
+            Behavior on implicitHeight { NumberAnimation { duration: Components.Theme.animationQuick; easing: MotionShared.Motion.curve("curves.outCubic") } }
 
             ColumnLayout {
                 id: panelColumn
@@ -359,7 +377,7 @@ Item {
         }
     }
 
-    Component.onCompleted: root.controller.refresh()
+    Component.onCompleted: { root.controller.refresh(); root.loadMotionEditor() }
 
     Form.ScrollPage {
         anchors.fill: parent
@@ -384,6 +402,103 @@ Item {
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
             Layout.bottomMargin: 10
+        }
+
+        Form.SectionHeader {
+            text: I18n.tr("apps.settings.pages.animations.shell", "ECLIPSE SHELL")
+            Layout.bottomMargin: 12
+        }
+        Form.FormCard {
+            Layout.bottomMargin: 24
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.animations.shell.enabled", "Shell animations")
+                sublabel: I18n.tr("apps.settings.pages.animations.shell.enabled_hint", "Motion in the desktop interface, separate from compositor effects")
+                Controls.ToggleSwitch {
+                    objectName: "shellMotionEnabled"
+                    checked: root.shellMotion.enabled
+                    enabled: !root.motionDirty
+                    onToggled: value => root.shellMotion.setEnabled(value)
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.animations.shell.speed", "Shell animation speed")
+                sublabel: root.speedText(root.shellMotion.speed)
+                Controls.SelectButton {
+                    objectName: "shellMotionSpeed"
+                    width: 180
+                    enabled: root.shellMotion.enabled && !root.motionDirty
+                    options: root.slotSpeedStops.map(value => root.speedText(value))
+                    selectedIndex: root.slotSpeedStops.indexOf(root.shellMotion.speed)
+                    label: root.speedText(root.shellMotion.speed)
+                    onSelected: index => root.shellMotion.setSpeed(root.slotSpeedStops[index])
+                }
+            }
+            Form.SettingRow {
+                label: I18n.tr("apps.settings.pages.animations.shell.advanced", "Motion configuration")
+                sublabel: root.shellMotion.configPath
+                clickable: true
+                isLast: !root.editShellMotion
+                onClicked: root.editShellMotion = !root.editShellMotion
+                Controls.ButtonCapsule {
+                    label: root.editShellMotion ? I18n.tr("apps.settings.pages.animations.shell.hide", "Hide editor") : I18n.tr("apps.settings.pages.animations.shell.edit", "Edit JSON")
+                    onClicked: root.editShellMotion = !root.editShellMotion
+                }
+            }
+            ColumnLayout {
+                visible: root.editShellMotion
+                Layout.fillWidth: true
+                Layout.margins: 12
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: Components.Theme.textSecondary
+                    text: I18n.tr("apps.settings.pages.animations.shell.editor_hint", "Edit durations, easing curves and effect parameters. Use null to inherit a theme duration. Changes are applied when saved.")
+                }
+                QQC2.ScrollView {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 320
+                    clip: true
+                    QQC2.TextArea {
+                        id: motionEditor
+                        objectName: "shellMotionJson"
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        color: Components.Theme.textPrimary
+                        selectionColor: Components.Theme.accent
+                        selectByMouse: true
+                        wrapMode: TextEdit.NoWrap
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Controls.ButtonCapsule {
+                        label: I18n.tr("apps.settings.pages.animations.shell.defaults", "Load defaults")
+                        onClicked: motionEditor.text = root.shellMotion.defaultsText()
+                    }
+                    Controls.ButtonCapsule {
+                        label: I18n.tr("apps.settings.pages.animations.shell.reload", "Reload")
+                        onClicked: { root.shellMotion.reload(); root.loadMotionEditor() }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Controls.ButtonCapsule {
+                        objectName: "shellMotionSave"
+                        label: I18n.tr("apps.settings.pages.animations.shell.save", "Apply")
+                        primary: true
+                        enabled: root.motionDirty
+                        onClicked: if (root.shellMotion.saveConfigText(motionEditor.text, root.motionBaseline))
+                            root.loadMotionEditor()
+                    }
+                }
+            }
+            Text {
+                visible: root.shellMotion.lastError !== ""
+                text: root.shellMotion.lastError
+                color: Components.Theme.errorColor
+                Layout.fillWidth: true
+                Layout.margins: 12
+                wrapMode: Text.WordWrap
+            }
         }
 
         Form.SectionHeader {

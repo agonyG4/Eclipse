@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Window
 import Astrea.Effects
 
@@ -325,16 +326,14 @@ Window {
             property: "opacity"
             from: 0
             to: 1
-            duration: 120
-            easing.type: Easing.OutCubic
+            duration: MotionShared.Motion.duration("contextMenu.contextMenuOverlaySurface.enterFade"); easing: MotionShared.Motion.curve("contextMenu.contextMenuOverlaySurface.enterFade")
         }
         NumberAnimation {
             targets: [menuView, trayMenuLoader]
             property: "scale"
             from: 0.96
             to: 1
-            duration: 140
-            easing.type: Easing.OutCubic
+            duration: MotionShared.Motion.duration("contextMenu.contextMenuOverlaySurface.enterScale"); easing: MotionShared.Motion.curve("contextMenu.contextMenuOverlaySurface.enterScale")
         }
     }
 
@@ -345,16 +344,14 @@ Window {
             property: "opacity"
             from: 1
             to: 0
-            duration: 100
-            easing.type: Easing.InCubic
+            duration: MotionShared.Motion.duration("contextMenu.contextMenuOverlaySurface.exit"); easing: MotionShared.Motion.curve("contextMenu.contextMenuOverlaySurface.exit")
         }
         NumberAnimation {
             targets: [menuView, trayMenuLoader]
             property: "scale"
             from: 1
             to: 0.96
-            duration: 100
-            easing.type: Easing.InCubic
+            duration: MotionShared.Motion.duration("contextMenu.contextMenuOverlaySurface.exit"); easing: MotionShared.Motion.curve("contextMenu.contextMenuOverlaySurface.exit")
         }
         onFinished: {
             if (root.contextMenuController

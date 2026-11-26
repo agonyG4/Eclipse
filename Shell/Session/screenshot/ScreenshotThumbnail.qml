@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 import QtQuick.Window
 import "./" as ScreenshotComponents
 
@@ -184,7 +185,7 @@ Window {
         activeImageSource = ScreenshotController.imageSource
         activeAnimationStyle = configuration.entryAnimation
         activeAnimationEasing = configuration.entryEasing
-        activeAnimationDurationMs = configuration.entryDurationMs
+        activeAnimationDurationMs = MotionShared.Motion.adjust(configuration.entryDurationMs, 1, "screenshot")
         lifecycleState = "entering"
         lifecycleProgress = 0
         idleTimer.stop()
@@ -217,7 +218,7 @@ Window {
         activeImageSource = ScreenshotController.imageSource
         activeAnimationStyle = configuration.exitAnimation
         activeAnimationEasing = configuration.exitEasing
-        activeAnimationDurationMs = configuration.exitDurationMs
+        activeAnimationDurationMs = MotionShared.Motion.adjust(configuration.exitDurationMs, 1, "screenshot")
         lifecycleState = "dismissing"
         lifecycleProgress = 0
 
@@ -563,8 +564,7 @@ Window {
         property: "lifecycleProgress"
         from: 0
         to: 1
-        duration: 220
-        easing.type: Easing.OutCubic
+        duration: MotionShared.Motion.duration("screenshot.screenshotThumbnail.transition"); easing: MotionShared.Motion.curve("screenshot.screenshotThumbnail.transition")
         onFinished: root.finishLifecycleAnimation()
     }
 }

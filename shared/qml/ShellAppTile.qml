@@ -42,7 +42,7 @@ ShellActionItem {
         app: root.app
         size: root.iconSize
         scale: root.pressed ? root.pressedIconScale : 1
-        Behavior on scale { NumberAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: Motion.duration("shared.shellAppTile.ms90Linear"); easing: Motion.curve("shared.shellAppTile.ms90Linear") } }
     }
 
     Text {

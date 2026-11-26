@@ -1,4 +1,5 @@
 import QtQuick
+import Astrea.Shared as MotionShared
 
 // Discrete volume icon states with animated transitions between symbols.
 // Only 0%, 1-33%, 34-66%, and 67%+ cause a change in the artwork.
@@ -34,7 +35,7 @@ Item {
     readonly property real targetWaveProgress: waveCount
     property real animatedWaveProgress: targetWaveProgress
     Behavior on animatedWaveProgress {
-        NumberAnimation { duration: 165; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: MotionShared.Motion.duration("topbar.volumeStateIcon.ms165OutCubic"); easing: MotionShared.Motion.curve("topbar.volumeStateIcon.ms165OutCubic") }
     }
 
     function stage(value) {
@@ -65,10 +66,10 @@ Item {
         height: root.height
         x: root.voicedOpticalOffsetX
         y: 0
-        Behavior on x { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
+        Behavior on x { NumberAnimation { duration: MotionShared.Motion.duration("topbar.volumeStateIcon.ms165OutCubic"); easing: MotionShared.Motion.curve("topbar.volumeStateIcon.ms165OutCubic") } }
         opacity: root.silent ? 0 : 1
         Behavior on opacity {
-            NumberAnimation { duration: 110; easing.type: Easing.OutQuad }
+            NumberAnimation { duration: MotionShared.Motion.duration("topbar.volumeStateIcon.ms110OutQuad"); easing: MotionShared.Motion.curve("topbar.volumeStateIcon.ms110OutQuad") }
         }
 
         AppleIcon {
@@ -118,7 +119,7 @@ Item {
         foreground: root.mutedForeground
         opacity: root.silent ? 1 : 0
         Behavior on opacity {
-            NumberAnimation { duration: 110; easing.type: Easing.OutQuad }
+            NumberAnimation { duration: MotionShared.Motion.duration("topbar.volumeStateIcon.ms110OutQuad"); easing: MotionShared.Motion.curve("topbar.volumeStateIcon.ms110OutQuad") }
         }
     }
 }

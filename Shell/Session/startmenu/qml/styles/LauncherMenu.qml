@@ -14,8 +14,8 @@ Item {
 
     Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
 
-    readonly property Item blurItem: panel
-    readonly property real blurRadius: panel.radius
+    readonly property Item blurItem: blurProxy
+    readonly property real blurRadius: panel.radius * blurProxy.blurScale
 
     readonly property string fontFamily: shellMaterial.fontFamily
     readonly property color textMain: shellMaterial.textMain
@@ -160,6 +160,19 @@ Item {
             if (StartMenuController.open)
                 root.resetView()
         }
+    }
+
+    // Typhon's blur is all-or-nothing, so it cannot fade with the panel.
+    // Instead its region collapses toward the panel's centre as the panel
+    // fades (and grows back on open), reaching zero with the fade.
+    Item {
+        id: blurProxy
+        readonly property real blurScale: panel.scale * panel.opacity
+        width: panel.width * blurScale
+        height: panel.height * blurScale
+        x: panel.x + (panel.width - width) / 2
+        y: panel.y + (panel.height - height) / 2
+        visible: width >= 1 && height >= 1
     }
 
     Shared.ShellCard {

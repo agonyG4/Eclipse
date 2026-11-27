@@ -23,3 +23,9 @@ mod notification_policy;
 
 #[path = "../Shell/Dock/core/runtime/dock_matcher.rs"]
 mod dock_matcher;
+
+#[path = "../Shell/AltTab/core/window_policy.rs"]
+mod window_policy;
+
+#[path = "../Shell/Session/core/context_menu_placement.rs"]
+mod context_menu_placement;

@@ -36,8 +36,6 @@ public:
 
     static Result place(const Request &request);
 
-private:
-    static int clampCoordinate(int value, int minimum, int maximum);
 };
 
 } // namespace Astrea::Shell

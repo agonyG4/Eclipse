@@ -7,6 +7,20 @@
 #include <QTimerEvent>
 #include <QDebug>
 
+#include <cstddef>
+#include <cstdint>
+
+namespace {
+struct PolicyText { const char16_t *data; size_t size; };
+PolicyText view(const QString &s) {
+    return {reinterpret_cast<const char16_t *>(s.utf16()), static_cast<size_t>(s.size())};
+}
+struct PolicyWindow { PolicyText id, workspace, name; int32_t focus; uint8_t excluded; };
+extern "C" size_t astrea_alttab_order(const PolicyWindow *, size_t, size_t *);
+extern "C" int32_t astrea_alttab_cycle(int32_t, int64_t, int32_t);
+extern "C" int32_t astrea_alttab_initial(const int32_t *, int32_t, int64_t);
+}
+
 AltTabController::AltTabController(CompositorBackend *backend, AppIdentityResolver *identityResolver,
                                    QObject *parent)
     : QObject(parent), m_backend(backend), m_identityResolver(identityResolver)
@@ -79,13 +93,13 @@ void AltTabController::step(int direction) {
         break;
 
     case State::Opening:
-        m_pendingOpenOffset += direction;
+        m_pendingOpenOffset = qBound(static_cast<qint64>(INT64_MIN / 2), m_pendingOpenOffset + direction, static_cast<qint64>(INT64_MAX / 2));
         break;
 
     case State::Open: {
         if (m_model.count() == 0)
             return;
-        const int next = (m_selectedIndex + direction + m_model.count()) % m_model.count();
+        const int next = astrea_alttab_cycle(m_selectedIndex, direction, m_model.count());
         setSelectedIndex(next);
         break;
     }
@@ -211,28 +225,23 @@ void AltTabController::onSnapshotReady(RequestToken token, const WindowSnapshot 
     if (m_state == State::Opening && token != m_openingGeneration)
         return;
 
-    QVector<WindowInfo> filtered;
-    filtered.reserve(snapshot.windows.size());
-    for (const auto &w : snapshot.windows) {
-        if (w.windowId.isEmpty())
-            continue;
-        if (w.skipSwitcher || w.isSpecial || w.isHidden)
-            continue;
-        const QString workspaceValue = w.workspaceId.value.trimmed();
-        if (!workspaceValue.isEmpty()) {
-            bool validWorkspace = false;
-            const int workspaceId = workspaceValue.toInt(&validWorkspace);
-            if (!validWorkspace || workspaceId <= 0)
-                continue;
-        }
-        filtered.append(w);
+    QVector<QString> workspaces;
+    workspaces.reserve(snapshot.windows.size());
+    for (const auto &w : snapshot.windows)
+        workspaces.append(w.workspaceId.value.trimmed());
+    QVector<PolicyWindow> input;
+    input.reserve(snapshot.windows.size());
+    for (qsizetype i = 0; i < snapshot.windows.size(); ++i) {
+        const auto &w = snapshot.windows.at(i);
+        input.append({view(w.windowId.value), view(workspaces.at(i)), view(w.displayName),
+                      w.focusHistoryId, static_cast<uint8_t>(w.skipSwitcher || w.isSpecial || w.isHidden)});
     }
-
-    std::sort(filtered.begin(), filtered.end(), [](const WindowInfo &a, const WindowInfo &b) {
-        if (a.focusHistoryId != b.focusHistoryId)
-            return a.focusHistoryId < b.focusHistoryId;
-        return a.displayName < b.displayName;
-    });
+    QVector<size_t> order(input.size());
+    const size_t count = astrea_alttab_order(input.constData(), static_cast<size_t>(input.size()), order.data());
+    QVector<WindowInfo> filtered;
+    filtered.reserve(static_cast<qsizetype>(count));
+    for (size_t i = 0; i < count; ++i)
+        filtered.append(snapshot.windows.at(static_cast<qsizetype>(order.at(static_cast<qsizetype>(i)))));
 
     if (filtered.isEmpty()) {
         cancel();
@@ -262,22 +271,11 @@ void AltTabController::finishOpening() {
         return;
     }
 
-    int activeIndex = -1;
-    for (int i = 0; i < count; ++i) {
-        if (m_model.at(i).focusHistoryId == 0) {
-            activeIndex = i;
-            break;
-        }
-    }
-
-    if (activeIndex < 0)
-        activeIndex = 0;
-
-    if (count > 1) {
-        m_selectedIndex = (activeIndex + m_pendingOpenOffset + count) % count;
-    } else {
-        m_selectedIndex = 0;
-    }
+    QVector<int32_t> focus;
+    focus.reserve(count);
+    for (int i = 0; i < count; ++i)
+        focus.append(m_model.at(i).focusHistoryId);
+    m_selectedIndex = astrea_alttab_initial(focus.constData(), count, m_pendingOpenOffset);
     m_pendingOpenOffset = 0;
     m_model.setSelectedIndex(m_selectedIndex);
     emit selectedIndexChanged();

@@ -82,7 +82,7 @@ private:
     State m_state = State::Hidden;
     bool m_surfaceVisible = false;
     int m_selectedIndex = -1;
-    int m_pendingOpenOffset = 0;
+    qint64 m_pendingOpenOffset = 0;
     bool m_commitAfterLoad = false;
     bool m_commitInFlight = false;
 

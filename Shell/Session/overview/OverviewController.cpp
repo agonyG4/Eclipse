@@ -24,12 +24,24 @@ OverviewController::OverviewController(TyphonOverviewClient *client,
 
 namespace {
 
-QString defaultDesktopName(quint32 workspace)
+QString desktopName(quint32 number)
 {
-    return OverviewController::tr("Desktop %1").arg(workspace);
+    return OverviewController::tr("Desktop %1").arg(number);
 }
 
 } // namespace
+
+QString OverviewController::defaultDesktopName(quint32 workspace) const
+{
+    // Typhon opens a fullscreen Space by moving the desktops after it up by
+    // one; like macOS, they keep their numbers and the Space is not counted.
+    quint32 spacesBefore = 0;
+    for (const TyphonOverviewSpace &space : m_state.spaces) {
+        if (space.fullscreen && space.workspace < workspace)
+            ++spacesBefore;
+    }
+    return desktopName(workspace > spacesBefore ? workspace - spacesBefore : workspace);
+}
 
 const TyphonOverviewSpace *OverviewController::space(quint32 workspace) const
 {
@@ -57,7 +69,8 @@ QRect OverviewController::menuCard() const
 void OverviewController::openMenu(quint32 workspace, QPoint position)
 {
     const TyphonOverviewSpace *menuSpace = space(workspace);
-    if (!m_surfaceVisible || closing() || application() || !menuSpace || menuSpace->isNew)
+    if (!m_surfaceVisible || closing() || application() || !menuSpace || menuSpace->isNew
+        || menuSpace->fullscreen)
         return;
     m_menuWorkspace = workspace;
     m_menuPosition = position;
@@ -177,10 +190,13 @@ void OverviewController::applyState(const TyphonOverviewState &state)
         item.insert(QStringLiteral("active"), space.active);
         item.insert(QStringLiteral("highlighted"), space.highlighted);
         item.insert(QStringLiteral("isNew"), space.isNew);
-        item.insert(QStringLiteral("name"),
-                    space.isNew ? QString()
-                    : space.name.isEmpty() ? defaultDesktopName(space.workspace)
-                                           : space.name);
+        item.insert(QStringLiteral("fullscreen"), space.fullscreen);
+        QString name;
+        if (space.fullscreen)
+            name = windowInfo(space.name).appName;
+        else if (!space.isNew)
+            name = space.name.isEmpty() ? defaultDesktopName(space.workspace) : space.name;
+        item.insert(QStringLiteral("name"), name);
         m_spaces.append(item);
     }
     rebuildWindows();

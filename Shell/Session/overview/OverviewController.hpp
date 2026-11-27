@@ -110,6 +110,7 @@ private:
     void rebuildCardWindows();
     const TyphonOverviewSpace *space(quint32 workspace) const;
     WindowInfo windowInfo(const QString &identifier);
+    QString defaultDesktopName(quint32 workspace) const;
 
     TyphonOverviewClient *m_client = nullptr;
     AppIdentityResolver *m_identityResolver = nullptr;

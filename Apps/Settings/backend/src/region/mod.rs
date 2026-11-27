@@ -111,7 +111,8 @@ pub fn nearest_zone<'a, 'z>(
         return None;
     }
     zones.iter().min_by(|left, right| {
-        let distance = |zone: &Zone| distance_km((latitude, longitude), (zone.latitude, zone.longitude));
+        let distance =
+            |zone: &Zone| distance_km((latitude, longitude), (zone.latitude, zone.longitude));
         distance(left).total_cmp(&distance(right))
     })
 }
@@ -208,7 +209,10 @@ pub struct Text {
 
 impl Text {
     fn view(value: &str) -> Self {
-        Self { data: value.as_ptr(), size: value.len() }
+        Self {
+            data: value.as_ptr(),
+            size: value.len(),
+        }
     }
 
     /// # Safety
@@ -358,7 +362,16 @@ mod tests {
 
     #[test]
     fn coordinates_reject_garbage_and_out_of_range() {
-        for text in ["", "+", "-2332", "2332-04637", "+9900+00000", "+0000+18100", "+00a0+00000", "é+0000"] {
+        for text in [
+            "",
+            "+",
+            "-2332",
+            "2332-04637",
+            "+9900+00000",
+            "+0000+18100",
+            "+00a0+00000",
+            "é+0000",
+        ] {
             assert_eq!(parse_coordinates(text), None, "{text}");
         }
     }
@@ -379,17 +392,30 @@ mod tests {
         };
         let zones = parse_zone_tab(&text);
         assert!(zones.len() > 300, "{}", zones.len());
-        assert!(zones.iter().any(|zone| zone.id == "America/Sao_Paulo" && zone.country == "BR"));
+        assert!(
+            zones
+                .iter()
+                .any(|zone| zone.id == "America/Sao_Paulo" && zone.country == "BR")
+        );
     }
 
     #[test]
     fn nearest_zone_finds_the_closest_reference_city() {
         let zones = parse_zone_tab(TABLE);
         // Campinas, Porto, Osaka, and a point across the antimeridian from Auckland.
-        assert_eq!(nearest_zone(&zones, -22.9, -47.06).unwrap().id, "America/Sao_Paulo");
-        assert_eq!(nearest_zone(&zones, 41.15, -8.61).unwrap().id, "Europe/Lisbon");
+        assert_eq!(
+            nearest_zone(&zones, -22.9, -47.06).unwrap().id,
+            "America/Sao_Paulo"
+        );
+        assert_eq!(
+            nearest_zone(&zones, 41.15, -8.61).unwrap().id,
+            "Europe/Lisbon"
+        );
         assert_eq!(nearest_zone(&zones, 34.69, 135.5).unwrap().id, "Asia/Tokyo");
-        assert_eq!(nearest_zone(&zones, -36.0, -179.0).unwrap().id, "Pacific/Auckland");
+        assert_eq!(
+            nearest_zone(&zones, -36.0, -179.0).unwrap().id,
+            "Pacific/Auckland"
+        );
     }
 
     #[test]
@@ -409,7 +435,12 @@ mod tests {
 
     #[test]
     fn rank_prefers_exact_then_prefix_then_substring() {
-        let keys = ["gibraltar\tgi", "brasil\tbrazil\tbr\tbra", "bermudas\tbm", "libreria\tzz"];
+        let keys = [
+            "gibraltar\tgi",
+            "brasil\tbrazil\tbr\tbra",
+            "bermudas\tbm",
+            "libreria\tzz",
+        ];
         assert_eq!(rank("br", &keys), [1]);
         assert_eq!(rank("bra", &keys), [1, 0]);
         assert_eq!(rank("bre", &keys), [3]);
@@ -417,7 +448,10 @@ mod tests {
 
     #[test]
     fn rank_finds_zone_words_in_any_order() {
-        let keys = ["sao paulo\tamerica sao paulo\tbrasil\tutc-3", "lisboa\teurope lisbon\tportugal\tutc+0"];
+        let keys = [
+            "sao paulo\tamerica sao paulo\tbrasil\tutc-3",
+            "lisboa\teurope lisbon\tportugal\tutc+0",
+        ];
         assert_eq!(rank("paulo", &keys), [0]);
         assert_eq!(rank("brasil sao", &keys), [0]);
         assert_eq!(rank("utc-3", &keys), [0]);
@@ -435,15 +469,24 @@ mod tests {
         let body = br#"{"ip":"203.0.113.5","city":"X","country_code":"BR","timezone":"America/Sao_Paulo","latitude":-23.5}"#;
         assert_eq!(
             parse_ip_lookup(body),
-            IpLookup::Found { country: "BR".into(), zone: "America/Sao_Paulo".into() }
+            IpLookup::Found {
+                country: "BR".into(),
+                zone: "America/Sao_Paulo".into()
+            }
         );
     }
 
     #[test]
     fn ip_lookup_reports_refusal_and_rejects_bad_values() {
-        assert_eq!(parse_ip_lookup(br#"{"error":true,"reason":"RateLimited"}"#), IpLookup::Refused);
+        assert_eq!(
+            parse_ip_lookup(br#"{"error":true,"reason":"RateLimited"}"#),
+            IpLookup::Refused
+        );
         assert_eq!(parse_ip_lookup(b"<html>"), IpLookup::Invalid);
-        assert_eq!(parse_ip_lookup(br#"{"country_code":"BR"}"#), IpLookup::Invalid);
+        assert_eq!(
+            parse_ip_lookup(br#"{"country_code":"BR"}"#),
+            IpLookup::Invalid
+        );
         assert_eq!(
             parse_ip_lookup(br#"{"country_code":"br!","timezone":"America/Sao_Paulo"}"#),
             IpLookup::Invalid

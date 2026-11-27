@@ -323,7 +323,10 @@ impl qobject::SettingsAnimationController {
     }
 
     fn follow_moved_window(&self) -> bool {
-        self.rust().state.display_configuration().follow_moved_window
+        self.rust()
+            .state
+            .display_configuration()
+            .follow_moved_window
     }
 
     fn window_slide_back(&self) -> bool {
@@ -331,7 +334,10 @@ impl qobject::SettingsAnimationController {
     }
 
     fn fullscreen_workspace(&self) -> bool {
-        self.rust().state.display_configuration().fullscreen_workspace
+        self.rust()
+            .state
+            .display_configuration()
+            .fullscreen_workspace
     }
 
     fn speed(&self) -> f64 {

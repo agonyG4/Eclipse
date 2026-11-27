@@ -338,7 +338,9 @@ fn apply_mutation(configuration: &mut AnimationConfiguration, mutation: &Animati
         AnimationMutation::SetClickWallpaperRevealsDesktop(value) => {
             configuration.click_wallpaper_reveals_desktop = *value
         }
-        AnimationMutation::SetFollowMovedWindow(value) => configuration.follow_moved_window = *value,
+        AnimationMutation::SetFollowMovedWindow(value) => {
+            configuration.follow_moved_window = *value
+        }
         AnimationMutation::SetWindowSlideBack(value) => configuration.window_slide_back = *value,
         AnimationMutation::SetFullscreenWorkspace(value) => {
             configuration.fullscreen_workspace = *value

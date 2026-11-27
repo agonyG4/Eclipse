@@ -81,7 +81,9 @@ pub fn validate(config: &Value) -> Result<(), String> {
     }
     let schedule = field("schedule").as_str().unwrap_or_default();
     if !matches!(schedule, "sunset_sunrise" | "custom" | "always") {
-        return Err(String::from("schedule must be sunset_sunrise, custom or always"));
+        return Err(String::from(
+            "schedule must be sunset_sunrise, custom or always",
+        ));
     }
     if !number_in(field("kelvin"), 1900.0..=6500.0) {
         return Err(String::from("warmth must be between 1900 K and 6500 K"));
@@ -102,14 +104,18 @@ pub fn validate(config: &Value) -> Result<(), String> {
         && schedule == "sunset_sunrise"
         && (field("latitude").is_null() || field("longitude").is_null())
     {
-        return Err(String::from("sunset to sunrise needs a latitude and longitude"));
+        return Err(String::from(
+            "sunset to sunrise needs a latitude and longitude",
+        ));
     }
     Ok(())
 }
 
 /// Persist a validated configuration atomically with private permissions.
 pub fn save(path: &Path, config: &Value) -> Result<(), String> {
-    let parent = path.parent().ok_or_else(|| String::from("invalid config path"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| String::from("invalid config path"))?;
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true).mode(0o700);
     builder
@@ -172,7 +178,10 @@ mod tests {
         let mut config = valid();
         config["enabled"] = json!(true);
         config["schedule"] = json!("sunset_sunrise");
-        assert!(validate(&config).is_err(), "solar schedule needs coordinates");
+        assert!(
+            validate(&config).is_err(),
+            "solar schedule needs coordinates"
+        );
         config["latitude"] = json!(-23.5);
         config["longitude"] = json!(-46.6);
         validate(&config).unwrap();
@@ -187,7 +196,8 @@ mod tests {
         config["schedule"] = json!("always");
         save(&path, &config).unwrap();
         assert_eq!(load(&path).unwrap(), config);
-        let mode = std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&path).unwrap().permissions());
+        let mode =
+            std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&path).unwrap().permissions());
         assert_eq!(mode & 0o777, 0o600);
     }
 }

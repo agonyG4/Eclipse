@@ -4,8 +4,26 @@
 #include <functional>
 #include <QFontMetrics>
 #include <QtAlgorithms>
+#include <cstdint>
+#include <cstddef>
 
 namespace Astrea::Shell {
+namespace MenuPolicy {
+struct Text { const char16_t *data; size_t size; };
+struct Row { uint8_t kind, visible, enabled; };
+extern "C" Validator *astrea_menu_validator_new();
+extern "C" void astrea_menu_validator_drop(Validator *);
+extern "C" uint8_t astrea_menu_validate(Validator *, uint8_t, int32_t, Text, size_t, uint8_t);
+extern "C" size_t astrea_menu_normalize(const Row *, size_t, size_t *);
+extern "C" int32_t astrea_menu_next(const Row *, int32_t, int32_t, int32_t);
+Text view(const QString &s) {
+    return {reinterpret_cast<const char16_t *>(s.utf16()), static_cast<size_t>(s.size())};
+}
+Row view(const ContextMenuModel::NodeSpec &s) {
+    return {static_cast<uint8_t>(s.kind), static_cast<uint8_t>(s.visible), static_cast<uint8_t>(s.enabled)};
+}
+}
+
 
 ContextMenuModel::ContextMenuModel(QObject *parent)
     : QAbstractItemModel(parent)
@@ -117,12 +135,12 @@ QHash<int, QByteArray> ContextMenuModel::roleNames() const
 bool ContextMenuModel::setRootNodes(const QVector<NodeSpec> &nodes)
 {
     auto candidate = std::make_unique<Node>();
-    QHash<QString, bool> tokens;
-    int nodeCount = 0;
+    const std::unique_ptr<MenuPolicy::Validator, decltype(&MenuPolicy::astrea_menu_validator_drop)>
+        validator(MenuPolicy::astrea_menu_validator_new(), MenuPolicy::astrea_menu_validator_drop);
     m_lastError.clear();
 
     for (const NodeSpec &spec : nodes) {
-        if (!appendNode(candidate.get(), spec, 1, tokens, nodeCount)) {
+        if (!appendNode(candidate.get(), spec, 1, validator.get())) {
             if (m_lastError.isEmpty()) {
                 m_lastError = QStringLiteral("invalid context menu node");
             }
@@ -266,62 +284,36 @@ int ContextMenuModel::firstNavigable() const
 
 int ContextMenuModel::nextNavigable(int currentRow, int delta) const
 {
-    const int count = static_cast<int>(m_root->children.size());
-    if (count == 0 || delta == 0)
-        return -1;
-    const int direction = delta > 0 ? 1 : -1;
-    // A negative row is the sentinel used by QML for Home/End.  Seed it on
-    // the appropriate edge so End does not accidentally wrap from row 0 to
-    // the penultimate item.
-    int row = currentRow < 0 ? (direction > 0 ? -1 : 0) : currentRow;
-    for (int step = 0; step < count; ++step) {
-        row = (row + direction + count) % count;
-        const NodeSpec &spec = m_root->children.at(static_cast<size_t>(row))->spec;
-        const bool navigable = spec.kind == NodeKind::Action
-            || spec.kind == NodeKind::Submenu;
-        if (navigable && spec.visible && spec.enabled)
-            return row;
-    }
-    return -1;
+    QVector<MenuPolicy::Row> rows;
+    rows.reserve(static_cast<qsizetype>(m_root->children.size()));
+    for (const auto &node : m_root->children)
+        rows.append(MenuPolicy::view(node->spec));
+    return MenuPolicy::astrea_menu_next(rows.constData(), static_cast<int32_t>(rows.size()),
+                                       currentRow, delta);
 }
 
 bool ContextMenuModel::appendNode(Node *parent, const NodeSpec &spec, int depth,
-                                  QHash<QString, bool> &tokens, int &nodeCount)
+                                  MenuPolicy::Validator *validator)
 {
-    if (nodeCount >= MaximumNodes) {
-        m_lastError = QStringLiteral("context menu exceeds maximum nodes");
-        return false;
-    }
-    if (depth > MaximumDepth) {
-        m_lastError = QStringLiteral("context menu exceeds maximum depth");
-        return false;
-    }
-    if (spec.token.size() > MaximumTokenLength || spec.label.size() > MaximumLabelLength) {
-        m_lastError = QStringLiteral("context menu identifier or label is too long");
-        return false;
-    }
-    if (spec.kind == NodeKind::Action && spec.token.isEmpty()) {
-        m_lastError = QStringLiteral("context menu action has no token");
-        return false;
-    }
-    if (spec.kind != NodeKind::Submenu && !spec.children.isEmpty()) {
-        m_lastError = QStringLiteral("only submenu nodes may have children");
-        return false;
-    }
-    if (spec.kind == NodeKind::Action && tokens.contains(spec.token)) {
-        m_lastError = QStringLiteral("context menu action token is duplicated");
-        return false;
+    const auto error = MenuPolicy::astrea_menu_validate(validator, static_cast<uint8_t>(spec.kind),
+        depth, MenuPolicy::view(spec.token), static_cast<size_t>(spec.label.size()),
+        static_cast<uint8_t>(!spec.children.isEmpty()));
+    switch (error) {
+    case 0: break;
+    case 1: m_lastError = QStringLiteral("context menu exceeds maximum nodes"); return false;
+    case 2: m_lastError = QStringLiteral("context menu exceeds maximum depth"); return false;
+    case 3: m_lastError = QStringLiteral("context menu identifier or label is too long"); return false;
+    case 4: m_lastError = QStringLiteral("context menu action has no token"); return false;
+    case 5: m_lastError = QStringLiteral("only submenu nodes may have children"); return false;
+    case 6: m_lastError = QStringLiteral("context menu action token is duplicated"); return false;
+    default: return false;
     }
 
     auto node = std::make_unique<Node>();
     node->spec = spec;
     node->parent = parent;
-    ++nodeCount;
-    if (spec.kind == NodeKind::Action) {
-        tokens.insert(spec.token, true);
-    }
     for (const NodeSpec &child : spec.children) {
-        if (!appendNode(node.get(), child, depth + 1, tokens, nodeCount)) {
+        if (!appendNode(node.get(), child, depth + 1, validator)) {
             return false;
         }
     }
@@ -332,32 +324,17 @@ bool ContextMenuModel::appendNode(Node *parent, const NodeSpec &spec, int depth,
 
 void ContextMenuModel::normalizeSeparators(std::vector<std::unique_ptr<Node>> &nodes)
 {
+    QVector<MenuPolicy::Row> rows;
+    rows.reserve(static_cast<qsizetype>(nodes.size()));
+    for (const auto &node : nodes)
+        rows.append(MenuPolicy::view(node->spec));
+    QVector<size_t> order(rows.size());
+    const auto count = MenuPolicy::astrea_menu_normalize(rows.constData(),
+        static_cast<size_t>(rows.size()), order.data());
     std::vector<std::unique_ptr<Node>> normalized;
-    normalized.reserve(nodes.size());
-    std::unique_ptr<Node> pendingSeparator;
-    bool hasVisibleContent = false;
-
-    for (auto &node : nodes) {
-        if (node->spec.kind == NodeKind::Separator) {
-            if (node->spec.visible && !pendingSeparator)
-                pendingSeparator = std::move(node);
-            continue;
-        }
-
-        // Keep hidden nodes in the model for role/state fidelity, but do not
-        // let them make a separator appear at the visible leading/trailing
-        // edge of a menu.
-        if (!node->spec.visible) {
-            normalized.push_back(std::move(node));
-            continue;
-        }
-
-        if (pendingSeparator && hasVisibleContent)
-            normalized.push_back(std::move(pendingSeparator));
-        pendingSeparator.reset();
-        normalized.push_back(std::move(node));
-        hasVisibleContent = true;
-    }
+    normalized.reserve(count);
+    for (size_t i = 0; i < count; ++i)
+        normalized.push_back(std::move(nodes[order.at(static_cast<qsizetype>(i))]));
     nodes = std::move(normalized);
 }
 

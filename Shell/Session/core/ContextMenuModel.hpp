@@ -8,6 +8,7 @@
 #include <memory>
 
 namespace Astrea::Shell {
+namespace MenuPolicy { struct Validator; }
 
 class ContextMenuModel final : public QAbstractItemModel {
     Q_OBJECT
@@ -97,7 +98,7 @@ private:
     };
 
     bool appendNode(Node *parent, const NodeSpec &spec, int depth,
-                    QHash<QString, bool> &tokens, int &nodeCount);
+                    MenuPolicy::Validator *validator);
     static void normalizeSeparators(std::vector<std::unique_ptr<Node>> &nodes);
     Node *nodeForIndex(const QModelIndex &index) const;
 

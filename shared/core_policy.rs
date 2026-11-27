@@ -29,3 +29,6 @@ mod window_policy;
 
 #[path = "../Shell/Session/core/context_menu_placement.rs"]
 mod context_menu_placement;
+
+#[path = "../Shell/Session/core/context_menu_model.rs"]
+mod context_menu_model;

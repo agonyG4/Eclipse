@@ -19,6 +19,7 @@ add_custom_command(
             "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Dock/core/runtime/dock_matcher.rs"
             "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/AltTab/core/window_policy.rs"
             "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/core/context_menu_placement.rs"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/core/context_menu_model.rs"
     COMMENT "Compiling shared Rust core policy"
     VERBATIM
 )

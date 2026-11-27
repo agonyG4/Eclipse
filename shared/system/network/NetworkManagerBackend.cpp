@@ -1,19 +1,113 @@
 #include "system/network/NetworkManagerBackend.hpp"
+#include <astrea_system_backend/src/network_bus.cxxqt.h>
 
 #include <QDBusArgument>
-#include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDBusMessage>
-#include <QDBusPendingCallWatcher>
-#include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QFile>
 #include <QTimer>
+#include <QHash>
+#include <QPointer>
 
 #include <algorithm>
 #include <tuple>
 
 namespace Astrea::System {
+
+// Keep the existing reconciliation callbacks while migrating method transport.
+// All method I/O is Rust-owned; Qt keeps only the compatibility callback shape.
+class NetworkBusCall final : public QObject {
+    Q_OBJECT
+public:
+    explicit NetworkBusCall(QObject *parent) : QObject(parent) {}
+    QDBusMessage reply() const { return m_reply; }
+    void complete(QDBusMessage reply)
+    {
+        m_reply = std::move(reply);
+        emit finished(this);
+    }
+signals:
+    void finished(NetworkBusCall *call);
+private:
+    QDBusMessage m_reply;
+};
+
+class NetworkBusTransport final : public QObject {
+    Q_OBJECT
+public:
+    explicit NetworkBusTransport(QObject *parent) : QObject(parent), m_rust(new RustNetworkBus(this))
+    {
+        connect(m_rust, &RustNetworkBus::completed, this,
+            [this](quint64 id, const QString &name, const QString &message,
+                   const QVariantList &arguments) {
+                auto pending = m_pending.take(id);
+                if (!pending.call)
+                    return;
+                auto reply = name.isEmpty() ? pending.message.createReply(arguments)
+                    : pending.message.createErrorReply(name, message);
+                pending.call->complete(std::move(reply));
+            });
+        connect(m_rust, &RustNetworkBus::owner_changed, this,
+            [this](bool available, const QString &error) {
+                clearPending();
+                emit ownerChanged(available, error);
+            });
+        connect(m_rust, &RustNetworkBus::network_signal, this, &NetworkBusTransport::networkSignal);
+    }
+
+    NetworkBusCall *call(const QDBusMessage &message, QObject *parent,
+                         bool retainSettings = false, const NetworkDnsIntent *intent = nullptr)
+    {
+        auto *call = new NetworkBusCall(parent);
+        const QString member = message.member();
+        const quint64 id = ++m_nextId;
+        m_pending.insert(id, {call, message});
+        const auto args = message.arguments();
+        const QString argument = member == QLatin1String("GetAll") || member == QLatin1String("Set")
+            ? args.value(0).toString() : QString();
+        const bool enabled = member == QLatin1String("Set") && args.size() == 3
+            && args.at(2).value<QDBusVariant>().variant().toBool();
+        const quint64 token = intent ? args.value(0).value<NetworkConnectionSettings>().transportToken : 0;
+        const quint64 version = !intent ? 0 : member == QLatin1String("Update2")
+            ? intent->preCommitProfileVersionId : args.value(1).toULongLong();
+        m_rust->request(id, message.path(), message.interface(), member, argument, enabled,
+            retainSettings, token, version, intent ? static_cast<int>(intent->mode) : -1,
+            intent ? intent->ipv4Servers : QStringList{}, intent ? intent->ipv6Servers : QStringList{});
+        return call;
+    }
+
+    void start() { m_rust->start_monitor(); }
+
+    void reset()
+    {
+        m_rust->reset();
+        clearPending();
+    }
+
+signals:
+    void ownerChanged(bool available, const QString &error);
+    void networkSignal(const QString &path, const QString &interfaceName,
+                       const QString &member, const QVariantList &arguments);
+
+private:
+    void clearPending()
+    {
+        for (const auto &pending : std::as_const(m_pending))
+            if (pending.call)
+                pending.call->deleteLater();
+        m_pending.clear();
+    }
+
+private:
+    struct Pending {
+        QPointer<NetworkBusCall> call;
+        QDBusMessage message;
+    };
+    RustNetworkBus *m_rust;
+    QHash<quint64, Pending> m_pending;
+    quint64 m_nextId = 0;
+};
 
 class NetworkPropertyWatcher final : public QObject {
     Q_OBJECT
@@ -49,14 +143,14 @@ public slots:
                                {{QStringLiteral("State"), state}}, {});
     }
 
-    void accessPointAdded(const QDBusObjectPath &point)
+    void accessPointAdded(const QString &point)
     {
-        emit accessPointAddedSignal(point.path());
+        emit accessPointAddedSignal(point);
     }
 
-    void accessPointRemoved(const QDBusObjectPath &point)
+    void accessPointRemoved(const QString &point)
     {
-        emit accessPointRemovedSignal(point.path());
+        emit accessPointRemovedSignal(point);
     }
 
     void profileUpdated() { emit profileUpdatedSignal(path); }
@@ -82,7 +176,7 @@ constexpr quint32 settingsUpdate2FlagToDisk = 0x1;
 
 QString objectPathString(const QVariant &value)
 {
-    return value.value<QDBusObjectPath>().path();
+    return value.canConvert<QDBusObjectPath>() ? value.value<QDBusObjectPath>().path() : value.toString();
 }
 
 QVariantMap propertyMapFromDbus(const QVariant &value)
@@ -102,22 +196,13 @@ NetworkConnectionSettings connectionSettingsFromDbus(const QVariant &value, bool
     NetworkConnectionSettings settings;
     const QVariant unwrapped = value.metaType() == QMetaType::fromType<QDBusVariant>()
         ? value.value<QDBusVariant>().variant() : value;
-    if (unwrapped.metaType() == QMetaType::fromType<QDBusArgument>()) {
-        QDBusArgument argument = unwrapped.value<QDBusArgument>();
-        if (argument.currentType() == QDBusArgument::MapType) {
-            argument >> settings;
-            if (ok)
-                *ok = true;
-        } else if (ok) {
-            *ok = false;
-        }
-    } else if (unwrapped.canConvert<NetworkConnectionSettings>()) {
-        settings = unwrapped.value<NetworkConnectionSettings>();
-        if (ok)
-            *ok = true;
-    } else if (ok) {
-        *ok = false;
-    }
+    const QVariantMap envelope = unwrapped.toMap();
+    const QVariantMap sections = envelope.value(QStringLiteral("sections")).toMap();
+    for (auto it = sections.cbegin(); it != sections.cend(); ++it)
+        settings.sections.insert(it.key(), it.value().toMap());
+    settings.transportToken = envelope.value(QStringLiteral("token")).toULongLong();
+    if (ok)
+        *ok = envelope.contains(QStringLiteral("sections"));
     return settings;
 }
 
@@ -143,7 +228,7 @@ QString safeDbusFailure(const QDBusMessage &reply)
     return QStringLiteral("Could not save DNS settings");
 }
 
-void reportAsyncError(QDBusPendingCallWatcher *watcher,
+void reportAsyncError(NetworkBusCall *watcher,
                       const NetworkBackend::Callbacks &callbacks)
 {
     const QDBusMessage reply = watcher->reply();
@@ -154,8 +239,53 @@ void reportAsyncError(QDBusPendingCallWatcher *watcher,
 } // namespace
 
 NetworkManagerBackend::NetworkManagerBackend(QObject *parent)
-    : QObject(parent)
+    : QObject(parent), m_bus(new NetworkBusTransport(this))
 {
+    connect(m_bus, &NetworkBusTransport::ownerChanged, this,
+        [this](bool available, const QString &error) {
+            if (!m_running)
+                return;
+            if (!error.isEmpty() && m_callbacks.errorChanged)
+                m_callbacks.errorChanged(error);
+            publishUnavailable();
+            if (available)
+                probe();
+        });
+    connect(m_bus, &NetworkBusTransport::networkSignal, this,
+        [this](const QString &path, const QString &interfaceName,
+               const QString &member, const QVariantList &args) {
+            if (!m_running)
+                return;
+            if (path == QLatin1String(managerPath)) {
+                if (interfaceName == QLatin1String(propertiesInterface) && member == QLatin1String("PropertiesChanged"))
+                    managerPropertiesChanged(args.value(0).toString(), args.value(1).toMap(), args.value(2).toStringList());
+                else if (interfaceName == QLatin1String(managerInterface) && member == QLatin1String("DeviceAdded"))
+                    deviceAdded();
+                else if (interfaceName == QLatin1String(managerInterface) && member == QLatin1String("DeviceRemoved"))
+                    deviceRemoved(args.value(0).toString());
+                return;
+            }
+            for (NetworkPropertyWatcher *watcher : std::as_const(m_propertyWatchers)) {
+                if (watcher->path != path)
+                    continue;
+                // Callbacks may rebuild the watcher list; do not iterate after dispatch.
+                if (interfaceName == QLatin1String(propertiesInterface) && member == QLatin1String("PropertiesChanged"))
+                    watcher->propertiesChanged(args.value(0).toString(), args.value(1).toMap(), args.value(2).toStringList());
+                else if (interfaceName == QLatin1String(activeConnectionInterface) && member == QLatin1String("StateChanged"))
+                    watcher->activeStateChanged(args.value(0).toUInt(), args.value(1).toUInt());
+                else if (interfaceName == QLatin1String(settingsConnectionInterface) && member == QLatin1String("Updated"))
+                    watcher->profileUpdated();
+                else if (interfaceName == QLatin1String(settingsConnectionInterface) && member == QLatin1String("Removed"))
+                    watcher->profileRemoved();
+                else if (path == m_wifiDevicePath && interfaceName == QLatin1String(wirelessInterface)) {
+                    if (member == QLatin1String("AccessPointAdded"))
+                        watcher->accessPointAdded(args.value(0).toString());
+                    else if (member == QLatin1String("AccessPointRemoved"))
+                        watcher->accessPointRemoved(args.value(0).toString());
+                }
+                return;
+            }
+        });
 }
 
 NetworkManagerBackend::~NetworkManagerBackend()
@@ -168,19 +298,13 @@ bool NetworkManagerBackend::start(const Callbacks &callbacks, QString *errorOut)
     if (m_running)
         return true;
     m_callbacks = callbacks;
-    QDBusConnection bus = QDBusConnection::systemBus();
-    if (!bus.isConnected()) {
-        if (errorOut)
-            *errorOut = QStringLiteral("System D-Bus is unavailable");
-        publishUnavailable();
-        return false;
-    }
-
+    if (errorOut)
+        errorOut->clear();
+    // Connection failures are reported asynchronously and retried by Rust.
     m_running = true;
     ++m_generation;
     m_dnsRequestId = 0;
     m_profileRequestId = 0;
-    qDBusRegisterMetaType<NetworkConnectionSettings>();
     m_state.reset();
     m_scanState.invalidate();
     m_scanClock.start();
@@ -206,60 +330,19 @@ bool NetworkManagerBackend::start(const Callbacks &callbacks, QString *errorOut)
         }
     });
 
-    m_serviceWatcher = new QDBusServiceWatcher(QString::fromLatin1(serviceName), bus,
-                                               QDBusServiceWatcher::WatchForRegistration
-                                                   | QDBusServiceWatcher::WatchForUnregistration,
-                                               this);
-    connect(m_serviceWatcher, &QDBusServiceWatcher::serviceRegistered,
-            this, [this](const QString &) {
-                if (!m_running)
-                    return;
-                ++m_generation;
-                m_state.reset();
-                m_scanState.invalidate();
-                m_managerProperties.clear();
-                m_deviceProperties.clear();
-                m_wifiDevicePath.clear();
-                rebuildPropertyWatchers();
-                probe();
-            });
-    connect(m_serviceWatcher, &QDBusServiceWatcher::serviceUnregistered,
-            this, [this](const QString &) {
-                if (m_running)
-                    publishUnavailable();
-            });
-
-    bus.connect(QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
-                QString::fromLatin1(propertiesInterface), QStringLiteral("PropertiesChanged"),
-                this, SLOT(managerPropertiesChanged(QString,QVariantMap,QStringList)));
-    bus.connect(QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
-                QString::fromLatin1(managerInterface), QStringLiteral("DeviceAdded"),
-                this, SLOT(deviceAdded(QDBusObjectPath)));
-    bus.connect(QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
-                QString::fromLatin1(managerInterface), QStringLiteral("DeviceRemoved"),
-                this, SLOT(deviceRemoved(QDBusObjectPath)));
-    probe();
+    m_bus->start();
     return true;
 }
 
 void NetworkManagerBackend::stop()
 {
-    if (!m_running && !m_serviceWatcher)
+    if (!m_running)
         return;
     m_running = false;
+    m_bus->reset();
     ++m_generation;
     m_dnsRequestId = 0;
     m_dnsTransactionPhase = NetworkDnsTransactionPhase::Idle;
-    QDBusConnection bus = QDBusConnection::systemBus();
-    bus.disconnect(QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
-                   QString::fromLatin1(propertiesInterface), QStringLiteral("PropertiesChanged"),
-                   this, nullptr);
-    bus.disconnect(QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
-                   QString::fromLatin1(managerInterface), QStringLiteral("DeviceAdded"),
-                   this, nullptr);
-    bus.disconnect(QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
-                   QString::fromLatin1(managerInterface), QStringLiteral("DeviceRemoved"),
-                   this, nullptr);
     rebuildPropertyWatchers();
     m_scanState.invalidate();
     if (m_scanCooldownTimer) {
@@ -274,8 +357,6 @@ void NetworkManagerBackend::stop()
     m_trafficTimer = nullptr;
     m_haveTrafficSample = false;
     m_trafficInterface.clear();
-    delete m_serviceWatcher;
-    m_serviceWatcher = nullptr;
     m_wifiDevicePath.clear();
     m_activeAccessPointPath.clear();
     m_managerProperties.clear();
@@ -297,10 +378,9 @@ bool NetworkManagerBackend::setWifiEnabled(bool enabled, quint64 requestId)
     call << QString::fromLatin1(managerInterface) << QStringLiteral("WirelessEnabled")
          << QVariant::fromValue(QDBusVariant(QVariant(enabled)));
     const quint64 generation = m_generation;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call),
-                                                 this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, generation, requestId](QDBusPendingCallWatcher *finished) {
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
+            [this, generation, requestId](NetworkBusCall *finished) {
         if (generation == m_generation && m_running) {
             reportAsyncError(finished, m_callbacks);
             const QDBusMessage reply = finished->reply();
@@ -352,7 +432,8 @@ bool NetworkManagerBackend::requestWifiScan()
         ? -1 : device->wirelessProperties.value(QStringLiteral("LastScan")).toLongLong();
     const quint64 requestId = ++m_scanOperationId;
     m_scanState.request(m_generation, m_wifiDevicePath, lastScan, now, requestId);
-    if (m_scanState.phase() != NetworkScanPhase::RequestPending) {
+    if (m_scanState.phase() != NetworkScanPhase::RequestPending
+        || m_scanState.requestId() != requestId) {
         if (m_scanState.phase() == NetworkScanPhase::Cooldown && m_scanCooldownTimer)
             m_scanCooldownTimer->start(static_cast<int>(std::max<qint64>(1,
                 m_scanState.cooldownUntilMs() - now)));
@@ -367,13 +448,12 @@ bool NetworkManagerBackend::requestWifiScan()
         QString::fromLatin1(wirelessInterface), QStringLiteral("RequestScan"));
     call << QVariantMap{};
     const quint64 generation = m_generation;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call),
-                                                 this);
+    auto *watcher = m_bus->call(call, this);
     const QString devicePath = m_wifiDevicePath;
     if (m_scanCooldownTimer)
         m_scanCooldownTimer->start(5000);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, generation, devicePath, requestId](QDBusPendingCallWatcher *finished) {
+    connect(watcher, &NetworkBusCall::finished, this,
+            [this, generation, devicePath, requestId](NetworkBusCall *finished) {
         if (generation != m_generation || !m_running) {
             finished->deleteLater();
             return;
@@ -430,10 +510,9 @@ void NetworkManagerBackend::probe()
         QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
         QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
     call << QString::fromLatin1(managerInterface);
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call),
-                                                 this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, generation](QDBusPendingCallWatcher *finished) {
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
+            [this, generation](NetworkBusCall *finished) {
         if (generation != m_generation || !m_running) {
             finished->deleteLater();
             return;
@@ -476,10 +555,9 @@ void NetworkManagerBackend::refreshDevices()
     QDBusMessage call = QDBusMessage::createMethodCall(
         QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
         QString::fromLatin1(managerInterface), QStringLiteral("GetDevices"));
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call),
-                                                 this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, generation, refreshGeneration](QDBusPendingCallWatcher *finished) {
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
+            [this, generation, refreshGeneration](NetworkBusCall *finished) {
         if (generation != m_generation || refreshGeneration != m_refreshGeneration
             || !m_running) {
             finished->deleteLater();
@@ -488,14 +566,8 @@ void NetworkManagerBackend::refreshDevices()
         const QDBusMessage reply = finished->reply();
         QVector<QString> paths;
         if (reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty()) {
-            QDBusArgument argument = reply.arguments().constFirst().value<QDBusArgument>();
-            argument.beginArray();
-            while (!argument.atEnd()) {
-                QDBusObjectPath path;
-                argument >> path;
-                paths.append(path.path());
-            }
-            argument.endArray();
+            for (const QVariant &path : reply.arguments().constFirst().toList())
+                paths.append(objectPathString(path));
         }
         std::sort(paths.begin(), paths.end());
         m_state.clearAccessPoints();
@@ -511,10 +583,9 @@ void NetworkManagerBackend::refreshDevices()
                 QString::fromLatin1(serviceName), path,
                 QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
             propertiesCall << QString::fromLatin1(deviceInterface);
-            auto *propertiesWatcher = new QDBusPendingCallWatcher(
-                QDBusConnection::systemBus().asyncCall(propertiesCall), this);
-            connect(propertiesWatcher, &QDBusPendingCallWatcher::finished, this,
-                    [this, generation, refreshGeneration, path](QDBusPendingCallWatcher *deviceWatcher) {
+            auto *propertiesWatcher = m_bus->call(propertiesCall, this);
+            connect(propertiesWatcher, &NetworkBusCall::finished, this,
+                    [this, generation, refreshGeneration, path](NetworkBusCall *deviceWatcher) {
                 if (generation == m_generation && refreshGeneration == m_refreshGeneration
                     && m_running) {
                     const QDBusMessage deviceReply = deviceWatcher->reply();
@@ -556,10 +627,9 @@ void NetworkManagerBackend::reconcileDevices(quint64 generation)
                 QString::fromLatin1(serviceName), path,
                 QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
             wirelessCall << QString::fromLatin1(wirelessInterface);
-            auto *wirelessWatcher = new QDBusPendingCallWatcher(
-                QDBusConnection::systemBus().asyncCall(wirelessCall), this);
-            connect(wirelessWatcher, &QDBusPendingCallWatcher::finished, this,
-                    [this, generation, refreshGeneration, path](QDBusPendingCallWatcher *finished) {
+            auto *wirelessWatcher = m_bus->call(wirelessCall, this);
+            connect(wirelessWatcher, &NetworkBusCall::finished, this,
+                    [this, generation, refreshGeneration, path](NetworkBusCall *finished) {
                 if (generation != m_generation || refreshGeneration != m_refreshGeneration
                     || !m_running
                     || !m_wirelessRefresh.acceptReply(generation, refreshGeneration, path)) {
@@ -645,10 +715,10 @@ void NetworkManagerBackend::refreshActiveConnection(const QString &objectPath)
         QString::fromLatin1(serviceName), objectPath,
         QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
     call << QString::fromLatin1(activeConnectionInterface);
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
             [this, generation, refreshGeneration, primaryEpoch,
-             objectPath](QDBusPendingCallWatcher *finished) {
+             objectPath](NetworkBusCall *finished) {
         if (generation != m_generation || refreshGeneration != m_refreshGeneration
             || primaryEpoch != m_primaryEpoch || objectPath != m_activeConnectionPath
             || !m_running) {
@@ -734,10 +804,10 @@ void NetworkManagerBackend::refreshWiredProperties(const QString &devicePath)
         QString::fromLatin1(serviceName), devicePath,
         QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
     call << QString::fromLatin1(wiredInterface);
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
             [this, generation, refreshGeneration, primaryEpoch, requestId,
-             activeConnectionPath, devicePath](QDBusPendingCallWatcher *finished) {
+             activeConnectionPath, devicePath](NetworkBusCall *finished) {
         if (generation != m_generation || refreshGeneration != m_refreshGeneration
             || primaryEpoch != m_primaryEpoch || requestId != m_wiredPropertiesRequestId
             || activeConnectionPath != m_activeConnectionPath || !m_running
@@ -787,10 +857,10 @@ void NetworkManagerBackend::refreshPrimaryIpConfig(bool ipv4)
         QString::fromLatin1(serviceName), configPath,
         QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
     call << interfaceName;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
             [this, ipv4, generation, refreshGeneration, primaryEpoch, requestId,
-             activeConnectionPath, configPath, interfaceName](QDBusPendingCallWatcher *finished) {
+             activeConnectionPath, configPath, interfaceName](NetworkBusCall *finished) {
         const quint64 currentRequestId = ipv4 ? m_ipv4ConfigRequestId : m_ipv6ConfigRequestId;
         const PrimaryIpConfigState &currentConfig = ipv4 ? m_state.primaryIpv4Config()
                                                           : m_state.primaryIpv6Config();
@@ -822,9 +892,9 @@ void NetworkManagerBackend::refreshProfileVersion(
         QString::fromLatin1(serviceName), profilePath,
         QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
     call << QString::fromLatin1(settingsConnectionInterface);
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [completion = std::move(completion)](QDBusPendingCallWatcher *finished) mutable {
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
+            [completion = std::move(completion)](NetworkBusCall *finished) mutable {
         const QDBusMessage reply = finished->reply();
         quint64 version = 0;
         const bool success = reply.type() != QDBusMessage::ErrorMessage
@@ -877,12 +947,11 @@ void NetworkManagerBackend::readCoherentDnsProfile(
         QDBusMessage call = QDBusMessage::createMethodCall(
             QString::fromLatin1(serviceName), profilePath,
             QString::fromLatin1(settingsConnectionInterface), QStringLiteral("GetSettings"));
-        auto *watcher = new QDBusPendingCallWatcher(
-            QDBusConnection::systemBus().asyncCall(call), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this,
+        auto *watcher = m_bus->call(call, this);
+        connect(watcher, &NetworkBusCall::finished, this,
                 [this, daemonGeneration, refreshGeneration, primaryEpoch, profileRequestId,
                  activeConnectionPath, profilePath, attempt, firstVersion, completion,
-                 current, requirePrimaryIdentity](QDBusPendingCallWatcher *finished) mutable {
+                 current, requirePrimaryIdentity](NetworkBusCall *finished) mutable {
             const QDBusMessage reply = finished->reply();
             if (!current()) {
                 completion(false, {}, 0);
@@ -1032,12 +1101,11 @@ void NetworkManagerBackend::continueDnsOperation(
         QDBusMessage call = QDBusMessage::createMethodCall(
             QString::fromLatin1(serviceName), profilePath,
             QString::fromLatin1(settingsConnectionInterface), QStringLiteral("GetSettings"));
-        auto *watcher = new QDBusPendingCallWatcher(
-            QDBusConnection::systemBus().asyncCall(call), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this,
+        auto *watcher = m_bus->call(call, this, true);
+        connect(watcher, &NetworkBusCall::finished, this,
                 [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
                  activeConnectionPath, profilePath, devicePath, mode, servers, attempt,
-                 firstVersion](QDBusPendingCallWatcher *finished) {
+                 firstVersion](NetworkBusCall *finished) {
             const QDBusMessage reply = finished->reply();
             if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch,
                                     requestId, activeConnectionPath, profilePath, devicePath)) {
@@ -1130,12 +1198,16 @@ void NetworkManagerBackend::persistDnsOperation(
                                  QVariant::fromValue(intent.preCommitProfileVersionId)}};
     call << QVariant::fromValue(settings) << settingsUpdate2FlagToDisk << arguments;
     m_dnsTransactionPhase = NetworkDnsTransactionPhase::Persisting;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+    auto *watcher = m_bus->call(call, this, false, &intent);
+    connect(watcher, &NetworkBusCall::finished, this,
             [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
              activeConnectionPath, profilePath, devicePath, intent]
-            (QDBusPendingCallWatcher *finished) {
+            (NetworkBusCall *finished) {
         const QDBusMessage reply = finished->reply();
+        if (!dnsRequestCurrent(daemonGeneration, requestId)) {
+            finished->deleteLater();
+            return;
+        }
         if (reply.type() != QDBusMessage::ReplyMessage) {
             const NetworkDnsUpdateDisposition disposition =
                 reply.type() == QDBusMessage::ErrorMessage
@@ -1260,11 +1332,11 @@ void NetworkManagerBackend::reapplyDnsOperation(
         QString::fromLatin1(serviceName), devicePath,
         QString::fromLatin1(deviceInterface), QStringLiteral("GetAppliedConnection"));
     call << quint32(0);
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+    auto *watcher = m_bus->call(call, this, true);
+    connect(watcher, &NetworkBusCall::finished, this,
             [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
              activeConnectionPath, profilePath, devicePath, intent]
-            (QDBusPendingCallWatcher *finished) {
+            (NetworkBusCall *finished) {
         const QDBusMessage reply = finished->reply();
         if (!dnsRequestCurrent(daemonGeneration, requestId)) {
             finished->deleteLater();
@@ -1314,12 +1386,11 @@ void NetworkManagerBackend::reapplyDnsOperation(
             QString::fromLatin1(serviceName), devicePath,
             QString::fromLatin1(deviceInterface), QStringLiteral("Reapply"));
         reapply.setArguments(dnsReapplyArguments(payload));
-        auto *reapplyWatcher = new QDBusPendingCallWatcher(
-            QDBusConnection::systemBus().asyncCall(reapply), this);
-        connect(reapplyWatcher, &QDBusPendingCallWatcher::finished, this,
+        auto *reapplyWatcher = m_bus->call(reapply, this, false, &intent);
+        connect(reapplyWatcher, &NetworkBusCall::finished, this,
                 [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
                  activeConnectionPath, profilePath, devicePath]
-                (QDBusPendingCallWatcher *reapplyFinished) {
+                (NetworkBusCall *reapplyFinished) {
             const QDBusMessage reapplyReply = reapplyFinished->reply();
             if (!dnsRequestCurrent(daemonGeneration, requestId)) {
                 reapplyFinished->deleteLater();
@@ -1389,10 +1460,10 @@ void NetworkManagerBackend::refreshAccessPoints()
     QDBusMessage call = QDBusMessage::createMethodCall(
         QString::fromLatin1(serviceName), wifiDevicePath,
         QString::fromLatin1(wirelessInterface), QStringLiteral("GetAllAccessPoints"));
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
             [this, generation, refreshGeneration, accessPointRefreshGeneration,
-             wifiDevicePath](QDBusPendingCallWatcher *finished) {
+             wifiDevicePath](NetworkBusCall *finished) {
         if (generation != m_generation || refreshGeneration != m_refreshGeneration
             || accessPointRefreshGeneration != m_accessPointRefreshGeneration
             || wifiDevicePath != m_wifiDevicePath || !m_running) {
@@ -1402,14 +1473,8 @@ void NetworkManagerBackend::refreshAccessPoints()
         QVector<QString> paths;
         const QDBusMessage reply = finished->reply();
         if (reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty()) {
-            QDBusArgument argument = reply.arguments().constFirst().value<QDBusArgument>();
-            argument.beginArray();
-            while (!argument.atEnd()) {
-                QDBusObjectPath path;
-                argument >> path;
-                paths.append(path.path());
-            }
-            argument.endArray();
+            for (const QVariant &path : reply.arguments().constFirst().toList())
+                paths.append(objectPathString(path));
         }
         std::sort(paths.begin(), paths.end());
         m_pendingAccessPointProperties = paths.size();
@@ -1425,11 +1490,10 @@ void NetworkManagerBackend::refreshAccessPoints()
                 QString::fromLatin1(serviceName), path,
                 QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
             propertiesCall << QString::fromLatin1(accessPointInterface);
-            auto *propertiesWatcher = new QDBusPendingCallWatcher(
-                QDBusConnection::systemBus().asyncCall(propertiesCall), this);
-            connect(propertiesWatcher, &QDBusPendingCallWatcher::finished, this,
+            auto *propertiesWatcher = m_bus->call(propertiesCall, this);
+            connect(propertiesWatcher, &NetworkBusCall::finished, this,
                     [this, generation, refreshGeneration, accessPointRefreshGeneration,
-                     path](QDBusPendingCallWatcher *apWatcher) {
+                     path](NetworkBusCall *apWatcher) {
                 if (generation == m_generation && refreshGeneration == m_refreshGeneration
                     && accessPointRefreshGeneration == m_accessPointRefreshGeneration
                     && m_running) {
@@ -1466,10 +1530,10 @@ void NetworkManagerBackend::refreshAccessPoint(const QString &objectPath)
         QString::fromLatin1(serviceName), objectPath,
         QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
     call << QString::fromLatin1(accessPointInterface);
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
             [this, generation, refreshGeneration, accessPointRefreshGeneration, wifiDevicePath,
-             objectPath](QDBusPendingCallWatcher *finished) {
+             objectPath](NetworkBusCall *finished) {
         if (generation == m_generation && refreshGeneration == m_refreshGeneration
             && accessPointRefreshGeneration == m_accessPointRefreshGeneration
             && wifiDevicePath == m_wifiDevicePath && m_running) {
@@ -1499,25 +1563,15 @@ void NetworkManagerBackend::managerPropertiesChanged(const QString &interfaceNam
     refreshDevices();
 }
 
-void NetworkManagerBackend::interfacesAdded(const QDBusObjectPath &, const QVariantMap &)
+void NetworkManagerBackend::deviceAdded()
 {
     probe();
 }
 
-void NetworkManagerBackend::interfacesRemoved(const QDBusObjectPath &, const QStringList &)
+void NetworkManagerBackend::deviceRemoved(const QString &path)
 {
-    probe();
-}
-
-void NetworkManagerBackend::deviceAdded(const QDBusObjectPath &)
-{
-    probe();
-}
-
-void NetworkManagerBackend::deviceRemoved(const QDBusObjectPath &path)
-{
-    m_state.removeDevice(path.path());
-    if (path.path() == m_wifiDevicePath) {
+    m_state.removeDevice(path);
+    if (path == m_wifiDevicePath) {
         ++m_accessPointRefreshGeneration;
         m_scanState.invalidate();
         if (m_scanCooldownTimer)
@@ -1534,27 +1588,10 @@ void NetworkManagerBackend::deviceRemoved(const QDBusObjectPath &path)
 
 void NetworkManagerBackend::rebuildPropertyWatchers()
 {
-    QDBusConnection bus = QDBusConnection::systemBus();
     for (NetworkPropertyWatcher *watcher : std::as_const(m_propertyWatchers)) {
-        bus.disconnect(QString::fromLatin1(serviceName), watcher->path,
-                       QString::fromLatin1(propertiesInterface), QStringLiteral("PropertiesChanged"),
-                       watcher, nullptr);
-        bus.disconnect(QString::fromLatin1(serviceName), watcher->path,
-                       QString::fromLatin1(activeConnectionInterface), QStringLiteral("StateChanged"),
-                       watcher, nullptr);
-        bus.disconnect(QString::fromLatin1(serviceName), watcher->path,
-                       QString::fromLatin1(settingsConnectionInterface), QStringLiteral("Updated"),
-                       watcher, nullptr);
-        bus.disconnect(QString::fromLatin1(serviceName), watcher->path,
-                       QString::fromLatin1(settingsConnectionInterface), QStringLiteral("Removed"),
-                       watcher, nullptr);
-        bus.disconnect(QString::fromLatin1(serviceName), watcher->path,
-                       QString::fromLatin1(wirelessInterface), QStringLiteral("AccessPointAdded"),
-                       watcher, nullptr);
-        bus.disconnect(QString::fromLatin1(serviceName), watcher->path,
-                       QString::fromLatin1(wirelessInterface), QStringLiteral("AccessPointRemoved"),
-                       watcher, nullptr);
-        delete watcher;
+        // Defer destruction while a signal handler is still on the stack.
+        watcher->disconnect(this);
+        watcher->deleteLater();
     }
     m_propertyWatchers.clear();
     if (!m_running)
@@ -1700,20 +1737,7 @@ void NetworkManagerBackend::rebuildPropertyWatchers()
             publishReconciledSnapshot();
             rebuildPropertyWatchers();
         });
-        bus.connect(QString::fromLatin1(serviceName), watcher->path,
-                    QString::fromLatin1(propertiesInterface), QStringLiteral("PropertiesChanged"),
-                    watcher, SLOT(propertiesChanged(QString,QVariantMap,QStringList)));
-        if (watcher->path == m_activeConnectionPath)
-            bus.connect(QString::fromLatin1(serviceName), watcher->path,
-                        QString::fromLatin1(activeConnectionInterface), QStringLiteral("StateChanged"),
-                        watcher, SLOT(activeStateChanged(uint,uint)));
         if (watcher->path == m_state.primaryProfilePath()) {
-            bus.connect(QString::fromLatin1(serviceName), watcher->path,
-                        QString::fromLatin1(settingsConnectionInterface), QStringLiteral("Updated"),
-                        watcher, SLOT(profileUpdated()));
-            bus.connect(QString::fromLatin1(serviceName), watcher->path,
-                        QString::fromLatin1(settingsConnectionInterface), QStringLiteral("Removed"),
-                        watcher, SLOT(profileRemoved()));
             connect(watcher, &NetworkPropertyWatcher::profileUpdatedSignal, this,
                     [this](const QString &profilePath) {
                 if (profilePath == m_state.primaryProfilePath())
@@ -1729,14 +1753,6 @@ void NetworkManagerBackend::rebuildPropertyWatchers()
                 m_snapshot.wifiScanning = m_scanState.active();
                 publishReconciledSnapshot();
             });
-        }
-        if (watcher->path == m_wifiDevicePath) {
-            bus.connect(QString::fromLatin1(serviceName), watcher->path,
-                        QString::fromLatin1(wirelessInterface), QStringLiteral("AccessPointAdded"),
-                        watcher, SLOT(accessPointAdded(QDBusObjectPath)));
-            bus.connect(QString::fromLatin1(serviceName), watcher->path,
-                        QString::fromLatin1(wirelessInterface), QStringLiteral("AccessPointRemoved"),
-                        watcher, SLOT(accessPointRemoved(QDBusObjectPath)));
         }
         m_propertyWatchers.append(watcher);
     }

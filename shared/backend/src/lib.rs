@@ -3,6 +3,7 @@
 pub mod bluetooth;
 pub mod network_state;
 pub mod network_dns;
+pub mod network_bus;
 pub mod spatial_audio;
 pub mod statusnotifier;
 pub mod statusnotifier_icon_store;

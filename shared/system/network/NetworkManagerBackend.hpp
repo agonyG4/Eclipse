@@ -11,12 +11,12 @@
 #include <QSet>
 #include <QVector>
 
-class QDBusServiceWatcher;
 class QTimer;
 
 namespace Astrea::System {
 
 class NetworkPropertyWatcher;
+class NetworkBusTransport;
 struct NetworkManagerBackendTestAccess;
 
 class NetworkManagerBackend final : public QObject, public NetworkBackend {
@@ -37,10 +37,8 @@ private slots:
     void managerPropertiesChanged(const QString &interfaceName,
                                   const QVariantMap &changed,
                                   const QStringList &invalidated);
-    void interfacesAdded(const QDBusObjectPath &path, const QVariantMap &interfaces);
-    void interfacesRemoved(const QDBusObjectPath &path, const QStringList &interfaces);
-    void deviceAdded(const QDBusObjectPath &path);
-    void deviceRemoved(const QDBusObjectPath &path);
+    void deviceAdded();
+    void deviceRemoved(const QString &path);
 
 private:
     void probe();
@@ -102,7 +100,7 @@ private:
     friend struct NetworkManagerBackendTestAccess;
 
     Callbacks m_callbacks;
-    QDBusServiceWatcher *m_serviceWatcher = nullptr;
+    NetworkBusTransport *m_bus = nullptr;
     QVector<NetworkPropertyWatcher *> m_propertyWatchers;
     QVariantMap m_managerProperties;
     QMap<QString, QVariantMap> m_deviceProperties;

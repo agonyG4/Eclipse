@@ -86,7 +86,7 @@ RustDns::Family inspectFamily(const QVariantMap &family, QAbstractSocket::Networ
     if (result.has_data) {
         QStringList decoded;
         result.valid_data = decodeDnsData(family.value(dnsDataKey), &decoded);
-        if (result.valid_data) {
+        if (result.valid_data && !decoded.isEmpty()) {
             const NetworkDnsValidation canonical = canonicalizeDnsServers(decoded);
             if (!canonical.valid || canonical.servers.size() != decoded.size()) {
                 result.valid_data = false;

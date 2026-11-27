@@ -49,3 +49,15 @@ target_link_libraries(spatial-audio-engine-test PRIVATE
 )
 astrea_shared_enable_sanitizers(spatial-audio-engine-test)
 add_test(NAME spatial-audio-engine-test COMMAND spatial-audio-engine-test)
+
+# A private bus is mandatory: this fixture performs Wi-Fi and DNS writes.
+find_program(ASTREA_NETWORK_DBUS_RUN_SESSION dbus-run-session)
+if(ASTREA_NETWORK_DBUS_RUN_SESSION)
+    add_executable(network-bus-integration-test system/tests/NetworkBusIntegrationTest.cpp)
+    target_include_directories(network-bus-integration-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(network-bus-integration-test PRIVATE astrea-shared-system Qt6::Test)
+    astrea_shared_enable_sanitizers(network-bus-integration-test)
+    add_test(NAME network-bus-integration-test
+        COMMAND "${CMAKE_COMMAND}" -E env ASTREA_NETWORK_TEST_PRIVATE_BUS=1
+            "${ASTREA_NETWORK_DBUS_RUN_SESSION}" -- "$<TARGET_FILE:network-bus-integration-test>")
+endif()

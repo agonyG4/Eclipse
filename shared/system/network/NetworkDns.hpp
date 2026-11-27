@@ -14,6 +14,8 @@ namespace Astrea::System {
 // argument has signature a{sa{sv}}. Each setting remains a typed QVariant map.
 struct NetworkConnectionSettings {
     QMap<QString, QVariantMap> sections;
+    // Opaque, one-use Rust baseline for a lossless D-Bus write; never serialized.
+    quint64 transportToken = 0;
 };
 
 struct NetworkDnsProjection {

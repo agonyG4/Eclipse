@@ -7,6 +7,7 @@ fn main() {
             "src/bluetooth/bridge.rs",
             "src/network_state.rs",
             "src/network_dns.rs",
+            "src/network_bus.rs",
             "src/statusnotifier.rs",
             "src/statusnotifier/menu_model.rs",
             "src/statusnotifier/menu_controller.rs",

@@ -41,6 +41,7 @@ class NetworkDnsTest final : public QObject {
 private slots:
     void noManualServersWithAutomaticDnsClassifiesAutomatic();
     void exclusiveLiteralServersClassifyCustom();
+    void emptyOtherFamilyIsValidAfterCustomPatch();
     void automaticDnsWithManualServersClassifiesAdvanced();
     void familyPolicyMismatchClassifiesAdvanced();
     void malformedDnsDataIsAdvancedAndNotEditable();
@@ -79,6 +80,20 @@ void NetworkDnsTest::exclusiveLiteralServersClassifyCustom()
     QCOMPARE(state.configuredIpv4DnsServers, QStringList{QStringLiteral("1.1.1.1")});
     QCOMPARE(state.configuredIpv6DnsServers,
              QStringList{QStringLiteral("2606:4700:4700::1111")});
+}
+
+void NetworkDnsTest::emptyOtherFamilyIsValidAfterCustomPatch()
+{
+    const auto original = profile(family(QStringLiteral("auto"), false),
+                                  family(QStringLiteral("auto"), false));
+    const auto patch = patchDnsSettings(original, NetworkDnsMode::Custom,
+                                        {QStringLiteral("1.1.1.1")});
+    QVERIFY(patch.valid);
+    const auto projected = projectDns(patch.settings);
+    QVERIFY(projected.dnsEditable);
+    QCOMPARE(projected.mode, NetworkDnsMode::Custom);
+    QCOMPARE(projected.configuredIpv4DnsServers, QStringList{QStringLiteral("1.1.1.1")});
+    QVERIFY(projected.configuredIpv6DnsServers.isEmpty());
 }
 
 void NetworkDnsTest::automaticDnsWithManualServersClassifiesAdvanced()

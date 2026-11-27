@@ -20,3 +20,6 @@ mod dock_policy;
 
 #[path = "../Shell/Session/notifications/notification_policy.rs"]
 mod notification_policy;
+
+#[path = "../Shell/Dock/core/runtime/dock_matcher.rs"]
+mod dock_matcher;

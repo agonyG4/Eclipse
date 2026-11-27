@@ -1,60 +1,10 @@
 #include "core/runtime/DockAppMatcher.hpp"
 
-#include <QFileInfo>
-
-#include <algorithm>
+#include "core/runtime/DockRustPolicy.hpp"
 
 using namespace Astrea::Dock;
 
 namespace {
-
-bool visible(const DesktopEntryRecord &entry)
-{
-    return !entry.hidden && !entry.noDisplay;
-}
-
-QString normalizedDesktopId(QString value)
-{
-    value = value.trimmed().toLower();
-    if (value.endsWith(QStringLiteral(".desktop")))
-        value.chop(QStringLiteral(".desktop").size());
-    value.replace(QLatin1Char('_'), QLatin1Char('-'));
-    return value;
-}
-
-// Executable basename of an Exec= line: skips env/KEY=VALUE prefixes and
-// takes the first real token, dropping any path and field codes.
-QString executableName(const QString &exec)
-{
-    const QStringList tokens = exec.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    for (QString token : tokens) {
-        token.remove(QLatin1Char('"'));
-        if (token == QStringLiteral("env") || token.contains(QLatin1Char('='))
-            || token.startsWith(QLatin1Char('%')))
-            continue;
-        return QFileInfo(token).fileName().toLower();
-    }
-    return {};
-}
-
-std::optional<DesktopEntryRecord> choose(const DesktopEntrySnapshot &snapshot,
-                                         QVector<int> indices)
-{
-    indices.erase(std::remove_if(indices.begin(), indices.end(), [&snapshot](int index) {
-        return index < 0 || index >= snapshot.entries.size();
-    }), indices.end());
-    if (indices.isEmpty())
-        return std::nullopt;
-
-    std::sort(indices.begin(), indices.end(), [&snapshot](int left, int right) {
-        const DesktopEntryRecord &leftEntry = snapshot.entries.at(left);
-        const DesktopEntryRecord &rightEntry = snapshot.entries.at(right);
-        if (visible(leftEntry) != visible(rightEntry))
-            return visible(leftEntry);
-        return leftEntry.desktopFileName < rightEntry.desktopFileName;
-    });
-    return snapshot.entries.at(indices.first());
-}
 
 DockAppMatch makeMatch(const DesktopEntryRecord &entry, DockAppMatchConfidence confidence)
 {
@@ -70,18 +20,40 @@ DockAppMatch makeMatch(const DesktopEntryRecord &entry, DockAppMatchConfidence c
     return result;
 }
 
-QVector<int> matchingEntries(const DesktopEntrySnapshot &snapshot,
-                             const std::function<bool(const DesktopEntryRecord &)> &predicate)
-{
-    QVector<int> result;
-    for (int index = 0; index < snapshot.entries.size(); ++index) {
-        if (predicate(snapshot.entries.at(index)))
-            result.append(index);
-    }
-    return result;
-}
+struct Matcher;
+struct Row { RustPolicy::Text file, foldedId, lowerId, wmClass, foldedWm, exec; uint8_t visible; };
+struct Match { int32_t index; uint8_t confidence; };
+extern "C" Matcher *astrea_dock_matcher_new(const Row *, size_t);
+extern "C" void astrea_dock_matcher_drop(Matcher *);
+extern "C" Match astrea_dock_matcher_find(const Matcher *, RustPolicy::Text, RustPolicy::Text,
+    RustPolicy::Text, RustPolicy::Text);
 
 } // namespace
+
+struct DockAppMatcher::FallbackIndex {
+    explicit FallbackIndex(const DesktopEntrySnapshot &snapshot)
+    {
+        struct Storage { QString foldedId, lowerId, foldedWm; };
+        QVector<Storage> storage;
+        storage.reserve(snapshot.entries.size());
+        for (const auto &entry : snapshot.entries)
+            storage.append({entry.id.toCaseFolded(), entry.id.trimmed().toLower(),
+                            entry.startupWmClass.toCaseFolded()});
+        QVector<Row> rows;
+        rows.reserve(snapshot.entries.size());
+        for (qsizetype i = 0; i < snapshot.entries.size(); ++i) {
+            const auto &e = snapshot.entries.at(i);
+            const auto &v = storage.at(i);
+            rows.append({RustPolicy::view(e.desktopFileName), RustPolicy::view(v.foldedId),
+                RustPolicy::view(v.lowerId), RustPolicy::view(e.startupWmClass),
+                RustPolicy::view(v.foldedWm), RustPolicy::view(e.exec),
+                static_cast<uint8_t>(!e.hidden && !e.noDisplay)});
+        }
+        index = astrea_dock_matcher_new(rows.constData(), static_cast<size_t>(rows.size()));
+    }
+    ~FallbackIndex() { astrea_dock_matcher_drop(index); }
+    Matcher *index;
+};
 
 DockAppMatcher::DockAppMatcher(std::shared_ptr<const DesktopEntrySnapshot> snapshot)
     : m_snapshot(std::move(snapshot))
@@ -93,6 +65,7 @@ DockAppMatcher::DockAppMatcher(std::shared_ptr<const DesktopEntrySnapshot> snaps
 void DockAppMatcher::setSnapshot(std::shared_ptr<const DesktopEntrySnapshot> snapshot)
 {
     m_snapshot = std::move(snapshot);
+    m_fallback.reset();
     if (!m_snapshot)
         m_snapshot = std::make_shared<const DesktopEntrySnapshot>();
 }
@@ -119,59 +92,13 @@ DockAppMatch DockAppMatcher::match(const DockRuntimeWindow &window) const
         return makeMatch(m_snapshot->entries.at(exactId.value()),
                          DockAppMatchConfidence::ExactDesktopId);
 
-    const auto caseInsensitiveId = choose(*m_snapshot, matchingEntries(
-        *m_snapshot, [&desktopId](const DesktopEntryRecord &entry) {
-            return entry.id.compare(desktopId, Qt::CaseInsensitive) == 0;
-        }));
-    if (caseInsensitiveId.has_value())
-        return makeMatch(caseInsensitiveId.value(), DockAppMatchConfidence::CaseInsensitiveDesktopId);
-
-    const auto exactWmClass = choose(*m_snapshot, matchingEntries(
-        *m_snapshot, [&appId](const DesktopEntryRecord &entry) {
-            return !entry.startupWmClass.isEmpty() && entry.startupWmClass == appId;
-        }));
-    if (exactWmClass.has_value())
-        return makeMatch(exactWmClass.value(), DockAppMatchConfidence::ExactStartupWmClass);
-
-    const auto caseInsensitiveWmClass = choose(*m_snapshot, matchingEntries(
-        *m_snapshot, [&appId](const DesktopEntryRecord &entry) {
-            return !entry.startupWmClass.isEmpty()
-                && entry.startupWmClass.compare(appId, Qt::CaseInsensitive) == 0;
-        }));
-    if (caseInsensitiveWmClass.has_value())
-        return makeMatch(caseInsensitiveWmClass.value(),
-                         DockAppMatchConfidence::CaseInsensitiveStartupWmClass);
-
-    const QString normalized = normalizedDesktopId(desktopId);
-    const auto normalizedId = choose(*m_snapshot, matchingEntries(
-        *m_snapshot, [&normalized](const DesktopEntryRecord &entry) {
-            return normalizedDesktopId(entry.id) == normalized;
-        }));
-    if (normalizedId.has_value())
-        return makeMatch(normalizedId.value(),
-                         DockAppMatchConfidence::NormalizedReverseDnsDesktopId);
-
-    // Qt derives "<reversed organization domain>.<application>" when an app
-    // never sets its desktop file name (e.g. "local.astrea-explorer"). Accept a
-    // desktop ID that is the dotted suffix of the app ID.
-    const auto domainPrefixed = choose(*m_snapshot, matchingEntries(
-        *m_snapshot, [&normalized](const DesktopEntryRecord &entry) {
-            const QString id = normalizedDesktopId(entry.id);
-            return !id.isEmpty() && normalized.endsWith(QLatin1Char('.') + id);
-        }));
-    if (domainPrefixed.has_value())
-        return makeMatch(domainPrefixed.value(), DockAppMatchConfidence::DomainPrefixedDesktopId);
-
-    // Last resort, like KDE's executable lookup: the app ID (or its final
-    // dotted segment) names the launcher's executable.
-    const QString tail = normalized.mid(normalized.lastIndexOf(QLatin1Char('.')) + 1);
-    const auto byExecutable = choose(*m_snapshot, matchingEntries(
-        *m_snapshot, [&normalized, &tail](const DesktopEntryRecord &entry) {
-            const QString exe = executableName(entry.exec);
-            return !exe.isEmpty() && (exe == normalized || exe == tail);
-        }));
-    if (byExecutable.has_value())
-        return makeMatch(byExecutable.value(), DockAppMatchConfidence::ExecutableName);
-
+    if (!m_fallback)
+        m_fallback = std::make_shared<const FallbackIndex>(*m_snapshot);
+    const auto match = astrea_dock_matcher_find(m_fallback->index, RustPolicy::view(appId),
+        RustPolicy::view(appId.toCaseFolded()), RustPolicy::view(desktopId.toCaseFolded()),
+        RustPolicy::view(desktopId.trimmed().toLower()));
+    if (match.index >= 0 && match.index < m_snapshot->entries.size())
+        return makeMatch(m_snapshot->entries.at(match.index),
+                         static_cast<DockAppMatchConfidence>(match.confidence));
     return {};
 }

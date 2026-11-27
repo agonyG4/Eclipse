@@ -16,6 +16,7 @@ add_custom_command(
             "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/wine_executable.rs"
             "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Dock/core/runtime/dock_policy.rs"
             "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/notifications/notification_policy.rs"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Dock/core/runtime/dock_matcher.rs"
     COMMENT "Compiling shared Rust core policy"
     VERBATIM
 )

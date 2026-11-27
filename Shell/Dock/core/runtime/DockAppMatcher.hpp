@@ -36,6 +36,8 @@ public:
     DockAppMatch match(const DockRuntimeWindow &window) const;
 
 private:
+    struct FallbackIndex;
+    mutable std::shared_ptr<const FallbackIndex> m_fallback;
     std::shared_ptr<const DesktopEntrySnapshot> m_snapshot;
 };
 

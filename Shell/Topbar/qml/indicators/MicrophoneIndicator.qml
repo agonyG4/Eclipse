@@ -1,5 +1,6 @@
 import QtQuick
 import Astrea.System
+import Astrea.Shared as MotionShared
 import "../components"
 
 TopbarIndicator {
@@ -34,24 +35,54 @@ TopbarIndicator {
     ShellBarTheme { id: theme }
     TopbarPreferences { id: preferences }
 
-    // macOS-style privacy indicator: in use, the item's own background (the
-    // same rounded shape hover draws) fills with the indicator color, and the
-    // glyph turns white (near-black on a light color). Hover, press and the
-    // open popover darken it instead of drawing the grey highlight.
+    // macOS-style privacy indicator: a capsule in the indicator color with a
+    // white glyph (near-black on a light color), lit from the top with a thin
+    // glass edge like the bar's own pills. It is its own highlight: hover,
+    // press and the open popover darken it, and no grey box is drawn around it.
     readonly property color pillColor: preferences.microphoneColor
     readonly property bool lightPill:
         0.2126 * pillColor.r + 0.7152 * pillColor.g + 0.0722 * pillColor.b > 0.72
-    backgroundObjectName: "microphoneActivityPill"
-    idleColor: inUse ? pillColor : "transparent"
-    hoverColor: inUse ? Qt.darker(pillColor, 1.08) : theme.shellHover
-    pressedColor: inUse ? Qt.darker(pillColor, 1.2) : theme.shellPressed
-    activeColor: inUse ? Qt.darker(pillColor, 1.14) : theme.shellActive
+    readonly property color pillTone: !inUse ? pillColor
+        : pressed ? Qt.darker(pillColor, 1.22)
+        : active ? Qt.darker(pillColor, 1.14)
+        : hovered ? Qt.darker(pillColor, 1.07) : pillColor
+    idleColor: "transparent"
+    hoverColor: inUse ? "transparent" : theme.shellHover
+    pressedColor: inUse ? "transparent" : theme.shellPressed
+    activeColor: inUse ? "transparent" : theme.shellActive
+
+    Rectangle {
+        id: pill
+        objectName: "microphoneActivityPill"
+        visible: root.inUse
+        width: 30
+        height: 20
+        radius: height / 2
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, root.lightPill ? 0.35 : 0.22)
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.lighter(root.pillTone, 1.12) }
+            GradientStop { position: 1.0; color: root.pillTone }
+        }
+        scale: root.inUse ? 1 : 0.6
+        Behavior on scale {
+            enabled: MotionShared.Motion.enabled
+            SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.005 }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            text: root.muted ? "󰍭" : root.editGlyph
+            color: root.lightPill ? "#1d1d1f" : "#ffffff"
+            font { family: theme.iconFontFamily; pixelSize: 13 }
+        }
+    }
 
     Text {
         objectName: "microphoneGlyph"
+        visible: !root.inUse
         text: root.muted ? "󰍭" : root.editGlyph
-        color: root.inUse ? (root.lightPill ? "#1d1d1f" : "#ffffff")
-             : root.muted ? theme.shellIconWarning : theme.shellIconMuted
+        color: root.muted ? theme.shellIconWarning : theme.shellIconMuted
         font { family: theme.iconFontFamily; pixelSize: theme.fontSizeIcon }
     }
 }

@@ -26,6 +26,8 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuItem.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/MenuSeparator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupHeader.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupLevelSlider.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/components/AudioDeviceList.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/PopupCard.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/EditItemIcon.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/MenuBarItemPreview.qml"

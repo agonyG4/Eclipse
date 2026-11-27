@@ -216,4 +216,12 @@ PopupCard {
             opacity: 0.45
         }
     }
+
+    AudioDeviceList {
+        objectName: "volumeOutputs"
+        title: qsTr("Output")
+        glyph: "󰓃"
+        model: root.audioService ? root.audioService.outputsModel : null
+        onChosen: nodeId => root.audioService.setDefaultOutput(nodeId)
+    }
 }

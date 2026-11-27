@@ -38,6 +38,42 @@
 
 Q_IMPORT_QML_PLUGIN(Astrea_EffectsPlugin)
 
+// An audio device list with the roles the popovers read.
+class FakeAudioDeviceModel final : public QAbstractListModel {
+    Q_OBJECT
+public:
+    struct Device { int nodeId; QString displayName; bool isDefault; };
+    explicit FakeAudioDeviceModel(QObject *parent = nullptr) : QAbstractListModel(parent) {}
+    int rowCount(const QModelIndex &parent = {}) const override
+    {
+        return parent.isValid() ? 0 : int(devices.size());
+    }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid() || index.row() >= devices.size())
+            return {};
+        const Device &device = devices.at(index.row());
+        switch (role) {
+        case Qt::UserRole + 1: return device.nodeId;
+        case Qt::UserRole + 2: return device.displayName;
+        case Qt::UserRole + 3: return device.isDefault;
+        default: return {};
+        }
+    }
+    QHash<int, QByteArray> roleNames() const override
+    {
+        return {{Qt::UserRole + 1, "nodeId"}, {Qt::UserRole + 2, "displayName"},
+                {Qt::UserRole + 3, "isDefault"}};
+    }
+    void setDevices(QList<Device> next)
+    {
+        beginResetModel();
+        devices = std::move(next);
+        endResetModel();
+    }
+    QList<Device> devices;
+};
+
 class FakeAudioService final : public QObject {
     Q_OBJECT
     Q_PROPERTY(double volume READ volume NOTIFY volumeChanged)
@@ -47,6 +83,9 @@ class FakeAudioService final : public QObject {
     Q_PROPERTY(bool inputStateAvailable MEMBER inputStateAvailable NOTIFY inputStateAvailableChanged)
     Q_PROPERTY(bool inputMuted MEMBER inputMuted NOTIFY inputMutedChanged)
     Q_PROPERTY(double inputPeak MEMBER inputPeak NOTIFY inputPeakChanged)
+    Q_PROPERTY(double inputVolume MEMBER inputVolume NOTIFY inputVolumeChanged)
+    Q_PROPERTY(QObject *outputsModel READ outputsModel CONSTANT)
+    Q_PROPERTY(QObject *inputsModel READ inputsModel CONSTANT)
 
 public:
     explicit FakeAudioService(QObject *parent = nullptr) : QObject(parent) {}
@@ -81,6 +120,19 @@ public:
     bool inputMeterActive = false;
     Q_INVOKABLE void setInputMuted(bool muted) { setProperty("inputMuted", muted); }
     Q_INVOKABLE void setInputMeterActive(QObject *, bool active) { inputMeterActive = active; }
+    double inputVolume = 40;
+    int defaultOutput = 0;
+    int defaultInput = 0;
+    FakeAudioDeviceModel outputs;
+    FakeAudioDeviceModel inputs;
+    QObject *outputsModel() { return &outputs; }
+    QObject *inputsModel() { return &inputs; }
+    Q_INVOKABLE bool setInputVolume(double percent) {
+        setProperty("inputVolume", percent);
+        return true;
+    }
+    Q_INVOKABLE bool setDefaultOutput(int nodeId) { defaultOutput = nodeId; return true; }
+    Q_INVOKABLE bool setDefaultInput(int nodeId) { defaultInput = nodeId; return true; }
 
 signals:
     void volumeChanged();
@@ -90,6 +142,7 @@ signals:
     void inputStateAvailableChanged();
     void inputMutedChanged();
     void inputPeakChanged();
+    void inputVolumeChanged();
 
 private:
     double m_volume = 50.0;
@@ -932,12 +985,11 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     QTRY_VERIFY(microphone->isVisible());
     QTRY_VERIFY(layout->implicitWidth() > idleWidth);
     QVERIFY(microphone->property("interactive").toBool());
-    // In use, the item's background is the coloured privacy capsule.
+    // In use, the item is the coloured privacy capsule.
     auto *dot = microphone->findChild<QQuickItem *>(QStringLiteral("microphoneActivityPill"));
     QVERIFY(dot && dot->isVisible());
     QVERIFY(dot->width() > dot->height());
-    QTRY_COMPARE(dot->property("color").value<QColor>(),
-                 microphone->property("pillColor").value<QColor>());
+    QCOMPARE(dot->property("radius").toReal(), dot->height() / 2);
     const auto microphoneCenter = [&] {
         return microphone->mapToItem(window->contentItem(), microphone->width() / 2,
                                      microphone->height() / 2).toPoint();
@@ -947,8 +999,7 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     QCOMPARE(popup.kind(), BarPopupController::PopupKind::Microphone);
     QVERIFY(audio.setProperty("inputMuted", true));
     QVERIFY(audio.setProperty("microphoneInUse", false));
-    QTRY_VERIFY(dot->property("color").value<QColor>()
-                != microphone->property("pillColor").value<QColor>());
+    QVERIFY(!dot->isVisible());
     popup.clearForOutput();
     QVERIFY(microphone->isVisible());
     QVERIFY(audio.setProperty("inputMuted", false));
@@ -2414,6 +2465,17 @@ void BarQmlSmokeTest::popupVisualsUseNativeServiceInputs()
     QVERIFY(volumePopup != nullptr);
     QVERIFY(volumePopup->property("visible").toBool());
     QVERIFY(volumePopup->findChild<QObject *>(QStringLiteral("volumeSlider")) != nullptr);
+    auto *outputList = volumePopup->findChild<QQuickItem *>(QStringLiteral("volumeOutputs"));
+    QVERIFY(outputList);
+    QVERIFY(!outputList->isVisible());
+    audio.outputs.setDevices({{21, QStringLiteral("Speakers"), true},
+                              {22, QStringLiteral("Headphones"), false}});
+    QTRY_VERIFY(outputList->isVisible());
+    for (QQuickItem *row : outputList->childItems()) {
+        if (row->property("text").toString() == QStringLiteral("Headphones"))
+            QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
+    }
+    QCOMPARE(audio.defaultOutput, 22);
 
     popup.toggleMicrophone(400);
     auto *microphone = overlay->findChild<QObject *>(QStringLiteral("microphonePopup"));
@@ -2429,6 +2491,31 @@ void BarQmlSmokeTest::popupVisualsUseNativeServiceInputs()
     QCOMPARE(meter->property("litSegments").toInt(), 0);
     QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
     QVERIFY(!audio.inputMuted);
+
+    // The input volume slider follows the service and sets it.
+    auto *inputSlider = microphone->findChild<QQuickItem *>(QStringLiteral("microphoneVolumeSlider"));
+    QVERIFY(inputSlider);
+    QCOMPARE(inputSlider->property("value").toReal(), 40.0);
+    QVERIFY(QMetaObject::invokeMethod(inputSlider, "moved", Q_ARG(double, 70.0)));
+    QCOMPARE(audio.inputVolume, 70.0);
+    QCOMPARE(inputSlider->property("value").toReal(), 70.0);
+
+    // One input is no choice; two list both and a click picks the default.
+    auto *inputList = microphone->findChild<QQuickItem *>(QStringLiteral("microphoneInputs"));
+    QVERIFY(inputList);
+    audio.inputs.setDevices({{11, QStringLiteral("Built-in"), true}});
+    QTRY_VERIFY(!inputList->isVisible());
+    audio.inputs.setDevices({{11, QStringLiteral("Built-in"), true},
+                             {12, QStringLiteral("USB Microphone"), false}});
+    QTRY_VERIFY(inputList->isVisible());
+    QQuickItem *usbRow = nullptr;
+    for (QQuickItem *row : inputList->childItems()) {
+        if (row->property("text").toString() == QStringLiteral("USB Microphone"))
+            usbRow = row;
+    }
+    QVERIFY(usbRow);
+    QVERIFY(QMetaObject::invokeMethod(usbRow, "clicked"));
+    QCOMPARE(audio.defaultInput, 12);
     popup.close();
     QVERIFY(!audio.inputMeterActive);
 

@@ -113,10 +113,9 @@ fn parse(text: &str) -> Option<Record> {
             let value = string(value);
             if value.encode_utf16().count() <= MAX_ACTION_FIELD
                 && (matches!(key, "Name" | "Icon" | "Exec") || locale(key, "Name").is_some())
+                && let Some(action) = actions.get_mut(id)
             {
-                if let Some(action) = actions.get_mut(id) {
-                    action.strings.insert(key.to_owned(), value);
-                }
+                action.strings.insert(key.to_owned(), value);
             }
             continue;
         }

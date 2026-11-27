@@ -19,6 +19,17 @@ run_rust_gate() {
     cargo test --locked --manifest-path "$manifest"
 }
 
+run_core_policy_gate() {
+    local source="$1"
+    local test_binary="$CARGO_TARGET_DIR/$2"
+
+    rustfmt --edition 2024 --check "$source"
+    clippy-driver --edition=2024 --test -D warnings -o "$test_binary" "$source"
+    "$test_binary"
+}
+
 run_rust_gate Shell/Spotlight/backend/Cargo.toml
 run_rust_gate Apps/Settings/backend/Cargo.toml
+run_core_policy_gate shared/core_policy.rs astrea-core-policy-tests
+run_core_policy_gate Shell/Paper/core/wallpaper_descriptor_policy.rs astrea-paper-policy-tests
 run_rust_gate shared/backend/Cargo.toml

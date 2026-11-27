@@ -1,25 +1,27 @@
 find_program(ASTREA_CORE_RUSTC rustc REQUIRED)
 set(astrea_core_policy_source "${CMAKE_CURRENT_SOURCE_DIR}/core_policy.rs")
 set(astrea_core_policy_archive "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}astrea_core_policy${CMAKE_STATIC_LIBRARY_SUFFIX}")
+set(astrea_core_policy_dependencies
+    "${astrea_core_policy_source}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon_directory_policy.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon_theme_index.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/launch/desktop_exec.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/apps/desktop_entry.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/process_inspector.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/steam_metadata.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/wine_executable.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Dock/core/runtime/dock_policy.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/notifications/notification_policy.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Dock/core/runtime/dock_matcher.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/AltTab/core/window_policy.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/core/context_menu_placement.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/core/context_menu_model.rs")
 add_custom_command(
     OUTPUT "${astrea_core_policy_archive}"
     COMMAND "${ASTREA_CORE_RUSTC}" --edition=2024 --crate-type=staticlib
             -C panic=abort -C relocation-model=pic -O
             -o "${astrea_core_policy_archive}" "${astrea_core_policy_source}"
-    DEPENDS "${astrea_core_policy_source}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon_directory_policy.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/icons/icon_theme_index.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/launch/desktop_exec.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/apps/desktop_entry.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/process_inspector.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/steam_metadata.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/wine_executable.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Dock/core/runtime/dock_policy.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/notifications/notification_policy.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Dock/core/runtime/dock_matcher.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/AltTab/core/window_policy.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/core/context_menu_placement.rs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../Shell/Session/core/context_menu_model.rs"
+    DEPENDS ${astrea_core_policy_dependencies}
     COMMENT "Compiling shared Rust core policy"
     VERBATIM
 )
@@ -27,6 +29,20 @@ add_custom_target(astrea-core-policy-build DEPENDS "${astrea_core_policy_archive
 add_library(astrea-core-policy STATIC IMPORTED GLOBAL)
 set_target_properties(astrea-core-policy PROPERTIES IMPORTED_LOCATION "${astrea_core_policy_archive}")
 add_dependencies(astrea-core-policy astrea-core-policy-build)
+
+# Exercise the exact policy modules used by both the desktop and SDK-only builds.
+function(astrea_shared_add_core_policy_test)
+    set(test_binary "${CMAKE_CURRENT_BINARY_DIR}/astrea-core-policy-test${CMAKE_EXECUTABLE_SUFFIX}")
+    add_custom_command(
+        OUTPUT "${test_binary}"
+        COMMAND "${ASTREA_CORE_RUSTC}" --edition=2024 --test
+                -o "${test_binary}" "${astrea_core_policy_source}"
+        DEPENDS ${astrea_core_policy_dependencies}
+        COMMENT "Compiling shared Rust core policy tests"
+        VERBATIM)
+    add_custom_target(astrea-core-policy-test-build ALL DEPENDS "${test_binary}")
+    add_test(NAME astrea-core-policy-test COMMAND "${test_binary}")
+endfunction()
 
 add_library(astrea-shared-core STATIC
     icons/IconDirectoryPolicy.h

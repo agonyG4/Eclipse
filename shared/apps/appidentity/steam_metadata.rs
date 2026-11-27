@@ -22,10 +22,10 @@ fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
         let Some(quoted) = trimmed.strip_prefix('"') else {
             continue;
         };
-        if let Some((value, _)) = quoted.split_once('"') {
-            if !value.is_empty() {
-                return Some(value);
-            }
+        if let Some((value, _)) = quoted.split_once('"')
+            && !value.is_empty()
+        {
+            return Some(value);
         }
     }
     None

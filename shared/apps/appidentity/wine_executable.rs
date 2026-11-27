@@ -28,7 +28,7 @@ fn parse_stem<'a>(cmdline: &'a str, class: &'a str) -> Option<&'a str> {
                 .any(|ignored| part.eq_ignore_ascii_case(ignored))
         })
         .filter_map(exe_stem)
-        .last()
+        .next_back()
 }
 
 fn argv_zero(root: &Path, pid: i64) -> Option<String> {

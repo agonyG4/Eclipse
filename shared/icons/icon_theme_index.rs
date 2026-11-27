@@ -7,6 +7,8 @@ enum Error {
     NativeEncoding,
 }
 
+type ParsedIconTheme = (Vec<String>, Vec<(String, Directory)>);
+
 fn list(value: &str) -> impl Iterator<Item = &str> {
     value
         .split(',')
@@ -145,7 +147,7 @@ fn values(input: &str) -> Result<Vec<String>, Error> {
     Ok(items)
 }
 
-fn parse(input: &str) -> Result<(Vec<String>, Vec<(String, Directory)>), Error> {
+fn parse(input: &str) -> Result<ParsedIconTheme, Error> {
     let mut groups = HashMap::<&str, HashMap<&str, Vec<String>>>::new();
     let mut group = "";
     for line in logical_lines(input.trim_start_matches('\u{feff}')).map(str::trim) {

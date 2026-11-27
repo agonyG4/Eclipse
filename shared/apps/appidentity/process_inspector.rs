@@ -100,20 +100,20 @@ pub unsafe extern "C" fn astrea_inspect_process(
         }
     }
     let link = dir.join("cwd");
-    if link.exists() {
-        if let Ok(target) = fs::read_link(&link) {
-            let absolute = if target.is_absolute() {
-                target
-            } else {
-                dir.join(target)
-            };
-            emit(
-                ctx,
-                2,
-                Bytes::view(absolute.as_os_str().as_bytes()),
-                Bytes::view(&[]),
-            );
-        }
+    if link.exists()
+        && let Ok(target) = fs::read_link(&link)
+    {
+        let absolute = if target.is_absolute() {
+            target
+        } else {
+            dir.join(target)
+        };
+        emit(
+            ctx,
+            2,
+            Bytes::view(absolute.as_os_str().as_bytes()),
+            Bytes::view(&[]),
+        );
     }
     ppid
 }

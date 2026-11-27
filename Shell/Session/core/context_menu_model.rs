@@ -102,10 +102,10 @@ fn normalized(rows: &[Row]) -> Vec<usize> {
             result.push(i);
             continue;
         }
-        if let Some(p) = pending.take() {
-            if visible_content {
-                result.push(p);
-            }
+        if let Some(p) = pending.take()
+            && visible_content
+        {
+            result.push(p);
         }
         result.push(i);
         visible_content = true;

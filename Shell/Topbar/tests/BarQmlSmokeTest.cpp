@@ -932,8 +932,9 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     QTRY_VERIFY(microphone->isVisible());
     QTRY_VERIFY(layout->implicitWidth() > idleWidth);
     QVERIFY(microphone->property("interactive").toBool());
-    auto *dot = microphone->findChild<QQuickItem *>(QStringLiteral("microphoneActivityDot"));
+    auto *dot = microphone->findChild<QQuickItem *>(QStringLiteral("microphoneActivityPill"));
     QVERIFY(dot && dot->isVisible());
+    QVERIFY(dot->width() > dot->height());
     const auto microphoneCenter = [&] {
         return microphone->mapToItem(window->contentItem(), microphone->width() / 2,
                                      microphone->height() / 2).toPoint();

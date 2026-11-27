@@ -117,11 +117,7 @@ private:
     QElapsedTimer m_scanClock;
     QTimer *m_trafficTimer = nullptr;
     NetworkSnapshot m_snapshot;
-    QElapsedTimer m_trafficClock;
-    quint64 m_previousRx = 0;
-    quint64 m_previousTx = 0;
-    bool m_haveTrafficSample = false;
-    QString m_trafficInterface;
+    NetworkTrafficSampler m_trafficSampler;
     QString m_activeConnectionPath;
     quint64 m_primaryEpoch = 0;
     quint64 m_wiredPropertiesRequestId = 0;

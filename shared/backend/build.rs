@@ -8,6 +8,7 @@ fn main() {
             "src/network_state.rs",
             "src/network_dns.rs",
             "src/network_bus.rs",
+            "src/network_projection.rs",
             "src/statusnotifier.rs",
             "src/statusnotifier/menu_model.rs",
             "src/statusnotifier/menu_controller.rs",

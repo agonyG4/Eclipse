@@ -1,5 +1,6 @@
 #include "system/network/NetworkManagerState.hpp"
 #include <astrea_system_backend/src/network_state.cxx.h>
+#include <astrea_system_backend/src/network_projection.cxx.h>
 
 #include <QDBusArgument>
 #include <QDBusObjectPath>
@@ -13,13 +14,6 @@
 namespace Astrea::System {
 
 namespace {
-
-constexpr uint ethernetType = 1;
-constexpr uint wifiType = 2;
-constexpr uint activatedState = 2;
-constexpr uint accessPointPrivacyFlag = 0x00000001;
-constexpr uint interfaceLowerUpFlag = 0x00000002;
-constexpr uint interfaceCarrierFlag = 0x00010000;
 
 QVariant unwrapDbusVariant(QVariant value)
 {
@@ -114,318 +108,22 @@ QStringList projectDnsServers(const QVariant &value,
     return result;
 }
 
-QVector<QString> sorted(const QVector<QString> &paths)
+QString objectPath(const QVariant &value)
 {
-    QVector<QString> result = paths;
-    std::sort(result.begin(), result.end());
-    return result;
+    const QVariant item = unwrapDbusVariant(value);
+    if (item.canConvert<QDBusObjectPath>())
+        return item.value<QDBusObjectPath>().path();
+    return item.toString();
 }
 
-} // namespace
-
-void NetworkManagerState::reset()
+QStringList objectPaths(const QVariant &value)
 {
-    m_managerProperties.clear();
-    m_devices.clear();
-    m_accessPoints.clear();
-    clearPrimary();
-}
-
-void NetworkManagerState::applyProperties(QVariantMap &target, const QVariantMap &changed,
-                                          const QStringList &invalidated)
-{
-    for (auto it = changed.cbegin(); it != changed.cend(); ++it)
-        target.insert(it.key(), it.value());
-    // Preserve the last authoritative value until the targeted GetAll refresh arrives.
-    // An invalidated property is never converted into false, zero, or an empty value.
-    Q_UNUSED(invalidated)
-}
-
-void NetworkManagerState::setManagerProperties(QVariantMap properties)
-{
-    m_managerProperties = std::move(properties);
-}
-
-void NetworkManagerState::updateManagerProperties(const QVariantMap &changed,
-                                                  const QStringList &invalidated)
-{
-    applyProperties(m_managerProperties, changed, invalidated);
-}
-
-void NetworkManagerState::upsertDevice(const QString &path, QVariantMap properties)
-{
-    NetworkDeviceState &device = m_devices[path];
-    device.objectPath = path;
-    device.deviceProperties = std::move(properties);
-    device.wirelessInterfacePresent = device.deviceProperties.value(QStringLiteral("DeviceType"))
-                                      .toUInt() == wifiType;
-    device.wiredInterfacePresent = false;
-    device.wiredProperties.clear();
-}
-
-void NetworkManagerState::setWirelessProperties(const QString &path, QVariantMap properties)
-{
-    NetworkDeviceState &device = m_devices[path];
-    device.objectPath = path;
-    device.wirelessProperties = std::move(properties);
-    device.wirelessInterfacePresent = true;
-}
-
-bool NetworkManagerState::applyWiredPropertiesReply(const QString &activeConnectionPath,
-                                                    quint64 primaryEpoch,
-                                                    const QString &devicePath,
-                                                    QVariantMap properties)
-{
-    if (activeConnectionPath != m_primaryPath || primaryEpoch != m_primaryEpoch
-        || m_primaryProperties.value(QStringLiteral("State")).toUInt() != activatedState
-        || physicalDeviceForPrimary() != devicePath)
-        return false;
-    auto device = m_devices.find(devicePath);
-    if (device == m_devices.end()
-        || device->deviceProperties.value(QStringLiteral("DeviceType")).toUInt() != ethernetType)
-        return false;
-    device->wiredProperties = std::move(properties);
-    device->wiredInterfacePresent = true;
-    return true;
-}
-
-void NetworkManagerState::updateDeviceProperties(const QString &path, const QString &interfaceName,
-                                                 const QVariantMap &changed,
-                                                 const QStringList &invalidated)
-{
-    NetworkDeviceState &device = m_devices[path];
-    device.objectPath = path;
-    if (interfaceName == QLatin1String("org.freedesktop.NetworkManager.Device.Wireless")) {
-        device.wirelessInterfacePresent = true;
-        applyProperties(device.wirelessProperties, changed, invalidated);
-    } else if (interfaceName == QLatin1String("org.freedesktop.NetworkManager.Device.Wired")) {
-        if (path != physicalDeviceForPrimary()
-            || device.deviceProperties.value(QStringLiteral("DeviceType")).toUInt() != ethernetType)
-            return;
-        device.wiredInterfacePresent = true;
-        for (const QString &key : invalidated)
-            device.wiredProperties.remove(key);
-        for (auto it = changed.cbegin(); it != changed.cend(); ++it)
-            device.wiredProperties.insert(it.key(), it.value());
-    } else {
-        applyProperties(device.deviceProperties, changed, invalidated);
-        device.wirelessInterfacePresent = device.deviceProperties.value(
-            QStringLiteral("DeviceType")).toUInt() == wifiType;
-    }
-}
-
-void NetworkManagerState::removeDevice(const QString &path)
-{
-    m_devices.remove(path);
-    if (m_primaryPath.isEmpty())
-        return;
-    const QVector<QString> activeDevices = objectPaths(m_primaryProperties.value(
-        QStringLiteral("Devices")));
-    if (!activeDevices.contains(path))
-        return;
-    ++m_primaryEpoch;
-    m_primaryProperties.remove(QStringLiteral("Devices"));
-}
-
-void NetworkManagerState::upsertAccessPoint(const QString &path, QVariantMap properties)
-{
-    m_accessPoints[path] = NetworkAccessPointState{path, std::move(properties)};
-}
-
-void NetworkManagerState::clearAccessPoints()
-{
-    m_accessPoints.clear();
-}
-
-void NetworkManagerState::updateAccessPoint(const QString &path, const QVariantMap &changed,
-                                            const QStringList &invalidated)
-{
-    NetworkAccessPointState &point = m_accessPoints[path];
-    point.objectPath = path;
-    applyProperties(point.properties, changed, invalidated);
-}
-
-void NetworkManagerState::removeAccessPoint(const QString &path)
-{
-    m_accessPoints.remove(path);
-}
-
-void NetworkManagerState::setPrimaryProperties(const QString &path, QVariantMap properties)
-{
-    const quint64 epoch = beginPrimaryRequest(path);
-    applyPrimaryReply(path, epoch, std::move(properties));
-}
-
-quint64 NetworkManagerState::beginPrimaryRequest(const QString &path)
-{
-    ++m_primaryEpoch;
-    m_primaryPath = path;
-    m_primaryProperties.clear();
-    clearPrimaryRuntimeDetails();
-    clearPrimaryProfile();
-    return m_primaryEpoch;
-}
-
-bool NetworkManagerState::applyPrimaryReply(const QString &path, quint64 epoch,
-                                             QVariantMap properties)
-{
-    if (path != m_primaryPath || epoch != m_primaryEpoch)
-        return false;
-    m_primaryProperties = std::move(properties);
-    synchronizePrimaryIpConfigPaths();
-    const QString profilePath = primaryProfilePath();
-    if (m_primaryProfile.objectPath != profilePath) {
-        clearPrimaryProfile();
-        m_primaryProfile.objectPath = profilePath;
-    }
-    if (m_primaryProperties.value(QStringLiteral("State")).toUInt() != activatedState)
-        clearPrimaryRuntimeDetails();
-    return true;
-}
-
-void NetworkManagerState::updatePrimaryProperties(const QVariantMap &changed,
-                                                  const QStringList &invalidated)
-{
-    const uint previousState = m_primaryProperties.value(QStringLiteral("State")).toUInt();
-    const QString previousProfilePath = primaryProfilePath();
-    applyProperties(m_primaryProperties, changed, invalidated);
-    for (const QString &key : invalidated) {
-        if (key == QLatin1String("Ip4Config") || key == QLatin1String("Ip6Config")
-            || key == QLatin1String("Connection"))
-            m_primaryProperties.remove(key);
-    }
-    synchronizePrimaryIpConfigPaths();
-    const QString currentProfilePath = primaryProfilePath();
-    if (previousProfilePath != currentProfilePath) {
-        clearPrimaryProfile();
-        m_primaryProfile.objectPath = currentProfilePath;
-    }
-    const uint currentState = m_primaryProperties.value(QStringLiteral("State")).toUInt();
-    if (previousState == activatedState && currentState != activatedState) {
-        ++m_primaryEpoch;
-        clearPrimaryRuntimeDetails();
-    }
-}
-
-bool NetworkManagerState::applyPrimaryIpConfigReply(const QString &activeConnectionPath,
-                                                    quint64 primaryEpoch,
-                                                    const QString &configPath, bool ipv4,
-                                                    QVariantMap properties)
-{
-    PrimaryIpConfigState &config = ipv4 ? m_primaryIpv4Config : m_primaryIpv6Config;
-    if (activeConnectionPath != m_primaryPath || primaryEpoch != m_primaryEpoch
-        || m_primaryProperties.value(QStringLiteral("State")).toUInt() != activatedState
-        || configPath.isEmpty() || configPath == QLatin1String("/")
-        || config.objectPath != configPath)
-        return false;
-    config.properties = std::move(properties);
-    return true;
-}
-
-bool NetworkManagerState::updatePrimaryIpConfigProperties(const QString &configPath,
-                                                          const QString &interfaceName,
-                                                          const QVariantMap &changed,
-                                                          const QStringList &invalidated)
-{
-    PrimaryIpConfigState *config = nullptr;
-    if (interfaceName == QLatin1String("org.freedesktop.NetworkManager.IP4Config"))
-        config = &m_primaryIpv4Config;
-    else if (interfaceName == QLatin1String("org.freedesktop.NetworkManager.IP6Config"))
-        config = &m_primaryIpv6Config;
-    if (!config || configPath != config->objectPath || configPath.isEmpty()
-        || m_primaryProperties.value(QStringLiteral("State")).toUInt() != activatedState)
-        return false;
-    for (const QString &key : invalidated) {
-        if (key == QLatin1String("AddressData") || key == QLatin1String("Gateway")
-            || key == QLatin1String("NameserverData") || key == QLatin1String("DnsPriority"))
-            config->properties.remove(key);
-    }
-    for (auto it = changed.cbegin(); it != changed.cend(); ++it)
-        config->properties.insert(it.key(), it.value());
-    return true;
-}
-
-bool NetworkManagerState::applyPrimaryProfileReply(
-    const QString &activeConnectionPath, quint64 primaryEpoch, const QString &profilePath,
-    NetworkConnectionSettings settings, quint64 versionId)
-{
-    if (activeConnectionPath != m_primaryPath || primaryEpoch != m_primaryEpoch
-        || profilePath.isEmpty() || profilePath == QLatin1String("/")
-        || profilePath != primaryProfilePath() || profilePath != m_primaryProfile.objectPath)
-        return false;
-    m_primaryProfile.settings = std::move(settings);
-    m_primaryProfile.versionId = versionId;
-    m_primaryProfile.available = true;
-    return true;
-}
-
-void NetworkManagerState::invalidatePrimaryProfile()
-{
-    const QString path = m_primaryProfile.objectPath;
-    m_primaryProfile = {};
-    m_primaryProfile.objectPath = path;
-}
-
-void NetworkManagerState::clearPrimaryProfile()
-{
-    m_primaryProfile = {};
-}
-
-void NetworkManagerState::clearPrimary()
-{
-    if (!m_primaryPath.isEmpty())
-        ++m_primaryEpoch;
-    m_primaryPath.clear();
-    m_primaryProperties.clear();
-    clearPrimaryRuntimeDetails();
-    clearPrimaryProfile();
-}
-
-void NetworkManagerState::synchronizePrimaryIpConfigPaths()
-{
-    const auto update = [this](PrimaryIpConfigState &config, const QString &key) {
-        QString path = objectPath(m_primaryProperties.value(key));
-        if (path == QLatin1String("/"))
-            path.clear();
-        if (config.objectPath == path)
-            return;
-        config.objectPath = std::move(path);
-        config.properties.clear();
-    };
-    update(m_primaryIpv4Config, QStringLiteral("Ip4Config"));
-    update(m_primaryIpv6Config, QStringLiteral("Ip6Config"));
-}
-
-void NetworkManagerState::clearPrimaryRuntimeDetails()
-{
-    m_primaryIpv4Config = {};
-    m_primaryIpv6Config = {};
-    for (auto it = m_devices.begin(); it != m_devices.end(); ++it) {
-        it->wiredProperties.clear();
-        it->wiredInterfacePresent = false;
-    }
-}
-
-QString NetworkManagerState::primaryProfilePath() const
-{
-    QString path = objectPath(m_primaryProperties.value(QStringLiteral("Connection")));
-    if (path == QLatin1String("/"))
-        path.clear();
-    return path;
-}
-
-QString NetworkManagerState::objectPath(const QVariant &value)
-{
-    if (value.canConvert<QDBusObjectPath>())
-        return value.value<QDBusObjectPath>().path();
-    return value.toString();
-}
-
-QVector<QString> NetworkManagerState::objectPaths(const QVariant &value)
-{
-    QVector<QString> result;
-    if (value.canConvert<QDBusArgument>()) {
-        QDBusArgument argument = value.value<QDBusArgument>();
+    const QVariant item = unwrapDbusVariant(value);
+    QStringList result;
+    if (item.canConvert<QDBusArgument>()) {
+        QDBusArgument argument = item.value<QDBusArgument>();
+        if (argument.currentType() != QDBusArgument::ArrayType)
+            return result;
         argument.beginArray();
         while (!argument.atEnd()) {
             QDBusObjectPath path;
@@ -433,165 +131,228 @@ QVector<QString> NetworkManagerState::objectPaths(const QVariant &value)
             result.append(path.path());
         }
         argument.endArray();
+    } else if (item.metaType() == QMetaType::fromType<QStringList>()) {
+        return item.toStringList();
     } else {
-        for (const QVariant &item : value.toList())
-            result.append(objectPath(item));
+        for (const QVariant &entry : item.toList())
+            result.append(objectPath(entry));
     }
     return result;
 }
 
-QString NetworkManagerState::selectedWifiDevicePath() const
+// Normalize Qt D-Bus wrappers at the ABI boundary. Rust owns the resulting state.
+QVariantMap normalizeProperties(QVariantMap properties)
 {
-    QVector<QString> primaryWifi;
-    for (const QString &path : objectPaths(m_primaryProperties.value(QStringLiteral("Devices")))) {
-        const auto device = m_devices.constFind(path);
-        if (device != m_devices.cend()
-            && device->wirelessInterfacePresent
-            && device->deviceProperties.value(QStringLiteral("DeviceType")).toUInt() == wifiType)
-            primaryWifi.append(path);
+    for (const QString &key : {QStringLiteral("Connection"), QStringLiteral("Ip4Config"),
+                               QStringLiteral("Ip6Config"), QStringLiteral("ActiveAccessPoint")}) {
+        if (properties.contains(key))
+            properties.insert(key, objectPath(properties.value(key)));
     }
-    if (!primaryWifi.isEmpty())
-        return sorted(primaryWifi).constFirst();
-
-    QVector<QString> wifi;
-    for (auto it = m_devices.cbegin(); it != m_devices.cend(); ++it) {
-        if (it->wirelessInterfacePresent
-            && it->deviceProperties.value(QStringLiteral("DeviceType")).toUInt() == wifiType)
-            wifi.append(it.key());
-    }
-    return wifi.isEmpty() ? QString() : sorted(wifi).constFirst();
+    if (properties.contains(QStringLiteral("Devices")))
+        properties.insert(QStringLiteral("Devices"), objectPaths(properties.value(QStringLiteral("Devices"))));
+    if (properties.contains(QStringLiteral("Ssid")))
+        properties.insert(QStringLiteral("Ssid"), QString::fromUtf8(properties.value(QStringLiteral("Ssid")).toByteArray()));
+    return properties;
 }
 
-QString NetworkManagerState::activeAccessPointPath() const
+QVariantMap normalizeIp(QVariantMap properties, bool ipv4)
 {
-    const QString wifiPath = selectedWifiDevicePath();
-    if (wifiPath.isEmpty())
-        return {};
-    const auto device = m_devices.constFind(wifiPath);
-    return device == m_devices.cend() ? QString()
-                                      : objectPath(device->wirelessProperties.value(
-                                            QStringLiteral("ActiveAccessPoint")));
+    const auto family = ipv4 ? QAbstractSocket::IPv4Protocol : QAbstractSocket::IPv6Protocol;
+    const auto addresses = QStringLiteral("AddressData");
+    const auto gateway = QStringLiteral("Gateway");
+    const auto dns = QStringLiteral("NameserverData");
+    if (properties.contains(addresses))
+        properties.insert(addresses, projectAddresses(properties.value(addresses), family));
+    if (properties.contains(gateway))
+        properties.insert(gateway, projectGateway(properties.value(gateway), family));
+    if (properties.contains(dns))
+        properties.insert(dns, projectDnsServers(properties.value(dns), family));
+    return properties;
 }
 
-QString NetworkManagerState::physicalDeviceForPrimary() const
+} // namespace
+
+struct NetworkManagerState::Impl {
+    rust::Box<RustProjection::State> state = RustProjection::new_state();
+    NetworkConnectionSettings profileSettings;
+};
+
+NetworkManagerState::NetworkManagerState() : m_impl(std::make_unique<Impl>()) {}
+NetworkManagerState::~NetworkManagerState() = default;
+
+void NetworkManagerState::reset()
 {
-    QVector<QString> physical;
-    QVector<QString> primaryDevices;
-    for (const QString &path : objectPaths(m_primaryProperties.value(QStringLiteral("Devices")))) {
-        const auto device = m_devices.constFind(path);
-        if (device == m_devices.cend())
-            continue;
-        primaryDevices.append(path);
-        const uint type = device->deviceProperties.value(QStringLiteral("DeviceType")).toUInt();
-        if (type == ethernetType || type == wifiType)
-            physical.append(path);
-    }
-    if (!physical.isEmpty())
-        return sorted(physical).constFirst();
-    return primaryDevices.isEmpty() ? QString() : sorted(primaryDevices).constFirst();
+    m_impl->state->reset();
+    m_impl->profileSettings = {};
 }
 
+void NetworkManagerState::setManagerProperties(QVariantMap properties)
+{
+    m_impl->state->set_manager(normalizeProperties(std::move(properties)));
+}
+void NetworkManagerState::updateManagerProperties(const QVariantMap &changed, const QStringList &invalidated)
+{
+    Q_UNUSED(invalidated)
+    m_impl->state->update_manager(normalizeProperties(changed));
+}
+void NetworkManagerState::upsertDevice(const QString &path, QVariantMap properties)
+{
+    m_impl->state->upsert_device(path, normalizeProperties(std::move(properties)));
+}
+void NetworkManagerState::setWirelessProperties(const QString &path, QVariantMap properties)
+{
+    m_impl->state->set_wireless(path, normalizeProperties(std::move(properties)));
+}
+bool NetworkManagerState::applyWiredPropertiesReply(const QString &active, quint64 epoch,
+                                                    const QString &path, QVariantMap properties)
+{
+    return m_impl->state->apply_wired(active, epoch, path, normalizeProperties(std::move(properties)));
+}
+void NetworkManagerState::updateDeviceProperties(const QString &path, const QString &interfaceName,
+                                                 const QVariantMap &changed, const QStringList &invalidated)
+{
+    m_impl->state->update_device(path, interfaceName, normalizeProperties(changed), invalidated);
+}
+void NetworkManagerState::removeDevice(const QString &path) { m_impl->state->remove_device(path); }
+void NetworkManagerState::upsertAccessPoint(const QString &path, QVariantMap properties)
+{
+    m_impl->state->upsert_ap(path, normalizeProperties(std::move(properties)));
+}
+void NetworkManagerState::clearAccessPoints() { m_impl->state->clear_aps(); }
+void NetworkManagerState::updateAccessPoint(const QString &path, const QVariantMap &changed,
+                                            const QStringList &invalidated)
+{
+    Q_UNUSED(invalidated)
+    m_impl->state->update_ap(path, normalizeProperties(changed));
+}
+void NetworkManagerState::removeAccessPoint(const QString &path) { m_impl->state->remove_ap(path); }
+void NetworkManagerState::setPrimaryProperties(const QString &path, QVariantMap properties)
+{
+    const auto epoch = beginPrimaryRequest(path);
+    applyPrimaryReply(path, epoch, std::move(properties));
+}
+quint64 NetworkManagerState::beginPrimaryRequest(const QString &path)
+{
+    m_impl->profileSettings = {};
+    return m_impl->state->begin_primary(path);
+}
+bool NetworkManagerState::applyPrimaryReply(const QString &path, quint64 epoch, QVariantMap properties)
+{
+    if (!m_impl->state->apply_primary(path, epoch, normalizeProperties(std::move(properties))))
+        return false;
+    if (!m_impl->state->profile_available())
+        m_impl->profileSettings = {};
+    return true;
+}
+void NetworkManagerState::updatePrimaryProperties(const QVariantMap &changed, const QStringList &invalidated)
+{
+    m_impl->state->update_primary(normalizeProperties(changed), invalidated);
+    if (!m_impl->state->profile_available())
+        m_impl->profileSettings = {};
+}
+bool NetworkManagerState::applyPrimaryIpConfigReply(const QString &active, quint64 epoch,
+                                                    const QString &path, bool ipv4, QVariantMap properties)
+{
+    return m_impl->state->apply_ip(active, epoch, path, ipv4, normalizeIp(std::move(properties), ipv4));
+}
+bool NetworkManagerState::updatePrimaryIpConfigProperties(const QString &path, const QString &interfaceName,
+                                                          const QVariantMap &changed, const QStringList &invalidated)
+{
+    return m_impl->state->update_ip(path, interfaceName,
+        normalizeIp(changed, interfaceName == QLatin1String("org.freedesktop.NetworkManager.IP4Config")), invalidated);
+}
+bool NetworkManagerState::applyPrimaryProfileReply(const QString &active, quint64 epoch,
+                                                   const QString &path, NetworkConnectionSettings settings,
+                                                   quint64 versionId)
+{
+    const auto dns = projectDns(settings);
+    RustProjection::Profile profile{true, versionId, static_cast<int>(dns.mode),
+        dns.configuredIpv4DnsServers, dns.configuredIpv6DnsServers, dns.dnsEditable};
+    if (!m_impl->state->apply_profile(active, epoch, path, std::move(profile)))
+        return false;
+    m_impl->profileSettings = std::move(settings);
+    return true;
+}
+void NetworkManagerState::invalidatePrimaryProfile()
+{
+    m_impl->state->invalidate_profile();
+    m_impl->profileSettings = {};
+}
+void NetworkManagerState::clearPrimaryProfile()
+{
+    m_impl->state->clear_profile();
+    m_impl->profileSettings = {};
+}
+void NetworkManagerState::clearPrimary()
+{
+    m_impl->state->clear_primary();
+    m_impl->profileSettings = {};
+}
+quint32 NetworkManagerState::deviceType(const QString &path) const { return m_impl->state->device_type(path); }
+qint64 NetworkManagerState::lastScan(const QString &path) const { return m_impl->state->last_scan(path); }
+QStringList NetworkManagerState::accessPointPaths() const { return m_impl->state->ap_paths(); }
+QString NetworkManagerState::primaryPath() const { return m_impl->state->primary_path(); }
+quint64 NetworkManagerState::primaryEpoch() const { return m_impl->state->primary_epoch(); }
+QString NetworkManagerState::primaryDevicePath() const { return m_impl->state->primary_device(); }
+QString NetworkManagerState::primaryIpConfigPath(bool ipv4) const { return m_impl->state->primary_ip_path(ipv4); }
+QString NetworkManagerState::primaryProfilePath() const { return m_impl->state->primary_profile_path(); }
+QString NetworkManagerState::selectedWifiDevicePath() const { return m_impl->state->selected_wifi(); }
+QString NetworkManagerState::activeAccessPointPath() const { return m_impl->state->active_ap(); }
+PrimaryConnectionProfileState NetworkManagerState::primaryProfile() const
+{
+    return {m_impl->state->profile_path(), m_impl->profileSettings,
+            m_impl->state->profile_version(), m_impl->state->profile_available()};
+}
 NetworkSnapshot NetworkManagerState::snapshot() const
 {
+    auto value = m_impl->state->snapshot();
     NetworkSnapshot result;
     result.daemonAvailable = true;
-    result.wifiAvailable = !selectedWifiDevicePath().isEmpty();
-    result.wifiHardwareEnabled = m_managerProperties.value(
-        QStringLiteral("WirelessHardwareEnabled")).toBool();
-    result.wifiEnabled = m_managerProperties.value(QStringLiteral("WirelessEnabled")).toBool();
-    result.wifiScanning = false;
-    result.connectionType = NetworkConnectionType::None;
-
-    const QString physicalPath = physicalDeviceForPrimary();
-    const auto primaryState = m_primaryProperties;
-    result.activeConnectionPath = m_primaryPath;
-    result.profilePath = primaryProfilePath();
-    result.devicePath = physicalPath;
-    if (!m_primaryPath.isEmpty()) {
-        const auto device = m_devices.constFind(physicalPath);
-        const uint type = device == m_devices.cend()
-            ? 0 : device->deviceProperties.value(QStringLiteral("DeviceType")).toUInt();
-        if (type == wifiType)
-            result.connectionType = NetworkConnectionType::Wifi;
-        else if (type == ethernetType)
-            result.connectionType = NetworkConnectionType::Wired;
-        else
-            result.connectionType = NetworkConnectionType::Other;
-        result.connected = primaryState.value(QStringLiteral("State")).toUInt() == activatedState
-            && !physicalPath.isEmpty();
-        result.connectionName = primaryState.value(QStringLiteral("Id")).toString();
-        if (result.connected && device != m_devices.cend()) {
-            result.interfaceName = device->deviceProperties.value(QStringLiteral("Interface"))
-                                        .toString();
-            result.hardwareAddress = device->deviceProperties.value(
-                QStringLiteral("HwAddress")).toString();
-            result.mtu = device->deviceProperties.value(QStringLiteral("Mtu")).toUInt();
-            if (type == ethernetType) {
-                const uint flags = device->deviceProperties.value(
-                    QStringLiteral("InterfaceFlags")).toUInt();
-                const bool carrier = (flags & interfaceCarrierFlag) != 0;
-                const bool lowerLayerUp = (flags & interfaceLowerUpFlag) != 0;
-                result.linkCarrier = carrier || lowerLayerUp;
-                if (device->wiredInterfacePresent)
-                    result.linkSpeedMbps = device->wiredProperties.value(
-                        QStringLiteral("Speed")).toUInt();
-            }
-            if (m_primaryIpv4Config.objectPath
-                == objectPath(primaryState.value(QStringLiteral("Ip4Config")))) {
-                result.ipv4Addresses = projectAddresses(
-                    m_primaryIpv4Config.properties.value(QStringLiteral("AddressData")),
-                    QAbstractSocket::IPv4Protocol);
-                result.ipv4Gateway = projectGateway(
-                    m_primaryIpv4Config.properties.value(QStringLiteral("Gateway")),
-                    QAbstractSocket::IPv4Protocol);
-                result.activeIpv4DnsServers = projectDnsServers(
-                    m_primaryIpv4Config.properties.value(QStringLiteral("NameserverData")),
-                    QAbstractSocket::IPv4Protocol);
-            }
-            if (m_primaryIpv6Config.objectPath
-                == objectPath(primaryState.value(QStringLiteral("Ip6Config")))) {
-                result.ipv6Addresses = projectAddresses(
-                    m_primaryIpv6Config.properties.value(QStringLiteral("AddressData")),
-                    QAbstractSocket::IPv6Protocol);
-                result.ipv6Gateway = projectGateway(
-                    m_primaryIpv6Config.properties.value(QStringLiteral("Gateway")),
-                    QAbstractSocket::IPv6Protocol);
-                result.activeIpv6DnsServers = projectDnsServers(
-                    m_primaryIpv6Config.properties.value(QStringLiteral("NameserverData")),
-                    QAbstractSocket::IPv6Protocol);
-            }
-        }
-    }
-
-    if (m_primaryProfile.available
-        && m_primaryProfile.objectPath == result.profilePath) {
-        const NetworkDnsProjection dns = projectDns(m_primaryProfile.settings);
-        result.dnsMode = dns.mode;
-        result.configuredIpv4DnsServers = dns.configuredIpv4DnsServers;
-        result.configuredIpv6DnsServers = dns.configuredIpv6DnsServers;
-        result.dnsEditable = result.connected
-            && (result.connectionType == NetworkConnectionType::Wired
-                || result.connectionType == NetworkConnectionType::Wifi)
-            && dns.dnsEditable && m_primaryProfile.versionId != 0;
-    }
-
-    const QString activePath = activeAccessPointPath();
-    for (auto it = m_accessPoints.cbegin(); it != m_accessPoints.cend(); ++it) {
-        const QVariantMap &properties = it->properties;
-        WifiNetwork network;
-        network.ssid = QString::fromUtf8(properties.value(QStringLiteral("Ssid")).toByteArray());
-        network.strength = properties.value(QStringLiteral("Strength")).toInt();
-        network.frequencyMHz = properties.value(QStringLiteral("Frequency")).toInt();
-        network.bssid = properties.value(QStringLiteral("HwAddress")).toString();
-        network.accessPointPath = it->objectPath;
-        network.secured = (properties.value(QStringLiteral("Flags")).toUInt()
-                           & accessPointPrivacyFlag) != 0
-            || properties.value(QStringLiteral("WpaFlags")).toUInt() != 0
-            || properties.value(QStringLiteral("RsnFlags")).toUInt() != 0;
-        network.active = it.key() == activePath;
-        result.wifiNetworks.append(std::move(network));
-    }
+    result.wifiAvailable = value.wifi_available;
+    result.wifiHardwareEnabled = value.wifi_hardware_enabled;
+    result.wifiEnabled = value.wifi_enabled;
+    result.connectionType = static_cast<NetworkConnectionType>(value.connection_type);
+    result.connected = value.connected;
+    result.connectionName = std::move(value.name);
+    result.interfaceName = std::move(value.interface_name);
+    result.hardwareAddress = std::move(value.hardware_address);
+    result.mtu = value.mtu;
+    result.linkCarrier = value.carrier;
+    result.linkSpeedMbps = value.speed;
+    result.ipv4Addresses = std::move(value.ipv4_addresses);
+    result.ipv4Gateway = std::move(value.ipv4_gateway);
+    result.ipv6Addresses = std::move(value.ipv6_addresses);
+    result.ipv6Gateway = std::move(value.ipv6_gateway);
+    result.activeIpv4DnsServers = std::move(value.ipv4_dns);
+    result.activeIpv6DnsServers = std::move(value.ipv6_dns);
+    result.dnsMode = static_cast<NetworkDnsMode>(value.dns_mode);
+    result.configuredIpv4DnsServers = std::move(value.configured_ipv4_dns);
+    result.configuredIpv6DnsServers = std::move(value.configured_ipv6_dns);
+    result.dnsEditable = value.dns_editable;
+    result.activeConnectionPath = std::move(value.active_path);
+    result.profilePath = std::move(value.profile_path);
+    result.devicePath = std::move(value.device_path);
+    result.wifiNetworks.reserve(static_cast<qsizetype>(value.wifi_networks.size()));
+    for (auto &wifi : value.wifi_networks)
+        result.wifiNetworks.append(WifiNetwork{std::move(wifi.ssid), wifi.strength, wifi.active,
+            wifi.secured, wifi.frequency, std::move(wifi.bssid), std::move(wifi.path)});
     return result;
+}
+
+struct NetworkTrafficSampler::Impl {
+    rust::Box<RustProjection::TrafficSampler> sampler = RustProjection::new_traffic_sampler();
+};
+NetworkTrafficSampler::NetworkTrafficSampler() : m_impl(std::make_unique<Impl>()) {}
+NetworkTrafficSampler::~NetworkTrafficSampler() = default;
+void NetworkTrafficSampler::reset() { m_impl->sampler->reset(); }
+bool NetworkTrafficSampler::sample(const QString &interfaceName, quint64 &download, quint64 &upload)
+{
+    const auto result = m_impl->sampler->sample(interfaceName);
+    if (!result.valid)
+        return false;
+    download = result.download;
+    upload = result.upload;
+    return true;
 }
 
 // Qt-facing interfaces remain stable; Rust owns the request lifecycle.

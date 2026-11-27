@@ -5,7 +5,6 @@
 #include <QDBusMetaType>
 #include <QDBusMessage>
 #include <QDBusVariant>
-#include <QFile>
 #include <QTimer>
 #include <QHash>
 #include <QPointer>
@@ -311,7 +310,6 @@ bool NetworkManagerBackend::start(const Callbacks &callbacks, QString *errorOut)
     m_trafficTimer = new QTimer(this);
     m_trafficTimer->setInterval(1000);
     connect(m_trafficTimer, &QTimer::timeout, this, &NetworkManagerBackend::sampleTraffic);
-    m_trafficClock.start();
     m_trafficTimer->start();
     m_scanCooldownTimer = new QTimer(this);
     m_scanCooldownTimer->setSingleShot(true);
@@ -355,8 +353,7 @@ void NetworkManagerBackend::stop()
         delete m_trafficTimer;
     }
     m_trafficTimer = nullptr;
-    m_haveTrafficSample = false;
-    m_trafficInterface.clear();
+    m_trafficSampler.reset();
     m_wifiDevicePath.clear();
     m_activeAccessPointPath.clear();
     m_managerProperties.clear();
@@ -398,7 +395,7 @@ bool NetworkManagerBackend::setWifiEnabled(bool enabled, quint64 requestId)
 bool NetworkManagerBackend::applyDns(NetworkDnsMode mode, const QStringList &servers,
                                      quint64 requestId, QString *errorOut)
 {
-    const PrimaryConnectionProfileState &profile = m_state.primaryProfile();
+    const auto profile = m_state.primaryProfile();
     const NetworkDnsPatchResult validation = patchDnsSettings(profile.settings, mode, servers);
     if (!m_running || !m_snapshot.connected || m_snapshot.devicePath.isEmpty()
         || m_snapshot.profilePath.isEmpty() || !profile.available || profile.versionId == 0
@@ -427,9 +424,7 @@ bool NetworkManagerBackend::requestWifiScan()
     if (!m_running || m_wifiDevicePath.isEmpty() || !m_snapshot.wifiAvailable)
         return false;
     const qint64 now = m_scanClock.elapsed();
-    const auto device = m_state.devices().constFind(m_wifiDevicePath);
-    const qint64 lastScan = device == m_state.devices().cend()
-        ? -1 : device->wirelessProperties.value(QStringLiteral("LastScan")).toLongLong();
+    const qint64 lastScan = m_state.lastScan(m_wifiDevicePath);
     const quint64 requestId = ++m_scanOperationId;
     m_scanState.request(m_generation, m_wifiDevicePath, lastScan, now, requestId);
     if (m_scanState.phase() != NetworkScanPhase::RequestPending
@@ -475,9 +470,7 @@ bool NetworkManagerBackend::requestWifiScan()
             m_snapshot.wifiScanning = false;
         }
         else if (m_scanState.phase() == NetworkScanPhase::WaitingForLastScan) {
-            const auto device = m_state.devices().constFind(devicePath);
-            const qint64 lastScan = device == m_state.devices().cend()
-                ? -1 : device->wirelessProperties.value(QStringLiteral("LastScan")).toLongLong();
+            const qint64 lastScan = m_state.lastScan(devicePath);
             if (m_scanState.lastScanAdvanced(m_generation, devicePath, lastScan, now)) {
                 if (m_scanCooldownTimer)
                     m_scanCooldownTimer->start(3000);
@@ -766,19 +759,16 @@ void NetworkManagerBackend::refreshPrimaryRuntimeDetails(bool refreshWired,
         return;
 
     const QString devicePath = m_state.primaryDevicePath();
-    const auto device = m_state.devices().constFind(devicePath);
     const bool connected = !devicePath.isEmpty()
         && m_state.snapshot().connected;
     if (!connected)
         return;
 
-    if (refreshWired && device != m_state.devices().cend()
-        && device->deviceProperties.value(QStringLiteral("DeviceType")).toUInt()
-            == ethernetDeviceType)
+    if (refreshWired && m_state.deviceType(devicePath) == ethernetDeviceType)
         refreshWiredProperties(devicePath);
-    if (refreshIpv4 && !m_state.primaryIpv4Config().objectPath.isEmpty())
+    if (refreshIpv4 && !m_state.primaryIpConfigPath(true).isEmpty())
         refreshPrimaryIpConfig(true);
-    if (refreshIpv6 && !m_state.primaryIpv6Config().objectPath.isEmpty())
+    if (refreshIpv6 && !m_state.primaryIpConfigPath(false).isEmpty())
         refreshPrimaryIpConfig(false);
 }
 
@@ -788,10 +778,7 @@ void NetworkManagerBackend::refreshWiredProperties(const QString &devicePath)
         || m_state.primaryPath() != m_activeConnectionPath
         || m_state.primaryEpoch() != m_primaryEpoch)
         return;
-    const auto device = m_state.devices().constFind(devicePath);
-    if (device == m_state.devices().cend()
-        || device->deviceProperties.value(QStringLiteral("DeviceType")).toUInt()
-            != ethernetDeviceType
+    if (m_state.deviceType(devicePath) != ethernetDeviceType
         || !m_state.snapshot().connected)
         return;
 
@@ -836,16 +823,14 @@ void NetworkManagerBackend::refreshPrimaryIpConfig(bool ipv4)
         || m_state.primaryEpoch() != m_primaryEpoch
         || !m_state.snapshot().connected)
         return;
-    const PrimaryIpConfigState &config = ipv4 ? m_state.primaryIpv4Config()
-                                               : m_state.primaryIpv6Config();
-    if (config.objectPath.isEmpty() || config.objectPath == QLatin1String("/"))
+    const QString configPath = m_state.primaryIpConfigPath(ipv4);
+    if (configPath.isEmpty() || configPath == QLatin1String("/"))
         return;
 
     const quint64 generation = m_generation;
     const quint64 refreshGeneration = m_refreshGeneration;
     const quint64 primaryEpoch = m_primaryEpoch;
     const QString activeConnectionPath = m_activeConnectionPath;
-    const QString configPath = config.objectPath;
     quint64 requestId = 0;
     if (ipv4)
         requestId = ++m_ipv4ConfigRequestId;
@@ -862,12 +847,11 @@ void NetworkManagerBackend::refreshPrimaryIpConfig(bool ipv4)
             [this, ipv4, generation, refreshGeneration, primaryEpoch, requestId,
              activeConnectionPath, configPath, interfaceName](NetworkBusCall *finished) {
         const quint64 currentRequestId = ipv4 ? m_ipv4ConfigRequestId : m_ipv6ConfigRequestId;
-        const PrimaryIpConfigState &currentConfig = ipv4 ? m_state.primaryIpv4Config()
-                                                          : m_state.primaryIpv6Config();
+        const QString currentConfigPath = m_state.primaryIpConfigPath(ipv4);
         if (generation != m_generation || refreshGeneration != m_refreshGeneration
             || primaryEpoch != m_primaryEpoch || requestId != currentRequestId
             || activeConnectionPath != m_activeConnectionPath
-            || configPath != currentConfig.objectPath || !m_running) {
+            || configPath != currentConfigPath || !m_running) {
             finished->deleteLater();
             return;
         }
@@ -1598,11 +1582,10 @@ void NetworkManagerBackend::rebuildPropertyWatchers()
         return;
     QStringList paths = m_deviceProperties.keys();
     paths.append(m_activeConnectionPath);
-    paths.append(m_state.primaryIpv4Config().objectPath);
-    paths.append(m_state.primaryIpv6Config().objectPath);
+    paths.append(m_state.primaryIpConfigPath(true));
+    paths.append(m_state.primaryIpConfigPath(false));
     paths.append(m_state.primaryProfilePath());
-    for (auto it = m_state.accessPoints().cbegin(); it != m_state.accessPoints().cend(); ++it)
-        paths.append(it.key());
+    paths.append(m_state.accessPointPaths());
     paths.removeDuplicates();
     for (const QString &path : paths) {
         if (path.isEmpty())
@@ -1684,8 +1667,8 @@ void NetworkManagerBackend::rebuildPropertyWatchers()
             if (interfaceName == QString::fromLatin1(activeConnectionInterface)
                 && path == m_activeConnectionPath) {
                 const QString oldDevicePath = m_state.primaryDevicePath();
-                const QString oldIpv4Path = m_state.primaryIpv4Config().objectPath;
-                const QString oldIpv6Path = m_state.primaryIpv6Config().objectPath;
+                const QString oldIpv4Path = m_state.primaryIpConfigPath(true);
+                const QString oldIpv6Path = m_state.primaryIpConfigPath(false);
                 const QString oldProfilePath = m_state.primaryProfilePath();
                 m_state.updatePrimaryProperties(changed, invalidated);
                 const bool profileChanged = oldProfilePath != m_state.primaryProfilePath();
@@ -1698,8 +1681,8 @@ void NetworkManagerBackend::rebuildPropertyWatchers()
                     return;
                 }
                 const bool deviceChanged = oldDevicePath != m_state.primaryDevicePath();
-                const bool ipv4Changed = oldIpv4Path != m_state.primaryIpv4Config().objectPath;
-                const bool ipv6Changed = oldIpv6Path != m_state.primaryIpv6Config().objectPath;
+                const bool ipv4Changed = oldIpv4Path != m_state.primaryIpConfigPath(true);
+                const bool ipv6Changed = oldIpv6Path != m_state.primaryIpConfigPath(false);
                 reconcileSelectedWifiDevice();
                 m_snapshot = m_state.snapshot();
                 m_snapshot.wifiScanning = m_scanState.active();
@@ -1771,8 +1754,7 @@ void NetworkManagerBackend::publishUnavailable()
     m_activeConnectionPath.clear();
     m_state.reset();
     m_scanState.invalidate();
-    m_haveTrafficSample = false;
-    m_trafficInterface.clear();
+    m_trafficSampler.reset();
     rebuildPropertyWatchers();
     m_snapshot = {};
     if (m_callbacks.snapshotChanged)
@@ -1807,40 +1789,16 @@ void NetworkManagerBackend::publishReconciledSnapshot()
 
 void NetworkManagerBackend::sampleTraffic()
 {
-    if (!m_running || m_snapshot.interfaceName.isEmpty() || !m_callbacks.snapshotChanged)
+    if (!m_running || !m_callbacks.snapshotChanged)
         return;
-    const QString interfaceName = m_snapshot.interfaceName;
-    if (m_trafficInterface != interfaceName) {
-        m_trafficInterface = interfaceName;
-        m_haveTrafficSample = false;
-        m_previousRx = 0;
-        m_previousTx = 0;
-        m_trafficClock.restart();
+    if (m_snapshot.interfaceName.isEmpty()) {
+        m_trafficSampler.reset();
+        return;
     }
-    QFile rxFile(QStringLiteral("/sys/class/net/%1/statistics/rx_bytes").arg(interfaceName));
-    QFile txFile(QStringLiteral("/sys/class/net/%1/statistics/tx_bytes").arg(interfaceName));
-    if (!rxFile.open(QIODevice::ReadOnly) || !txFile.open(QIODevice::ReadOnly))
-        return;
-    bool rxOk = false;
-    bool txOk = false;
-    const quint64 rx = rxFile.readAll().trimmed().toULongLong(&rxOk);
-    const quint64 tx = txFile.readAll().trimmed().toULongLong(&txOk);
-    const qint64 elapsed = m_trafficClock.restart();
-    if (!rxOk || !txOk || elapsed <= 0 || !m_haveTrafficSample
-        || rx < m_previousRx || tx < m_previousTx) {
-        m_previousRx = rx;
-        m_previousTx = tx;
-        m_haveTrafficSample = rxOk && txOk;
-        m_snapshot.downloadBytesPerSecond = 0;
-        m_snapshot.uploadBytesPerSecond = 0;
+    if (m_trafficSampler.sample(m_snapshot.interfaceName,
+                                m_snapshot.downloadBytesPerSecond,
+                                m_snapshot.uploadBytesPerSecond))
         m_callbacks.snapshotChanged(m_snapshot);
-        return;
-    }
-    m_snapshot.downloadBytesPerSecond = (rx - m_previousRx) * 1000 / elapsed;
-    m_snapshot.uploadBytesPerSecond = (tx - m_previousTx) * 1000 / elapsed;
-    m_previousRx = rx;
-    m_previousTx = tx;
-    m_callbacks.snapshotChanged(m_snapshot);
 }
 
 } // namespace Astrea::System

@@ -9,25 +9,6 @@
 
 namespace Astrea::System {
 
-struct NetworkDeviceState {
-    QString objectPath;
-    QVariantMap deviceProperties;
-    QVariantMap wirelessProperties;
-    QVariantMap wiredProperties;
-    bool wirelessInterfacePresent = false;
-    bool wiredInterfacePresent = false;
-};
-
-struct NetworkAccessPointState {
-    QString objectPath;
-    QVariantMap properties;
-};
-
-struct PrimaryIpConfigState {
-    QString objectPath;
-    QVariantMap properties;
-};
-
 struct PrimaryConnectionProfileState {
     QString objectPath;
     NetworkConnectionSettings settings;
@@ -37,6 +18,8 @@ struct PrimaryConnectionProfileState {
 
 class NetworkManagerState final {
 public:
+    NetworkManagerState();
+    ~NetworkManagerState();
     void reset();
     void setManagerProperties(QVariantMap properties);
     void updateManagerProperties(const QVariantMap &changed, const QStringList &invalidated);
@@ -70,37 +53,33 @@ public:
     void clearPrimaryProfile();
     void clearPrimary();
 
-    const QMap<QString, NetworkDeviceState> &devices() const { return m_devices; }
-    const QMap<QString, NetworkAccessPointState> &accessPoints() const { return m_accessPoints; }
-    const QString &primaryPath() const { return m_primaryPath; }
-    quint64 primaryEpoch() const { return m_primaryEpoch; }
-    QString primaryDevicePath() const { return physicalDeviceForPrimary(); }
-    const PrimaryIpConfigState &primaryIpv4Config() const { return m_primaryIpv4Config; }
-    const PrimaryIpConfigState &primaryIpv6Config() const { return m_primaryIpv6Config; }
-    const PrimaryConnectionProfileState &primaryProfile() const { return m_primaryProfile; }
+    quint32 deviceType(const QString &path) const;
+    qint64 lastScan(const QString &path) const;
+    QStringList accessPointPaths() const;
+    QString primaryPath() const;
+    quint64 primaryEpoch() const;
+    QString primaryDevicePath() const;
+    QString primaryIpConfigPath(bool ipv4) const;
+    PrimaryConnectionProfileState primaryProfile() const;
     QString primaryProfilePath() const;
     QString selectedWifiDevicePath() const;
     QString activeAccessPointPath() const;
     NetworkSnapshot snapshot() const;
 
 private:
-    static void applyProperties(QVariantMap &target, const QVariantMap &changed,
-                                const QStringList &invalidated);
-    void synchronizePrimaryIpConfigPaths();
-    void clearPrimaryRuntimeDetails();
-    QString physicalDeviceForPrimary() const;
-    static QString objectPath(const QVariant &value);
-    static QVector<QString> objectPaths(const QVariant &value);
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
 
-    QVariantMap m_managerProperties;
-    QMap<QString, NetworkDeviceState> m_devices;
-    QMap<QString, NetworkAccessPointState> m_accessPoints;
-    QString m_primaryPath;
-    QVariantMap m_primaryProperties;
-    PrimaryIpConfigState m_primaryIpv4Config;
-    PrimaryIpConfigState m_primaryIpv6Config;
-    PrimaryConnectionProfileState m_primaryProfile;
-    quint64 m_primaryEpoch = 0;
+class NetworkTrafficSampler final {
+public:
+    NetworkTrafficSampler();
+    ~NetworkTrafficSampler();
+    void reset();
+    bool sample(const QString &interfaceName, quint64 &download, quint64 &upload);
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 class NetworkWirelessRefreshState final {

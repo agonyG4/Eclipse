@@ -241,12 +241,14 @@ private slots:
 
     // New async tests
     void testCommitDuringOpeningAsync();
+    void testDeferredCommitDoesNotLeakIntoReopenedSession();
     void testCancelDuringOpeningAsync();
     void testTimeoutInjected();
     void testSnapshotBeforeTimeout();
     void testStaleTimeoutFromOldGeneration();
     void testBackendDisconnectStopsTimeout();
     void testRealStaleSnapshot();
+    void testStaleSnapshotResponseIgnoredAfterReopenIsOpen();
     void testDuplicateActivationCount();
     void testStaleActivationResultIgnoredAfterNewCommit();
     void testModelTester();
@@ -581,6 +583,33 @@ void TestAltTabController::testCommitDuringOpeningAsync() {
     delete fake;
 }
 
+void TestAltTabController::testDeferredCommitDoesNotLeakIntoReopenedSession() {
+    FakeWindowSource *fake = new FakeWindowSource({makeWindow(QStringLiteral("0x1"), 0)});
+    fake->setDelaySnapshot(true);
+    fake->setAutoCompleteActivation(false);
+    AltTabController controller(fake, m_resolver);
+
+    controller.step(1);
+    QCOMPARE(controller.state(), AltTabController::State::Opening);
+    controller.commit();
+    fake->deliverPendingSnapshot();
+    QCOMPARE(controller.state(), AltTabController::State::Open);
+
+    // Run a complete new session before the deferred callback from the old one.
+    controller.cancel();
+    fake->setWindows({makeWindow(QStringLiteral("0x2"), 0)});
+    fake->setDelaySnapshot(false);
+    controller.step(1);
+    QCOMPARE(controller.state(), AltTabController::State::Open);
+    QCOMPARE(controller.windowModel()->at(0).windowId.value, QStringLiteral("0x2"));
+
+    QTest::qWait(1);
+    QCOMPARE(controller.state(), AltTabController::State::Open);
+    QCOMPARE(fake->activationCount(), 0);
+    QCOMPARE(controller.windowModel()->at(0).windowId.value, QStringLiteral("0x2"));
+    delete fake;
+}
+
 void TestAltTabController::testCancelDuringOpeningAsync() {
     FakeWindowSource *fake = new FakeWindowSource({makeWindow(QStringLiteral("0x1"), 0)});
     fake->setDelaySnapshot(true);
@@ -691,6 +720,31 @@ void TestAltTabController::testRealStaleSnapshot()
 
     // Now deliver stale token N - should not change anything
     // (already delivered snapshot with correct generation)
+    delete fake;
+}
+
+void TestAltTabController::testStaleSnapshotResponseIgnoredAfterReopenIsOpen()
+{
+    FakeWindowSource *fake = new FakeWindowSource({makeWindow(QStringLiteral("0x1"), 0)});
+    fake->setDelaySnapshot(true);
+    AltTabController controller(fake, m_resolver);
+
+    controller.step(1); // Session 1; its request token is 1.
+    controller.cancel();
+    fake->setWindows({makeWindow(QStringLiteral("0x2"), 0)});
+    controller.step(1); // Session 2; its request token is 2.
+    fake->deliverPendingSnapshot();
+    QCOMPARE(controller.state(), AltTabController::State::Open);
+    QCOMPARE(controller.windowModel()->at(0).windowId.value, QStringLiteral("0x2"));
+
+    WindowSnapshot stale;
+    stale.windows = {makeWindow(QStringLiteral("0x1"), 0)};
+    stale.revision = 1;
+    emit fake->snapshotReady(1, stale);
+
+    QCOMPARE(controller.state(), AltTabController::State::Open);
+    QCOMPARE(controller.windowModel()->count(), 1);
+    QCOMPARE(controller.windowModel()->at(0).windowId.value, QStringLiteral("0x2"));
     delete fake;
 }
 

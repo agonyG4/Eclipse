@@ -5,6 +5,9 @@ use std::slice;
 pub struct ControllerState {
     phase: u8,
     pending_offset: i64,
+    opening_generation: u64,
+    last_snapshot_request_generation: Option<u64>,
+    pending_commit_generation: Option<u64>,
 }
 
 #[unsafe(no_mangle)]
@@ -12,6 +15,9 @@ pub extern "C" fn astrea_alttab_state_new() -> *mut ControllerState {
     Box::into_raw(Box::new(ControllerState {
         phase: 0,
         pending_offset: 0,
+        opening_generation: 0,
+        last_snapshot_request_generation: None,
+        pending_commit_generation: None,
     }))
 }
 
@@ -25,6 +31,106 @@ pub unsafe extern "C" fn astrea_alttab_state_free(state: *mut ControllerState) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astrea_alttab_state_phase(state: *const ControllerState) -> u8 {
     unsafe { state.as_ref() }.map_or(0, |state| state.phase)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_begin_opening(
+    state: *mut ControllerState,
+    initial_offset: i64,
+) -> u64 {
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return 0;
+    };
+    state.opening_generation = state.opening_generation.wrapping_add(1);
+    state.pending_offset = initial_offset;
+    state.pending_commit_generation = None;
+    state.opening_generation
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_opening_generation(
+    state: *const ControllerState,
+) -> u64 {
+    unsafe { state.as_ref() }.map_or(0, |state| state.opening_generation)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_mark_snapshot_request(
+    state: *mut ControllerState,
+    out_token: *mut u64,
+) -> u8 {
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return 0;
+    };
+    if out_token.is_null()
+        || state.phase != 1
+        || state.last_snapshot_request_generation == Some(state.opening_generation)
+    {
+        return 0;
+    }
+    state.last_snapshot_request_generation = Some(state.opening_generation);
+    unsafe { *out_token = state.opening_generation };
+    1
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_accept_snapshot(
+    state: *const ControllerState,
+    token: u64,
+    is_live_update: u8,
+) -> u8 {
+    let Some(state) = (unsafe { state.as_ref() }) else {
+        return 0;
+    };
+    let accepted = match (state.phase, is_live_update != 0) {
+        (1, false) | (2, false) => token == state.opening_generation,
+        (2, true) => true,
+        _ => false,
+    };
+    u8::from(accepted)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_mark_pending_commit(
+    state: *mut ControllerState,
+) -> u8 {
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return 0;
+    };
+    if state.phase != 1 {
+        return 0;
+    }
+    state.pending_commit_generation = Some(state.opening_generation);
+    1
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_take_pending_commit(
+    state: *mut ControllerState,
+    expected_generation: u64,
+) -> u8 {
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return 0;
+    };
+    if state.phase != 2
+        || state.opening_generation != expected_generation
+        || state.pending_commit_generation != Some(expected_generation)
+    {
+        return 0;
+    }
+    state.pending_commit_generation = None;
+    1
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_matches_generation(
+    state: *const ControllerState,
+    phase: u8,
+    expected_generation: u64,
+) -> u8 {
+    unsafe { state.as_ref() }.map_or(0, |state| {
+        u8::from(state.phase == phase && state.opening_generation == expected_generation)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -61,7 +167,16 @@ pub unsafe extern "C" fn astrea_alttab_state_offset(state: *const ControllerStat
 pub unsafe extern "C" fn astrea_alttab_state_reset(state: *mut ControllerState) {
     if let Some(state) = unsafe { state.as_mut() } {
         state.pending_offset = 0;
+        state.pending_commit_generation = None;
     }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_take_offset(state: *mut ControllerState) -> i64 {
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return 0;
+    };
+    std::mem::take(&mut state.pending_offset)
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -311,6 +426,57 @@ mod tests {
             assert_eq!(astrea_alttab_state_transition(state, 0), 1);
             assert_eq!(astrea_alttab_state_phase(state), 0);
             assert_eq!(astrea_alttab_state_transition(state, 5), 0);
+            astrea_alttab_state_free(state);
+        }
+    }
+
+    #[test]
+    fn opening_generation_rejects_old_snapshot_and_deferred_commit_tokens() {
+        let state = astrea_alttab_state_new();
+        unsafe {
+            let first = astrea_alttab_state_begin_opening(state, 1);
+            assert_eq!(first, 1);
+            assert_eq!(astrea_alttab_state_transition(state, 1), 1);
+
+            let mut first_request = u64::MAX;
+            assert_eq!(
+                astrea_alttab_state_mark_snapshot_request(state, &mut first_request),
+                1
+            );
+            assert_eq!(first_request, first);
+            assert_eq!(
+                astrea_alttab_state_mark_snapshot_request(state, &mut first_request),
+                0
+            );
+            assert_eq!(astrea_alttab_state_accept_snapshot(state, first, 0), 1);
+            assert_eq!(astrea_alttab_state_mark_pending_commit(state), 1);
+            assert_eq!(astrea_alttab_state_transition(state, 2), 1);
+            assert_eq!(astrea_alttab_state_take_pending_commit(state, first), 1);
+            assert_eq!(astrea_alttab_state_take_pending_commit(state, first), 0);
+
+            assert_eq!(astrea_alttab_state_transition(state, 0), 1);
+            astrea_alttab_state_reset(state);
+            let second = astrea_alttab_state_begin_opening(state, 0);
+            assert_eq!(second, first + 1);
+            assert_eq!(astrea_alttab_state_transition(state, 1), 1);
+            assert_eq!(astrea_alttab_state_mark_pending_commit(state), 1);
+            let mut second_request = 0;
+            assert_eq!(
+                astrea_alttab_state_mark_snapshot_request(state, &mut second_request),
+                1
+            );
+            assert_eq!(second_request, second);
+            assert_eq!(astrea_alttab_state_accept_snapshot(state, first, 0), 0);
+            assert_eq!(astrea_alttab_state_accept_snapshot(state, second, 0), 1);
+            assert_eq!(astrea_alttab_state_transition(state, 2), 1);
+            assert_eq!(astrea_alttab_state_accept_snapshot(state, first, 0), 0);
+            assert_eq!(astrea_alttab_state_accept_snapshot(state, second, 0), 1);
+            assert_eq!(astrea_alttab_state_accept_snapshot(state, 0, 1), 1);
+
+            assert_eq!(astrea_alttab_state_take_pending_commit(state, first), 0);
+            assert_eq!(astrea_alttab_state_take_pending_commit(state, second), 1);
+            assert_eq!(astrea_alttab_state_matches_generation(state, 2, first), 0);
+            assert_eq!(astrea_alttab_state_matches_generation(state, 2, second), 1);
             astrea_alttab_state_free(state);
         }
     }

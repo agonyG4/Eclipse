@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QIcon>
+#include <QTimer>
 #include <QTimerEvent>
 #include <QDebug>
 
@@ -16,9 +17,17 @@ extern "C" AltTabPolicyState *astrea_alttab_state_new();
 extern "C" void astrea_alttab_state_free(AltTabPolicyState *);
 extern "C" uint8_t astrea_alttab_state_phase(const AltTabPolicyState *);
 extern "C" uint8_t astrea_alttab_state_transition(AltTabPolicyState *, uint8_t);
+extern "C" uint64_t astrea_alttab_state_begin_opening(AltTabPolicyState *, int64_t);
+extern "C" uint64_t astrea_alttab_state_opening_generation(const AltTabPolicyState *);
+extern "C" uint8_t astrea_alttab_state_mark_snapshot_request(AltTabPolicyState *, uint64_t *);
+extern "C" uint8_t astrea_alttab_state_accept_snapshot(const AltTabPolicyState *, uint64_t, uint8_t);
+extern "C" uint8_t astrea_alttab_state_mark_pending_commit(AltTabPolicyState *);
+extern "C" uint8_t astrea_alttab_state_take_pending_commit(AltTabPolicyState *, uint64_t);
+extern "C" uint8_t astrea_alttab_state_matches_generation(const AltTabPolicyState *, uint8_t, uint64_t);
 extern "C" void astrea_alttab_state_set_offset(AltTabPolicyState *, int64_t);
 extern "C" int64_t astrea_alttab_state_offset(const AltTabPolicyState *);
 extern "C" void astrea_alttab_state_reset(AltTabPolicyState *);
+extern "C" int64_t astrea_alttab_state_take_offset(AltTabPolicyState *);
 extern "C" int64_t astrea_alttab_accumulate_offset(int64_t, int32_t);
 PolicyText view(const QString &s) {
     return {reinterpret_cast<const char16_t *>(s.utf16()), static_cast<size_t>(s.size())};
@@ -35,11 +44,8 @@ AltTabController::AltTabController(CompositorBackend *backend, AppIdentityResolv
       m_identityResolver(identityResolver)
 {
     if (m_backend) {
-        connect(m_backend, &CompositorBackend::snapshotChanged, this, [this](const WindowSnapshot &snapshot) {
-            if (state() == State::Open) {
-                onSnapshotReady(0, snapshot);
-            }
-        });
+        connect(m_backend, &CompositorBackend::snapshotChanged,
+                this, &AltTabController::onLiveSnapshotChanged);
 
         connect(m_backend, &CompositorBackend::snapshotReady, this, &AltTabController::onSnapshotReady);
 
@@ -73,7 +79,7 @@ AltTabController::State AltTabController::state() const {
 void AltTabController::onBackendStateChanged(BackendState state)
 {
     if (state == BackendState::Ready && this->state() == State::Opening) {
-        requestOpeningSnapshot();
+        requestOpeningSnapshot(astrea_alttab_state_opening_generation(m_policyState));
         return;
     }
 
@@ -97,23 +103,28 @@ QString AltTabController::stateName() const {
 void AltTabController::step(int direction) {
     switch (state()) {
     case State::Hidden:
-    case State::Closing:
+    case State::Closing: {
         cleanup();
-        astrea_alttab_state_set_offset(m_policyState, direction);
+        const quint64 generation = astrea_alttab_state_begin_opening(m_policyState, direction);
         setState(State::Opening);
-        m_openingGeneration++;
-        m_timerGeneration = m_openingGeneration;
+        if (!astrea_alttab_state_matches_generation(
+                m_policyState, static_cast<uint8_t>(State::Opening), generation))
+            return;
+        m_timeoutGeneration = generation;
         m_snapshotTimeout.start(3000, this);
         if (m_backend) {
             if (m_backend->state() == BackendState::Ready) {
-                requestOpeningSnapshot();
+                requestOpeningSnapshot(generation);
             } else {
                 m_backend->start();
-                if (m_backend->state() == BackendState::Ready)
-                    requestOpeningSnapshot();
+                if (m_backend->state() == BackendState::Ready
+                    && astrea_alttab_state_matches_generation(
+                        m_policyState, static_cast<uint8_t>(State::Opening), generation))
+                    requestOpeningSnapshot(generation);
             }
         }
         break;
+    }
 
     case State::Opening:
         astrea_alttab_state_set_offset(
@@ -149,11 +160,11 @@ void AltTabController::commit() {
         break;
 
     case State::Opening:
-        m_commitAfterLoad = true;
+        astrea_alttab_state_mark_pending_commit(m_policyState);
         break;
 
     case State::Open:
-        doCommit();
+        doCommitForGeneration(astrea_alttab_state_opening_generation(m_policyState));
         break;
 
     case State::Committing:
@@ -166,9 +177,10 @@ void AltTabController::commitIndex(int index) {
         return;
     if (index < 0 || index >= m_model.count())
         return;
+    const quint64 generation = astrea_alttab_state_opening_generation(m_policyState);
     m_selectedIndex = index;
     emit selectedIndexChanged();
-    doCommit();
+    doCommitForGeneration(generation);
 }
 
 void AltTabController::cancel() {
@@ -185,17 +197,22 @@ void AltTabController::show() {
     if (state() != State::Hidden && state() != State::Closing)
         return;
     cleanup();
+    const quint64 generation = astrea_alttab_state_begin_opening(m_policyState, 0);
     setState(State::Opening);
-    m_openingGeneration++;
-    m_timerGeneration = m_openingGeneration;
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Opening), generation))
+        return;
+    m_timeoutGeneration = generation;
     m_snapshotTimeout.start(3000, this);
     if (m_backend) {
         if (m_backend->state() == BackendState::Ready) {
-            requestOpeningSnapshot();
+            requestOpeningSnapshot(generation);
         } else {
             m_backend->start();
-            if (m_backend->state() == BackendState::Ready)
-                requestOpeningSnapshot();
+            if (m_backend->state() == BackendState::Ready
+                && astrea_alttab_state_matches_generation(
+                    m_policyState, static_cast<uint8_t>(State::Opening), generation))
+                requestOpeningSnapshot(generation);
         }
     }
 }
@@ -206,7 +223,7 @@ void AltTabController::hide() {
 
 void AltTabController::reloadWindows() {
     if (m_backend) {
-        m_backend->requestSnapshot(m_openingGeneration);
+        m_backend->requestSnapshot(astrea_alttab_state_opening_generation(m_policyState));
     }
 }
 
@@ -233,23 +250,34 @@ void AltTabController::setState(State s) {
     }
 }
 
-void AltTabController::requestOpeningSnapshot()
+void AltTabController::requestOpeningSnapshot(quint64 expectedGeneration)
 {
-    if (!m_backend || state() != State::Opening
-        || m_lastOpeningSnapshotRequestGeneration == m_openingGeneration) {
+    if (!m_backend
+        || !astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Opening), expectedGeneration)) {
         return;
     }
 
-    m_lastOpeningSnapshotRequestGeneration = m_openingGeneration;
-    m_backend->requestSnapshot(m_openingGeneration);
+    uint64_t token = 0;
+    if (!astrea_alttab_state_mark_snapshot_request(m_policyState, &token))
+        return;
+    m_backend->requestSnapshot(token);
 }
 
 void AltTabController::onSnapshotReady(RequestToken token, const WindowSnapshot &snapshot) {
-    if (state() != State::Opening && state() != State::Open)
-        return;
-    if (state() == State::Opening && token != m_openingGeneration)
+    if (!astrea_alttab_state_accept_snapshot(m_policyState, token, 0))
         return;
 
+    applySnapshot(snapshot, astrea_alttab_state_opening_generation(m_policyState));
+}
+
+void AltTabController::onLiveSnapshotChanged(const WindowSnapshot &snapshot) {
+    if (!astrea_alttab_state_accept_snapshot(m_policyState, 0, 1))
+        return;
+    applySnapshot(snapshot, astrea_alttab_state_opening_generation(m_policyState));
+}
+
+void AltTabController::applySnapshot(const WindowSnapshot &snapshot, quint64 expectedGeneration) {
     QVector<QString> workspaces;
     workspaces.reserve(snapshot.windows.size());
     for (const auto &w : snapshot.windows)
@@ -269,25 +297,38 @@ void AltTabController::onSnapshotReady(RequestToken token, const WindowSnapshot 
         filtered.append(snapshot.windows.at(static_cast<qsizetype>(order.at(static_cast<qsizetype>(i)))));
 
     if (filtered.isEmpty()) {
-        cancel();
+        if (astrea_alttab_state_matches_generation(
+                m_policyState, static_cast<uint8_t>(State::Opening), expectedGeneration)
+            || astrea_alttab_state_matches_generation(
+                m_policyState, static_cast<uint8_t>(State::Open), expectedGeneration))
+            cancel();
         return;
     }
 
     m_snapshotTimeout.stop();
-
     m_model.setWindows(filtered);
 
-    if (state() == State::Opening) {
-        finishOpening();
+    const uint8_t phase = astrea_alttab_state_phase(m_policyState);
+    if ((phase != static_cast<uint8_t>(State::Opening)
+         && phase != static_cast<uint8_t>(State::Open))
+        || astrea_alttab_state_opening_generation(m_policyState) != expectedGeneration)
+        return;
+
+    if (phase == static_cast<uint8_t>(State::Opening)) {
+        finishOpening(expectedGeneration);
     } else {
         m_selectedIndex = m_model.selectedIndex();
     }
 
-    resolveIconsForWindows(filtered);
+    if (astrea_alttab_state_opening_generation(m_policyState) != expectedGeneration
+        || (state() != State::Open && state() != State::Opening))
+        return;
+    resolveIconsForWindows(filtered, expectedGeneration);
 }
 
-void AltTabController::finishOpening() {
-    if (state() != State::Opening)
+void AltTabController::finishOpening(quint64 expectedGeneration) {
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Opening), expectedGeneration))
         return;
 
     const int count = m_model.count();
@@ -301,26 +342,36 @@ void AltTabController::finishOpening() {
     for (int i = 0; i < count; ++i)
         focus.append(m_model.at(i).focusHistoryId);
     m_selectedIndex = astrea_alttab_initial(
-        focus.constData(), count, astrea_alttab_state_offset(m_policyState));
-    astrea_alttab_state_reset(m_policyState);
+        focus.constData(), count, astrea_alttab_state_take_offset(m_policyState));
     m_model.setSelectedIndex(m_selectedIndex);
     emit selectedIndexChanged();
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Opening), expectedGeneration))
+        return;
 
     if (!m_surfaceVisible) {
         m_surfaceVisible = true;
         emit surfaceVisibleChanged();
+        if (!astrea_alttab_state_matches_generation(
+                m_policyState, static_cast<uint8_t>(State::Opening), expectedGeneration))
+            return;
     }
     setState(State::Open);
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Open), expectedGeneration))
+        return;
     emit focusRequested();
 
-    if (m_commitAfterLoad) {
-        m_commitAfterLoad = false;
-        QTimer::singleShot(0, this, &AltTabController::doCommit);
+    if (astrea_alttab_state_take_pending_commit(m_policyState, expectedGeneration)) {
+        QTimer::singleShot(0, this, [this, expectedGeneration] {
+            doCommitForGeneration(expectedGeneration);
+        });
     }
 }
 
-void AltTabController::doCommit() {
-    if (state() != State::Open)
+void AltTabController::doCommitForGeneration(quint64 expectedGeneration) {
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Open), expectedGeneration))
         return;
 
     const int idx = m_selectedIndex;
@@ -331,11 +382,23 @@ void AltTabController::doCommit() {
 
     const WindowInfo target = m_model.at(idx);
     setState(State::Committing);
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Committing), expectedGeneration))
+        return;
 
     m_model.clear();
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Committing), expectedGeneration))
+        return;
     setSelectedIndex(-1);
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Committing), expectedGeneration))
+        return;
     m_surfaceVisible = false;
     emit surfaceVisibleChanged();
+    if (!astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Committing), expectedGeneration))
+        return;
 
     if (m_backend) {
         ActivationRequest request;
@@ -364,8 +427,21 @@ void AltTabController::onCommitComplete(bool success, const QString &error) {
                  static_cast<unsigned long long>(m_activationRequestGen), qPrintable(error));
 }
 
-void AltTabController::resolveIconsForWindows(const QVector<WindowInfo> &windows) {
+void AltTabController::timerEvent(QTimerEvent *event) {
+    if (event->timerId() != m_snapshotTimeout.timerId())
+        return;
+    m_snapshotTimeout.stop();
+    if (astrea_alttab_state_matches_generation(
+            m_policyState, static_cast<uint8_t>(State::Opening), m_timeoutGeneration))
+        cancel();
+}
+
+void AltTabController::resolveIconsForWindows(const QVector<WindowInfo> &windows,
+                                             quint64 expectedGeneration) {
     for (const auto &w : windows) {
+        if (astrea_alttab_state_opening_generation(m_policyState) != expectedGeneration
+            || (state() != State::Open && state() != State::Opening))
+            return;
         WindowIdentityInput input;
         input.address = w.windowId.value;
         input.pid = w.pid;
@@ -375,7 +451,8 @@ void AltTabController::resolveIconsForWindows(const QVector<WindowInfo> &windows
         input.windowIcon = w.windowIcon;
         input.initialTitle = w.initialTitle;
         input.workspaceId = w.workspaceId.value.trimmed().isEmpty() ? -1 : w.workspaceIdInt();
-        input.openGeneration = w.backendGeneration != 0 ? w.backendGeneration : m_openingGeneration;
+        input.openGeneration = w.backendGeneration != 0
+            ? w.backendGeneration : expectedGeneration;
         input.metadataFingerprint = w.backendGeneration != 0
             ? (w.appId + QLatin1Char('|') + w.title) : w.metaKey();
         if (!w.windowIcon.isEmpty())
@@ -398,7 +475,7 @@ void AltTabController::onIdentityResolved(const QString &address, const AppIdent
 
     const WindowInfo current = m_model.at(row);
     const quint64 expectedGeneration = current.backendGeneration != 0
-        ? current.backendGeneration : m_openingGeneration;
+        ? current.backendGeneration : astrea_alttab_state_opening_generation(m_policyState);
     if (identity.openGeneration != expectedGeneration)
         return;
     if (current.pid != identity.pid)
@@ -427,19 +504,9 @@ void AltTabController::onIdentityResolved(const QString &address, const AppIdent
     m_model.updateWindow(updated);
 }
 
-void AltTabController::timerEvent(QTimerEvent *event) {
-    if (event->timerId() == m_snapshotTimeout.timerId()) {
-        m_snapshotTimeout.stop();
-        if (state() == State::Opening && m_timerGeneration == m_openingGeneration) {
-            cancel();
-        }
-    }
-}
-
 void AltTabController::cleanup() {
     m_snapshotTimeout.stop();
     astrea_alttab_state_reset(m_policyState);
-    m_commitAfterLoad = false;
     m_model.clear();
     setSelectedIndex(-1);
     if (m_surfaceVisible) {

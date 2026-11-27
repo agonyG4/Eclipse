@@ -6,8 +6,6 @@
 
 #include <QBasicTimer>
 #include <QObject>
-#include <QTimer>
-#include <memory>
 
 struct AltTabPolicyState;
 
@@ -74,10 +72,12 @@ private slots:
 
 private:
     void setState(State s);
-    void requestOpeningSnapshot();
-    void resolveIconsForWindows(const QVector<WindowInfo> &windows);
-    void finishOpening();
-    void doCommit();
+    void requestOpeningSnapshot(quint64 expectedGeneration);
+    void onLiveSnapshotChanged(const WindowSnapshot &snapshot);
+    void applySnapshot(const WindowSnapshot &snapshot, quint64 expectedGeneration);
+    void resolveIconsForWindows(const QVector<WindowInfo> &windows, quint64 expectedGeneration);
+    void finishOpening(quint64 expectedGeneration);
+    void doCommitForGeneration(quint64 expectedGeneration);
     void onCommitComplete(bool success, const QString &error);
     void timerEvent(QTimerEvent *event) override;
     void cleanup();
@@ -85,13 +85,11 @@ private:
     AltTabPolicyState *m_policyState = nullptr;
     bool m_surfaceVisible = false;
     int m_selectedIndex = -1;
-    bool m_commitAfterLoad = false;
 
-    quint64 m_openingGeneration = 0;
-    quint64 m_lastOpeningSnapshotRequestGeneration = 0;
-    quint64 m_timerGeneration = 0;
     quint64 m_activationRequestGen = 0;
     ActivationResult m_lastActivationResult;
+    // Ticket for the active Qt timer; Rust checks it against the owned session generation.
+    quint64 m_timeoutGeneration = 0;
 
     AltTabWindowModel m_model;
     CompositorBackend *m_backend;

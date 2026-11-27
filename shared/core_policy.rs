@@ -1,0 +1,10 @@
+//! Pure Rust policies shared by the SDK and desktop shell.
+#[path = "apps/desktop_entry.rs"]
+mod desktop_entry;
+#[path = "launch/desktop_exec.rs"]
+mod desktop_exec;
+#[path = "icons/icon_directory_policy.rs"]
+mod icon_directory_policy;
+
+#[path = "apps/appidentity/process_inspector.rs"]
+mod process_inspector;

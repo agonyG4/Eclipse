@@ -6,6 +6,8 @@
 #include <QProcessEnvironment>
 
 #include <utility>
+#include <cstdint>
+#include <cstddef>
 
 namespace {
 
@@ -79,106 +81,41 @@ QString launchIdentity(const ApplicationLaunchRequest &request)
     return request.exec;
 }
 
-QStringList tokenizeDesktopExec(const QString &exec, QString *errorOut)
+struct RustExecText {
+    const uint16_t *data;
+    size_t size;
+};
+
+extern "C" uint8_t astrea_expand_desktop_exec(
+    RustExecText exec, RustExecText name, RustExecText icon, RustExecText path,
+    void (*emitArg)(void *, RustExecText), void *context);
+
+RustExecText textView(const QString &text)
 {
-    if (exec.size() > 4096) {
-        if (errorOut)
-            *errorOut = QStringLiteral("Desktop Exec command is too long");
-        return {};
-    }
-    QStringList tokens;
-    QString current;
-    bool inSingle = false;
-    bool inDouble = false;
-    bool escaping = false;
-
-    for (const QChar ch : exec) {
-        if (escaping) {
-            current.append(ch);
-            escaping = false;
-            continue;
-        }
-        if (ch == QLatin1Char('\\')) {
-            escaping = true;
-            continue;
-        }
-        if (ch == QLatin1Char('\'') && !inDouble) {
-            inSingle = !inSingle;
-            continue;
-        }
-        if (ch == QLatin1Char('"') && !inSingle) {
-            inDouble = !inDouble;
-            continue;
-        }
-        if (ch.isSpace() && !inSingle && !inDouble) {
-            if (!current.isEmpty()) {
-                tokens.append(current);
-                if (tokens.size() > 128) {
-                    if (errorOut)
-                        *errorOut = QStringLiteral("Desktop Exec command has too many arguments");
-                    return {};
-                }
-                current.clear();
-            }
-            continue;
-        }
-        current.append(ch);
-        if (current.size() > 1024) {
-            if (errorOut)
-                *errorOut = QStringLiteral("Desktop Exec argument is too long");
-            return {};
-        }
-    }
-
-    if (escaping || inSingle || inDouble) {
-        if (errorOut)
-            *errorOut = QStringLiteral("Malformed quoting in Desktop Exec command");
-        return {};
-    }
-    if (!current.isEmpty()) {
-        tokens.append(current);
-        if (tokens.size() > 128) {
-            if (errorOut)
-                *errorOut = QStringLiteral("Desktop Exec command has too many arguments");
-            return {};
-        }
-    }
-    return tokens;
+    return {text.utf16(), static_cast<size_t>(text.size())};
 }
 
 QStringList expandDesktopExecInternal(const ApplicationLaunchRequest &request, QString *errorOut)
 {
     QStringList argv;
-    for (const QString &token : tokenizeDesktopExec(request.exec, errorOut)) {
-        QString expanded;
-        for (int i = 0; i < token.size(); ++i) {
-            const QChar ch = token.at(i);
-            if (ch == QLatin1Char('%') && i + 1 < token.size()) {
-                const QChar code = token.at(++i);
-                switch (code.unicode()) {
-                case '%': expanded += QLatin1Char('%'); break;
-                case 'i':
-                    if (!request.iconName.isEmpty())
-                        argv << QStringLiteral("--icon") << request.iconName;
-                    break;
-                case 'c': expanded += request.appName; break;
-                case 'k': expanded += request.desktopFilePath; break;
-                case 'f':
-                case 'F':
-                case 'u':
-                case 'U':
-                    break;
-                default:
-                    expanded += QLatin1Char('%');
-                    expanded += code;
-                    break;
-                }
-            } else {
-                expanded += ch;
+    const auto append = [](void *context, RustExecText value) {
+        static_cast<QStringList *>(context)->append(
+            QString(reinterpret_cast<const QChar *>(value.data),
+                               static_cast<qsizetype>(value.size)));
+    };
+    const auto code = astrea_expand_desktop_exec(textView(request.exec), textView(request.appName),
+        textView(request.iconName), textView(request.desktopFilePath), append, &argv);
+    if (code != 0) {
+        if (errorOut) {
+            switch (code) {
+            case 1: *errorOut = QStringLiteral("Desktop Exec command is too long"); break;
+            case 2: *errorOut = QStringLiteral("Desktop Exec command has too many arguments"); break;
+            case 3: *errorOut = QStringLiteral("Desktop Exec argument is too long"); break;
+            case 4: *errorOut = QStringLiteral("Malformed quoting in Desktop Exec command"); break;
+            default: *errorOut = QStringLiteral("Invalid Desktop Exec command"); break;
             }
         }
-        if (!expanded.isEmpty())
-            argv << expanded;
+        return {};
     }
     return argv;
 }

@@ -441,6 +441,18 @@ function defaultResolutionSubset(groups) {
 
 // SVG path for a rectangle with continuous (squircle) corners, the curve Apple
 // uses instead of circular arcs. `inset` shrinks the outline so strokes stay inside.
+// The area between a rectangle and its continuous rounded outline, one pixel
+// past the rectangle so the straight edges leave no antialiased seam.
+function continuousCornerCoverPath(width, height, radius) {
+    const inner = continuousRectPath(width, height, radius, 0)
+    if (inner === "")
+        return ""
+    const w = Number(width)
+    const h = Number(height)
+    return "M -1 -1 L " + (w + 1).toFixed(3) + " -1 L " + (w + 1).toFixed(3) + " "
+        + (h + 1).toFixed(3) + " L -1 " + (h + 1).toFixed(3) + " Z " + inner
+}
+
 function continuousRectPath(width, height, radius, inset) {
     const i = Math.max(0, Number(inset) || 0)
     const w = Number(width) - i * 2

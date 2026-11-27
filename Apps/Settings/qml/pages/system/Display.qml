@@ -483,34 +483,12 @@ FocusScope {
                         borderColor: Qt.rgba(1, 1, 1, 0.16)
                     }
 
-                    Item {
-                        id: screenMask
-                        anchors.fill: screenSurface
-                        visible: false
-                        layer.enabled: true
-                        layer.samples: 4
-
-                        ContinuousRect {
-                            anchors.fill: parent
-                            radius: screenSurface.radius
-                            color: "white"
-                        }
-                    }
-
                     Rectangle {
                         id: screenSurface
                         anchors.fill: parent
                         anchors.margins: monitorItem.screenInset
                         radius: Math.max(2, screenFrame.radius - monitorItem.screenInset)
                         color: "#000000"
-                        layer.enabled: true
-                        layer.smooth: true
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: screenMask
-                            maskThresholdMin: 0.5
-                            maskSpreadAtMin: 1.0
-                        }
 
                         Rectangle {
                             objectName: "displayWallpaperFallback_" + String(modelData.id)
@@ -547,6 +525,29 @@ FocusScope {
                             gradient: Gradient {
                                 GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.05) }
                                 GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0) }
+                            }
+                        }
+
+                        // Round the glass by covering its corners in the body colour.
+                        // A masked layer would do the same, but the hidden mask
+                        // layer sometimes renders empty on the page's first open
+                        // and the whole screen stays black until the page reloads.
+                        Shape {
+                            objectName: "displayScreenCorners_" + String(modelData.id)
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+
+                            ShapePath {
+                                fillColor: "#0a0a0c"
+                                fillRule: ShapePath.OddEvenFill
+                                strokeColor: "transparent"
+                                strokeWidth: -1
+
+                                PathSvg {
+                                    path: DisplayLogic.continuousCornerCoverPath(
+                                        screenSurface.width, screenSurface.height,
+                                        screenSurface.radius)
+                                }
                             }
                         }
 

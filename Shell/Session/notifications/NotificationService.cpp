@@ -7,17 +7,35 @@
 #include <QMutexLocker>
 #include <QTimer>
 #include <QUrl>
+#include <cstdint>
+#include <cstddef>
+
+namespace Astrea::NotificationPolicy {
+struct Text { const char16_t *data; size_t size; };
+Text view(const QString &s) { return {reinterpret_cast<const char16_t *>(s.utf16()), static_cast<size_t>(s.size())}; }
+extern "C" State *astrea_notifications_new();
+extern "C" void astrea_notifications_drop(State *);
+extern "C" uint32_t astrea_notifications_reserve(State *, uint32_t, Text);
+extern "C" uint32_t astrea_notifications_publish(State *, uint32_t, Text, uint8_t, uint8_t, uint8_t, const Text *, size_t);
+extern "C" uint8_t astrea_notifications_active(const State *, uint32_t, Text);
+extern "C" uint8_t astrea_notifications_close(State *, uint32_t, uint32_t);
+extern "C" uint8_t astrea_notifications_remove_history(State *, uint32_t);
+extern "C" void astrea_notifications_clear_history(State *, void (*)(void *, uint32_t), void *);
+extern "C" void astrea_notifications_list(const State *, uint8_t, void (*)(void *, uint32_t), void *);
+extern "C" uint8_t astrea_notifications_action(const State *, uint32_t, Text);
+extern "C" int32_t astrea_notifications_timeout(int32_t, int32_t);
+extern "C" int32_t astrea_notifications_resume(int32_t);
+}
+using namespace Astrea::NotificationPolicy;
 
 namespace {
 const QString serviceName = QStringLiteral("org.freedesktop.Notifications");
 const QString objectPath = QStringLiteral("/org/freedesktop/Notifications");
-constexpr qsizetype maxBanners = 3;
-constexpr qsizetype maxEntries = 50;
 constexpr uint expired = 1;
 constexpr uint dismissed = 2;
 constexpr uint withdrawn = 3;
 constexpr uint evicted = 4;
-constexpr int minimumResumeMs = 1500;
+constexpr quint8 foundFlag = 1, activeFlag = 2, removeFlag = 4;
 
 bool isPathOrUrl(const QString &icon)
 {
@@ -103,12 +121,13 @@ QImage NotificationImageProvider::requestImage(const QString &id, QSize *size,
 }
 
 NotificationService::NotificationService(QObject *parent)
-    : QObject(parent), m_bus(QDBusConnection::sessionBus())
+    : QObject(parent), m_bus(QDBusConnection::sessionBus()), m_state(astrea_notifications_new())
 {
 }
 
 NotificationService::~NotificationService()
 {
+    astrea_notifications_drop(m_state);
     if (m_registered) {
         m_bus.unregisterService(serviceName);
         m_bus.unregisterObject(objectPath);
@@ -147,31 +166,27 @@ uint NotificationService::Notify(const QString &appName, uint replacesId, const 
                                  const QStringList &actions, const QVariantMap &hints, int expireTimeout)
 {
     const QString owner = calledFromDBus() ? message().service() : QString{};
-    const qsizetype existing = indexOf(replacesId, owner);
-    Entry entry;
-    if (existing >= 0) {
-        entry = m_entries.takeAt(existing);
-    } else {
-        do {
-            ++m_nextId;
-        } while (m_nextId == 0 || indexOf(m_nextId) >= 0);
-        entry.id = m_nextId;
-        entry.owner = owner;
+    const uint id = astrea_notifications_reserve(m_state, replacesId, view(owner));
+    Entry entry = m_entries.take(id);
+    entry.id = id;
+    if (!entry.timer) {
         entry.timer = new QTimer(this);
         entry.timer->setSingleShot(true);
-        connect(entry.timer, &QTimer::timeout, this, [this, id = entry.id] {
-            close(indexOf(id), expired);
+        connect(entry.timer, &QTimer::timeout, this, [this, id] {
+            if (astrea_notifications_active(m_state, id, view(QString{})))
+                close(id, expired);
         });
     }
-
     QVariantList buttons;
-    entry.defaultAction = false;
+    QStringList actionKeys;
+    bool defaultAction = false;
     for (qsizetype i = 0; i + 1 < actions.size(); i += 2) {
         if (actions[i] == QStringLiteral("default")) {
-            entry.defaultAction = true;
+            defaultAction = true;
             continue;
         }
         if (buttons.size() < 8) {
+            actionKeys.append(actions[i]);
             buttons.append(QVariantMap{
                 {QStringLiteral("key"), actions[i]},
                 {QStringLiteral("label"), actions[i + 1].left(128)}
@@ -213,8 +228,8 @@ uint NotificationService::Notify(const QString &appName, uint replacesId, const 
     }
 
     const int urgency = hints.value(QStringLiteral("urgency"), 1).toInt();
-    entry.transient = hints.value(QStringLiteral("transient")).toBool();
-    entry.resident = hints.value(QStringLiteral("resident")).toBool();
+    const bool transient = hints.value(QStringLiteral("transient")).toBool();
+    const bool resident = hints.value(QStringLiteral("resident")).toBool();
     entry.card = {
         {QStringLiteral("notificationId"), entry.id},
         {QStringLiteral("appName"), (appName.isEmpty() ? app.displayName : appName).left(256)},
@@ -223,52 +238,60 @@ uint NotificationService::Notify(const QString &appName, uint replacesId, const 
         {QStringLiteral("summary"), summary.left(512)},
         {QStringLiteral("body"), body.left(4096)},
         {QStringLiteral("actions"), buttons},
-        {QStringLiteral("defaultAction"), entry.defaultAction},
+        {QStringLiteral("defaultAction"), defaultAction},
         {QStringLiteral("critical"), urgency == 2},
         {QStringLiteral("active"), true},
         {QStringLiteral("timestamp"), QDateTime::currentMSecsSinceEpoch()},
     };
-    entry.timeout = expireTimeout < 0 ? (urgency == 2 ? 0 : 5000) : expireTimeout;
+    entry.timeout = astrea_notifications_timeout(expireTimeout, urgency);
     armTimer(entry);
-
-    m_entries.prepend(entry);
-    if (m_entries.size() > maxEntries)
-        close(m_entries.size() - 1, evicted);
+    m_entries.insert(id, std::move(entry));
+    QVector<Text> keys;
+    keys.reserve(actionKeys.size());
+    for (const auto &key : actionKeys)
+        keys.append(view(key));
+    const uint evictedId = astrea_notifications_publish(m_state, id, view(owner), transient,
+        resident, defaultAction, keys.constData(), static_cast<size_t>(keys.size()));
+    if (evictedId)
+        close(evictedId, evicted);
     else
         emit notificationsChanged();
-    return entry.id;
+    return id;
 }
 
 void NotificationService::CloseNotification(uint id)
 {
-    const qsizetype index = indexOf(id, calledFromDBus() ? message().service() : QString{});
-    if (index < 0) {
+    const QString owner = calledFromDBus() ? message().service() : QString{};
+    if (!astrea_notifications_active(m_state, id, view(owner))) {
         if (calledFromDBus())
             sendErrorReply(QDBusError::Failed, QStringLiteral("Notification does not exist"));
         return;
     }
-    close(index, withdrawn);
+    close(id, withdrawn);
+}
+
+QList<uint> NotificationService::orderedIds(quint8 kind) const
+{
+    QList<uint> ids;
+    astrea_notifications_list(m_state, kind, [](void *ctx, uint32_t id) {
+        static_cast<QList<uint> *>(ctx)->append(id);
+    }, &ids);
+    return ids;
 }
 
 QVariantList NotificationService::banners() const
 {
     QVariantList cards;
-    for (const auto &entry : m_entries) {
-        if (entry.timer)
-            cards.append(entry.card);
-        if (cards.size() == maxBanners)
-            break;
-    }
+    for (const auto id : orderedIds(0))
+        cards.append(m_entries.value(id).card);
     return cards;
 }
 
 QVariantList NotificationService::history() const
 {
     QVariantList cards;
-    for (const auto &entry : m_entries) {
-        if (!entry.transient)
-            cards.append(entry.card);
-    }
+    for (const auto id : orderedIds(1))
+        cards.append(m_entries.value(id).card);
     return cards;
 }
 
@@ -282,55 +305,36 @@ void NotificationService::setHistoryOpen(bool open)
 
 void NotificationService::dismiss(uint id)
 {
-    close(indexOf(id), dismissed);
+    if (astrea_notifications_active(m_state, id, view(QString{})))
+        close(id, dismissed);
 }
 
 void NotificationService::invokeAction(uint id, const QString &action)
 {
-    const qsizetype index = indexOf(id);
-    if (index < 0)
+    const auto decision = astrea_notifications_action(m_state, id, view(action));
+    if (!decision)
         return;
-    const auto &entry = m_entries.at(index);
-    bool known = action == QStringLiteral("default") && entry.defaultAction;
-    const auto buttons = entry.card.value(QStringLiteral("actions")).toList();
-    for (const auto &button : buttons)
-        known = known || button.toMap().value(QStringLiteral("key")).toString() == action;
-    if (!known)
-        return;
-    const bool resident = entry.resident;
     emit ActionInvoked(id, action);
-    if (!resident)
-        close(indexOf(id), dismissed);
+    if (decision == 1 && astrea_notifications_active(m_state, id, view(QString{})))
+        close(id, dismissed);
 }
 
 void NotificationService::clearHistory()
 {
-    // Retain the D-Bus lifetime of active notifications that the user clears.
-    for (auto &entry : m_entries) {
-        if (!entry.timer)
-            dropImage(entry);
+    QList<uint> removed;
+    astrea_notifications_clear_history(m_state, [](void *ctx, uint32_t id) {
+        static_cast<QList<uint> *>(ctx)->append(id);
+    }, &removed);
+    for (const uint id : removed) {
+        auto entry = m_entries.take(id);
+        dropImage(entry);
     }
-    m_entries.removeIf([](const Entry &entry) { return !entry.timer; });
-    for (auto &entry : m_entries)
-        entry.transient = true;
     emit notificationsChanged();
 }
 
 void NotificationService::removeFromHistory(uint id)
 {
-    for (qsizetype i = 0; i < m_entries.size(); ++i) {
-        if (m_entries.at(i).id != id)
-            continue;
-        m_entries[i].transient = true;
-        if (m_entries.at(i).timer) {
-            close(i, dismissed);
-        } else {
-            dropImage(m_entries[i]);
-            m_entries.removeAt(i);
-            emit notificationsChanged();
-        }
-        return;
-    }
+    applyClose(id, dismissed, astrea_notifications_remove_history(m_state, id));
 }
 
 void NotificationService::holdBanners(bool hold)
@@ -338,7 +342,8 @@ void NotificationService::holdBanners(bool hold)
     if (m_held == hold)
         return;
     m_held = hold;
-    for (auto &entry : m_entries) {
+    for (const uint id : orderedIds(2)) {
+        auto &entry = m_entries[id];
         if (!entry.timer)
             continue;
         if (hold) {
@@ -347,7 +352,7 @@ void NotificationService::holdBanners(bool hold)
                 entry.timer->stop();
             }
         } else if (entry.remaining >= 0) {
-            entry.timer->start(qMax(entry.remaining, minimumResumeMs));
+            entry.timer->start(astrea_notifications_resume(entry.remaining));
             entry.remaining = -1;
         }
     }
@@ -373,39 +378,33 @@ void NotificationService::dropImage(Entry &entry)
     entry.imageKey.clear();
 }
 
-qsizetype NotificationService::indexOf(uint id, const QString &owner) const
+void NotificationService::close(uint id, uint reason)
 {
-    if (!id)
-        return -1;
-    for (qsizetype i = 0; i < m_entries.size(); ++i) {
-        const auto &entry = m_entries.at(i);
-        if (entry.timer && entry.id == id && (owner.isEmpty() || entry.owner == owner))
-            return i;
-    }
-    return -1;
+    applyClose(id, reason, astrea_notifications_close(m_state, id, reason));
 }
 
-void NotificationService::close(qsizetype index, uint reason)
+void NotificationService::applyClose(uint id, uint reason, quint8 flags)
 {
-    if (index < 0)
+    if (!(flags & foundFlag))
         return;
-    auto &entry = m_entries[index];
-    const uint id = entry.id;
-    const bool active = entry.timer;
-    if (active) {
+    auto it = m_entries.find(id);
+    if (it == m_entries.end())
+        return;
+    auto &entry = it.value();
+    if (entry.timer) {
         entry.remaining = -1;
         entry.timer->stop();
         entry.timer->deleteLater();
         entry.timer = nullptr;
     }
-    if (entry.transient || reason == withdrawn || reason == evicted) {
+    if (flags & removeFlag) {
         dropImage(entry);
-        m_entries.removeAt(index);
+        m_entries.erase(it);
     } else {
         entry.card.insert(QStringLiteral("active"), false);
         entry.card.remove(QStringLiteral("actions"));
     }
-    if (active)
+    if (flags & activeFlag)
         emit NotificationClosed(id, reason);
     emit notificationsChanged();
 }

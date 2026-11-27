@@ -14,6 +14,7 @@
 #include <memory>
 
 class QTimer;
+namespace Astrea::NotificationPolicy { struct State; }
 
 // Pixel data sent through the image-data hint, keyed by notification image id.
 // Shared with the QML image provider, which may read it off the GUI thread.
@@ -94,27 +95,24 @@ signals:
 private:
     struct Entry {
         uint id = 0;
-        QString owner;
         QVariantMap card;
         QTimer *timer = nullptr;
         int timeout = 0;
         int remaining = -1;
         QString imageKey;
-        bool transient = false;
-        bool resident = false;
-        bool defaultAction = false;
     };
 
-    qsizetype indexOf(uint id, const QString &owner = {}) const;
-    void close(qsizetype index, uint reason);
+    void close(uint id, uint reason);
+    void applyClose(uint id, uint reason, quint8 flags);
+    QList<uint> orderedIds(quint8 kind) const;
     void dropImage(Entry &entry);
     void armTimer(Entry &entry);
 
     QDBusConnection m_bus;
-    QList<Entry> m_entries;
+    QHash<uint, Entry> m_entries;
+    Astrea::NotificationPolicy::State *m_state;
     AppResolver m_appResolver;
     std::shared_ptr<NotificationImageStore> m_images = std::make_shared<NotificationImageStore>();
-    uint m_nextId = 0;
     quint64 m_imageSerial = 0;
     bool m_registered = false;
     bool m_historyOpen = false;

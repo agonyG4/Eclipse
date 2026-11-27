@@ -144,6 +144,48 @@ public:
     int stops = 0;
 };
 
+class DelayedActivationBackend final : public CompositorBackend {
+    Q_OBJECT
+
+public:
+    explicit DelayedActivationBackend(QVector<WindowInfo> windows, QObject *parent = nullptr)
+        : CompositorBackend(parent), m_windows(std::move(windows))
+    {
+    }
+
+    void start() override {}
+    void stop() override {}
+    BackendDescriptor descriptor() const override { return {QStringLiteral("delayed-test"), 1}; }
+    BackendState state() const override { return BackendState::Ready; }
+    QVector<BackendCapability> capabilities() const override
+    {
+        return {BackendCapability::WindowList, BackendCapability::WindowActivation};
+    }
+    std::optional<WindowSnapshot> cachedSnapshot() const override
+    {
+        WindowSnapshot snapshot;
+        snapshot.windows = m_windows;
+        return snapshot;
+    }
+    void requestSnapshot(RequestToken token) override
+    {
+        WindowSnapshot snapshot;
+        snapshot.windows = m_windows;
+        emit snapshotReady(token, snapshot);
+    }
+    void activateWindow(ActivationRequest request) override { m_activationRequests.append(request); }
+
+    const QVector<ActivationRequest> &activationRequests() const { return m_activationRequests; }
+    void completeActivation(ActivationToken token, bool success)
+    {
+        emit activationFinished(token, ActivationResult{success, {}});
+    }
+
+private:
+    QVector<WindowInfo> m_windows;
+    QVector<ActivationRequest> m_activationRequests;
+};
+
 static void completeReloadSnapshot(ReloadTyphonAdapter &adapter, quint64 token,
                                    const QString &id, Revision revision,
                                    const QString &title)
@@ -205,6 +247,7 @@ private slots:
     void testBackendDisconnectStopsTimeout();
     void testRealStaleSnapshot();
     void testDuplicateActivationCount();
+    void testStaleActivationResultIgnoredAfterNewCommit();
     void testModelTester();
     void testAsynchronousReadyRequestsSnapshot();
     void testTyphonWorkspaceEligibilityRules();
@@ -635,6 +678,34 @@ void TestAltTabController::testDuplicateActivationCount()
 
     QCOMPARE(fake->activationCount(), 1);
     delete fake;
+}
+
+void TestAltTabController::testStaleActivationResultIgnoredAfterNewCommit()
+{
+    DelayedActivationBackend backend({makeWindow(QStringLiteral("0x1"), 0)});
+    AltTabController controller(&backend, m_resolver);
+
+    controller.step(1);
+    controller.commit();
+    QCOMPARE(controller.state(), AltTabController::State::Committing);
+    QCOMPARE(backend.activationRequests().size(), 1);
+    const ActivationToken firstToken = backend.activationRequests().first().token;
+
+    backend.completeActivation(firstToken, true);
+    QCOMPARE(controller.state(), AltTabController::State::Hidden);
+
+    controller.step(1);
+    controller.commit();
+    QCOMPARE(controller.state(), AltTabController::State::Committing);
+    QCOMPARE(backend.activationRequests().size(), 2);
+    const ActivationToken secondToken = backend.activationRequests().last().token;
+    QVERIFY(secondToken != firstToken);
+
+    backend.completeActivation(firstToken, false);
+    QCOMPARE(controller.state(), AltTabController::State::Committing);
+
+    backend.completeActivation(secondToken, true);
+    QCOMPARE(controller.state(), AltTabController::State::Hidden);
 }
 
 void TestAltTabController::testModelTester()

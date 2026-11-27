@@ -6,21 +6,23 @@
 #include <QHash>
 
 #include <memory>
-#include <optional>
+#include "core/runtime/DockRustPolicy.hpp"
 
 namespace Astrea::Dock {
 
 class DockRuntimeTaskIdentityTracker final {
 public:
+    DockRuntimeTaskIdentityTracker();
+    ~DockRuntimeTaskIdentityTracker();
+    DockRuntimeTaskIdentityTracker(const DockRuntimeTaskIdentityTracker &) = delete;
+    DockRuntimeTaskIdentityTracker &operator=(const DockRuntimeTaskIdentityTracker &) = delete;
     QHash<QString, QString> update(
         const DockRuntimeSnapshot &snapshot,
         const std::shared_ptr<const DesktopEntrySnapshot> &desktopEntries);
     void reset();
 
 private:
-    std::optional<quint64> m_generation;
-    QHash<QString, QString> m_windowTaskKeys;
-    QHash<QString, QString> m_appTaskKeys;
+    RustPolicy::Tracker *m_tracker;
 };
 
 } // namespace Astrea::Dock

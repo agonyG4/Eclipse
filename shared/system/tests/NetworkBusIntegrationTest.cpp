@@ -145,10 +145,18 @@ public:
                 settings = incoming;
                 ++version;
                 ++writes;
+                if (ambiguousWrite) {
+                    ambiguousWrite = false;
+                    return error(QStringLiteral("org.freedesktop.DBus.Error.NoReply"));
+                }
                 return send({QVariantMap{}});
             }
             if (args.at(1).toULongLong() != appliedVersion || args.at(2).toUInt() != 0)
                 return error(QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"));
+            if (rejectReapply) {
+                rejectReapply = false;
+                return error(QStringLiteral("org.freedesktop.DBus.Error.Failed"));
+            }
             applied = incoming;
             ++appliedVersion;
             ++reapplies;
@@ -178,7 +186,7 @@ public:
     qint64 lastScan = 100;
     int writes = 0, reapplies = 0, toggles = 0, scans = 0;
     int profileReads = 0, unstableReads = 0;
-    bool enabled = true, preserved = true;
+    bool enabled = true, preserved = true, ambiguousWrite = false, rejectReapply = false;
 };
 } // namespace
 
@@ -218,6 +226,7 @@ private slots:
         const int initialReads = fixture.profileReads;
         fixture.unstableReads = 1;
         QVERIFY2(backend.applyDns(NetworkDnsMode::Custom, {QStringLiteral("1.1.1.1")}, 91, &error), qPrintable(error));
+        QVERIFY(!backend.applyDns(NetworkDnsMode::Custom, {QStringLiteral("1.1.1.1")}, 999, &error));
         QTRY_VERIFY_WITH_TIMEOUT(!operations.isEmpty(), 5000);
         QCOMPARE(operations.constLast().requestId, quint64(91));
         QCOMPARE(operations.constLast().dnsOutcome, NetworkDnsOutcome::Applied);
@@ -232,8 +241,24 @@ private slots:
         QCOMPARE(operations.constLast().dnsOutcome, NetworkDnsOutcome::Conflict);
         QCOMPARE(fixture.writes, 1);
 
+        fixture.ambiguousWrite = true;
+        QVERIFY2(backend.applyDns(NetworkDnsMode::Custom, {QStringLiteral("1.1.1.1")}, 94, &error), qPrintable(error));
+        QTRY_COMPARE_WITH_TIMEOUT(operations.size(), 3, 5000);
+        QCOMPARE(operations.constLast().dnsOutcome, NetworkDnsOutcome::Applied);
+        QCOMPARE(fixture.writes, 2);
+        QCOMPARE(fixture.reapplies, 2);
+        QTRY_VERIFY_WITH_TIMEOUT(snapshot.dnsEditable, 5000);
+
+        fixture.rejectReapply = true;
+        QVERIFY2(backend.applyDns(NetworkDnsMode::Custom, {QStringLiteral("1.1.1.1")}, 95, &error), qPrintable(error));
+        QTRY_COMPARE_WITH_TIMEOUT(operations.size(), 4, 5000);
+        QCOMPARE(operations.constLast().dnsOutcome, NetworkDnsOutcome::SavedNeedsReconnect);
+        QCOMPARE(fixture.writes, 3);
+        QCOMPARE(fixture.reapplies, 2);
+        QVERIFY(fixture.preserved);
+
         QVERIFY(backend.setWifiEnabled(false, 92));
-        QTRY_VERIFY_WITH_TIMEOUT(operations.size() >= 3, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(operations.size() >= 5, 5000);
         QCOMPARE(operations.constLast().requestId, quint64(92));
         QVERIFY(operations.constLast().success);
         QCOMPARE(fixture.toggles, 1);

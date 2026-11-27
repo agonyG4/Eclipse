@@ -57,24 +57,6 @@ private:
                                 bool requirePrimaryIdentity = true);
     void beginDnsOperation(NetworkDnsMode mode, const QStringList &servers,
                            quint64 requestId);
-    void continueDnsOperation(quint64 daemonGeneration, quint64 refreshGeneration,
-                              quint64 primaryEpoch, quint64 requestId,
-                              const QString &activeConnectionPath, const QString &profilePath,
-                              const QString &devicePath, NetworkDnsMode mode,
-                              const QStringList &servers);
-    void persistDnsOperation(quint64 daemonGeneration, quint64 refreshGeneration,
-                             quint64 primaryEpoch, quint64 requestId,
-                             const QString &activeConnectionPath, const QString &profilePath,
-                             const QString &devicePath, NetworkConnectionSettings settings,
-                             NetworkDnsIntent intent);
-    void verifyDnsPersistence(quint64 daemonGeneration, quint64 refreshGeneration,
-                              quint64 primaryEpoch, quint64 requestId,
-                              const QString &activeConnectionPath, const QString &profilePath,
-                              const QString &devicePath, NetworkDnsIntent intent);
-    void reapplyDnsOperation(quint64 daemonGeneration, quint64 refreshGeneration,
-                             quint64 primaryEpoch, quint64 requestId,
-                             const QString &activeConnectionPath, const QString &profilePath,
-                             const QString &devicePath, NetworkDnsIntent intent);
     bool dnsRequestCurrent(quint64 daemonGeneration, quint64 requestId) const;
     bool dnsIdentityCurrent(quint64 daemonGeneration, quint64 refreshGeneration,
                             quint64 primaryEpoch, quint64 requestId,

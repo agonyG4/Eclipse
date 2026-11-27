@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <tuple>
+#include <utility>
 
 namespace Astrea::System {
 
@@ -53,6 +54,18 @@ public:
                 emit ownerChanged(available, error);
             });
         connect(m_rust, &RustNetworkBus::network_signal, this, &NetworkBusTransport::networkSignal);
+        connect(m_rust, &RustNetworkBus::dns_checkpoint, this,
+            [this](quint64 id, quint8 phase) {
+                const bool allowed = m_authorize && m_authorize(id, static_cast<NetworkDnsTransactionPhase>(phase));
+                m_rust->authorize_dns(id, allowed);
+            });
+        connect(m_rust, &RustNetworkBus::dns_completed, this,
+            [this](quint64 id, quint8 outcome, const QString &error) {
+                auto callback = std::exchange(m_dnsDone, {});
+                m_authorize = {};
+                if (callback)
+                    callback(id, static_cast<NetworkDnsOutcome>(outcome), error);
+            });
     }
 
     NetworkBusCall *call(const QDBusMessage &message, QObject *parent,
@@ -78,6 +91,16 @@ public:
 
     void start() { m_rust->start_monitor(); }
 
+    void startDns(quint64 id, const QString &profile, const QString &device,
+                  NetworkDnsMode mode, const QStringList &ipv4, const QStringList &ipv6,
+                  std::function<bool(quint64, NetworkDnsTransactionPhase)> authorize,
+                  std::function<void(quint64, NetworkDnsOutcome, const QString &)> done)
+    {
+        m_authorize = std::move(authorize);
+        m_dnsDone = std::move(done);
+        m_rust->start_dns(id, profile, device, static_cast<int>(mode), ipv4, ipv6);
+    }
+
     void reset()
     {
         m_rust->reset();
@@ -96,6 +119,8 @@ private:
             if (pending.call)
                 pending.call->deleteLater();
         m_pending.clear();
+        m_authorize = {};
+        m_dnsDone = {};
     }
 
 private:
@@ -106,6 +131,8 @@ private:
     RustNetworkBus *m_rust;
     QHash<quint64, Pending> m_pending;
     quint64 m_nextId = 0;
+    std::function<bool(quint64, NetworkDnsTransactionPhase)> m_authorize;
+    std::function<void(quint64, NetworkDnsOutcome, const QString &)> m_dnsDone;
 };
 
 class NetworkPropertyWatcher final : public QObject {
@@ -171,7 +198,6 @@ constexpr auto ip4ConfigInterface = "org.freedesktop.NetworkManager.IP4Config";
 constexpr auto ip6ConfigInterface = "org.freedesktop.NetworkManager.IP6Config";
 constexpr auto wirelessInterface = "org.freedesktop.NetworkManager.Device.Wireless";
 constexpr auto accessPointInterface = "org.freedesktop.NetworkManager.AccessPoint";
-constexpr quint32 settingsUpdate2FlagToDisk = 0x1;
 
 QString objectPathString(const QVariant &value)
 {
@@ -203,15 +229,6 @@ NetworkConnectionSettings connectionSettingsFromDbus(const QVariant &value, bool
     if (ok)
         *ok = envelope.contains(QStringLiteral("sections"));
     return settings;
-}
-
-QString safeDbusFailure(const QDBusMessage &reply)
-{
-    const QString name = reply.errorName();
-    if (name.contains(QStringLiteral("AccessDenied"), Qt::CaseInsensitive)
-        || name.contains(QStringLiteral("Permission"), Qt::CaseInsensitive))
-        return QStringLiteral("Permission was denied while saving DNS settings");
-    return QStringLiteral("Could not save DNS settings");
 }
 
 void reportAsyncError(NetworkBusCall *watcher,
@@ -381,6 +398,11 @@ bool NetworkManagerBackend::setWifiEnabled(bool enabled, quint64 requestId)
 bool NetworkManagerBackend::applyDns(NetworkDnsMode mode, const QStringList &servers,
                                      quint64 requestId, QString *errorOut)
 {
+    if (m_dnsRequestId != 0 || requestId == 0) {
+        if (errorOut)
+            *errorOut = QStringLiteral("A DNS operation is already pending");
+        return false;
+    }
     const auto profile = m_state.primaryProfile();
     const NetworkDnsPatchResult validation = patchDnsSettings(profile.settings, mode, servers);
     if (!m_running || !m_snapshot.connected || m_snapshot.devicePath.isEmpty()
@@ -879,8 +901,45 @@ void NetworkManagerBackend::beginDnsOperation(NetworkDnsMode mode, const QString
     const QString activeConnectionPath = m_activeConnectionPath;
     const QString profilePath = m_state.primaryProfilePath();
     const QString devicePath = m_state.primaryDevicePath();
-    continueDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                         activeConnectionPath, profilePath, devicePath, mode, servers);
+    const auto canonical = mode == NetworkDnsMode::Custom
+        ? canonicalizeDnsServers(servers) : NetworkDnsValidation{};
+    m_bus->startDns(requestId, profilePath, devicePath, mode,
+        canonical.ipv4Servers, canonical.ipv6Servers,
+        [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
+         activeConnectionPath, profilePath, devicePath](quint64 id, NetworkDnsTransactionPhase phase) {
+            if (id != requestId || !dnsRequestCurrent(daemonGeneration, id))
+                return false;
+            const bool current = dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch,
+                id, activeConnectionPath, profilePath, devicePath);
+            // Persistence verification is safe even after a connection switch.
+            if (phase == NetworkDnsTransactionPhase::VerifyingPersistence) {
+                m_dnsTransactionPhase = phase;
+                return true;
+            }
+            // Once persistence is confirmed, daemon loss must report saved/reconnect.
+            if (phase == NetworkDnsTransactionPhase::ApplyingRuntime || current)
+                m_dnsTransactionPhase = phase;
+            return current;
+        },
+        [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
+         activeConnectionPath, profilePath, devicePath](quint64 id, NetworkDnsOutcome outcome, const QString &error) {
+            if (id != requestId || !dnsRequestCurrent(daemonGeneration, id))
+                return;
+            const bool current = dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch,
+                id, activeConnectionPath, profilePath, devicePath);
+            if (!current && outcome == NetworkDnsOutcome::Applied)
+                outcome = NetworkDnsOutcome::SavedNeedsReconnect;
+            else if (!current && outcome == NetworkDnsOutcome::Failed
+                && m_dnsTransactionPhase != NetworkDnsTransactionPhase::Preparing)
+                outcome = NetworkDnsOutcome::Conflict;
+            if (m_dnsTransactionPhase != NetworkDnsTransactionPhase::Preparing)
+                refreshPrimaryConnectionProfile();
+            if (outcome == NetworkDnsOutcome::Applied) {
+                refreshPrimaryIpConfig(true);
+                refreshPrimaryIpConfig(false);
+            }
+            finishDnsOperation(daemonGeneration, id, outcome, error, current);
+        });
 }
 
 bool NetworkManagerBackend::dnsRequestCurrent(quint64 daemonGeneration, quint64 requestId) const
@@ -905,300 +964,6 @@ bool NetworkManagerBackend::dnsIdentityCurrent(
         && m_snapshot.connected
         && (m_snapshot.connectionType == NetworkConnectionType::Wired
             || m_snapshot.connectionType == NetworkConnectionType::Wifi);
-}
-
-void NetworkManagerBackend::continueDnsOperation(
-    quint64 daemonGeneration, quint64 refreshGeneration, quint64 primaryEpoch,
-    quint64 requestId, const QString &activeConnectionPath, const QString &profilePath,
-    const QString &devicePath, NetworkDnsMode mode, const QStringList &servers)
-{
-    if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                            activeConnectionPath, profilePath, devicePath)) {
-        finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Conflict, {}, false);
-        return;
-    }
-    const auto call = QDBusMessage::createMethodCall(
-        QString::fromLatin1(serviceName), profilePath,
-        QString::fromLatin1(settingsConnectionInterface), QStringLiteral("ReadCoherentProfile"));
-    auto *watcher = m_bus->call(call, this, true);
-    connect(watcher, &NetworkBusCall::finished, this,
-        [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-         activeConnectionPath, profilePath, devicePath, mode, servers](NetworkBusCall *finished) {
-        const auto reply = finished->reply();
-        finished->deleteLater();
-        if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                                activeConnectionPath, profilePath, devicePath)) {
-            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Conflict, {}, false);
-            return;
-        }
-        if (reply.type() == QDBusMessage::ErrorMessage) {
-            const bool conflict = dnsUpdateErrorDisposition(reply.errorName()) == NetworkDnsUpdateDisposition::Conflict;
-            finishDnsOperation(daemonGeneration, requestId,
-                conflict ? NetworkDnsOutcome::Conflict : NetworkDnsOutcome::Failed,
-                conflict ? QString() : QStringLiteral("Could not read a consistent DNS profile"));
-            return;
-        }
-        bool decoded = false, versionOk = false;
-        const auto settings = connectionSettingsFromDbus(reply.arguments().value(0), &decoded);
-        const quint64 version = reply.arguments().value(1).toULongLong(&versionOk);
-        if (!decoded || !versionOk || version == 0) {
-            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed,
-                               QStringLiteral("Could not read the current DNS profile"));
-            return;
-        }
-        const auto patched = patchDnsSettings(settings, mode, servers);
-        if (!patched.valid) {
-            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed, patched.error);
-            return;
-        }
-        NetworkDnsIntent intent;
-        intent.mode = mode;
-        intent.preCommitProfileVersionId = version;
-        if (mode == NetworkDnsMode::Custom) {
-            const auto canonical = canonicalizeDnsServers(servers);
-            if (!canonical.valid) {
-                finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed, canonical.error);
-                return;
-            }
-            intent.ipv4Servers = canonical.ipv4Servers;
-            intent.ipv6Servers = canonical.ipv6Servers;
-        }
-        persistDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-            activeConnectionPath, profilePath, devicePath, patched.settings, std::move(intent));
-    });
-}
-
-void NetworkManagerBackend::persistDnsOperation(
-    quint64 daemonGeneration, quint64 refreshGeneration, quint64 primaryEpoch,
-    quint64 requestId, const QString &activeConnectionPath, const QString &profilePath,
-    const QString &devicePath, NetworkConnectionSettings settings, NetworkDnsIntent intent)
-{
-    if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                            activeConnectionPath, profilePath, devicePath)) {
-        finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Conflict, {}, false);
-        return;
-    }
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QString::fromLatin1(serviceName), profilePath,
-        QString::fromLatin1(settingsConnectionInterface), QStringLiteral("Update2"));
-    const QVariantMap arguments{{QStringLiteral("version-id"),
-                                 QVariant::fromValue(intent.preCommitProfileVersionId)}};
-    call << QVariant::fromValue(settings) << settingsUpdate2FlagToDisk << arguments;
-    m_dnsTransactionPhase = NetworkDnsTransactionPhase::Persisting;
-    auto *watcher = m_bus->call(call, this, false, &intent);
-    connect(watcher, &NetworkBusCall::finished, this,
-            [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-             activeConnectionPath, profilePath, devicePath, intent]
-            (NetworkBusCall *finished) {
-        const QDBusMessage reply = finished->reply();
-        if (!dnsRequestCurrent(daemonGeneration, requestId)) {
-            finished->deleteLater();
-            return;
-        }
-        if (reply.type() != QDBusMessage::ReplyMessage) {
-            const NetworkDnsUpdateDisposition disposition =
-                reply.type() == QDBusMessage::ErrorMessage
-                    ? dnsUpdateErrorDisposition(reply.errorName())
-                    : NetworkDnsUpdateDisposition::Verify;
-            if (disposition == NetworkDnsUpdateDisposition::Verify) {
-                verifyDnsPersistence(daemonGeneration, refreshGeneration, primaryEpoch,
-                    requestId, activeConnectionPath, profilePath, devicePath, intent);
-                finished->deleteLater();
-                return;
-            }
-            const bool identityCurrent = dnsIdentityCurrent(daemonGeneration,
-                refreshGeneration, primaryEpoch, requestId,
-                activeConnectionPath, profilePath, devicePath);
-            refreshPrimaryConnectionProfile();
-            const bool conflict = disposition == NetworkDnsUpdateDisposition::Conflict
-                || !identityCurrent;
-            finishDnsOperation(daemonGeneration, requestId,
-                conflict ? NetworkDnsOutcome::Conflict : NetworkDnsOutcome::Failed,
-                conflict ? QString() : safeDbusFailure(reply), identityCurrent);
-            finished->deleteLater();
-            return;
-        }
-        m_dnsTransactionPhase = NetworkDnsTransactionPhase::ApplyingRuntime;
-        refreshPrimaryConnectionProfile();
-        if (!dnsRequestCurrent(daemonGeneration, requestId)) {
-            finished->deleteLater();
-            return;
-        }
-        if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                                activeConnectionPath, profilePath, devicePath)) {
-            finishDnsOperation(daemonGeneration, requestId,
-                               NetworkDnsOutcome::SavedNeedsReconnect, {}, false);
-        } else {
-            reapplyDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch,
-                                requestId, activeConnectionPath, profilePath, devicePath,
-                                intent);
-        }
-        finished->deleteLater();
-    });
-}
-
-void NetworkManagerBackend::verifyDnsPersistence(
-    quint64 daemonGeneration, quint64 refreshGeneration, quint64 primaryEpoch,
-    quint64 requestId, const QString &activeConnectionPath, const QString &profilePath,
-    const QString &devicePath, NetworkDnsIntent intent)
-{
-    if (!dnsRequestCurrent(daemonGeneration, requestId))
-        return;
-    m_dnsTransactionPhase = NetworkDnsTransactionPhase::VerifyingPersistence;
-    const quint64 profileRequestId = ++m_profileRequestId;
-    readCoherentDnsProfile(daemonGeneration, refreshGeneration, primaryEpoch,
-        profileRequestId, activeConnectionPath, profilePath,
-        [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-         activeConnectionPath, profilePath, devicePath, intent]
-        (bool success, NetworkConnectionSettings settings, quint64 versionId) mutable {
-        if (!dnsRequestCurrent(daemonGeneration, requestId))
-            return;
-        const NetworkDnsProjection projection = success
-            ? projectDns(settings) : NetworkDnsProjection{};
-        const NetworkDnsPersistenceDecision decision = dnsPersistenceDecision(
-            success, projection, versionId, intent);
-        if (decision == NetworkDnsPersistenceDecision::Confirmed)
-            m_dnsTransactionPhase = NetworkDnsTransactionPhase::ApplyingRuntime;
-
-        const bool identityCurrent = dnsIdentityCurrent(
-            daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-            activeConnectionPath, profilePath, devicePath);
-        bool profileIsCurrent = success && identityCurrent;
-        if (profileIsCurrent) {
-            profileIsCurrent = m_state.applyPrimaryProfileReply(
-                activeConnectionPath, primaryEpoch, profilePath, settings, versionId);
-            if (profileIsCurrent) {
-                m_snapshot = m_state.snapshot();
-                m_snapshot.wifiScanning = m_scanState.active();
-                publishReconciledSnapshot();
-            }
-        }
-        if (!profileIsCurrent)
-            refreshPrimaryConnectionProfile();
-
-        switch (decision) {
-        case NetworkDnsPersistenceDecision::Confirmed:
-            if (!profileIsCurrent) {
-                finishDnsOperation(daemonGeneration, requestId,
-                                   NetworkDnsOutcome::SavedNeedsReconnect, {}, identityCurrent);
-            } else {
-                reapplyDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch,
-                                    requestId, activeConnectionPath, profilePath,
-                                    devicePath, intent);
-            }
-            return;
-        case NetworkDnsPersistenceDecision::Failed:
-            finishDnsOperation(daemonGeneration, requestId,
-                profileIsCurrent ? NetworkDnsOutcome::Failed : NetworkDnsOutcome::Conflict,
-                profileIsCurrent ? QStringLiteral("Could not save DNS settings") : QString(),
-                identityCurrent);
-            return;
-        case NetworkDnsPersistenceDecision::Conflict:
-            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Conflict);
-            return;
-        case NetworkDnsPersistenceDecision::Indeterminate:
-            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Indeterminate,
-                QStringLiteral("Astrea could not confirm whether the DNS settings were saved. Reload the current connection settings before trying again."));
-            return;
-        }
-    }, false);
-}
-
-void NetworkManagerBackend::reapplyDnsOperation(
-    quint64 daemonGeneration, quint64 refreshGeneration, quint64 primaryEpoch,
-    quint64 requestId, const QString &activeConnectionPath, const QString &profilePath,
-    const QString &devicePath, NetworkDnsIntent intent)
-{
-    if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                            activeConnectionPath, profilePath, devicePath)) {
-        finishDnsOperation(daemonGeneration, requestId,
-                           NetworkDnsOutcome::SavedNeedsReconnect, {}, false);
-        return;
-    }
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QString::fromLatin1(serviceName), devicePath,
-        QString::fromLatin1(deviceInterface), QStringLiteral("GetAppliedConnection"));
-    call << quint32(0);
-    auto *watcher = m_bus->call(call, this, true);
-    connect(watcher, &NetworkBusCall::finished, this,
-            [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-             activeConnectionPath, profilePath, devicePath, intent]
-            (NetworkBusCall *finished) {
-        const QDBusMessage reply = finished->reply();
-        if (!dnsRequestCurrent(daemonGeneration, requestId)) {
-            finished->deleteLater();
-            return;
-        }
-        if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                                activeConnectionPath, profilePath, devicePath)) {
-            finishDnsOperation(daemonGeneration, requestId,
-                               NetworkDnsOutcome::SavedNeedsReconnect, {}, false);
-            finished->deleteLater();
-            return;
-        }
-        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < 2) {
-            finishDnsOperation(daemonGeneration, requestId,
-                               NetworkDnsOutcome::SavedNeedsReconnect);
-            finished->deleteLater();
-            return;
-        }
-        bool settingsDecoded = false;
-        NetworkConnectionSettings appliedSettings =
-            connectionSettingsFromDbus(reply.arguments().at(0), &settingsDecoded);
-        bool appliedVersionDecoded = false;
-        const quint64 appliedVersionId =
-            reply.arguments().at(1).toULongLong(&appliedVersionDecoded);
-        if (!settingsDecoded || !appliedVersionDecoded || appliedVersionId == 0) {
-            finishDnsOperation(daemonGeneration, requestId,
-                               NetworkDnsOutcome::SavedNeedsReconnect);
-            finished->deleteLater();
-            return;
-        }
-        const NetworkDnsReapplyPayload payload = prepareDnsReapply(
-            appliedSettings, appliedVersionId, intent);
-        if (!payload.valid) {
-            finishDnsOperation(daemonGeneration, requestId,
-                               NetworkDnsOutcome::SavedNeedsReconnect);
-            finished->deleteLater();
-            return;
-        }
-        if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                                activeConnectionPath, profilePath, devicePath)) {
-            finishDnsOperation(daemonGeneration, requestId,
-                               NetworkDnsOutcome::SavedNeedsReconnect, {}, false);
-            finished->deleteLater();
-            return;
-        }
-        QDBusMessage reapply = QDBusMessage::createMethodCall(
-            QString::fromLatin1(serviceName), devicePath,
-            QString::fromLatin1(deviceInterface), QStringLiteral("Reapply"));
-        reapply.setArguments(dnsReapplyArguments(payload));
-        auto *reapplyWatcher = m_bus->call(reapply, this, false, &intent);
-        connect(reapplyWatcher, &NetworkBusCall::finished, this,
-                [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                 activeConnectionPath, profilePath, devicePath]
-                (NetworkBusCall *reapplyFinished) {
-            const QDBusMessage reapplyReply = reapplyFinished->reply();
-            if (!dnsRequestCurrent(daemonGeneration, requestId)) {
-                reapplyFinished->deleteLater();
-                return;
-            }
-            if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch,
-                                    requestId, activeConnectionPath, profilePath, devicePath)) {
-                finishDnsOperation(daemonGeneration, requestId,
-                                   NetworkDnsOutcome::SavedNeedsReconnect, {}, false);
-            } else if (reapplyReply.type() == QDBusMessage::ErrorMessage) {
-                finishDnsOperation(daemonGeneration, requestId,
-                                   NetworkDnsOutcome::SavedNeedsReconnect);
-            } else {
-                refreshPrimaryIpConfig(true);
-                refreshPrimaryIpConfig(false);
-                finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Applied);
-            }
-            reapplyFinished->deleteLater();
-        });
-        finished->deleteLater();
-    });
 }
 
 void NetworkManagerBackend::finishDnsOperation(quint64 daemonGeneration, quint64 requestId,

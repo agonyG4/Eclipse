@@ -1,6 +1,7 @@
 //! Async NetworkManager method transport. Qt only receives projected read values.
 use std::{
     collections::{BTreeMap, HashMap},
+    future::Future,
     pin::Pin,
     sync::Arc,
     time::Duration,
@@ -82,6 +83,20 @@ pub mod qobject {
             error_message: &QString,
             arguments: &QList_QVariant,
         );
+        fn start_dns(
+            self: Pin<&mut RustNetworkBus>,
+            id: u64,
+            profile: &QString,
+            device: &QString,
+            mode: i32,
+            ipv4: &QStringList,
+            ipv6: &QStringList,
+        );
+        fn authorize_dns(self: Pin<&mut RustNetworkBus>, id: u64, allowed: bool);
+        #[qsignal]
+        fn dns_checkpoint(self: Pin<&mut RustNetworkBus>, id: u64, phase: u8);
+        #[qsignal]
+        fn dns_completed(self: Pin<&mut RustNetworkBus>, id: u64, outcome: u8, error: &QString);
         fn start_monitor(self: Pin<&mut RustNetworkBus>);
         #[qsignal]
         fn owner_changed(self: Pin<&mut RustNetworkBus>, available: bool, error: &QString);
@@ -106,6 +121,8 @@ pub struct RustNetworkBusRust {
     owner: Option<String>,
     cancel_monitor: Option<async_channel::Sender<()>>,
     baselines: BTreeMap<u64, Baseline>,
+    dns_serial: u64,
+    dns_permission: Option<(u64, async_channel::Sender<bool>)>,
 }
 
 enum Reply {
@@ -655,6 +672,7 @@ fn post_owner(thread: &QtThread, generation: u64, owner: Option<String>, error: 
             state.owner = owner;
             state.request_generation = state.request_generation.wrapping_add(1);
             state.baselines.clear();
+            state.dns_permission.take();
         }
         bus.as_mut()
             .owner_changed(available, &QString::from(error.as_str()));
@@ -771,6 +789,271 @@ async fn monitor_forever(
     }
 }
 
+use crate::network_dns::{
+    self as dns,
+    ffi::{Family, Mode, Outcome, PersistenceDecision, Phase, UpdateDisposition},
+};
+
+struct DnsTransaction {
+    id: u64,
+    serial: u64,
+    generation: u64,
+    owner: String,
+    profile: String,
+    device: String,
+    mode: i32,
+    ipv4: Vec<String>,
+    ipv6: Vec<String>,
+}
+
+struct DnsResult(Outcome, String);
+impl DnsResult {
+    fn new(outcome: Outcome) -> Self {
+        Self(outcome, String::new())
+    }
+    fn failed(message: impl Into<String>) -> Self {
+        Self(Outcome::Failed, message.into())
+    }
+    fn indeterminate() -> Self {
+        Self(Outcome::Indeterminate, "Astrea could not confirm whether the DNS settings were saved. Reload the current connection settings before trying again.".into())
+    }
+}
+
+async fn bounded<T>(operation: impl Future<Output = zbus::Result<T>>) -> zbus::Result<T> {
+    let operation = operation.fuse();
+    let timer = FutureExt::fuse(smol::Timer::after(TIMEOUT));
+    pin_mut!(operation, timer);
+    select! {
+        result = operation => result,
+        _ = timer => Err(zbus::Error::Failure("NetworkManager request timed out".into())),
+    }
+}
+
+fn dns_error_name(error: zbus::Error) -> QString {
+    if matches!(&error, zbus::Error::Failure(message) if message == "NetworkManager request timed out")
+    {
+        return QString::from("org.freedesktop.DBus.Error.Timeout");
+    }
+    QString::from(error_details(error).0.as_str())
+}
+
+impl DnsTransaction {
+    async fn authorize(&self, thread: &QtThread, phase: Phase) -> bool {
+        let (send, receive) = async_channel::bounded(1);
+        let (id, serial, generation) = (self.id, self.serial, self.generation);
+        if thread
+            .queue(move |mut bus| {
+                if bus.rust().request_generation != generation || bus.rust().dns_serial != serial {
+                    return;
+                }
+                bus.as_mut().rust_mut().dns_permission = Some((id, send));
+                bus.as_mut().dns_checkpoint(id, phase.repr);
+                // Direct Qt connections must decide synchronously; fail closed otherwise.
+                bus.as_mut().rust_mut().dns_permission.take();
+            })
+            .is_err()
+        {
+            return false;
+        }
+        receive.recv().await.unwrap_or(false)
+    }
+    async fn run(
+        &self,
+        slot: &smol::lock::Mutex<Option<Connection>>,
+        thread: &QtThread,
+    ) -> DnsResult {
+        if !self.authorize(thread, Phase::Preparing).await {
+            return DnsResult::new(Outcome::Conflict);
+        }
+        let conn = match bounded(connection(slot)).await {
+            Ok(conn) => conn,
+            Err(_) => return DnsResult::failed("Could not connect to NetworkManager"),
+        };
+        let (mut baseline, version) =
+            match bounded(coherent_profile(&conn, &self.owner, &self.profile)).await {
+                Ok(Reply::Coherent(baseline, version)) => (baseline, version),
+                Err(error) if dns_error_name(error.clone()) == QString::from(VERSION_CONFLICT) => {
+                    return DnsResult::new(Outcome::Conflict);
+                }
+                _ => return DnsResult::failed("Could not read a consistent DNS profile"),
+            };
+        if let Err(error) =
+            patch_settings(&mut baseline.settings, self.mode, &self.ipv4, &self.ipv6)
+        {
+            return DnsResult::failed(error.to_string());
+        }
+        if !self.authorize(thread, Phase::Persisting).await {
+            return DnsResult::new(Outcome::Conflict);
+        }
+        let args = Properties::from([("version-id".into(), OwnedValue::from(version))]);
+        let persisted = bounded(conn.call_method(
+            Some(self.owner.as_str()),
+            self.profile.as_str(),
+            Some(PROFILE),
+            "Update2",
+            &(baseline.settings, 1u32, args),
+        ))
+        .await;
+        if let Err(error) = persisted {
+            let name = dns_error_name(error);
+            match dns::update_disposition(&name) {
+                UpdateDisposition::Conflict => return DnsResult::new(Outcome::Conflict),
+                UpdateDisposition::Verify => {
+                    if !self.authorize(thread, Phase::VerifyingPersistence).await {
+                        return DnsResult::indeterminate();
+                    }
+                    let decision =
+                        match bounded(coherent_profile(&conn, &self.owner, &self.profile)).await {
+                            Ok(Reply::Coherent(observed, observed_version)) => {
+                                let projection = dns::project(
+                                    &dns_family(&observed.settings, true),
+                                    &dns_family(&observed.settings, false),
+                                );
+                                let expected = if self.mode == 0 {
+                                    Mode::Automatic
+                                } else {
+                                    Mode::Custom
+                                };
+                                let matches = projection.mode == expected
+                                    && projection
+                                        .ipv4
+                                        .iter()
+                                        .map(String::from)
+                                        .eq(self.ipv4.iter().cloned())
+                                    && projection
+                                        .ipv6
+                                        .iter()
+                                        .map(String::from)
+                                        .eq(self.ipv6.iter().cloned());
+                                dns::persistence(true, matches, observed_version, version)
+                            }
+                            _ => PersistenceDecision::Indeterminate,
+                        };
+                    match decision {
+                        PersistenceDecision::Confirmed => {}
+                        PersistenceDecision::Failed => {
+                            return DnsResult::failed("Could not save DNS settings");
+                        }
+                        PersistenceDecision::Conflict => return DnsResult::new(Outcome::Conflict),
+                        _ => return DnsResult::indeterminate(),
+                    }
+                }
+                _ => {
+                    let name = String::from(&name).to_ascii_lowercase();
+                    return DnsResult::failed(
+                        if name.contains("accessdenied") || name.contains("permission") {
+                            "Permission was denied while saving DNS settings"
+                        } else {
+                            "Could not save DNS settings"
+                        },
+                    );
+                }
+            }
+        }
+        if !self.authorize(thread, Phase::ApplyingRuntime).await {
+            return DnsResult::new(Outcome::SavedNeedsReconnect);
+        }
+        let applied = bounded(conn.call_method(
+            Some(self.owner.as_str()),
+            self.device.as_str(),
+            Some(DEVICE),
+            "GetAppliedConnection",
+            &(0u32,),
+        ))
+        .await;
+        let Ok(applied) = applied else {
+            return DnsResult::new(Outcome::SavedNeedsReconnect);
+        };
+        let Ok((mut settings, version)) = applied.body().deserialize::<(Settings, u64)>() else {
+            return DnsResult::new(Outcome::SavedNeedsReconnect);
+        };
+        if version == 0 || patch_settings(&mut settings, self.mode, &self.ipv4, &self.ipv6).is_err()
+        {
+            return DnsResult::new(Outcome::SavedNeedsReconnect);
+        }
+        // Check the current connection again immediately before the runtime write.
+        if !self.authorize(thread, Phase::ApplyingRuntime).await {
+            return DnsResult::new(Outcome::SavedNeedsReconnect);
+        }
+        let result = bounded(conn.call_method(
+            Some(self.owner.as_str()),
+            self.device.as_str(),
+            Some(DEVICE),
+            "Reapply",
+            &(settings, version, 0u32),
+        ))
+        .await;
+        DnsResult::new(if result.is_ok() {
+            Outcome::Applied
+        } else {
+            Outcome::SavedNeedsReconnect
+        })
+    }
+}
+
+fn dns_family(settings: &Settings, ipv4: bool) -> Family {
+    let props = settings.get(if ipv4 { "ipv4" } else { "ipv6" });
+    let get = |key: &str| props.and_then(|p| p.get(key));
+    let method = get("method")
+        .and_then(|v| <&str>::try_from(v).ok())
+        .unwrap_or("");
+    let data = get("dns-data");
+    let ignore = get("ignore-auto-dns");
+    let mut family = Family {
+        method: QString::from(method),
+        has_data: data.is_some(),
+        valid_data: true,
+        ignore_automatic: ignore.and_then(|v| bool::try_from(v).ok()).unwrap_or(false),
+        valid_ignore: ignore.is_none_or(|v| bool::try_from(v).is_ok()),
+        servers: QStringList::default(),
+        legacy: get("dns").is_some(),
+    };
+    if let Some(data) = data {
+        let Ok(array) = <&zbus::zvariant::Array<'_>>::try_from(data) else {
+            family.valid_data = false;
+            return family;
+        };
+        if array.element_signature() != &zbus::zvariant::Signature::Str {
+            family.valid_data = false;
+            return family;
+        }
+        let mut seen = std::collections::HashSet::new();
+        for item in array.inner() {
+            let Value::Str(text) = item else {
+                family.valid_data = false;
+                break;
+            };
+            let raw = text.as_str();
+            let canonical = if ipv4 {
+                raw.parse::<std::net::Ipv4Addr>()
+                    .ok()
+                    .map(|ip| ip.to_string())
+            } else {
+                let (address, scope) = raw
+                    .split_once('%')
+                    .map_or((raw, None), |(a, s)| (a, Some(s)));
+                address
+                    .parse::<std::net::Ipv6Addr>()
+                    .ok()
+                    .map(|ip| match scope {
+                        Some(scope) if !scope.is_empty() => format!("{ip}%{scope}"),
+                        _ => ip.to_string(),
+                    })
+            };
+            let Some(canonical) = canonical else {
+                family.valid_data = false;
+                break;
+            };
+            if !seen.insert(canonical.clone()) {
+                family.valid_data = false;
+                break;
+            }
+            family.servers.append(QString::from(canonical.as_str()));
+        }
+    }
+    family
+}
+
 impl qobject::RustNetworkBus {
     fn request(
         mut self: Pin<&mut Self>,
@@ -854,6 +1137,67 @@ impl qobject::RustNetworkBus {
             });
         }).detach();
     }
+    fn start_dns(
+        mut self: Pin<&mut Self>,
+        id: u64,
+        profile: &QString,
+        device: &QString,
+        mode: i32,
+        ipv4: &QStringList,
+        ipv6: &QStringList,
+    ) {
+        let Some(owner) = self.rust().owner.clone() else {
+            self.as_mut().dns_completed(
+                id,
+                Outcome::Failed.repr,
+                &QString::from("NetworkManager is unavailable"),
+            );
+            return;
+        };
+        let serial = self.rust().dns_serial.wrapping_add(1);
+        self.as_mut().rust_mut().dns_serial = serial;
+        self.as_mut().rust_mut().dns_permission.take();
+        let tx = DnsTransaction {
+            id,
+            serial,
+            generation: self.rust().request_generation,
+            owner,
+            profile: String::from(profile),
+            device: String::from(device),
+            mode,
+            ipv4: ipv4.iter().map(String::from).collect(),
+            ipv6: ipv6.iter().map(String::from).collect(),
+        };
+        let slot = self.rust().connection.clone();
+        let thread = self.qt_thread();
+        smol::spawn(async move {
+            let DnsResult(outcome, error) = tx.run(&slot, &thread).await;
+            let _ = thread.queue(move |mut bus| {
+                if bus.rust().request_generation != tx.generation
+                    || bus.rust().dns_serial != tx.serial
+                {
+                    return;
+                }
+                bus.as_mut()
+                    .dns_completed(tx.id, outcome.repr, &QString::from(error.as_str()));
+            });
+        })
+        .detach();
+    }
+
+    fn authorize_dns(mut self: Pin<&mut Self>, id: u64, allowed: bool) {
+        let mut state = self.as_mut().rust_mut();
+        if state
+            .dns_permission
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending == id)
+        {
+            if let Some((_, sender)) = state.dns_permission.take() {
+                let _ = sender.try_send(allowed);
+            }
+        }
+    }
+
     fn start_monitor(mut self: Pin<&mut Self>) {
         if self.rust().cancel_monitor.is_some() {
             return;
@@ -880,6 +1224,7 @@ impl qobject::RustNetworkBus {
         state.cancel_monitor.take();
         state.connection = Arc::default();
         state.baselines.clear();
+        state.dns_permission.take();
     }
 }
 

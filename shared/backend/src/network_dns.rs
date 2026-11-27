@@ -2,7 +2,7 @@
 use cxx_qt_lib::{QString, QStringList};
 
 #[cxx::bridge(namespace = "Astrea::System::RustDns")]
-mod ffi {
+pub(crate) mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         #[namespace = ""]
@@ -145,7 +145,7 @@ fn known(f: &Family) -> bool {
             "disabled" | "ignore" | "link-local" | "shared"
         )
 }
-fn project(v4: &Family, v6: &Family) -> Projection {
+pub(crate) fn project(v4: &Family, v6: &Family) -> Projection {
     let families = [v4, v6];
     let editable = families
         .iter()
@@ -264,7 +264,7 @@ fn read_decision(
         ReadDecision::Conflict
     }
 }
-fn update_disposition(error: &QString) -> UpdateDisposition {
+pub(crate) fn update_disposition(error: &QString) -> UpdateDisposition {
     match String::from(error).as_str() {
         "org.freedesktop.NetworkManager.Settings.Connection.Error.VersionIdMismatch" => {
             UpdateDisposition::Conflict
@@ -279,7 +279,7 @@ fn update_disposition(error: &QString) -> UpdateDisposition {
         _ => UpdateDisposition::Rejected,
     }
 }
-fn persistence(
+pub(crate) fn persistence(
     available: bool,
     matches: bool,
     observed: u64,

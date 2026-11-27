@@ -68,8 +68,7 @@ public:
             });
     }
 
-    NetworkBusCall *call(const QDBusMessage &message, QObject *parent,
-                         bool retainSettings = false, const NetworkDnsIntent *intent = nullptr)
+    NetworkBusCall *call(const QDBusMessage &message, QObject *parent)
     {
         auto *call = new NetworkBusCall(parent);
         const QString member = message.member();
@@ -80,16 +79,12 @@ public:
             ? args.value(0).toString() : QString();
         const bool enabled = member == QLatin1String("Set") && args.size() == 3
             && args.at(2).value<QDBusVariant>().variant().toBool();
-        const quint64 token = intent ? args.value(0).value<NetworkConnectionSettings>().transportToken : 0;
-        const quint64 version = !intent ? 0 : member == QLatin1String("Update2")
-            ? intent->preCommitProfileVersionId : args.value(1).toULongLong();
-        m_rust->request(id, message.path(), message.interface(), member, argument, enabled,
-            retainSettings, token, version, intent ? static_cast<int>(intent->mode) : -1,
-            intent ? intent->ipv4Servers : QStringList{}, intent ? intent->ipv6Servers : QStringList{});
+        m_rust->request(id, message.path(), message.interface(), member, argument, enabled);
         return call;
     }
 
     void start() { m_rust->start_monitor(); }
+    void setTrackedPaths(const QStringList &paths) { m_rust->set_tracked_paths(paths); }
 
     void startDns(quint64 id, const QString &profile, const QString &device,
                   NetworkDnsMode mode, const QStringList &ipv4, const QStringList &ipv6,
@@ -135,54 +130,6 @@ private:
     std::function<void(quint64, NetworkDnsOutcome, const QString &)> m_dnsDone;
 };
 
-class NetworkPropertyWatcher final : public QObject {
-    Q_OBJECT
-
-public:
-    NetworkPropertyWatcher(QString objectPath, QObject *parent)
-        : QObject(parent)
-        , path(std::move(objectPath))
-    {
-    }
-
-    QString path;
-
-signals:
-    void propertiesUpdated(const QString &path, const QString &interfaceName,
-                           const QVariantMap &changed, const QStringList &invalidated);
-    void accessPointAddedSignal(const QString &path);
-    void accessPointRemovedSignal(const QString &path);
-    void profileUpdatedSignal(const QString &path);
-    void profileRemovedSignal(const QString &path);
-
-public slots:
-    void propertiesChanged(const QString &interfaceName, const QVariantMap &changed,
-                            const QStringList &invalidated)
-    {
-        emit propertiesUpdated(path, interfaceName, changed, invalidated);
-    }
-
-    void activeStateChanged(uint state, uint)
-    {
-        emit propertiesUpdated(path,
-                               QStringLiteral("org.freedesktop.NetworkManager.Connection.Active"),
-                               {{QStringLiteral("State"), state}}, {});
-    }
-
-    void accessPointAdded(const QString &point)
-    {
-        emit accessPointAddedSignal(point);
-    }
-
-    void accessPointRemoved(const QString &point)
-    {
-        emit accessPointRemovedSignal(point);
-    }
-
-    void profileUpdated() { emit profileUpdatedSignal(path); }
-    void profileRemoved() { emit profileRemovedSignal(path); }
-};
-
 namespace {
 
 constexpr auto serviceName = "org.freedesktop.NetworkManager";
@@ -225,7 +172,6 @@ NetworkConnectionSettings connectionSettingsFromDbus(const QVariant &value, bool
     const QVariantMap sections = envelope.value(QStringLiteral("sections")).toMap();
     for (auto it = sections.cbegin(); it != sections.cend(); ++it)
         settings.sections.insert(it.key(), it.value().toMap());
-    settings.transportToken = envelope.value(QStringLiteral("token")).toULongLong();
     if (ok)
         *ok = envelope.contains(QStringLiteral("sections"));
     return settings;
@@ -268,25 +214,33 @@ NetworkManagerBackend::NetworkManagerBackend(QObject *parent)
                     deviceRemoved(args.value(0).toString());
                 return;
             }
-            for (NetworkPropertyWatcher *watcher : std::as_const(m_propertyWatchers)) {
-                if (watcher->path != path)
-                    continue;
-                // Callbacks may rebuild the watcher list; do not iterate after dispatch.
-                if (interfaceName == QLatin1String(propertiesInterface) && member == QLatin1String("PropertiesChanged"))
-                    watcher->propertiesChanged(args.value(0).toString(), args.value(1).toMap(), args.value(2).toStringList());
-                else if (interfaceName == QLatin1String(activeConnectionInterface) && member == QLatin1String("StateChanged"))
-                    watcher->activeStateChanged(args.value(0).toUInt(), args.value(1).toUInt());
-                else if (interfaceName == QLatin1String(settingsConnectionInterface) && member == QLatin1String("Updated"))
-                    watcher->profileUpdated();
-                else if (interfaceName == QLatin1String(settingsConnectionInterface) && member == QLatin1String("Removed"))
-                    watcher->profileRemoved();
-                else if (path == m_wifiDevicePath && interfaceName == QLatin1String(wirelessInterface)) {
-                    if (member == QLatin1String("AccessPointAdded"))
-                        watcher->accessPointAdded(args.value(0).toString());
-                    else if (member == QLatin1String("AccessPointRemoved"))
-                        watcher->accessPointRemoved(args.value(0).toString());
+            // Rust has already filtered the signal against the tracked paths.
+            if (interfaceName == QLatin1String(propertiesInterface) && member == QLatin1String("PropertiesChanged"))
+                propertiesChanged(path, args.value(0).toString(), args.value(1).toMap(), args.value(2).toStringList());
+            else if (interfaceName == QLatin1String(activeConnectionInterface) && member == QLatin1String("StateChanged"))
+                propertiesChanged(path, interfaceName, {{QStringLiteral("State"), args.value(0).toUInt()}}, {});
+            else if (interfaceName == QLatin1String(settingsConnectionInterface) && path == m_state.primaryProfilePath()) {
+                if (member == QLatin1String("Updated"))
+                    refreshPrimaryConnectionProfile();
+                else if (member == QLatin1String("Removed")) {
+                    ++m_profileRequestId;
+                    m_state.invalidatePrimaryProfile();
+                    m_snapshot = m_state.snapshot();
+                    m_snapshot.wifiScanning = m_scanState.active();
+                    publishReconciledSnapshot();
                 }
-                return;
+            } else if (path == m_wifiDevicePath && interfaceName == QLatin1String(wirelessInterface)) {
+                const auto point = args.value(0).toString();
+                if (member == QLatin1String("AccessPointAdded"))
+                    refreshAccessPoint(point);
+                else if (member == QLatin1String("AccessPointRemoved")) {
+                    ++m_accessPointRefreshGeneration;
+                    m_state.removeAccessPoint(point);
+                    m_snapshot = m_state.snapshot();
+                    m_snapshot.wifiScanning = m_scanState.active();
+                    publishReconciledSnapshot();
+                    updateTrackedPaths();
+                }
             }
         });
 }
@@ -345,7 +299,7 @@ void NetworkManagerBackend::stop()
     ++m_generation;
     m_dnsRequestId = 0;
     m_dnsTransactionPhase = NetworkDnsTransactionPhase::Idle;
-    rebuildPropertyWatchers();
+    updateTrackedPaths();
     m_scanState.invalidate();
     if (m_scanCooldownTimer) {
         m_scanCooldownTimer->stop();
@@ -359,9 +313,8 @@ void NetworkManagerBackend::stop()
     m_trafficTimer = nullptr;
     m_trafficSampler.reset();
     m_wifiDevicePath.clear();
-    m_activeAccessPointPath.clear();
     m_managerProperties.clear();
-    m_deviceProperties.clear();
+    m_devicePaths.clear();
     m_state.reset();
     ++m_accessPointRefreshGeneration;
     m_snapshot = {};
@@ -539,7 +492,6 @@ void NetworkManagerBackend::refreshDevices()
     const quint64 generation = m_generation;
     const quint64 refreshGeneration = ++m_refreshGeneration;
     m_activeConnectionPath.clear();
-    m_activeAccessPointPath.clear();
     m_wifiDevicePath.clear();
     m_state.clearPrimary();
     m_primaryEpoch = m_state.primaryEpoch();
@@ -547,8 +499,8 @@ void NetworkManagerBackend::refreshDevices()
     ++m_wiredPropertiesRequestId;
     ++m_ipv4ConfigRequestId;
     ++m_ipv6ConfigRequestId;
-    m_deviceProperties.clear();
-    rebuildPropertyWatchers();
+    m_devicePaths.clear();
+    updateTrackedPaths();
     m_snapshot = m_state.snapshot();
     m_snapshot.wifiScanning = m_scanState.active();
     publishReconciledSnapshot();
@@ -565,17 +517,17 @@ void NetworkManagerBackend::refreshDevices()
         const auto reply = finished->reply();
         m_state.reset();
         m_state.setManagerProperties(m_managerProperties);
-        m_deviceProperties.clear();
+        m_devicePaths.clear();
         for (const QVariant &entry : reply.arguments().value(0).toList()) {
             const auto row = entry.toMap();
             const auto path = row.value(QStringLiteral("path")).toString();
             const auto properties = row.value(QStringLiteral("properties")).toMap();
-            m_deviceProperties.insert(path, properties);
+            m_devicePaths.append(path);
             m_state.upsertDevice(path, properties);
             if (row.contains(QStringLiteral("wireless")))
                 m_state.setWirelessProperties(path, row.value(QStringLiteral("wireless")).toMap());
         }
-        rebuildPropertyWatchers();
+        updateTrackedPaths();
         finishDeviceReconciliation(generation);
         finished->deleteLater();
     });
@@ -605,7 +557,6 @@ bool NetworkManagerBackend::reconcileSelectedWifiDevice()
         return false;
     const QString next = m_state.selectedWifiDevicePath();
     if (next == m_wifiDevicePath) {
-        m_activeAccessPointPath = m_state.activeAccessPointPath();
         return false;
     }
 
@@ -615,10 +566,9 @@ bool NetworkManagerBackend::reconcileSelectedWifiDevice()
         m_scanCooldownTimer->stop();
     m_state.clearAccessPoints();
     m_wifiDevicePath = next;
-    m_activeAccessPointPath = m_state.activeAccessPointPath();
     m_snapshot = m_state.snapshot();
     m_snapshot.wifiScanning = false;
-    rebuildPropertyWatchers();
+    updateTrackedPaths();
     publishReconciledSnapshot();
     if (!m_wifiDevicePath.isEmpty() && m_snapshot.wifiAvailable)
         refreshAccessPoints();
@@ -640,7 +590,7 @@ void NetworkManagerBackend::refreshActiveConnection(const QString &objectPath)
     ++m_ipv6ConfigRequestId;
     m_snapshot = m_state.snapshot();
     m_snapshot.wifiScanning = m_scanState.active();
-    rebuildPropertyWatchers();
+    updateTrackedPaths();
     publishReconciledSnapshot();
     QDBusMessage call = QDBusMessage::createMethodCall(
         QString::fromLatin1(serviceName), objectPath,
@@ -679,7 +629,7 @@ void NetworkManagerBackend::refreshActiveConnection(const QString &objectPath)
                 refreshAccessPoints();
         }
         if (primaryReplyApplied) {
-            rebuildPropertyWatchers();
+            updateTrackedPaths();
             refreshPrimaryRuntimeDetails();
             refreshPrimaryConnectionProfile();
         }
@@ -1028,7 +978,7 @@ void NetworkManagerBackend::refreshAccessPoints()
             m_snapshot = m_state.snapshot();
             m_snapshot.wifiScanning = m_scanState.active();
             publishReconciledSnapshot();
-            rebuildPropertyWatchers();
+            updateTrackedPaths();
         }
         finished->deleteLater();
     });
@@ -1060,7 +1010,7 @@ void NetworkManagerBackend::refreshAccessPoint(const QString &objectPath)
                 m_snapshot = m_state.snapshot();
                 m_snapshot.wifiScanning = m_scanState.active();
                 publishReconciledSnapshot();
-                rebuildPropertyWatchers();
+                updateTrackedPaths();
             }
         }
         finished->deleteLater();
@@ -1094,182 +1044,144 @@ void NetworkManagerBackend::deviceRemoved(const QString &path)
             m_scanCooldownTimer->stop();
         m_state.clearAccessPoints();
         m_wifiDevicePath.clear();
-        m_activeAccessPointPath.clear();
-        m_snapshot = m_state.snapshot();
+            m_snapshot = m_state.snapshot();
         m_snapshot.wifiScanning = false;
         publishReconciledSnapshot();
     }
     probe();
 }
 
-void NetworkManagerBackend::rebuildPropertyWatchers()
+void NetworkManagerBackend::updateTrackedPaths()
 {
-    for (NetworkPropertyWatcher *watcher : std::as_const(m_propertyWatchers)) {
-        // Defer destruction while a signal handler is still on the stack.
-        watcher->disconnect(this);
-        watcher->deleteLater();
-    }
-    m_propertyWatchers.clear();
-    if (!m_running)
+    if (!m_running) {
+        m_bus->setTrackedPaths({});
         return;
-    QStringList paths = m_deviceProperties.keys();
+    }
+    QStringList paths = m_devicePaths;
     paths.append(m_activeConnectionPath);
     paths.append(m_state.primaryIpConfigPath(true));
     paths.append(m_state.primaryIpConfigPath(false));
     paths.append(m_state.primaryProfilePath());
     paths.append(m_state.accessPointPaths());
-    paths.removeDuplicates();
-    for (const QString &path : paths) {
-        if (path.isEmpty())
-            continue;
-        auto *watcher = new NetworkPropertyWatcher(path, this);
-        connect(watcher, &NetworkPropertyWatcher::propertiesUpdated, this,
-                [this](const QString &path, const QString &interfaceName,
-                       const QVariantMap &changed, const QStringList &invalidated) {
-            if (!m_running)
-                return;
-            if (interfaceName == QString::fromLatin1(wiredInterface)) {
-                if (path != m_state.primaryDevicePath())
-                    return;
-                ++m_wiredPropertiesRequestId;
-                m_state.updateDeviceProperties(path, interfaceName, changed, invalidated);
-                m_snapshot = m_state.snapshot();
-                m_snapshot.wifiScanning = m_scanState.active();
-                publishReconciledSnapshot();
-                if (!invalidated.isEmpty())
-                    refreshWiredProperties(path);
-                return;
-            }
-            const bool isIpv4Config = interfaceName == QString::fromLatin1(ip4ConfigInterface);
-            const bool isIpv6Config = interfaceName == QString::fromLatin1(ip6ConfigInterface);
-            if (isIpv4Config || isIpv6Config) {
-                const bool relevantChanged = changed.contains(QStringLiteral("AddressData"))
-                    || changed.contains(QStringLiteral("Gateway"))
-                    || changed.contains(QStringLiteral("NameserverData"))
-                    || changed.contains(QStringLiteral("DnsPriority"));
-                const bool relevantInvalidated = invalidated.contains(
-                    QStringLiteral("AddressData"))
-                    || invalidated.contains(QStringLiteral("Gateway"))
-                    || invalidated.contains(QStringLiteral("NameserverData"))
-                    || invalidated.contains(QStringLiteral("DnsPriority"));
-                if (!relevantChanged && !relevantInvalidated)
-                    return;
-                if (!m_state.updatePrimaryIpConfigProperties(path, interfaceName,
-                                                              changed, invalidated))
-                    return;
-                if (isIpv4Config)
-                    ++m_ipv4ConfigRequestId;
-                else
-                    ++m_ipv6ConfigRequestId;
-                m_snapshot = m_state.snapshot();
-                m_snapshot.wifiScanning = m_scanState.active();
-                publishReconciledSnapshot();
-                refreshPrimaryIpConfig(isIpv4Config);
-                return;
-            }
-            if (interfaceName == QString::fromLatin1(deviceInterface)
-                || interfaceName == QString::fromLatin1(wirelessInterface)) {
-                m_state.updateDeviceProperties(path, interfaceName, changed, invalidated);
-                if (interfaceName == QString::fromLatin1(wirelessInterface)
-                    && changed.contains(QStringLiteral("LastScan"))) {
-                    if (m_scanState.lastScanAdvanced(
-                            m_generation, path,
-                            changed.value(QStringLiteral("LastScan")).toLongLong(),
-                            m_scanClock.elapsed())) {
-                        if (m_scanCooldownTimer) {
-                            m_scanCooldownTimer->stop();
-                            m_scanCooldownTimer->start(3000);
-                        }
-                    }
+    m_bus->setTrackedPaths(paths);
+}
+
+void NetworkManagerBackend::propertiesChanged(const QString &path, const QString &interfaceName,
+                                              const QVariantMap &changed, const QStringList &invalidated)
+{
+    if (!m_running)
+        return;
+    if (interfaceName == QString::fromLatin1(wiredInterface)) {
+        if (path != m_state.primaryDevicePath())
+            return;
+        ++m_wiredPropertiesRequestId;
+        m_state.updateDeviceProperties(path, interfaceName, changed, invalidated);
+        m_snapshot = m_state.snapshot();
+        m_snapshot.wifiScanning = m_scanState.active();
+        publishReconciledSnapshot();
+        if (!invalidated.isEmpty())
+            refreshWiredProperties(path);
+        return;
+    }
+    const bool isIpv4Config = interfaceName == QString::fromLatin1(ip4ConfigInterface);
+    const bool isIpv6Config = interfaceName == QString::fromLatin1(ip6ConfigInterface);
+    if (isIpv4Config || isIpv6Config) {
+        const bool relevantChanged = changed.contains(QStringLiteral("AddressData"))
+            || changed.contains(QStringLiteral("Gateway"))
+            || changed.contains(QStringLiteral("NameserverData"))
+            || changed.contains(QStringLiteral("DnsPriority"));
+        const bool relevantInvalidated = invalidated.contains(
+            QStringLiteral("AddressData"))
+            || invalidated.contains(QStringLiteral("Gateway"))
+            || invalidated.contains(QStringLiteral("NameserverData"))
+            || invalidated.contains(QStringLiteral("DnsPriority"));
+        if (!relevantChanged && !relevantInvalidated)
+            return;
+        if (!m_state.updatePrimaryIpConfigProperties(path, interfaceName,
+                                                      changed, invalidated))
+            return;
+        if (isIpv4Config)
+            ++m_ipv4ConfigRequestId;
+        else
+            ++m_ipv6ConfigRequestId;
+        m_snapshot = m_state.snapshot();
+        m_snapshot.wifiScanning = m_scanState.active();
+        publishReconciledSnapshot();
+        refreshPrimaryIpConfig(isIpv4Config);
+        return;
+    }
+    if (interfaceName == QString::fromLatin1(deviceInterface)
+        || interfaceName == QString::fromLatin1(wirelessInterface)) {
+        m_state.updateDeviceProperties(path, interfaceName, changed, invalidated);
+        if (interfaceName == QString::fromLatin1(wirelessInterface)
+            && changed.contains(QStringLiteral("LastScan"))) {
+            if (m_scanState.lastScanAdvanced(
+                    m_generation, path,
+                    changed.value(QStringLiteral("LastScan")).toLongLong(),
+                    m_scanClock.elapsed())) {
+                if (m_scanCooldownTimer) {
+                    m_scanCooldownTimer->stop();
+                    m_scanCooldownTimer->start(3000);
                 }
-                if (interfaceName == QString::fromLatin1(wirelessInterface)
-                    && changed.contains(QStringLiteral("ActiveAccessPoint"))) {
-                    const QString activePath = objectPathString(
-                        changed.value(QStringLiteral("ActiveAccessPoint")));
-                    if (!activePath.isEmpty() && activePath != QLatin1String("/"))
-                        refreshAccessPoint(activePath);
-                }
-                m_snapshot = m_state.snapshot();
-                m_snapshot.wifiScanning = m_scanState.active();
-                publishReconciledSnapshot();
-                if (!invalidated.isEmpty())
-                    refreshDevices();
-                return;
             }
-            if (interfaceName == QString::fromLatin1(activeConnectionInterface)
-                && path == m_activeConnectionPath) {
-                const QString oldDevicePath = m_state.primaryDevicePath();
-                const QString oldIpv4Path = m_state.primaryIpConfigPath(true);
-                const QString oldIpv6Path = m_state.primaryIpConfigPath(false);
-                const QString oldProfilePath = m_state.primaryProfilePath();
-                m_state.updatePrimaryProperties(changed, invalidated);
-                const bool profileChanged = oldProfilePath != m_state.primaryProfilePath();
-                if (profileChanged) {
-                    ++m_profileRequestId;
-                    rebuildPropertyWatchers();
-                }
-                if (!invalidated.isEmpty() || changed.contains(QStringLiteral("State"))) {
-                    refreshActiveConnection(path);
-                    return;
-                }
-                const bool deviceChanged = oldDevicePath != m_state.primaryDevicePath();
-                const bool ipv4Changed = oldIpv4Path != m_state.primaryIpConfigPath(true);
-                const bool ipv6Changed = oldIpv6Path != m_state.primaryIpConfigPath(false);
-                reconcileSelectedWifiDevice();
-                m_snapshot = m_state.snapshot();
-                m_snapshot.wifiScanning = m_scanState.active();
-                if (ipv4Changed || ipv6Changed)
-                    rebuildPropertyWatchers();
-                publishReconciledSnapshot();
-                if (deviceChanged || ipv4Changed || ipv6Changed)
-                    refreshPrimaryRuntimeDetails(deviceChanged, ipv4Changed, ipv6Changed);
-                if (profileChanged)
-                    refreshPrimaryConnectionProfile();
-                return;
-            }
-            if (interfaceName == QString::fromLatin1(settingsConnectionInterface)
-                && path == m_state.primaryProfilePath()) {
-                refreshPrimaryConnectionProfile();
-                return;
-            }
-            if (interfaceName == QString::fromLatin1(accessPointInterface)) {
-                m_state.updateAccessPoint(path, changed, invalidated);
-                m_snapshot = m_state.snapshot();
-                m_snapshot.wifiScanning = m_scanState.active();
-                publishReconciledSnapshot();
-                if (!invalidated.isEmpty())
-                    refreshAccessPoints();
-            }
-        });
-        connect(watcher, &NetworkPropertyWatcher::accessPointAddedSignal, this,
-                [this](const QString &point) { refreshAccessPoint(point); });
-        connect(watcher, &NetworkPropertyWatcher::accessPointRemovedSignal, this,
-                [this](const QString &point) {
-            ++m_accessPointRefreshGeneration;
-            m_state.removeAccessPoint(point);
-            m_snapshot = m_state.snapshot();
-            m_snapshot.wifiScanning = m_scanState.active();
-            publishReconciledSnapshot();
-            rebuildPropertyWatchers();
-        });
-        if (watcher->path == m_state.primaryProfilePath()) {
-            connect(watcher, &NetworkPropertyWatcher::profileUpdatedSignal, this,
-                    [this](const QString &profilePath) {
-                if (profilePath == m_state.primaryProfilePath())
-                    refreshPrimaryConnectionProfile();
-            });
-            connect(watcher, &NetworkPropertyWatcher::profileRemovedSignal, this,
-                    [this](const QString &profilePath) {
-                if (profilePath != m_state.primaryProfilePath())
-                    return;
-                ++m_profileRequestId;
-                m_state.invalidatePrimaryProfile();
-                m_snapshot = m_state.snapshot();
-                m_snapshot.wifiScanning = m_scanState.active();
-                publishReconciledSnapshot();
-            });
         }
-        m_propertyWatchers.append(watcher);
+        if (interfaceName == QString::fromLatin1(wirelessInterface)
+            && changed.contains(QStringLiteral("ActiveAccessPoint"))) {
+            const QString activePath = objectPathString(
+                changed.value(QStringLiteral("ActiveAccessPoint")));
+            if (!activePath.isEmpty() && activePath != QLatin1String("/"))
+                refreshAccessPoint(activePath);
+        }
+        m_snapshot = m_state.snapshot();
+        m_snapshot.wifiScanning = m_scanState.active();
+        publishReconciledSnapshot();
+        if (!invalidated.isEmpty())
+            refreshDevices();
+        return;
+    }
+    if (interfaceName == QString::fromLatin1(activeConnectionInterface)
+        && path == m_activeConnectionPath) {
+        const QString oldDevicePath = m_state.primaryDevicePath();
+        const QString oldIpv4Path = m_state.primaryIpConfigPath(true);
+        const QString oldIpv6Path = m_state.primaryIpConfigPath(false);
+        const QString oldProfilePath = m_state.primaryProfilePath();
+        m_state.updatePrimaryProperties(changed, invalidated);
+        const bool profileChanged = oldProfilePath != m_state.primaryProfilePath();
+        if (profileChanged) {
+            ++m_profileRequestId;
+            updateTrackedPaths();
+        }
+        if (!invalidated.isEmpty() || changed.contains(QStringLiteral("State"))) {
+            refreshActiveConnection(path);
+            return;
+        }
+        const bool deviceChanged = oldDevicePath != m_state.primaryDevicePath();
+        const bool ipv4Changed = oldIpv4Path != m_state.primaryIpConfigPath(true);
+        const bool ipv6Changed = oldIpv6Path != m_state.primaryIpConfigPath(false);
+        reconcileSelectedWifiDevice();
+        m_snapshot = m_state.snapshot();
+        m_snapshot.wifiScanning = m_scanState.active();
+        if (ipv4Changed || ipv6Changed)
+            updateTrackedPaths();
+        publishReconciledSnapshot();
+        if (deviceChanged || ipv4Changed || ipv6Changed)
+            refreshPrimaryRuntimeDetails(deviceChanged, ipv4Changed, ipv6Changed);
+        if (profileChanged)
+            refreshPrimaryConnectionProfile();
+        return;
+    }
+    if (interfaceName == QString::fromLatin1(settingsConnectionInterface)
+        && path == m_state.primaryProfilePath()) {
+        refreshPrimaryConnectionProfile();
+        return;
+    }
+    if (interfaceName == QString::fromLatin1(accessPointInterface)) {
+        m_state.updateAccessPoint(path, changed, invalidated);
+        m_snapshot = m_state.snapshot();
+        m_snapshot.wifiScanning = m_scanState.active();
+        publishReconciledSnapshot();
+        if (!invalidated.isEmpty())
+            refreshAccessPoints();
     }
 }
 
@@ -1280,14 +1192,13 @@ void NetworkManagerBackend::publishUnavailable()
     ++m_generation;
     ++m_accessPointRefreshGeneration;
     m_managerProperties.clear();
-    m_deviceProperties.clear();
+    m_devicePaths.clear();
     m_wifiDevicePath.clear();
-    m_activeAccessPointPath.clear();
     m_activeConnectionPath.clear();
     m_state.reset();
     m_scanState.invalidate();
     m_trafficSampler.reset();
-    rebuildPropertyWatchers();
+    updateTrackedPaths();
     m_snapshot = {};
     if (m_callbacks.snapshotChanged)
         m_callbacks.snapshotChanged(m_snapshot);

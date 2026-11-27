@@ -15,7 +15,6 @@ class QTimer;
 
 namespace Astrea::System {
 
-class NetworkPropertyWatcher;
 class NetworkBusTransport;
 struct NetworkManagerBackendTestAccess;
 
@@ -70,7 +69,9 @@ private:
     void refreshAccessPoint(const QString &objectPath);
     void publishUnavailable();
     void publishFromProperties(const QVariantMap &properties);
-    void rebuildPropertyWatchers();
+    void updateTrackedPaths();
+    void propertiesChanged(const QString &path, const QString &interfaceName,
+                           const QVariantMap &changed, const QStringList &invalidated);
     void finishDeviceReconciliation(quint64 generation);
     bool reconcileSelectedWifiDevice();
     void publishReconciledSnapshot();
@@ -80,16 +81,14 @@ private:
 
     Callbacks m_callbacks;
     NetworkBusTransport *m_bus = nullptr;
-    QVector<NetworkPropertyWatcher *> m_propertyWatchers;
     QVariantMap m_managerProperties;
-    QMap<QString, QVariantMap> m_deviceProperties;
+    QStringList m_devicePaths;
     NetworkManagerState m_state;
     NetworkScanState m_scanState;
     quint64 m_generation = 0;
     quint64 m_scanOperationId = 0;
     quint64 m_refreshGeneration = 0;
     QString m_wifiDevicePath;
-    QString m_activeAccessPointPath;
     bool m_running = false;
     QTimer *m_scanCooldownTimer = nullptr;
     QElapsedTimer m_scanClock;

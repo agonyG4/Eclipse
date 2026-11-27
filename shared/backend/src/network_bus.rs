@@ -1,6 +1,6 @@
 //! Async NetworkManager method transport. Qt only receives projected read values.
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{HashMap, HashSet},
     future::Future,
     pin::Pin,
     sync::Arc,
@@ -26,23 +26,6 @@ const TIMEOUT: Duration = Duration::from_secs(25);
 type Properties = HashMap<String, OwnedValue>;
 type QtMap = QMap<QMapPair_QString_QVariant>;
 type Settings = HashMap<String, Properties>;
-const MAX_BASELINES: usize = 16;
-
-struct Baseline {
-    settings: Settings,
-    owner: String,
-    path: String,
-    applied_version: Option<u64>,
-}
-
-struct Write {
-    baseline: Baseline,
-    version: u64,
-    mode: i32,
-    ipv4: Vec<String>,
-    ipv6: Vec<String>,
-}
-
 #[cxx_qt::bridge]
 pub mod qobject {
     unsafe extern "C++" {
@@ -68,12 +51,6 @@ pub mod qobject {
             member: &QString,
             argument: &QString,
             enabled: bool,
-            retain: bool,
-            token: u64,
-            version: u64,
-            mode: i32,
-            ipv4: &QStringList,
-            ipv6: &QStringList,
         );
         #[qsignal]
         fn completed(
@@ -97,6 +74,7 @@ pub mod qobject {
         fn dns_checkpoint(self: Pin<&mut RustNetworkBus>, id: u64, phase: u8);
         #[qsignal]
         fn dns_completed(self: Pin<&mut RustNetworkBus>, id: u64, outcome: u8, error: &QString);
+        fn set_tracked_paths(self: Pin<&mut RustNetworkBus>, paths: &QStringList);
         fn start_monitor(self: Pin<&mut RustNetworkBus>);
         #[qsignal]
         fn owner_changed(self: Pin<&mut RustNetworkBus>, available: bool, error: &QString);
@@ -120,16 +98,14 @@ pub struct RustNetworkBusRust {
     request_generation: u64,
     owner: Option<String>,
     cancel_monitor: Option<async_channel::Sender<()>>,
-    baselines: BTreeMap<u64, Baseline>,
+    tracked_paths: HashSet<String>,
     dns_serial: u64,
     dns_permission: Option<(u64, async_channel::Sender<bool>)>,
 }
 
 enum Reply {
     Properties(Properties),
-    Paths(Vec<OwnedObjectPath>),
-    Settings(Baseline),
-    Coherent(Baseline, u64),
+    Coherent(Settings, u64),
     Inventory(Vec<(String, Properties, Option<Properties>)>),
     Empty,
 }
@@ -184,15 +160,7 @@ async fn coherent_profile(conn: &Connection, owner: &str, path: &str) -> zbus::R
         let settings: Settings = reply.body().deserialize()?;
         let second = profile_version(conn, owner, path).await?;
         if first == second {
-            return Ok(Reply::Coherent(
-                Baseline {
-                    settings,
-                    owner: owner.to_owned(),
-                    path: path.to_owned(),
-                    applied_version: None,
-                },
-                second,
-            ));
+            return Ok(Reply::Coherent(settings, second));
         }
     }
     Err(zbus::Error::Failure(VERSION_CONFLICT.into()))
@@ -248,7 +216,6 @@ async fn execute(
     member: &str,
     argument: &str,
     enabled: bool,
-    write: Option<Write>,
 ) -> zbus::Result<Reply> {
     let conn = connection(slot).await?;
     match member {
@@ -267,12 +234,6 @@ async fn execute(
                 )
                 .await?;
             Ok(Reply::Properties(response.body().deserialize()?))
-        }
-        "GetDevices" | "GetAllAccessPoints" => {
-            let response = conn
-                .call_method(Some(destination), path, Some(interface), member, &())
-                .await?;
-            Ok(Reply::Paths(response.body().deserialize()?))
         }
         "RequestScan" => {
             conn.call_method(
@@ -294,75 +255,6 @@ async fn execute(
                 &(argument, "WirelessEnabled", Value::Bool(enabled)),
             )
             .await?;
-            Ok(Reply::Empty)
-        }
-        "GetSettings" | "GetAppliedConnection" => {
-            let response = if member == "GetSettings" {
-                conn.call_method(Some(destination), path, Some(interface), member, &())
-                    .await?
-            } else {
-                conn.call_method(Some(destination), path, Some(interface), member, &(0u32,))
-                    .await?
-            };
-            let owner = response
-                .header()
-                .sender()
-                .ok_or(zbus::Error::InvalidReply)?
-                .to_string();
-            let (settings, applied_version) = if member == "GetSettings" {
-                (response.body().deserialize()?, None)
-            } else {
-                let (settings, version): (Settings, u64) = response.body().deserialize()?;
-                (settings, Some(version))
-            };
-            Ok(Reply::Settings(Baseline {
-                settings,
-                owner,
-                path: path.to_owned(),
-                applied_version,
-            }))
-        }
-        "Update2" | "Reapply" => {
-            let Write {
-                baseline,
-                version,
-                mode,
-                ipv4,
-                ipv6,
-            } = write.ok_or_else(|| zbus::Error::Failure("DNS baseline is unavailable".into()))?;
-            if baseline.owner != destination
-                || baseline.path != path
-                || version == 0
-                || (member == "Update2" && baseline.applied_version.is_some())
-                || (member == "Reapply" && baseline.applied_version != Some(version))
-            {
-                return Err(zbus::Error::Failure(
-                    "DNS baseline does not match the requested connection".into(),
-                ));
-            }
-            let mut settings = baseline.settings;
-            patch_settings(&mut settings, mode, &ipv4, &ipv6)?;
-            // The baseline's unique sender pins writes to the same daemon instance.
-            if member == "Update2" {
-                let args = Properties::from([("version-id".into(), OwnedValue::from(version))]);
-                conn.call_method(
-                    Some(baseline.owner.as_str()),
-                    path,
-                    Some(interface),
-                    member,
-                    &(settings, 1u32, args),
-                )
-                .await?;
-            } else {
-                conn.call_method(
-                    Some(baseline.owner.as_str()),
-                    path,
-                    Some(interface),
-                    member,
-                    &(settings, version, 0u32),
-                )
-                .await?;
-            }
             Ok(Reply::Empty)
         }
         _ => Err(zbus::Error::Unsupported),
@@ -414,11 +306,7 @@ fn patch_settings(
     Ok(())
 }
 
-fn settings_projection(
-    settings: &Settings,
-    token: u64,
-    applied_version: Option<u64>,
-) -> QList<QVariant> {
+fn settings_projection(settings: &Settings, version: u64) -> QList<QVariant> {
     let mut sections = QtMap::default();
     for family in ["ipv4", "ipv6"] {
         let mut projection = QtMap::default();
@@ -444,12 +332,9 @@ fn settings_projection(
     }
     let mut envelope = QtMap::default();
     envelope.insert(QString::from("sections"), QVariant::from(&sections));
-    envelope.insert(QString::from("token"), QVariant::from(&token));
     let mut result = QList::default();
     result.append(QVariant::from(&envelope));
-    if let Some(version) = applied_version {
-        result.append(QVariant::from(&version));
-    }
+    result.append(QVariant::from(&version));
     result
 }
 
@@ -516,13 +401,6 @@ fn arguments(reply: Reply) -> QList<QVariant> {
             }
             result.append(QVariant::from(&map));
         }
-        Reply::Paths(paths) => {
-            let mut list = QList::<QVariant>::default();
-            for path in paths {
-                list.append(QVariant::from(&QString::from(path.as_str())));
-            }
-            result.append(QVariant::from(&list));
-        }
         Reply::Inventory(rows) => {
             let mut list = QList::<QVariant>::default();
             for (path, properties, wifi) in rows {
@@ -545,9 +423,7 @@ fn arguments(reply: Reply) -> QList<QVariant> {
             }
             result.append(QVariant::from(&list));
         }
-        Reply::Coherent(_, _) | Reply::Settings(_) => {
-            unreachable!("settings require a retained baseline projection")
-        }
+        Reply::Coherent(settings, version) => return settings_projection(&settings, version),
         Reply::Empty => {}
     }
     result
@@ -671,7 +547,7 @@ fn post_owner(thread: &QtThread, generation: u64, owner: Option<String>, error: 
             let mut state = bus.as_mut().rust_mut();
             state.owner = owner;
             state.request_generation = state.request_generation.wrapping_add(1);
-            state.baselines.clear();
+            state.tracked_paths.clear();
             state.dns_permission.take();
         }
         bus.as_mut()
@@ -684,6 +560,9 @@ fn post_event(thread: &QtThread, generation: u64, owner: String, event: Event) {
         if bus.rust().generation != generation
             || bus.rust().owner.as_deref() != Some(owner.as_str())
         {
+            return;
+        }
+        if event.path != ROOT && !bus.rust().tracked_paths.contains(&event.path) {
             return;
         }
         let args = event_arguments(event.signal);
@@ -869,17 +748,15 @@ impl DnsTransaction {
             Ok(conn) => conn,
             Err(_) => return DnsResult::failed("Could not connect to NetworkManager"),
         };
-        let (mut baseline, version) =
+        let (mut settings, version) =
             match bounded(coherent_profile(&conn, &self.owner, &self.profile)).await {
-                Ok(Reply::Coherent(baseline, version)) => (baseline, version),
+                Ok(Reply::Coherent(settings, version)) => (settings, version),
                 Err(error) if dns_error_name(error.clone()) == QString::from(VERSION_CONFLICT) => {
                     return DnsResult::new(Outcome::Conflict);
                 }
                 _ => return DnsResult::failed("Could not read a consistent DNS profile"),
             };
-        if let Err(error) =
-            patch_settings(&mut baseline.settings, self.mode, &self.ipv4, &self.ipv6)
-        {
+        if let Err(error) = patch_settings(&mut settings, self.mode, &self.ipv4, &self.ipv6) {
             return DnsResult::failed(error.to_string());
         }
         if !self.authorize(thread, Phase::Persisting).await {
@@ -891,7 +768,7 @@ impl DnsTransaction {
             self.profile.as_str(),
             Some(PROFILE),
             "Update2",
-            &(baseline.settings, 1u32, args),
+            &(settings, 1u32, args),
         ))
         .await;
         if let Err(error) = persisted {
@@ -906,8 +783,8 @@ impl DnsTransaction {
                         match bounded(coherent_profile(&conn, &self.owner, &self.profile)).await {
                             Ok(Reply::Coherent(observed, observed_version)) => {
                                 let projection = dns::project(
-                                    &dns_family(&observed.settings, true),
-                                    &dns_family(&observed.settings, false),
+                                    &dns_family(&observed, true),
+                                    &dns_family(&observed, false),
                                 );
                                 let expected = if self.mode == 0 {
                                     Mode::Automatic
@@ -1056,35 +933,14 @@ fn dns_family(settings: &Settings, ipv4: bool) -> Family {
 
 impl qobject::RustNetworkBus {
     fn request(
-        mut self: Pin<&mut Self>,
+        self: Pin<&mut Self>,
         id: u64,
         path: &QString,
         interface: &QString,
         member: &QString,
         argument: &QString,
         enabled: bool,
-        retain: bool,
-        token: u64,
-        version: u64,
-        mode: i32,
-        ipv4: &QStringList,
-        ipv6: &QStringList,
     ) {
-        let write = if token == 0 {
-            None
-        } else {
-            self.as_mut()
-                .rust_mut()
-                .baselines
-                .remove(&token)
-                .map(|baseline| Write {
-                    baseline,
-                    version,
-                    mode,
-                    ipv4: ipv4.iter().map(String::from).collect(),
-                    ipv6: ipv6.iter().map(String::from).collect(),
-                })
-        };
         let slot = self.rust().connection.clone();
         let generation = self.rust().request_generation;
         let destination = self.rust().owner.clone();
@@ -1098,7 +954,7 @@ impl qobject::RustNetworkBus {
         smol::spawn(async move {
             let operation = async {
                 let destination = destination.ok_or_else(|| zbus::Error::Failure("NetworkManager has no owner".into()))?;
-                execute(&slot, &destination, &path, &interface, &member, &argument, enabled, write).await
+                execute(&slot, &destination, &path, &interface, &member, &argument, enabled).await
             }.fuse();
             let timeout = FutureExt::fuse(smol::Timer::after(TIMEOUT));
             pin_mut!(operation, timeout);
@@ -1109,27 +965,6 @@ impl qobject::RustNetworkBus {
             let _ = thread.queue(move |mut bus| {
                 if bus.rust().request_generation != generation { return; }
                 let (name, message, args) = match reply {
-                    Ok(Reply::Coherent(baseline, version)) => {
-                        let mut args = settings_projection(&baseline.settings, if retain { id } else { 0 }, None);
-                        args.append(QVariant::from(&version));
-                        if retain {
-                            let mut state = bus.as_mut().rust_mut();
-                            while state.baselines.len() >= MAX_BASELINES { state.baselines.pop_first(); }
-                            state.baselines.insert(id, baseline);
-                        }
-                        (QString::default(), QString::default(), args)
-                    }
-                    Ok(Reply::Settings(baseline)) => {
-                        let args = settings_projection(&baseline.settings, if retain { id } else { 0 }, baseline.applied_version);
-                        if retain {
-                            let mut state = bus.as_mut().rust_mut();
-                            while state.baselines.len() >= MAX_BASELINES {
-                                state.baselines.pop_first();
-                            }
-                            state.baselines.insert(id, baseline);
-                        }
-                        (QString::default(), QString::default(), args)
-                    }
                     Ok(reply) => (QString::default(), QString::default(), arguments(reply)),
                     Err((name, message)) => (QString::from(name.as_str()), QString::from(message.as_str()), QList::default()),
                 };
@@ -1198,6 +1033,14 @@ impl qobject::RustNetworkBus {
         }
     }
 
+    fn set_tracked_paths(mut self: Pin<&mut Self>, paths: &QStringList) {
+        self.as_mut().rust_mut().tracked_paths = paths
+            .iter()
+            .map(String::from)
+            .filter(|path| !path.is_empty() && path != "/")
+            .collect();
+    }
+
     fn start_monitor(mut self: Pin<&mut Self>) {
         if self.rust().cancel_monitor.is_some() {
             return;
@@ -1223,7 +1066,7 @@ impl qobject::RustNetworkBus {
         state.owner = None;
         state.cancel_monitor.take();
         state.connection = Arc::default();
-        state.baselines.clear();
+        state.tracked_paths.clear();
         state.dns_permission.take();
     }
 }

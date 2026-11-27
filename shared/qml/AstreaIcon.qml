@@ -158,8 +158,10 @@ Item {
     readonly property string resolvedSource: {
         var name = root.source
         if (!name) return ""
-        var revision = (typeof AstreaIconProvider !== "undefined" && AstreaIconProvider)
-            ? AstreaIconProvider.themeRevision : 0
+        var revision = root.hasIconProvider
+            ? (root.appTileVariant.length > 0 ? AstreaIconProvider.themeRevision
+                : (AstreaIconProvider.assetRevision !== undefined
+                    ? AstreaIconProvider.assetRevision : AstreaIconProvider.themeRevision)) : 0
         // Local files take the provider only while tiles are on, so they can
         // be wrapped; otherwise they keep the direct file path.
         var tiled = root.appTileVariant.length > 0

@@ -88,8 +88,14 @@ QVariant firstHint(const QVariantMap &hints, std::initializer_list<const char *>
 
 void NotificationImageStore::insert(const QString &key, const QImage &image)
 {
+    // Notification hints are displayed as 36 logical-pixel avatars.
+    // Keep enough detail for HiDPI without retaining the original payload.
+    constexpr int maxExtent = 128;
+    const QImage thumbnail = image.width() > maxExtent || image.height() > maxExtent
+        ? image.scaled(maxExtent, maxExtent, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+        : image;
     QMutexLocker lock(&m_mutex);
-    m_images.insert(key, image);
+    m_images.insert(key, thumbnail);
 }
 
 void NotificationImageStore::remove(const QString &key)

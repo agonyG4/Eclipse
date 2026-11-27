@@ -21,6 +21,7 @@
 class AstreaIconProvider : public QQuickImageProvider {
     Q_OBJECT
     Q_PROPERTY(int themeRevision READ themeRevision NOTIFY cacheInvalidated)
+    Q_PROPERTY(int assetRevision READ assetRevision NOTIFY cacheInvalidated)
     // Whether app art the active theme lacks is wrapped in runtime tiles.
     Q_PROPERTY(bool appTilesActive READ appTilesActive NOTIFY cacheInvalidated)
     // Whether app icons can take the macOS styles (dark, clear, tinted).
@@ -30,6 +31,7 @@ public:
     QPixmap requestPixmap(const QString &id, QSize *size, const QSize &requestedSize) override;
     void clearCache();
     int themeRevision() const { return m_themeRevision.load(std::memory_order_acquire); }
+    int assetRevision() const { return m_assetRevision.load(std::memory_order_acquire); }
     bool appTilesActive() { return AstreaTiles::available() && activeThemeWantsTiles(); }
     bool appStylesAvailable() const { return AstreaTiles::renderer().style != nullptr; }
     using StyleRequest = AstreaTiles::StyleRequest;
@@ -73,6 +75,7 @@ private:
     QHash<QString, int> m_negativeCache;
     mutable QReadWriteLock m_negativeCacheLock;
     std::atomic<int> m_themeRevision{0};
+    std::atomic<int> m_assetRevision{0};
     int m_nextNegSeq = 0;
     QFileSystemWatcher m_themeWatcher;
     QStringList m_assetWatchPaths;

@@ -64,6 +64,24 @@ class NotificationServiceTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void notificationImageStorageBoundsLargeHints()
+    {
+        NotificationImageStore store;
+        QImage large(1024, 512, QImage::Format_RGBA8888);
+        large.fill(QColor(30, 120, 180, 190));
+        store.insert("large", large);
+        const QImage reduced = store.image("large");
+        QCOMPARE(reduced.size(), QSize(128, 64));
+        QVERIFY(reduced.sizeInBytes() <= 128 * 128 * 4);
+        QCOMPARE(reduced.pixelColor(20, 20).alpha(), 190);
+        QImage small(36, 36, QImage::Format_RGBA8888);
+        small.fill(Qt::red);
+        store.insert("small", small);
+        QCOMPARE(store.image("small"), small);
+        store.remove("large");
+        QVERIFY(store.image("large").isNull());
+    }
+
     void microphoneConsentUsesCurrentRequest()
     {
         QTemporaryDir dir;

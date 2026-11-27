@@ -71,6 +71,7 @@ private slots:
     void overlayStartsHiddenAndAcceptsCompleteImage();
     void quickCapturePersistsResultWithoutShowingSelection();
     void quickCaptureCopiesPngToClipboard();
+    void idleSavedResultIsReleasedAndCanBeRestored();
     void quickCaptureHonorsAutoCopyAndThumbnailVisibilitySettings();
     void nativeWaylandClipboardPublisherForTyphonIntegration();
     void frozenCaptureSelectsAndCropsCapturedImage();
@@ -215,6 +216,35 @@ void ScreenshotControllerTest::quickCaptureCopiesPngToClipboard()
     QCOMPARE(QImage::fromData(QGuiApplication::clipboard()->mimeData()->data(
                                  QStringLiteral("image/png")), "PNG").size(), image.size());
     removeSavedFile(savedSpy);
+}
+
+void ScreenshotControllerTest::idleSavedResultIsReleasedAndCanBeRestored()
+{
+    ScreenshotController controller(nullptr);
+    int requests = 0;
+    configureFakeCapture(controller, requests);
+    QSignalSpy saved(&controller, &ScreenshotController::saved);
+    QImage original(64, 48, QImage::Format_RGBA8888);
+    original.fill(QColor(20, 40, 90));
+    QVERIFY(controller.startQuickCapture());
+    controller.handleCaptureReady(original, 1, controller.m_requestOperationToken);
+    QVERIFY(controller.thumbnailVisible());
+    controller.releaseIdleResult();
+    QVERIFY(!controller.m_resultEvicted);
+    controller.dismissThumbnail();
+    controller.releaseIdleResult();
+    QVERIFY(controller.m_resultEvicted);
+    QVERIFY(controller.m_image.isNull());
+    QVERIFY(controller.m_imagePngData.isEmpty());
+    QCOMPARE(controller.imageWidth(), 64);
+    QCOMPARE(controller.imageHeight(), 48);
+    QCOMPARE(controller.image().pixelColor(0, 0), original.pixelColor(0, 0));
+    QVERIFY(controller.copyScreenshot());
+    QVERIFY(!controller.imagePngData().isEmpty());
+    controller.openPreview();
+    QVERIFY(controller.previewVisible());
+    QVERIFY(!controller.m_resultEvicted);
+    removeSavedFile(saved);
 }
 
 void ScreenshotControllerTest::quickCaptureHonorsAutoCopyAndThumbnailVisibilitySettings()

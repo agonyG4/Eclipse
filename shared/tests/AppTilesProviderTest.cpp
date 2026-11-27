@@ -96,10 +96,18 @@ private slots:
         QVERIFY(provider.appTilesActive());
         QSignalSpy refreshed(&provider, &AstreaIconProvider::cacheInvalidated);
 
+        const int assetRevision = provider.assetRevision();
+        QSize plainSize;
+        const QString plainId = QStringLiteral("own-app?logicalSize=48&dpr=1");
+        const QPixmap plain = provider.requestPixmap(plainId, &plainSize, {});
+        QVERIFY(!plain.isNull());
+
         // First request: the tile is being made, the plain art stands in.
         const QPixmap first = request(provider, QStringLiteral("foreign-app"), "dark", 40);
         QVERIFY(!first.isNull());
         QVERIFY(refreshed.wait(10000));
+        QCOMPARE(provider.assetRevision(), assetRevision);
+        QCOMPARE(provider.requestPixmap(plainId, &plainSize, {}).cacheKey(), plain.cacheKey());
 
         for (const char *variant : {"dark", "light"}) {
             const QImage tile = request(provider, QStringLiteral("foreign-app"), variant, 40).toImage();

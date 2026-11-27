@@ -501,20 +501,15 @@ void AstreaIconProvider::clearCache() {
         QMutexLocker lock(&m_tiles->mutex);
         m_tiles->failed.clear();
     }
+    m_assetRevision.fetch_add(1, std::memory_order_relaxed);
     m_themeRevision.fetch_add(1, std::memory_order_relaxed);
     emit cacheInvalidated();
 }
 
 void AstreaIconProvider::invalidateRenderedIcons()
 {
-    {
-        QWriteLocker lock(&m_cacheLock);
-        m_cache.clear();
-    }
-    {
-        QWriteLocker lock(&m_negativeCacheLock);
-        m_negativeCache.clear();
-    }
+    // Provisional tile fallbacks are deliberately not cached. A finished
+    // worker only needs to refresh tile consumers, not stable pixmaps.
     m_themeRevision.fetch_add(1, std::memory_order_relaxed);
     emit cacheInvalidated();
 }
@@ -660,7 +655,7 @@ QPixmap AstreaIconProvider::resolveIcon(const QString &iconName,
                                         const IconRenderRequest &request,
                                         std::optional<AstreaTiles::Variant> tile,
                                         StyleRequest style) {
-    const int rev = m_themeRevision.load(std::memory_order_acquire);
+    const int rev = m_assetRevision.load(std::memory_order_acquire);
     const int dprKey = qRound(request.devicePixelRatio * IconRenderRequest::kDprPrecision);
     const QString tileKey = !tile ? QStringLiteral("none")
         : *tile == AstreaTiles::Variant::Light ? QStringLiteral("light") : QStringLiteral("dark");

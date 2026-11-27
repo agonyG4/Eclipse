@@ -41,6 +41,9 @@ ScreenshotController::ScreenshotController(TyphonScreenCaptureClient *client, QO
     m_demoLease.setSingleShot(true);
     connect(&m_demoLease, &QTimer::timeout, this, &ScreenshotController::stopDemonstration);
     m_watchdog.setSingleShot(true);
+    m_resultReleaseTimer.setSingleShot(true);
+    m_resultReleaseTimer.setInterval(10000);
+    connect(&m_resultReleaseTimer, &QTimer::timeout, this, &ScreenshotController::releaseIdleResult);
     connect(m_configuration, &ScreenshotConfiguration::configurationChanged, this, [this] {
         if (!m_configuration->showThumbnail() && !m_thumbnailDragActive)
             setThumbnailVisible(false);
@@ -61,6 +64,8 @@ bool ScreenshotController::startDemonstration()
     if (m_demoActive)
         stopDemonstration();
     m_demoPreviousImage = m_image;
+    m_demoPreviousResultEvicted = m_resultEvicted;
+    m_demoPreviousEvictedSize = m_evictedSize;
     m_demoPreviousPng = m_imagePngData;
     m_demoPreviousPath = m_resultPath;
     m_demoActive = true;
@@ -97,9 +102,14 @@ void ScreenshotController::stopDemonstration()
     m_image = std::move(m_demoPreviousImage);
     m_imagePngData = std::move(m_demoPreviousPng);
     m_resultPath = std::move(m_demoPreviousPath);
+    m_resultEvicted = m_demoPreviousResultEvicted;
+    m_evictedSize = m_demoPreviousEvictedSize;
+    m_demoPreviousResultEvicted = false;
+    m_demoPreviousEvictedSize = {};
     ++m_imageGeneration;
     emit imageChanged();
     emit demonstrationChanged();
+    scheduleResultRelease();
 }
 
 void ScreenshotController::requestDemonstrationStop()
@@ -147,8 +157,47 @@ QString ScreenshotController::resultUri() const
     return QUrl::fromLocalFile(m_resultPath).toString(QUrl::FullyEncoded);
 }
 
+QImage ScreenshotController::image() const
+{
+    return m_resultEvicted ? QImage(m_resultPath) : m_image;
+}
+
+void ScreenshotController::scheduleResultRelease()
+{
+    m_resultReleaseTimer.start();
+}
+
+void ScreenshotController::releaseIdleResult()
+{
+    if (m_phase != ScreenshotPhase::Idle || m_visible || m_thumbnailVisible
+        || m_previewVisible || m_thumbnailDragActive || m_demoActive
+        || m_imagePngData.isEmpty() || m_image.isNull()
+        || !QFile::exists(m_resultPath))
+        return;
+    m_evictedSize = m_image.size();
+    m_image = {};
+    m_imagePngData = {};
+    m_resultEvicted = true;
+}
+
+void ScreenshotController::restoreResult()
+{
+    if (!m_resultEvicted)
+        return;
+    const QImage decoded = image();
+    if (decoded.isNull())
+        return;
+    m_imagePngData = imagePngData();
+    m_image = decoded;
+    m_resultEvicted = false;
+}
+
 QByteArray ScreenshotController::imagePngData() const
 {
+    if (m_resultEvicted) {
+        QFile file(m_resultPath);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+    }
     if (!m_imagePngData.isEmpty() || m_image.isNull())
         return m_imagePngData;
 
@@ -351,6 +400,7 @@ void ScreenshotController::handleCaptureReady(QImage image, std::uint64_t genera
             stopDemonstration();
             return;
         }
+        m_resultEvicted = false;
         m_image = std::move(image);
         m_imagePngData.clear();
         m_resultPath.clear();
@@ -377,6 +427,8 @@ void ScreenshotController::handleCaptureReady(QImage image, std::uint64_t genera
     }
 
     // The capture client supplies an owning QImage; transfer its storage.
+    m_resultEvicted = false;
+    m_imagePngData.clear();
     m_image = std::move(image);
     ++m_imageGeneration;
     emit imageChanged();
@@ -446,6 +498,8 @@ void ScreenshotController::setThumbnailVisible(bool visible)
         return;
     m_thumbnailVisible = visible;
     emit thumbnailVisibleChanged();
+    if (!visible)
+        scheduleResultRelease();
 }
 
 void ScreenshotController::setPreviewVisible(bool visible)
@@ -454,6 +508,8 @@ void ScreenshotController::setPreviewVisible(bool visible)
         return;
     m_previewVisible = visible;
     emit previewVisibleChanged();
+    if (!visible)
+        scheduleResultRelease();
 }
 
 void ScreenshotController::failOperation(const QString &reason, std::uint64_t token,
@@ -504,6 +560,7 @@ void ScreenshotController::returnToIdle()
         return;
     if (selectionChangedValue)
         emit selectionChanged();
+    scheduleResultRelease();
 }
 
 void ScreenshotController::cancel()
@@ -661,6 +718,7 @@ bool ScreenshotController::persistResult(const QImage &result, std::uint64_t tok
         ? m_thumbnailVisible : shouldShowThumbnail;
     const bool thumbnailChangedValue = m_thumbnailVisible != nextThumbnailVisible;
     // QImage is implicitly shared, so retaining the immutable result is enough.
+    m_resultEvicted = false;
     m_image = result;
     m_imagePngData = std::move(pngData);
     ++m_imageGeneration;
@@ -702,6 +760,7 @@ bool ScreenshotController::persistResult(const QImage &result, std::uint64_t tok
         return true;
     if (thumbnailChangedValue)
         emit thumbnailVisibleChanged();
+    scheduleResultRelease();
     return true;
 }
 
@@ -755,13 +814,14 @@ void ScreenshotController::dismissThumbnail()
 
 bool ScreenshotController::copyScreenshot()
 {
-    if (m_image.isNull())
+    const QImage pixels = image();
+    if (pixels.isNull())
         return false;
     auto *clipboard = QGuiApplication::clipboard();
     if (!clipboard)
         return false;
     auto *mimeData = new QMimeData;
-    mimeData->setImageData(m_image);
+    mimeData->setImageData(pixels);
     const QByteArray pngData = imagePngData();
     if (!pngData.isEmpty())
         mimeData->setData(QStringLiteral("image/png"), pngData);
@@ -775,12 +835,16 @@ void ScreenshotController::setThumbnailDragActive(bool active)
         return;
     m_thumbnailDragActive = active;
     emit thumbnailDragActiveChanged();
+    if (!active)
+        scheduleResultRelease();
 }
 
 void ScreenshotController::openPreview()
 {
-    if (m_phase != ScreenshotPhase::Idle || m_image.isNull()
-        || (m_resultPath.isEmpty() && !m_demoActive))
+    if (m_phase != ScreenshotPhase::Idle)
+        return;
+    restoreResult();
+    if (m_image.isNull() || (m_resultPath.isEmpty() && !m_demoActive))
         return;
     setThumbnailVisible(false);
     setPreviewVisible(true);

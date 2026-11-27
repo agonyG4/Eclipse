@@ -61,7 +61,7 @@ public:
     bool isVisible() const { return m_visible; }
     QString imageSource() const;
     ScreenshotIntent intent() const { return m_intent; }
-    QImage image() const { return m_image; }
+    QImage image() const;
     QRectF selection() const { return m_selection; }
     bool selectionImageVisible() const { return m_selectionImageVisible; }
     ScreenshotPhase phase() const { return m_phase; }
@@ -70,8 +70,8 @@ public:
     bool demonstrationStopping() const { return m_demoStopping; }
     bool previewVisible() const { return m_previewVisible; }
     QRectF thumbnailRect() const { return m_thumbnailRect; }
-    int imageWidth() const { return m_image.width(); }
-    int imageHeight() const { return m_image.height(); }
+    int imageWidth() const { return m_resultEvicted ? m_evictedSize.width() : m_image.width(); }
+    int imageHeight() const { return m_resultEvicted ? m_evictedSize.height() : m_image.height(); }
     QString resultPath() const { return m_resultPath; }
     QString resultUri() const;
     QByteArray imagePngData() const;
@@ -155,6 +155,9 @@ private:
                           qreal height) const;
     QString nextOutputPath() const;
     bool persistResult(const QImage &result, std::uint64_t token);
+    void scheduleResultRelease();
+    void releaseIdleResult();
+    void restoreResult();
 
     TyphonScreenCaptureClient *m_client = nullptr;
     QTimer m_demoLease;
@@ -165,9 +168,14 @@ private:
     QImage m_demoPreviousImage;
     QByteArray m_demoPreviousPng;
     QString m_demoPreviousPath;
+    QSize m_demoPreviousEvictedSize;
+    bool m_demoPreviousResultEvicted = false;
     ScreenshotConfiguration *m_configuration = nullptr;
     ScreenshotUiBarrier *m_uiBarrier = nullptr;
     QImage m_image;
+    QTimer m_resultReleaseTimer;
+    QSize m_evictedSize;
+    bool m_resultEvicted = false;
     QRectF m_selection;
     QRectF m_pendingSelection;
     qreal m_overlayWidth = 0.0;

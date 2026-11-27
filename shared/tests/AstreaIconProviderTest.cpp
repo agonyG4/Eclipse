@@ -844,9 +844,11 @@ void AstreaIconProviderTest::providerInvalidatesAfterPersistedConfigChange()
     AstreaIconProvider provider;
     QCOMPARE(AstreaIconTheme::resolve(), QStringLiteral("first-theme"));
     const int initialRevision = provider.themeRevision();
+    const int initialAssetRevision = provider.assetRevision();
     QVERIFY(writePersistedTheme(fakeHome.path() + QStringLiteral("/.config"),
                                 QStringLiteral("second-theme")));
     QTRY_VERIFY_WITH_TIMEOUT(provider.themeRevision() > initialRevision, 1500);
+    QVERIFY(provider.assetRevision() > initialAssetRevision);
     QCOMPARE(AstreaIconTheme::resolve(), QStringLiteral("second-theme"));
 }
 

@@ -15,6 +15,8 @@ private slots:
     void roundTripsFitValues();
     void strictlyRejectsUnknownFitValues();
     void serializesStableSourceFields();
+    void defaultsMissingAndUnknownJsonFieldsPermissively();
+    void roundTripsCompleteDescriptorJson();
     void infersSystemOriginForLegacySystemJson();
 };
 
@@ -90,6 +92,42 @@ void WallpaperDescriptorTest::serializesStableSourceFields()
     QCOMPARE(json.value(QStringLiteral("scope")).toString(), QStringLiteral("global"));
     QCOMPARE(json.value(QStringLiteral("previewSource")).toString(),
              QStringLiteral("/tmp/space and snow.png"));
+}
+
+void WallpaperDescriptorTest::defaultsMissingAndUnknownJsonFieldsPermissively()
+{
+    const auto descriptor = WallpaperDescriptor::fromJson(
+        QJsonObject{{QStringLiteral("source"), QStringLiteral("/tmp/wallpaper.png")},
+                    {QStringLiteral("kind"), QStringLiteral("unknown-kind")},
+                    {QStringLiteral("sourceKind"), QStringLiteral("unknown-source")},
+                    {QStringLiteral("fit"), QStringLiteral("unknown-fit")},
+                    {QStringLiteral("scope"), QStringLiteral("unknown-scope")},
+                    {QStringLiteral("futureField"), QStringLiteral("ignored")} });
+
+    QCOMPARE(descriptor.kind(), WallpaperKind::Image);
+    QCOMPARE(descriptor.sourceKind(), WallpaperSourceKind::ExternalFile);
+    QCOMPARE(descriptor.origin(), WallpaperOrigin::User);
+    QCOMPARE(descriptor.fit(), WallpaperFit::Cover);
+    QCOMPARE(descriptor.scope(), WallpaperScope::Global);
+    QCOMPARE(descriptor.source(), QStringLiteral("/tmp/wallpaper.png"));
+    QVERIFY(descriptor.logicalId().isEmpty());
+    QVERIFY(descriptor.isValid());
+    QVERIFY(!descriptor.toJson().contains(QStringLiteral("futureField")));
+}
+
+void WallpaperDescriptorTest::roundTripsCompleteDescriptorJson()
+{
+    auto original = WallpaperDescriptor::systemResource(
+        QStringLiteral("astrea://wallpaper/default"),
+        QStringLiteral(":/qt/qml/Astrea/Paper/assets/default.jpg"), WallpaperFit::Contain);
+    original.setDisplayName(QStringLiteral("Snow Café"));
+    original.setResolvedSource(QStringLiteral("/usr/share/AstreaOS/wallpapers/default.jpg"));
+    original.setPreviewSource(QStringLiteral("image://wallpaper-preview/default"));
+
+    const auto restored = WallpaperDescriptor::fromJson(original.toJson());
+
+    QCOMPARE(restored, original);
+    QVERIFY(restored.isValid());
 }
 
 void WallpaperDescriptorTest::infersSystemOriginForLegacySystemJson()

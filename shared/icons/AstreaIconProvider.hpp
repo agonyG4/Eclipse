@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QSet>
 #include <QTimer>
+#include <QThreadPool>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -84,6 +85,9 @@ private:
     QSet<QString> m_keepDark;
     bool m_tileConfigLoaded = false;
     QTimer m_tileRefreshTimer;
+
+    // Dedicated bounded pool; destroyed before the cache and other members.
+    QThreadPool m_tileWorkers;
 
     static constexpr int kCacheMaxCost = 8 * 1024 * 1024;   // 8 MB
     static constexpr int kMaxNegativeEntries = 1024;

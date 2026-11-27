@@ -1143,8 +1143,13 @@ void NetworkManagerBackend::sampleTraffic()
     }
     if (m_trafficSampler.sample(m_snapshot.interfaceName,
                                 m_snapshot.downloadBytesPerSecond,
-                                m_snapshot.uploadBytesPerSecond))
-        m_callbacks.snapshotChanged(m_snapshot);
+                                m_snapshot.uploadBytesPerSecond)) {
+        if (m_callbacks.trafficChanged)
+            m_callbacks.trafficChanged(m_snapshot.downloadBytesPerSecond,
+                                       m_snapshot.uploadBytesPerSecond);
+        else
+            m_callbacks.snapshotChanged(m_snapshot);
+    }
 }
 
 } // namespace Astrea::System

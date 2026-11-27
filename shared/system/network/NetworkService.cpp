@@ -59,6 +59,21 @@ bool NetworkService::start()
                 self->applySnapshot(std::move(snapshot));
         }, Qt::QueuedConnection);
     };
+    callbacks.trafficChanged = [self, generation](quint64 download, quint64 upload) {
+        if (!self)
+            return;
+        QMetaObject::invokeMethod(self, [self, generation, download, upload] {
+            if (!self || self->m_generation != generation
+                || self->m_state == SystemServiceState::Stopped)
+                return;
+            if (self->m_downloadBytesPerSecond == download
+                && self->m_uploadBytesPerSecond == upload)
+                return;
+            self->m_downloadBytesPerSecond = download;
+            self->m_uploadBytesPerSecond = upload;
+            emit self->trafficChanged();
+        }, Qt::QueuedConnection);
+    };
     callbacks.errorChanged = [self, generation](QString errorString) {
         if (!self)
             return;

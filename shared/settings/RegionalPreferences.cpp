@@ -17,7 +17,10 @@ RegionalPreferences::RegionalPreferences(QString path, QObject *parent)
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { reload(); });
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { reload(); });
     connect(&m_fallback, &QTimer::timeout, this, [this] { reload(); });
+    // Fast retries only while the filesystem watches are not established.
+    // Keep a slower safety poll for missed filesystem notifications.
     m_fallback.setInterval(5000);
+    m_fallback.setTimerType(Qt::VeryCoarseTimer);
     m_fallback.start();
     reload();
 }
@@ -48,6 +51,11 @@ void RegionalPreferences::reload()
             m_watcher.removePaths(m_watcher.directories());
         m_watcher.addPath(parent.absolutePath());
     }
+    const bool fullyWatched = m_watcher.files().contains(m_path)
+        && m_watcher.directories().contains(QFileInfo(m_path).absolutePath());
+    const int fallbackInterval = fullyWatched ? 60000 : 5000;
+    if (m_fallback.interval() != fallbackInterval)
+        m_fallback.setInterval(fallbackInterval);
     if (!file.open(QIODevice::ReadOnly) || file.size() > 4 * 1024 * 1024)
         return;
     QJsonParseError error;

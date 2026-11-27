@@ -124,6 +124,8 @@ target_link_libraries(astrea-shell PRIVATE
     astrea-shared-coreplugin
     astrea-shared-app-tiles
     astrea-shared-system-qtplugin
+    astrea-shared-system-qt
+    astrea_system_backend
     astrea-shared-wayland-effects
     astrea-shared-wayland-effectsplugin
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Core5Compat

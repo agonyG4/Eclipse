@@ -136,6 +136,12 @@ public:
             m_callbacks.snapshotChanged(snapshot);
     }
 
+    void publishTraffic(quint64 download, quint64 upload)
+    {
+        if (m_callbacks.trafficChanged)
+            m_callbacks.trafficChanged(download, upload);
+    }
+
     void finish(NetworkOperationKind kind, quint64 requestId, bool success,
                 const QString &error = {})
     {
@@ -374,6 +380,7 @@ private slots:
     void audioAbsoluteVolumeRequiresAuthoritativeStateAndBackendAcceptance();
     void audioOutputModelUsesHumanNamesAndDeterministicSorting();
     void networkWifiAvailabilityAndScanningAreAuthoritative();
+    void networkTrafficDoesNotInvalidateConnectionOrDns();
     void networkOldWirelessRefreshCannotCompleteNewRefresh();
     void networkPrimaryWifiReplacesFallbackDiscoveryAdapter();
     void networkPrimaryDeviceChangeReselectsWifiAdapter();
@@ -660,6 +667,34 @@ void SystemServicesTest::networkWifiAvailabilityAndScanningAreAuthoritative()
     QTRY_VERIFY_WITH_TIMEOUT(service.wifiAvailable() && service.wifiScanning(), 500);
     QVERIFY(!service.wifiHardwareEnabled());
     QCOMPARE(hardwareSpy.count(), 2);
+}
+
+void SystemServicesTest::networkTrafficDoesNotInvalidateConnectionOrDns()
+{
+    auto backend = std::make_unique<FakeNetworkBackend>();
+    auto *backendPtr = backend.get();
+    NetworkService service(std::move(backend));
+    QVERIFY(service.start());
+
+    QSignalSpy connectionSpy(&service, &NetworkService::connectionChanged);
+    QSignalSpy dnsSpy(&service, &NetworkService::dnsChanged);
+    QSignalSpy trafficSpy(&service, &NetworkService::trafficChanged);
+
+    backendPtr->publishTraffic(1024, 2048);
+    QTRY_COMPARE_WITH_TIMEOUT(service.downloadBytesPerSecond(), quint64(1024), 500);
+    QCOMPARE(service.uploadBytesPerSecond(), quint64(2048));
+    QCOMPARE(trafficSpy.count(), 1);
+    QCOMPARE(connectionSpy.count(), 0);
+    QCOMPARE(dnsSpy.count(), 0);
+
+    backendPtr->publishTraffic(1024, 2048);
+    QCoreApplication::processEvents();
+    QCOMPARE(trafficSpy.count(), 1);
+
+    backendPtr->publishTraffic(4096, 8192);
+    service.stop();
+    QCoreApplication::processEvents();
+    QCOMPARE(service.downloadBytesPerSecond(), quint64(0));
 }
 
 void SystemServicesTest::networkOldWirelessRefreshCannotCompleteNewRefresh()

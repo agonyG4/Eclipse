@@ -27,9 +27,9 @@
 struct AstreaIconProvider::TileShared final {
     QMutex mutex;
     // 512 px masters by tileMasterKey(); 2 MB each, so bounded.
-    QCache<QString, AstreaTiles::Masters> masters{64 * 1024 * 1024};
+    QCache<QString, AstreaTiles::Masters> masters{24 * 1024 * 1024};
     // Restyled 512 px icons by style key; 1 MB each.
-    QCache<QString, QImage> styled{96 * 1024 * 1024};
+    QCache<QString, QImage> styled{32 * 1024 * 1024};
     QSet<QString> pending;
     QSet<QString> failed;
 };
@@ -288,7 +288,7 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveTiledIcon(
     // Generate cache misses on workers and refresh once a burst finishes.
     const std::shared_ptr<TileShared> shared = m_tiles;
     const QPointer<QObject> self(this);
-    QThreadPool::globalInstance()->start([shared, self, source, keepDark, masterKey, renderer] {
+    m_tileWorkers.start([shared, self, source, keepDark, masterKey, renderer] {
         const AstreaTiles::Masters masters = mastersFor(shared, source, keepDark, masterKey, renderer);
         {
             QMutexLocker lock(&shared->mutex);
@@ -422,7 +422,7 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveStyledIcon(
 
     const std::shared_ptr<TileShared> shared = m_tiles;
     const QPointer<QObject> self(this);
-    QThreadPool::globalInstance()->start([shared, self, tileSource, artSource, keepDark, masterKey,
+    m_tileWorkers.start([shared, self, tileSource, artSource, keepDark, masterKey,
                                           variant, dark, style, styleKey, renderer, dir, path] {
         QImage icon;
         if (!masterKey.isEmpty()) {
@@ -462,6 +462,10 @@ AstreaIconProvider::AstreaIconProvider()
     : QQuickImageProvider(QQuickImageProvider::Pixmap), m_cache(kCacheMaxCost)
     , m_tiles(std::make_shared<TileShared>())
 {
+    // Icon generation is CPU- and memory-intensive; do not saturate the
+    // global pool or keep its worker arenas alive indefinitely.
+    m_tileWorkers.setMaxThreadCount(3);
+    m_tileWorkers.setExpiryTimeout(5000);
     // Tiles finish on workers in bursts; one refresh picks up a burst.
     m_tileRefreshTimer.setSingleShot(true);
     m_tileRefreshTimer.setInterval(120);
@@ -728,10 +732,11 @@ QPixmap AstreaIconProvider::resolveIcon(const QString &iconName,
     } else {
         QWriteLocker lock(&m_cacheLock);
         if (!m_cache.contains(key)) {
-            const qsizetype bytes = result.toImage().sizeInBytes();
-            const qsizetype boundedBytes = std::clamp<qsizetype>(
-                bytes, 1, static_cast<qsizetype>(kCacheMaxCost));
-            m_cache.insert(key, new QPixmap(result), static_cast<int>(boundedBytes));
+            // Estimate raster storage without converting the pixmap to a QImage.
+            const qint64 stride = ((qint64(result.width()) * result.depth() + 31) / 32) * 4;
+            const qint64 bytes = stride * result.height();
+            if (bytes > 0 && bytes <= kCacheMaxCost)
+                m_cache.insert(key, new QPixmap(result), static_cast<int>(bytes));
         }
     }
 

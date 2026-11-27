@@ -65,6 +65,8 @@ public:
         std::function<void(NetworkSnapshot)> snapshotChanged;
         std::function<void(QString)> errorChanged;
         std::function<void(NetworkOperationResult)> operationFinished;
+        // High-frequency statistics are independent of connection and DNS state.
+        std::function<void(quint64, quint64)> trafficChanged;
     };
 
     virtual ~NetworkBackend() = default;

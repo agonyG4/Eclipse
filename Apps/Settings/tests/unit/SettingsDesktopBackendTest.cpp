@@ -181,11 +181,9 @@ class SettingsDesktopBackendTest : public QObject
         const auto path = dir.filePath("settings.json");
         RegionalPreferences preferences(path);
         RegionSettings::update(path, "country_code", "US");
-        preferences.reload();
-        QCOMPARE(preferences.timeFormat(), QString("12h"));
+        QTRY_COMPARE_WITH_TIMEOUT(preferences.timeFormat(), QString("12h"), 2000);
         RegionSettings::update(path, "time_format", "24h");
-        preferences.reload();
-        QCOMPARE(preferences.timeFormat(), QString("24h"));
+        QTRY_COMPARE_WITH_TIMEOUT(preferences.timeFormat(), QString("24h"), 2000);
     }
     void regionalDefaultClockFollowsTheCountry()
     {

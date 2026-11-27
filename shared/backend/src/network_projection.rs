@@ -9,6 +9,10 @@ const WIRED: u32 = 1;
 const WIFI: u32 = 2;
 const ACTIVATED: u32 = 2;
 const WIRELESS_IFACE: &str = "org.freedesktop.NetworkManager.Device.Wireless";
+const DEVICE_IFACE: &str = "org.freedesktop.NetworkManager.Device";
+const ACTIVE_IFACE: &str = "org.freedesktop.NetworkManager.Connection.Active";
+const PROFILE_IFACE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
+const AP_IFACE: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const WIRED_IFACE: &str = "org.freedesktop.NetworkManager.Device.Wired";
 const IP4_IFACE: &str = "org.freedesktop.NetworkManager.IP4Config";
 const IP6_IFACE: &str = "org.freedesktop.NetworkManager.IP6Config";
@@ -25,6 +29,26 @@ mod ffi {
         include!("cxx-qt-lib/core/qmap/qmap_QString_QVariant.h");
         #[namespace = ""]
         type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
+    }
+    // Effects are requests for the Qt adapter, not mutations of Qt objects.
+    struct PropertyEffects {
+        publish: bool,
+        track_paths: bool,
+        reconcile_wifi: bool,
+        refresh_devices: bool,
+        refresh_primary: bool,
+        refresh_profile: bool,
+        refresh_aps: bool,
+        refresh_wired: bool,
+        refresh_ipv4: bool,
+        refresh_ipv6: bool,
+        invalidate_wired: bool,
+        invalidate_ipv4: bool,
+        invalidate_ipv6: bool,
+        invalidate_profile: bool,
+        last_scan_changed: bool,
+        last_scan: i64,
+        active_ap: QString,
     }
     struct TrafficSample {
         valid: bool,
@@ -101,6 +125,13 @@ mod ffi {
             changed: &QMap_QString_QVariant,
             invalidated: &QStringList,
         );
+        fn properties_changed(
+            self: &mut State,
+            path: &QString,
+            interface: &QString,
+            changed: &QMap_QString_QVariant,
+            invalidated: &QStringList,
+        ) -> PropertyEffects;
         fn remove_device(self: &mut State, path: &QString);
         fn upsert_ap(self: &mut State, path: &QString, properties: &QMap_QString_QVariant);
         fn clear_aps(self: &mut State);
@@ -160,7 +191,7 @@ mod ffi {
     }
 }
 
-use ffi::{Profile, Snapshot, TrafficSample, Wifi};
+use ffi::{Profile, PropertyEffects, Snapshot, TrafficSample, Wifi};
 
 #[derive(Default)]
 struct TrafficSampler {
@@ -261,6 +292,30 @@ fn normalized_path(path: QString) -> QString {
 fn named(key: &QString, names: &[&str]) -> bool {
     let key = String::from(key);
     names.contains(&key.as_str())
+}
+
+impl Default for PropertyEffects {
+    fn default() -> Self {
+        Self {
+            publish: false,
+            track_paths: false,
+            reconcile_wifi: false,
+            refresh_devices: false,
+            refresh_primary: false,
+            refresh_profile: false,
+            refresh_aps: false,
+            refresh_wired: false,
+            refresh_ipv4: false,
+            refresh_ipv6: false,
+            invalidate_wired: false,
+            invalidate_ipv4: false,
+            invalidate_ipv6: false,
+            invalidate_profile: false,
+            last_scan_changed: false,
+            last_scan: 0,
+            active_ap: QString::default(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -398,6 +453,91 @@ impl State {
                 device.wireless_present = device.kind() == WIFI;
             }
         }
+    }
+    fn properties_changed(
+        &mut self,
+        path: &QString,
+        interface: &QString,
+        changed: &Properties,
+        invalidated: &QStringList,
+    ) -> PropertyEffects {
+        let mut result = PropertyEffects::default();
+        let iface = String::from(interface);
+        let has = |key: &str| changed.contains(&QString::from(key));
+        let invalid = !invalidated.is_empty();
+        match iface.as_str() {
+            WIRED_IFACE => {
+                if self.primary_device() != *path {
+                    return result;
+                }
+                self.update_device(path, interface, changed, invalidated);
+                result.invalidate_wired = true;
+                result.refresh_wired = invalid;
+                result.publish = true;
+            }
+            IP4_IFACE | IP6_IFACE => {
+                let keys = ["AddressData", "Gateway", "NameserverData", "DnsPriority"];
+                if !(keys.iter().any(|key| has(key))
+                    || invalidated.iter().any(|key| named(key, &keys)))
+                {
+                    return result;
+                }
+                if !self.update_ip(path, interface, changed, invalidated) {
+                    return result;
+                }
+                let ipv4 = iface == IP4_IFACE;
+                result.invalidate_ipv4 = ipv4;
+                result.invalidate_ipv6 = !ipv4;
+                result.refresh_ipv4 = ipv4;
+                result.refresh_ipv6 = !ipv4;
+                result.publish = true;
+            }
+            DEVICE_IFACE | WIRELESS_IFACE => {
+                self.update_device(path, interface, changed, invalidated);
+                if iface == WIRELESS_IFACE {
+                    result.last_scan_changed = has("LastScan");
+                    result.last_scan = value(changed, "LastScan");
+                    if has("ActiveAccessPoint") {
+                        result.active_ap = normalized_path(value(changed, "ActiveAccessPoint"));
+                    }
+                }
+                result.publish = true;
+                result.refresh_devices = invalid;
+            }
+            ACTIVE_IFACE if self.primary_path == *path => {
+                let (device, ipv4, ipv6, profile) = (
+                    self.primary_device(),
+                    self.ipv4.path.clone(),
+                    self.ipv6.path.clone(),
+                    self.primary_profile_path(),
+                );
+                self.update_primary(changed, invalidated);
+                let profile_changed = profile != self.primary_profile_path();
+                result.invalidate_profile = profile_changed;
+                result.track_paths = profile_changed;
+                if invalid || has("State") {
+                    result.refresh_primary = true;
+                    return result;
+                }
+                result.refresh_wired = device != self.primary_device();
+                result.refresh_ipv4 = ipv4 != self.ipv4.path;
+                result.refresh_ipv6 = ipv6 != self.ipv6.path;
+                result.track_paths |= result.refresh_ipv4 || result.refresh_ipv6;
+                result.refresh_profile = profile_changed;
+                result.reconcile_wifi = true;
+                result.publish = true;
+            }
+            PROFILE_IFACE if self.primary_profile_path() == *path => {
+                result.refresh_profile = true;
+            }
+            AP_IFACE => {
+                self.update_ap(path, changed);
+                result.publish = true;
+                result.refresh_aps = invalid;
+            }
+            _ => {}
+        }
+        result
     }
     fn remove_device(&mut self, path: &QString) {
         self.devices.remove(&String::from(path));
@@ -772,6 +912,51 @@ mod tests {
         }
         map
     }
+    #[test]
+    fn property_events_only_request_refresh_for_current_relevant_objects() {
+        let mut state = State::default();
+        let active = QString::from("/active");
+        let ip = QString::from("/ip");
+        let iface = QString::from(IP4_IFACE);
+        let epoch = state.begin_primary(&active);
+        let primary = map(&[
+            ("State", QVariant::from(&ACTIVATED)),
+            ("Ip4Config", QVariant::from(&ip)),
+        ]);
+        assert!(state.apply_primary(&active, epoch, &primary));
+        let gateway = map(&[("Gateway", QVariant::from(&QString::from("192.0.2.1")))]);
+        let unrelated = state.properties_changed(
+            &ip,
+            &iface,
+            &map(&[("Other", QVariant::from(&1u32))]),
+            &QStringList::default(),
+        );
+        assert!(!unrelated.publish && !unrelated.refresh_ipv4);
+        let stale = state.properties_changed(
+            &QString::from("/old"),
+            &iface,
+            &gateway,
+            &QStringList::default(),
+        );
+        assert!(!stale.publish && !stale.refresh_ipv4);
+        let effects = state.properties_changed(&ip, &iface, &gateway, &QStringList::default());
+        assert!(
+            effects.publish
+                && effects.refresh_ipv4
+                && effects.invalidate_ipv4
+                && !effects.refresh_ipv6
+        );
+        let next = QString::from("/new");
+        let effects = state.properties_changed(
+            &active,
+            &QString::from(ACTIVE_IFACE),
+            &map(&[("Ip4Config", QVariant::from(&next))]),
+            &QStringList::default(),
+        );
+        assert!(effects.track_paths && effects.refresh_ipv4 && effects.reconcile_wifi);
+        assert_eq!(state.primary_ip_path(true), next);
+    }
+
     #[test]
     fn primary_epoch_rejects_late_replies_and_wifi_selection_is_deterministic() {
         let mut state = State::default();

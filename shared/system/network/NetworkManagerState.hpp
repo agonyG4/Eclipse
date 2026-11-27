@@ -8,6 +8,7 @@
 #include <memory>
 
 namespace Astrea::System {
+namespace RustProjection { struct PropertyEffects; }
 
 struct PrimaryConnectionProfileState {
     QString objectPath;
@@ -29,6 +30,8 @@ public:
                                    const QString &devicePath, QVariantMap properties);
     void updateDeviceProperties(const QString &path, const QString &interfaceName,
                                 const QVariantMap &changed, const QStringList &invalidated);
+    RustProjection::PropertyEffects propertiesChanged(const QString &path, const QString &interfaceName,
+                                                        const QVariantMap &changed, const QStringList &invalidated);
     void removeDevice(const QString &path);
     void upsertAccessPoint(const QString &path, QVariantMap properties);
     void clearAccessPoints();

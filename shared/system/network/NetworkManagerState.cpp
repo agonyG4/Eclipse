@@ -213,6 +213,18 @@ void NetworkManagerState::updateDeviceProperties(const QString &path, const QStr
 {
     m_impl->state->update_device(path, interfaceName, normalizeProperties(changed), invalidated);
 }
+RustProjection::PropertyEffects NetworkManagerState::propertiesChanged(
+    const QString &path, const QString &interfaceName,
+    const QVariantMap &changed, const QStringList &invalidated)
+{
+    const bool ipv4 = interfaceName == QLatin1String("org.freedesktop.NetworkManager.IP4Config");
+    const bool ipv6 = interfaceName == QLatin1String("org.freedesktop.NetworkManager.IP6Config");
+    auto effects = m_impl->state->properties_changed(path, interfaceName,
+        ipv4 || ipv6 ? normalizeIp(changed, ipv4) : normalizeProperties(changed), invalidated);
+    if (!m_impl->state->profile_available())
+        m_impl->profileSettings = {};
+    return effects;
+}
 void NetworkManagerState::removeDevice(const QString &path) { m_impl->state->remove_device(path); }
 void NetworkManagerState::upsertAccessPoint(const QString &path, QVariantMap properties)
 {

@@ -12,7 +12,9 @@ class TopbarReorderTest final : public QObject {
 private slots:
     void newItemsUseDefaultSlotsWithoutWritingConfiguration();
     void trayOrderKeysSurviveAddressOwnerChanges();
+    void persistedOrderNormalizationKeepsFirstValidIdsAndDefaultSlots();
     void committedVisibleOrderPersistsAndKeepsAbsentItems();
+    void committedVisibleOrderPlacesTrayAndNewItemsWithoutDroppingSavedSlots();
     void failedSaveReportsErrorWithoutChangingOrder();
     void hiddenItemsPersistAndOnlyBuiltinsCanBeHidden();
     void filesWithoutHiddenListStillLoad();
@@ -91,6 +93,26 @@ void TopbarReorderTest::trayOrderKeysSurviveAddressOwnerChanges()
              QStringLiteral("tray-fallback::1.42|/StatusNotifierItem"));
 }
 
+void TopbarReorderTest::persistedOrderNormalizationKeepsFirstValidIdsAndDefaultSlots()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("order.json"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(R"({"version":1,"items":["tray:chat:/StatusNotifierItem","","builtin:volume","tray:chat:/StatusNotifierItem",17,"custom:café"]})");
+    file.close();
+
+    const BarStatusOrderStore store(path);
+
+    QCOMPARE(store.order(), QStringList({QStringLiteral("tray:chat:/StatusNotifierItem"),
+                                        QStringLiteral("builtin:volume"),
+                                        QStringLiteral("custom:café"),
+                                        QStringLiteral("builtin:network"),
+                                        QStringLiteral("builtin:bluetooth"),
+                                        QStringLiteral("builtin:clock")}));
+}
+
 void TopbarReorderTest::committedVisibleOrderPersistsAndKeepsAbsentItems()
 {
     QTemporaryDir directory;
@@ -126,6 +148,28 @@ void TopbarReorderTest::committedVisibleOrderPersistsAndKeepsAbsentItems()
                                             QStringLiteral("builtin:bluetooth"),
                                             QStringLiteral("builtin:volume"),
                                             QStringLiteral("builtin:clock")}));
+}
+
+void TopbarReorderTest::committedVisibleOrderPlacesTrayAndNewItemsWithoutDroppingSavedSlots()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("order.json"));
+    BarStatusOrderStore store(path);
+
+    QVERIFY(store.commitVisibleOrder({QStringLiteral("tray:chat:/StatusNotifierItem"),
+                                      QStringLiteral("builtin:network"),
+                                      QStringLiteral("custom:panel"),
+                                      QStringLiteral("builtin:volume")}));
+    QCOMPARE(store.order(), QStringList({QStringLiteral("tray:chat:/StatusNotifierItem"),
+                                        QStringLiteral("builtin:network"),
+                                        QStringLiteral("builtin:bluetooth"),
+                                        QStringLiteral("custom:panel"),
+                                        QStringLiteral("builtin:clock"),
+                                        QStringLiteral("builtin:volume")}));
+
+    const BarStatusOrderStore restored(path);
+    QCOMPARE(restored.order(), store.order());
 }
 
 void TopbarReorderTest::failedSaveReportsErrorWithoutChangingOrder()

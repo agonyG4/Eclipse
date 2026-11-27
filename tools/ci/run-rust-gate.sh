@@ -32,4 +32,5 @@ run_rust_gate Shell/Spotlight/backend/Cargo.toml
 run_rust_gate Apps/Settings/backend/Cargo.toml
 run_core_policy_gate shared/core_policy.rs astrea-core-policy-tests
 run_core_policy_gate Shell/Paper/core/wallpaper_descriptor_policy.rs astrea-paper-policy-tests
+run_core_policy_gate Shell/Topbar/core/bar_status_order_policy.rs astrea-bar-order-policy-tests
 run_rust_gate shared/backend/Cargo.toml

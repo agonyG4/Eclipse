@@ -4,6 +4,24 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
 
+find_program(ASTREA_BAR_RUSTC rustc REQUIRED)
+set(astrea_bar_order_policy_source
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/bar_status_order_policy.rs")
+set(astrea_bar_order_policy_object
+    "${CMAKE_CURRENT_BINARY_DIR}/bar_status_order_policy.o")
+add_custom_command(
+    OUTPUT "${astrea_bar_order_policy_object}"
+    COMMAND "${ASTREA_BAR_RUSTC}" --edition=2024 --crate-type=lib --emit=obj
+            -C panic=abort -C relocation-model=pic -O
+            -o "${astrea_bar_order_policy_object}"
+            "${astrea_bar_order_policy_source}"
+    DEPENDS "${astrea_bar_order_policy_source}"
+    COMMENT "Compiling Topbar item order policy"
+    VERBATIM
+)
+set_source_files_properties("${astrea_bar_order_policy_object}"
+    PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
+
 function(bar_enable_sanitizers target)
     if(MSVC)
         return()
@@ -25,6 +43,7 @@ function(bar_enable_sanitizers target)
 endfunction()
 
 add_library(astrea-bar-core STATIC
+    "${astrea_bar_order_policy_object}"
     core/BarController.cpp
     core/BarController.hpp
     core/BarStatusOrderStore.cpp
@@ -40,6 +59,8 @@ add_library(astrea-bar-core STATIC
     services/BarClockService.cpp
     services/BarClockService.hpp
 )
+add_custom_target(astrea-bar-order-policy-build DEPENDS "${astrea_bar_order_policy_object}")
+add_dependencies(astrea-bar-core astrea-bar-order-policy-build)
 target_include_directories(astrea-bar-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(astrea-bar-core PUBLIC
     Qt6::Core
@@ -137,6 +158,21 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     )
     bar_enable_sanitizers(topbar-reorder-test)
     add_test(NAME topbar-reorder-test COMMAND topbar-reorder-test)
+
+    set(astrea_bar_order_policy_test
+        "${CMAKE_CURRENT_BINARY_DIR}/bar_status_order_policy_test")
+    add_custom_command(
+        OUTPUT "${astrea_bar_order_policy_test}"
+        COMMAND "${ASTREA_BAR_RUSTC}" --edition=2024 --test -O
+                -o "${astrea_bar_order_policy_test}"
+                "${astrea_bar_order_policy_source}"
+        DEPENDS "${astrea_bar_order_policy_source}"
+        COMMENT "Compiling Topbar order policy tests"
+        VERBATIM
+    )
+    add_custom_target(astrea-bar-order-policy-test-build ALL
+        DEPENDS "${astrea_bar_order_policy_test}")
+    add_test(NAME bar-order-policy-test COMMAND "${astrea_bar_order_policy_test}")
 
     add_executable(topbar-reorder-qml-test tests/TopbarReorderQmlTest.cpp)
     target_include_directories(topbar-reorder-qml-test PRIVATE "${CMAKE_SOURCE_DIR}")

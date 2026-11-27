@@ -6,11 +6,123 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QVariantMap>
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <utility>
+#include <vector>
+
+struct BarOrderStringView {
+    const ushort *data;
+    std::size_t length;
+};
+
+struct BarOrderRef {
+    std::uint32_t source;
+    std::size_t index;
+};
+
+extern "C" {
+std::uint32_t astrea_bar_normalize_order(const BarOrderStringView *stored,
+                                         std::size_t storedLength,
+                                         const BarOrderStringView *defaults,
+                                         std::size_t defaultsLength,
+                                         BarOrderRef *output,
+                                         std::size_t outputCapacity,
+                                         std::size_t *outputLength,
+                                         std::size_t *scratch,
+                                         std::size_t scratchCapacity,
+                                         std::uint64_t seed0,
+                                         std::uint64_t seed1);
+std::uint32_t astrea_bar_register_item(const BarOrderStringView *current,
+                                      std::size_t currentLength,
+                                      BarOrderStringView key,
+                                      const BarOrderStringView *builtins,
+                                      std::size_t builtinsLength,
+                                      BarOrderRef *output,
+                                      std::size_t outputCapacity,
+                                      std::size_t *outputLength);
+std::uint32_t astrea_bar_commit_visible_order(const BarOrderStringView *current,
+                                              std::size_t currentLength,
+                                              const BarOrderStringView *visible,
+                                              std::size_t visibleLength,
+                                              const BarOrderStringView *builtins,
+                                              std::size_t builtinsLength,
+                                              BarOrderRef *output,
+                                              std::size_t outputCapacity,
+                                              std::size_t *outputLength,
+                                              std::size_t *currentScratch,
+                                              std::size_t currentScratchCapacity,
+                                              std::size_t *visibleScratch,
+                                              std::size_t visibleScratchCapacity,
+                                              std::uint64_t seed0,
+                                              std::uint64_t seed1);
+}
+
+namespace {
+
+constexpr std::uint32_t StoredOrderSource = 0;
+constexpr std::uint32_t DefaultOrderSource = 1;
+constexpr std::uint32_t VisibleOrderSource = 3;
+
+bool hashTableCapacity(std::size_t count, std::size_t *capacity)
+{
+    if (count > std::numeric_limits<std::size_t>::max() / 2)
+        return false;
+    const std::size_t required = count * 2;
+    std::size_t result = 1;
+    while (result < required) {
+        if (result > std::numeric_limits<std::size_t>::max() / 2)
+            return false;
+        result *= 2;
+    }
+    *capacity = result;
+    return true;
+}
+
+std::pair<std::uint64_t, std::uint64_t> orderHashSeed()
+{
+    auto *generator = QRandomGenerator::global();
+    return {generator->generate64(), generator->generate64()};
+}
+
+std::vector<BarOrderStringView> stringViews(const QStringList &strings)
+{
+    std::vector<BarOrderStringView> result;
+    result.reserve(static_cast<std::size_t>(strings.size()));
+    for (const QString &string : strings) {
+        result.push_back({string.utf16(), static_cast<std::size_t>(string.size())});
+    }
+    return result;
+}
+
+QStringList resolveOrder(const BarOrderRef *references, std::size_t length,
+                         const QStringList &stored, const QStringList &defaults,
+                         const QStringList &visible = {})
+{
+    QStringList result;
+    result.reserve(static_cast<qsizetype>(length));
+    for (std::size_t i = 0; i < length; ++i) {
+        const BarOrderRef reference = references[i];
+        if (reference.source == StoredOrderSource) {
+            result.append(stored.at(static_cast<qsizetype>(reference.index)));
+        } else if (reference.source == DefaultOrderSource) {
+            result.append(defaults.at(static_cast<qsizetype>(reference.index)));
+        } else if (reference.source == VisibleOrderSource) {
+            result.append(visible.at(static_cast<qsizetype>(reference.index)));
+        }
+    }
+    return result;
+}
+
+} // namespace
 
 BarStatusOrderStore::BarStatusOrderStore(QString configFilePath, QObject *parent, bool taskbar)
     : QObject(parent)
@@ -147,21 +259,35 @@ void BarStatusOrderStore::load()
     }
 
     QStringList loaded;
-    QSet<QString> seen;
     for (const QJsonValue &value : document.object().value(QStringLiteral("items")).toArray()) {
-        if (!value.isString())
-            continue;
-        const QString key = value.toString();
-        if (key.isEmpty() || seen.contains(key))
-            continue;
-        seen.insert(key);
-        loaded.append(key);
+        if (value.isString())
+            loaded.append(value.toString());
     }
-    for (const QString &key : layoutDefaultOrder()) {
-        if (!seen.contains(key))
-            loaded.append(key);
+    const QStringList defaults = layoutDefaultOrder();
+    const auto loadedViews = stringViews(loaded);
+    const auto defaultViews = stringViews(defaults);
+    if (loadedViews.size() > std::numeric_limits<std::size_t>::max() - defaultViews.size()) {
+        setLastError(QStringLiteral("Topbar order could not be normalized"));
+        return;
     }
-    m_order = loaded;
+    std::size_t hashCapacity = 0;
+    if (!hashTableCapacity(loadedViews.size(), &hashCapacity)) {
+        setLastError(QStringLiteral("Topbar order could not be normalized"));
+        return;
+    }
+    std::vector<BarOrderRef> normalized(defaultViews.size() + loadedViews.size());
+    std::vector<std::size_t> scratch(hashCapacity, 0);
+    std::size_t normalizedLength = 0;
+    const auto [seed0, seed1] = orderHashSeed();
+    const std::uint32_t normalizeStatus = astrea_bar_normalize_order(
+        loadedViews.data(), loadedViews.size(), defaultViews.data(), defaultViews.size(),
+        normalized.data(), normalized.size(), &normalizedLength, scratch.data(), scratch.size(),
+        seed0, seed1);
+    if (normalizeStatus != 0) {
+        setLastError(QStringLiteral("Topbar order could not be normalized"));
+        return;
+    }
+    m_order = resolveOrder(normalized.data(), normalizedLength, loaded, defaults);
 
     QSet<QString> hiddenSeen;
     const QJsonValue hiddenValue = document.object().value(QStringLiteral("hidden"));
@@ -677,22 +803,22 @@ bool BarStatusOrderStore::resetToDefault()
 
 void BarStatusOrderStore::registerItem(const QString &key)
 {
-    if (key.isEmpty() || m_order.contains(key))
-        return;
-
+    const QStringList discovered{key};
     const QStringList builtins = layoutDefaultOrder();
-    if (key.startsWith(QStringLiteral("tray:"))
-        || key.startsWith(QStringLiteral("tray-fallback:"))) {
-        int firstBuiltin = m_order.size();
-        for (const QString &builtin : builtins) {
-            const int position = m_order.indexOf(builtin);
-            if (position >= 0)
-                firstBuiltin = qMin(firstBuiltin, position);
-        }
-        m_order.insert(firstBuiltin, key);
-    } else {
-        m_order.append(key);
-    }
+    const auto currentViews = stringViews(m_order);
+    const auto discoveredViews = stringViews(discovered);
+    const auto builtinViews = stringViews(builtins);
+    std::vector<BarOrderRef> references(currentViews.size() + 1);
+    std::size_t referenceCount = 0;
+    const std::uint32_t status = astrea_bar_register_item(
+        currentViews.data(), currentViews.size(), discoveredViews.front(), builtinViews.data(),
+        builtinViews.size(), references.data(), references.size(), &referenceCount);
+    if (status != 0)
+        return;
+    const QStringList order = resolveOrder(references.data(), referenceCount, m_order, {}, discovered);
+    if (order == m_order)
+        return;
+    m_order = order;
     emit orderChanged();
 }
 
@@ -711,46 +837,45 @@ QString BarStatusOrderStore::trayKey(const QString &id, const QString &addressKe
 
 bool BarStatusOrderStore::commitVisibleOrder(const QStringList &visibleOrder)
 {
-    QSet<QString> visibleSet;
-    for (const QString &key : visibleOrder) {
-        if (key.isEmpty() || visibleSet.contains(key)) {
-            setLastError(QStringLiteral("Topbar order contains an empty or duplicate key"));
-            emit persistenceFailed(m_lastError);
-            return false;
-        }
-        visibleSet.insert(key);
-    }
-
-    QStringList candidate = m_order;
+    const auto currentViews = stringViews(m_order);
+    const auto visibleViews = stringViews(visibleOrder);
     const QStringList builtins = layoutDefaultOrder();
-    for (const QString &key : visibleOrder) {
-        if (candidate.contains(key))
-            continue;
-        if (key.startsWith(QStringLiteral("tray:"))
-            || key.startsWith(QStringLiteral("tray-fallback:"))) {
-            int firstBuiltin = candidate.size();
-            for (const QString &builtin : builtins) {
-                const int position = candidate.indexOf(builtin);
-                if (position >= 0)
-                    firstBuiltin = qMin(firstBuiltin, position);
-            }
-            candidate.insert(firstBuiltin, key);
-        } else {
-            candidate.append(key);
-        }
-    }
-    QList<int> visiblePositions;
-    for (int i = 0; i < candidate.size(); ++i) {
-        if (visibleSet.contains(candidate.at(i)))
-            visiblePositions.append(i);
-    }
-    if (visiblePositions.size() != visibleOrder.size()) {
+    const auto builtinViews = stringViews(builtins);
+    if (currentViews.size() > std::numeric_limits<std::size_t>::max() - visibleViews.size()) {
         setLastError(QStringLiteral("Topbar order could not match all visible items"));
         emit persistenceFailed(m_lastError);
         return false;
     }
-    for (qsizetype i = 0; i < visiblePositions.size(); ++i)
-        candidate[visiblePositions.at(i)] = visibleOrder.at(i);
+    std::vector<BarOrderRef> references(currentViews.size() + visibleViews.size());
+    std::size_t currentHashCapacity = 0;
+    std::size_t visibleHashCapacity = 0;
+    if (!hashTableCapacity(currentViews.size(), &currentHashCapacity)
+        || !hashTableCapacity(visibleViews.size(), &visibleHashCapacity)
+        || currentHashCapacity > std::numeric_limits<std::size_t>::max() - visibleHashCapacity) {
+        setLastError(QStringLiteral("Topbar order could not match all visible items"));
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    std::vector<std::size_t> scratch(currentHashCapacity + visibleHashCapacity, 0);
+    std::size_t referenceCount = 0;
+    const auto [seed0, seed1] = orderHashSeed();
+    const std::uint32_t status = astrea_bar_commit_visible_order(
+        currentViews.data(), currentViews.size(), visibleViews.data(), visibleViews.size(),
+        builtinViews.data(), builtinViews.size(), references.data(), references.size(),
+        &referenceCount, scratch.data(), currentHashCapacity,
+        scratch.data() + currentHashCapacity, visibleHashCapacity, seed0, seed1);
+    if (status == 1) {
+        setLastError(QStringLiteral("Topbar order contains an empty or duplicate key"));
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    if (status != 0) {
+        setLastError(QStringLiteral("Topbar order could not match all visible items"));
+        emit persistenceFailed(m_lastError);
+        return false;
+    }
+    const QStringList candidate = resolveOrder(references.data(), referenceCount, m_order,
+                                               {}, visibleOrder);
 
     if (!persist(candidate, m_hidden)) {
         emit persistenceFailed(m_lastError);

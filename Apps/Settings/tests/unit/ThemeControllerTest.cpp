@@ -88,6 +88,7 @@ private slots:
     void iconAppearanceResetsOnCompleteReplacement();
     void savePersistsOnlyUnmigratedLegacyFields();
     void savePreservesRustAndUnknownKeys();
+    void persistThemePreferenceWritesOnlyThePreference();
     void staleAppearanceStateCannotOverwriteRustValuesOnLegacySave();
     void saveWaitsForRustTransactionAndPreservesBothUpdates();
     void saveDoesNotOverwriteMalformedConfig();
@@ -257,6 +258,32 @@ void ThemeControllerTest::savePreservesRustAndUnknownKeys()
              QJsonValue(true));
     QCOMPARE(saved.value(QStringLiteral("icon_theme")).toString(), QStringLiteral("legacy"));
     QCOMPARE(saved.value(QStringLiteral("accent")).toString(), QStringLiteral("#123456"));
+}
+
+void ThemeControllerTest::persistThemePreferenceWritesOnlyThePreference()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeConfig(
+        directory,
+        R"({"accent":"#123456","theme_preference":"auto","icon_appearance":"tinted","future_setting":3})");
+    QVERIFY(!path.isEmpty());
+
+    ThemeController controller(path, nullptr, [] { return Qt::ColorScheme::Light; });
+    QCOMPARE(controller.themeMode(), 1);
+    QVERIFY(controller.persistThemePreference(QStringLiteral("Dark")));
+    QCOMPARE(controller.themePreference(), QStringLiteral("dark"));
+    QCOMPARE(controller.themeMode(), 0);
+
+    const QJsonObject saved = readConfig(path);
+    QCOMPARE(saved.value(QStringLiteral("theme_preference")).toString(), QStringLiteral("dark"));
+    QCOMPARE(saved.value(QStringLiteral("accent")).toString(), QStringLiteral("#123456"));
+    QCOMPARE(saved.value(QStringLiteral("icon_appearance")).toString(), QStringLiteral("tinted"));
+    QCOMPARE(saved.value(QStringLiteral("future_setting")).toInt(), 3);
+
+    QVERIFY(!controller.persistThemePreference(QStringLiteral("sepia")));
+    QCOMPARE(readConfig(path).value(QStringLiteral("theme_preference")).toString(),
+             QStringLiteral("dark"));
 }
 
 void ThemeControllerTest::staleAppearanceStateCannotOverwriteRustValuesOnLegacySave()

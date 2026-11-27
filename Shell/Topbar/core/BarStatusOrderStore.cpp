@@ -373,6 +373,8 @@ QString BarStatusOrderStore::groupOf(const QString &key)
         return QStringLiteral("Connectivity");
     if (key == QStringLiteral("builtin:volume") || key == QStringLiteral("builtin:microphone"))
         return QStringLiteral("Sound");
+    if (key == QStringLiteral("builtin:display"))
+        return QStringLiteral("Display");
     if (key == QStringLiteral("builtin:clock"))
         return QStringLiteral("Time");
     if (key == QStringLiteral("builtin:workspaces"))

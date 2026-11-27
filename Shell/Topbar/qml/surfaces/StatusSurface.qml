@@ -178,6 +178,13 @@ Window {
                 anchorOffset: window.statusLeft
                 statusLayout: statusItemLayout
             }
+            DisplayIndicator {
+                displayControls: typeof DisplayControls !== "undefined" ? DisplayControls : null
+                popupController: window.popupController
+                anchorItem: statusPill
+                anchorOffset: window.statusLeft
+                statusLayout: statusItemLayout
+            }
             Clock {
                 id: clock
                 clockService: window.clockService

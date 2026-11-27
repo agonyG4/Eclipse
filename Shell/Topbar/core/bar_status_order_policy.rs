@@ -24,6 +24,10 @@ const SOURCE_DEFAULT: u32 = 1;
 const SOURCE_NEW_VISIBLE: u32 = 2;
 const SOURCE_VISIBLE: u32 = 3;
 const TRAY_PREFIX: &[u16] = &[116, 114, 97, 121, 58];
+/// `builtin:`
+const BUILTIN_PREFIX: &[u16] = &[98, 117, 105, 108, 116, 105, 110, 58];
+/// `builtin:clock`
+const CLOCK_KEY: &[u16] = &[98, 117, 105, 108, 116, 105, 110, 58, 99, 108, 111, 99, 107];
 const TRAY_FALLBACK_PREFIX: &[u16] = &[
     116, 114, 97, 121, 45, 102, 97, 108, 108, 98, 97, 99, 107, 58,
 ];
@@ -213,6 +217,22 @@ fn insert_new_item(
             output[position + 1] = output[position];
         }
         output[insertion] = reference;
+    } else if let Some(clock) = starts_with(key, BUILTIN_PREFIX)
+        .then(|| {
+            output[..*count].iter().position(|candidate| {
+                // SAFETY: the views were validated by the exported function.
+                (unsafe { text(reference_text(*candidate, stored, visible)) }) == CLOCK_KEY
+            })
+        })
+        .flatten()
+    {
+        // System items that are not layout defaults (the microphone, the
+        // display controls) join the status items before the clock, as on
+        // macOS, instead of after it.
+        for position in (clock..*count).rev() {
+            output[position + 1] = output[position];
+        }
+        output[clock] = reference;
     } else {
         output[*count] = reference;
     }
@@ -824,6 +844,36 @@ mod tests {
                     index: 1
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn registration_places_new_system_items_before_the_clock() {
+        let (_current_text, current) =
+            views(&["builtin:network", "builtin:volume", "builtin:clock", "tray:a:/x"]);
+        let (_key_text, key) = views(&["builtin:display"]);
+        let (_builtin_text, builtins) =
+            views(&["builtin:network", "builtin:volume", "builtin:clock"]);
+        let stored = |index| OrderRef {
+            source: SOURCE_STORED,
+            index,
+        };
+        let new = OrderRef {
+            source: SOURCE_VISIBLE,
+            index: 0,
+        };
+        assert_eq!(
+            run_register(&current, key[0], &builtins),
+            [stored(0), stored(1), new, stored(2), stored(3)]
+        );
+        // Without a clock, the item is appended as before.
+        let (_plain_text, plain) = views(&["builtin:network"]);
+        assert_eq!(run_register(&plain, key[0], &builtins), [stored(0), new]);
+        // Custom items keep the old rule.
+        let (_custom_text, custom) = views(&["custom:widget"]);
+        assert_eq!(
+            run_register(&current, custom[0], &builtins),
+            [stored(0), stored(1), stored(2), stored(3), new]
         );
     }
 }

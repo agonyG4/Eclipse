@@ -83,6 +83,9 @@ public:
     void applyConfig(const QVariantMap &config);
     Q_INVOKABLE void reload();
     Q_INVOKABLE void save();
+    // Writes "auto", "light" or "dark" to the shared theme file, so every
+    // Astrea process (Settings included) follows the change.
+    Q_INVOKABLE bool persistThemePreference(const QString &value);
 
 signals:
     void themeModeChanged();

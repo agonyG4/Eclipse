@@ -30,6 +30,7 @@ public:
         // Gallery of hidden items shown while the menu bar is edited.
         EditMenuBar = 7,
         Microphone = 8,
+        Display = 9,
     };
     Q_ENUM(PopupKind)
 
@@ -58,6 +59,7 @@ public:
     Q_INVOKABLE void toggleBluetooth(int anchorX);
     Q_INVOKABLE void toggleVolume(int anchorX);
     Q_INVOKABLE void toggleMicrophone(int anchorX);
+    Q_INVOKABLE void toggleDisplay(int anchorX);
     Q_INVOKABLE void openBarContextMenu(int anchorX);
     Q_INVOKABLE void openEditMenuBar(int anchorX);
     Q_INVOKABLE void close();

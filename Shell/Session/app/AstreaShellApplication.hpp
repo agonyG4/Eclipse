@@ -33,6 +33,7 @@ class WallpaperSurfaceManager;
 
 namespace Astrea {
 class FontconfigDpiSync;
+namespace System { class DisplayControlService; }
 }
 
 class AstreaShellApplication final : public QObject {
@@ -83,6 +84,7 @@ private:
     QGuiApplication &m_application;
     std::unique_ptr<ShellRuntime> m_runtime;
     std::unique_ptr<AstreaI18n> m_i18n;
+    std::unique_ptr<Astrea::System::DisplayControlService> m_displayControls;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     std::unique_ptr<DockInputRegionBridge> m_dockInputRegion;
     std::unique_ptr<ScreenshotInputRegionBridge> m_screenshotInputRegion;

@@ -318,6 +318,48 @@ void ThemeController::save()
     updateWatchPaths();
 }
 
+bool ThemeController::persistThemePreference(const QString &value)
+{
+    if (!isValidThemePreference(value.trimmed().toLower()))
+        return false;
+    const QString next = normalizedThemePreference(value);
+    if (!QDir().mkpath(QFileInfo(m_configPath).absolutePath()))
+        return false;
+    {
+        // Same lock and merge as Settings' Rust appearance store: only the
+        // preference key changes.
+        const ConfigFileLock lock(m_configPath);
+        if (!lock.isLocked())
+            return false;
+        QJsonObject object;
+        if (QFileInfo::exists(m_configPath)) {
+            QFile existing(m_configPath);
+            if (!existing.open(QIODevice::ReadOnly))
+                return false;
+            QJsonParseError error;
+            const QJsonDocument document = QJsonDocument::fromJson(existing.readAll(), &error);
+            if (error.error != QJsonParseError::NoError || !document.isObject())
+                return false;
+            object = document.object();
+        }
+        object.insert(QStringLiteral("theme_preference"), next);
+        QSaveFile file(m_configPath);
+        file.setDirectWriteFallback(false);
+        if (!file.open(QIODevice::WriteOnly))
+            return false;
+        const QByteArray bytes = QJsonDocument(object).toJson(QJsonDocument::Indented);
+        if (file.write(bytes) != bytes.size()) {
+            file.cancelWriting();
+            return false;
+        }
+        if (!file.commit())
+            return false;
+    }
+    setThemePreference(next);
+    updateWatchPaths();
+    return true;
+}
+
 QStringList ThemeController::availableFontFamilies() const
 {
     return QFontDatabase::families();

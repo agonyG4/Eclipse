@@ -42,6 +42,7 @@
 #include "theme/FontconfigDpiSync.hpp"
 #include "theme/ThemeController.hpp"
 #include "system/audio/AudioService.hpp"
+#include "system/display/DisplayControlService.hpp"
 #include "system/audio/spatial/SpatialAudioEngine.hpp"
 #include "system/network/NetworkService.hpp"
 #include "system/bluetooth/BluetoothService.hpp"
@@ -350,6 +351,11 @@ bool AstreaShellApplication::initializeQml()
                                 static_cast<QObject *>(m_runtime->workspaceModel()));
     context->setContextProperty(QStringLiteral("AudioService"),
                                 static_cast<QObject *>(m_runtime->audioService()));
+    if (!m_displayControls)
+        m_displayControls = std::make_unique<Astrea::System::DisplayControlService>();
+    m_displayControls->refreshBrightness();
+    context->setContextProperty(QStringLiteral("DisplayControls"),
+                                static_cast<QObject *>(m_displayControls.get()));
     context->setContextProperty(QStringLiteral("NetworkService"),
                                 static_cast<QObject *>(m_runtime->networkService()));
     context->setContextProperty(QStringLiteral("BluetoothService"),

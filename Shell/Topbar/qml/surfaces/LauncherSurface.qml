@@ -200,6 +200,13 @@ Window {
                 anchorOffset: window.leftMargin
                 statusLayout: leftItems
             }
+            DisplayIndicator {
+                displayControls: typeof DisplayControls !== "undefined" ? DisplayControls : null
+                popupController: window.popupController
+                anchorItem: launcherPill
+                anchorOffset: window.leftMargin
+                statusLayout: leftItems
+            }
             Clock {
                 clockService: window.clockService
                 variant: leftItems.variantFor("builtin:clock")

@@ -27,6 +27,8 @@ add_library(astrea-shared-system-qt STATIC
     system/bluetooth/BluetoothService.hpp
     system/bluetooth/RustBluetoothBackend.cpp
     system/bluetooth/RustBluetoothBackend.hpp
+    system/display/DisplayControlService.cpp
+    system/display/DisplayControlService.hpp
     system/ui/TopbarPreferences.cpp
 )
 add_dependencies(astrea-shared-system-qt astrea_system_backend_cxxqt_headers)

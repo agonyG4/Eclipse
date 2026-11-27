@@ -12,6 +12,7 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/BluetoothPopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/VolumePopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/MicrophonePopup.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/popups/DisplayPopup.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/menus/BarContextMenu.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/editing/EditMenuBarGallery.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/ShellBarTheme.qml"
@@ -37,6 +38,7 @@ set(ASTREA_BAR_QML_FILES
     "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/BluetoothIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/VolumeIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/MicrophoneIndicator.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../qml/indicators/DisplayIndicator.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/VolumeStateIcon.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../qml/components/AppleIcon.qml"
 )

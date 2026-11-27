@@ -22,6 +22,22 @@ FocusScope {
         typeof SettingsController !== "undefined" && SettingsController
             ? SettingsController.wallpaper : null
 
+    // Brightness (DDC/CI) and Typhon's VRR policy; absent in tests.
+    readonly property var displayControls:
+        typeof DisplayControls !== "undefined" ? DisplayControls : null
+    readonly property string selectedConnector:
+        root.selectedOutput ? String(root.selectedOutput.name || "") : ""
+    readonly property bool brightnessAvailable: Boolean(root.displayControls
+        && root.displayControls.brightnessAvailable
+        && root.displayControls.brightnessConnector === root.selectedConnector)
+    readonly property bool vrrPolicyAvailable: Boolean(root.displayControls
+        && root.displayControls.vrrAvailable)
+    readonly property var vrrPolicies: ["off", "auto", "on"]
+    onSelectedConnectorChanged: {
+        if (root.displayControls && root.selectedConnector !== "")
+            root.displayControls.targetConnector = root.selectedConnector
+    }
+
     property string selectedOutputId: ""
     property bool showAllResolutions: false
 
@@ -255,6 +271,11 @@ FocusScope {
             root.controller.refresh()
         if (root.wallpaper && !root.wallpaper.busy)
             root.wallpaper.refresh()
+        if (root.displayControls) {
+            if (root.selectedConnector !== "")
+                root.displayControls.targetConnector = root.selectedConnector
+            root.displayControls.refresh()
+        }
     }
 
     Connections {
@@ -1273,6 +1294,42 @@ FocusScope {
                         spacing: 0
 
                         Form.SettingRow {
+                            objectName: "displaySettingBrightness"
+                            label: I18n.tr("settings.display.brightness", "Brightness")
+                            sublabel: root.brightnessAvailable
+                                ? I18n.tr("settings.display.brightness_ddc", "Set on the monitor through DDC/CI")
+                                : root.displayControls && root.displayControls.brightnessError !== ""
+                                    ? root.displayControls.brightnessError
+                                    : I18n.tr("settings.display.brightness_unavailable", "This display does not offer DDC/CI brightness")
+                            isLast: false
+
+                            Controls.Slider {
+                                objectName: "displayBrightnessSlider"
+                                visible: root.brightnessAvailable
+                                enabled: root.brightnessAvailable && root.displayControls.brightnessReady
+                                width: 300
+                                from: 0
+                                to: 100
+                                stepSize: 1
+                                value: root.brightnessAvailable ? root.displayControls.brightness : 0
+                                showEndpointGlyphs: false
+                                showValueLabel: true
+                                valueText: Math.round(value) + "%"
+                                onMoved: root.displayControls.setBrightness(Math.round(value))
+                            }
+                            DisplaySelector {
+                                objectName: "displayBrightnessUnavailable"
+                                visible: !root.brightnessAvailable
+                                controlWidth: 130
+                                label: I18n.tr("settings.display.unavailable", "Unavailable")
+                                enabled: false
+                                showChevron: false
+                                textPrimary: Components.Theme.textTertiary
+                                textSecondary: Components.Theme.textTertiary
+                            }
+                        }
+
+                        Form.SettingRow {
                             objectName: "displaySettingRefresh"
                             label: I18n.tr("settings.display.refresh_rate", "Refresh rate")
                             isLast: false
@@ -1329,13 +1386,26 @@ FocusScope {
                             DisplaySelector {
                                 objectName: "displayVrrControl"
                                 controlWidth: 160
-                                label: root.selectedOutput
-                                    ? root.vrrText(root.selectedOutput.vrrState)
-                                    : I18n.tr("settings.display.unavailable", "Unavailable")
-                                enabled: false
-                                showChevron: false
-                                textPrimary: Components.Theme.textTertiary
-                                textSecondary: Components.Theme.textTertiary
+                                readonly property var policyLabels: [
+                                    I18n.tr("settings.display.vrr_off", "Off"),
+                                    I18n.tr("settings.display.vrr_auto", "Fullscreen"),
+                                    I18n.tr("settings.display.vrr_on", "Always")
+                                ]
+                                label: root.vrrPolicyAvailable
+                                    ? policyLabels[Math.max(0, root.vrrPolicies.indexOf(root.displayControls.vrrPolicy))]
+                                    : root.selectedOutput
+                                        ? root.vrrText(root.selectedOutput.vrrState)
+                                        : I18n.tr("settings.display.unavailable", "Unavailable")
+                                options: root.vrrPolicyAvailable ? policyLabels : []
+                                selectedIndex: root.vrrPolicyAvailable
+                                    ? root.vrrPolicies.indexOf(root.displayControls.vrrPolicy) : -1
+                                enabled: root.vrrPolicyAvailable
+                                showChevron: enabled
+                                textPrimary: enabled
+                                    ? Components.Theme.textPrimary : Components.Theme.textTertiary
+                                textSecondary: enabled
+                                    ? Components.Theme.textSecondary : Components.Theme.textTertiary
+                                onSelected: index => root.displayControls.setVrrPolicy(root.vrrPolicies[index])
                             }
                         }
 

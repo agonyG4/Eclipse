@@ -58,6 +58,7 @@ IndicatorButton {
         case 4: root.popupController.toggleBluetooth(x); break
         case 5: root.popupController.toggleVolume(x); break
         case 8: root.popupController.toggleMicrophone(x); break
+        case 9: root.popupController.toggleDisplay(x); break
         default: break
         }
     }

@@ -11,6 +11,7 @@
 #include "services/i18n/SettingsTranslationController.hpp"
 #include "services/profile/SettingsUserProfileProvider.hpp"
 #include "theme/ThemeController.hpp"
+#include "system/display/DisplayControlService.hpp"
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -93,6 +94,9 @@ bool SettingsApplication::initializeQml()
                                                 m_controller.get());
     m_engine->rootContext()->setContextProperty(QStringLiteral("I18n"),
                                                 m_translationController.get());
+    m_displayControls = std::make_unique<Astrea::System::DisplayControlService>();
+    m_engine->rootContext()->setContextProperty(QStringLiteral("DisplayControls"),
+                                                m_displayControls.get());
     m_engine->rootContext()->setContextProperty(QStringLiteral("ThemeController"),
                                                 m_themeController.get());
     m_engine->rootContext()->setContextProperty(QStringLiteral("AstreaIconProvider"),

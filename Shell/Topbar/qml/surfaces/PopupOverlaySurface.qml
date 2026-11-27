@@ -226,6 +226,13 @@ Window {
         }
     }
     Component {
+        id: displayPanel
+        DisplayPopup {
+            displayControls: typeof DisplayControls !== "undefined" ? DisplayControls : null
+            themeController: typeof ThemeController !== "undefined" ? ThemeController : null
+        }
+    }
+    Component {
         id: galleryPanel
         EditMenuBarGallery {
             objectName: "editMenuBarGallery"
@@ -261,6 +268,7 @@ Window {
         case 6: return barMenuPanel
         case 7: return galleryPanel
         case 8: return microphonePanel
+        case 9: return displayPanel
         default: return null
         }
     }

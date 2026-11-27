@@ -5,6 +5,7 @@
 #include <QMap>
 #include <QSet>
 #include <QVariantMap>
+#include <memory>
 
 namespace Astrea::System {
 
@@ -104,17 +105,17 @@ private:
 
 class NetworkWirelessRefreshState final {
 public:
+    NetworkWirelessRefreshState();
+    ~NetworkWirelessRefreshState();
     void begin(quint64 daemonGeneration, quint64 refreshGeneration,
                const QStringList &devicePaths);
     bool acceptReply(quint64 daemonGeneration, quint64 refreshGeneration,
                      const QString &devicePath);
-    bool complete() const { return m_pendingDevicePaths.isEmpty(); }
-    int remaining() const { return m_pendingDevicePaths.size(); }
-
+    bool complete() const { return remaining() == 0; }
+    int remaining() const;
 private:
-    quint64 m_daemonGeneration = 0;
-    quint64 m_refreshGeneration = 0;
-    QSet<QString> m_pendingDevicePaths;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 enum class NetworkScanPhase {
@@ -126,6 +127,8 @@ enum class NetworkScanPhase {
 
 class NetworkScanState final {
 public:
+    NetworkScanState();
+    ~NetworkScanState();
     bool request(quint64 generation, const QString &devicePath, qint64 lastScan,
                  qint64 nowMs, quint64 requestId);
     bool requestFinished(quint64 generation, const QString &devicePath,
@@ -136,24 +139,17 @@ public:
     void timeout(qint64 nowMs);
     void invalidate();
 
-    NetworkScanPhase phase() const { return m_phase; }
-    bool active() const { return m_phase == NetworkScanPhase::RequestPending
-        || m_phase == NetworkScanPhase::WaitingForLastScan; }
-    bool queuedDemand() const { return m_queuedDemand; }
-    quint64 generation() const { return m_generation; }
-    const QString &devicePath() const { return m_devicePath; }
-    quint64 requestId() const { return m_requestId; }
-    qint64 baselineLastScan() const { return m_baselineLastScan; }
-    qint64 cooldownUntilMs() const { return m_cooldownUntilMs; }
-
+    NetworkScanPhase phase() const;
+    bool active() const;
+    bool queuedDemand() const;
+    quint64 generation() const;
+    const QString &devicePath() const;
+    quint64 requestId() const;
+    qint64 baselineLastScan() const;
+    qint64 cooldownUntilMs() const;
 private:
-    NetworkScanPhase m_phase = NetworkScanPhase::Idle;
-    bool m_queuedDemand = false;
-    quint64 m_generation = 0;
-    QString m_devicePath;
-    qint64 m_baselineLastScan = -1;
-    qint64 m_cooldownUntilMs = -1;
-    quint64 m_requestId = 0;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 } // namespace Astrea::System

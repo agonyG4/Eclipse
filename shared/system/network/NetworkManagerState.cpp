@@ -1,4 +1,5 @@
 #include "system/network/NetworkManagerState.hpp"
+#include <astrea_system_backend/src/network_state.cxx.h>
 
 #include <QDBusArgument>
 #include <QDBusObjectPath>
@@ -593,129 +594,75 @@ NetworkSnapshot NetworkManagerState::snapshot() const
     return result;
 }
 
-void NetworkWirelessRefreshState::begin(quint64 daemonGeneration,
-                                         quint64 refreshGeneration,
+// Qt-facing interfaces remain stable; Rust owns the request lifecycle.
+struct NetworkWirelessRefreshState::Impl {
+    rust::Box<RustNetwork::WirelessRefreshState> state = RustNetwork::new_wireless_refresh_state();
+};
+
+NetworkWirelessRefreshState::NetworkWirelessRefreshState() : m_impl(std::make_unique<Impl>()) {}
+NetworkWirelessRefreshState::~NetworkWirelessRefreshState() = default;
+
+void NetworkWirelessRefreshState::begin(quint64 daemonGeneration, quint64 refreshGeneration,
                                          const QStringList &devicePaths)
 {
-    m_daemonGeneration = daemonGeneration;
-    m_refreshGeneration = refreshGeneration;
-    m_pendingDevicePaths.clear();
-    for (const QString &devicePath : devicePaths)
-        m_pendingDevicePaths.insert(devicePath);
+    m_impl->state->begin(daemonGeneration, refreshGeneration, devicePaths);
 }
 
-bool NetworkWirelessRefreshState::acceptReply(quint64 daemonGeneration,
-                                               quint64 refreshGeneration,
+bool NetworkWirelessRefreshState::acceptReply(quint64 daemonGeneration, quint64 refreshGeneration,
                                                const QString &devicePath)
 {
-    if (daemonGeneration != m_daemonGeneration
-        || refreshGeneration != m_refreshGeneration)
-        return false;
-    const auto it = m_pendingDevicePaths.find(devicePath);
-    if (it == m_pendingDevicePaths.end())
-        return false;
-    m_pendingDevicePaths.erase(it);
-    return true;
+    return m_impl->state->accept_reply(daemonGeneration, refreshGeneration, devicePath);
 }
+
+int NetworkWirelessRefreshState::remaining() const { return m_impl->state->remaining(); }
+
+struct NetworkScanState::Impl {
+    rust::Box<RustNetwork::ScanState> state = RustNetwork::new_scan_state();
+};
+
+NetworkScanState::NetworkScanState() : m_impl(std::make_unique<Impl>()) {}
+NetworkScanState::~NetworkScanState() = default;
 
 bool NetworkScanState::request(quint64 generation, const QString &devicePath, qint64 lastScan,
                                qint64 nowMs, quint64 requestId)
 {
-    if (m_phase != NetworkScanPhase::Idle) {
-        m_queuedDemand = true;
-        return true;
-    }
-    m_phase = NetworkScanPhase::RequestPending;
-    m_queuedDemand = false;
-    m_generation = generation;
-    m_devicePath = devicePath;
-    m_baselineLastScan = lastScan;
-    m_cooldownUntilMs = -1;
-    m_requestId = requestId;
     Q_UNUSED(nowMs)
-    return true;
+    return m_impl->state->request(generation, devicePath, lastScan, requestId);
 }
 
 bool NetworkScanState::requestFinished(quint64 generation, const QString &devicePath,
                                        quint64 requestId, bool success, qint64 nowMs)
 {
-    if (m_phase != NetworkScanPhase::RequestPending || generation != m_generation
-        || devicePath != m_devicePath || requestId != m_requestId)
-        return false;
-    if (!success) {
-        if (m_queuedDemand) {
-            m_phase = NetworkScanPhase::Cooldown;
-            m_cooldownUntilMs = nowMs + 3000;
-            m_requestId = 0;
-        } else {
-            m_phase = NetworkScanPhase::Idle;
-            m_devicePath.clear();
-            m_requestId = 0;
-        }
-        return false;
-    }
-    m_phase = NetworkScanPhase::WaitingForLastScan;
-    Q_UNUSED(nowMs)
-    return true;
+    return m_impl->state->request_finished(generation, devicePath, requestId, success, nowMs);
 }
 
 bool NetworkScanState::lastScanAdvanced(quint64 generation, const QString &devicePath,
                                         qint64 lastScan, qint64 nowMs)
 {
-    if (m_phase != NetworkScanPhase::WaitingForLastScan || generation != m_generation
-        || devicePath != m_devicePath || lastScan <= m_baselineLastScan)
-        return false;
-    m_phase = NetworkScanPhase::Cooldown;
-    m_cooldownUntilMs = nowMs + 3000;
-    return true;
+    return m_impl->state->last_scan_advanced(generation, devicePath, lastScan, nowMs);
 }
 
-bool NetworkScanState::cooldownExpired(qint64 nowMs)
+bool NetworkScanState::cooldownExpired(qint64 nowMs) { return m_impl->state->cooldown_expired(nowMs); }
+void NetworkScanState::timeout(qint64 nowMs) { m_impl->state->timeout(nowMs); }
+void NetworkScanState::invalidate() { m_impl->state->invalidate(); }
+
+NetworkScanPhase NetworkScanState::phase() const
 {
-    if (m_phase != NetworkScanPhase::Cooldown || nowMs < m_cooldownUntilMs)
-        return false;
-    if (m_queuedDemand) {
-        m_phase = NetworkScanPhase::Idle;
-        m_queuedDemand = false;
-        m_devicePath.clear();
-        m_baselineLastScan = -1;
-        m_cooldownUntilMs = -1;
-        m_requestId = 0;
-        return true;
+    switch (m_impl->state->phase()) {
+    case RustNetwork::ScanPhase::Idle: return NetworkScanPhase::Idle;
+    case RustNetwork::ScanPhase::RequestPending: return NetworkScanPhase::RequestPending;
+    case RustNetwork::ScanPhase::WaitingForLastScan: return NetworkScanPhase::WaitingForLastScan;
+    case RustNetwork::ScanPhase::Cooldown: return NetworkScanPhase::Cooldown;
     }
-    m_phase = NetworkScanPhase::Idle;
-    m_devicePath.clear();
-    m_requestId = 0;
-    m_cooldownUntilMs = -1;
-    return false;
+    Q_UNREACHABLE();
 }
 
-void NetworkScanState::timeout(qint64 nowMs)
-{
-    if (m_phase != NetworkScanPhase::RequestPending
-        && m_phase != NetworkScanPhase::WaitingForLastScan)
-        return;
-    if (m_queuedDemand) {
-        m_phase = NetworkScanPhase::Cooldown;
-        m_cooldownUntilMs = nowMs + 3000;
-        m_requestId = 0;
-        return;
-    }
-    m_phase = NetworkScanPhase::Idle;
-    m_devicePath.clear();
-    m_baselineLastScan = -1;
-    m_requestId = 0;
-}
-
-void NetworkScanState::invalidate()
-{
-    m_phase = NetworkScanPhase::Idle;
-    m_queuedDemand = false;
-    m_generation = 0;
-    m_devicePath.clear();
-    m_baselineLastScan = -1;
-    m_cooldownUntilMs = -1;
-    m_requestId = 0;
-}
+bool NetworkScanState::active() const { return m_impl->state->active(); }
+bool NetworkScanState::queuedDemand() const { return m_impl->state->queued_demand(); }
+quint64 NetworkScanState::generation() const { return m_impl->state->generation(); }
+const QString &NetworkScanState::devicePath() const { return m_impl->state->device_path(); }
+quint64 NetworkScanState::requestId() const { return m_impl->state->request_id(); }
+qint64 NetworkScanState::baselineLastScan() const { return m_impl->state->baseline_last_scan(); }
+qint64 NetworkScanState::cooldownUntilMs() const { return m_impl->state->cooldown_until_ms(); }
 
 } // namespace Astrea::System

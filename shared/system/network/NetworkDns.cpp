@@ -1,12 +1,39 @@
 #include "system/network/NetworkDns.hpp"
+#include <astrea_system_backend/src/network_dns.cxx.h>
 
 #include <QDBusArgument>
 #include <QDBusVariant>
 #include <QHostAddress>
-#include <QSet>
+#include <vector>
 
 namespace Astrea::System {
 namespace {
+
+static_assert(static_cast<int>(NetworkDnsMode::Automatic) == static_cast<int>(RustDns::Mode::Automatic));
+static_assert(static_cast<int>(NetworkDnsMode::Custom) == static_cast<int>(RustDns::Mode::Custom));
+static_assert(static_cast<int>(NetworkDnsMode::Advanced) == static_cast<int>(RustDns::Mode::Advanced));
+static_assert(static_cast<int>(NetworkDnsOutcome::Applied) == static_cast<int>(RustDns::Outcome::Applied));
+static_assert(static_cast<int>(NetworkDnsOutcome::SavedNeedsReconnect) == static_cast<int>(RustDns::Outcome::SavedNeedsReconnect));
+static_assert(static_cast<int>(NetworkDnsOutcome::Conflict) == static_cast<int>(RustDns::Outcome::Conflict));
+static_assert(static_cast<int>(NetworkDnsOutcome::Failed) == static_cast<int>(RustDns::Outcome::Failed));
+static_assert(static_cast<int>(NetworkDnsOutcome::Indeterminate) == static_cast<int>(RustDns::Outcome::Indeterminate));
+static_assert(static_cast<int>(NetworkDnsProfileReadDecision::Proceed) == static_cast<int>(RustDns::ReadDecision::Proceed));
+static_assert(static_cast<int>(NetworkDnsProfileReadDecision::Retry) == static_cast<int>(RustDns::ReadDecision::Retry));
+static_assert(static_cast<int>(NetworkDnsProfileReadDecision::Conflict) == static_cast<int>(RustDns::ReadDecision::Conflict));
+static_assert(static_cast<int>(NetworkDnsProfileReadDecision::Failed) == static_cast<int>(RustDns::ReadDecision::Failed));
+static_assert(static_cast<int>(NetworkDnsUpdateDisposition::Conflict) == static_cast<int>(RustDns::UpdateDisposition::Conflict));
+static_assert(static_cast<int>(NetworkDnsUpdateDisposition::Rejected) == static_cast<int>(RustDns::UpdateDisposition::Rejected));
+static_assert(static_cast<int>(NetworkDnsUpdateDisposition::Verify) == static_cast<int>(RustDns::UpdateDisposition::Verify));
+static_assert(static_cast<int>(NetworkDnsPersistenceDecision::Confirmed) == static_cast<int>(RustDns::PersistenceDecision::Confirmed));
+static_assert(static_cast<int>(NetworkDnsPersistenceDecision::Failed) == static_cast<int>(RustDns::PersistenceDecision::Failed));
+static_assert(static_cast<int>(NetworkDnsPersistenceDecision::Conflict) == static_cast<int>(RustDns::PersistenceDecision::Conflict));
+static_assert(static_cast<int>(NetworkDnsPersistenceDecision::Indeterminate) == static_cast<int>(RustDns::PersistenceDecision::Indeterminate));
+static_assert(static_cast<int>(NetworkDnsTransactionPhase::Idle) == static_cast<int>(RustDns::Phase::Idle));
+static_assert(static_cast<int>(NetworkDnsTransactionPhase::Preparing) == static_cast<int>(RustDns::Phase::Preparing));
+static_assert(static_cast<int>(NetworkDnsTransactionPhase::Persisting) == static_cast<int>(RustDns::Phase::Persisting));
+static_assert(static_cast<int>(NetworkDnsTransactionPhase::VerifyingPersistence) == static_cast<int>(RustDns::Phase::VerifyingPersistence));
+static_assert(static_cast<int>(NetworkDnsTransactionPhase::ApplyingRuntime) == static_cast<int>(RustDns::Phase::ApplyingRuntime));
+
 
 QVariant unwrap(QVariant value)
 {
@@ -14,29 +41,6 @@ QVariant unwrap(QVariant value)
         value = value.value<QDBusVariant>().variant();
     return value;
 }
-
-bool isDnsCapableMethod(const QString &method)
-{
-    return method == QLatin1String("auto") || method == QLatin1String("manual")
-        || method == QLatin1String("dhcp");
-}
-
-bool isKnownNonDnsMethod(const QString &method)
-{
-    return method == QLatin1String("disabled") || method == QLatin1String("ignore")
-        || method == QLatin1String("link-local") || method == QLatin1String("shared");
-}
-
-struct FamilyDns {
-    bool capable = false;
-    bool knownMethod = false;
-    bool hasDnsData = false;
-    bool validDnsData = true;
-    bool ignoreAutomatic = false;
-    bool validIgnoreAutomatic = true;
-    QStringList servers;
-    bool hasLegacyDns = false;
-};
 
 bool decodeDnsData(const QVariant &value, QStringList *servers)
 {
@@ -70,27 +74,27 @@ bool decodeDnsData(const QVariant &value, QStringList *servers)
     return false;
 }
 
-FamilyDns inspectFamily(const QVariantMap &family, QAbstractSocket::NetworkLayerProtocol protocol)
+RustDns::Family inspectFamily(const QVariantMap &family, QAbstractSocket::NetworkLayerProtocol protocol)
 {
-    FamilyDns result;
-    const QString method = unwrap(family.value(QStringLiteral("method"))).toString();
-    result.capable = isDnsCapableMethod(method);
-    result.knownMethod = result.capable || isKnownNonDnsMethod(method);
+    RustDns::Family result;
+    result.method = unwrap(family.value(QStringLiteral("method"))).toString();
+    result.valid_data = true;
+    result.valid_ignore = true;
 
     const QString dnsDataKey = QStringLiteral("dns-data");
-    result.hasDnsData = family.contains(dnsDataKey);
-    if (result.hasDnsData) {
+    result.has_data = family.contains(dnsDataKey);
+    if (result.has_data) {
         QStringList decoded;
-        result.validDnsData = decodeDnsData(family.value(dnsDataKey), &decoded);
-        if (result.validDnsData) {
+        result.valid_data = decodeDnsData(family.value(dnsDataKey), &decoded);
+        if (result.valid_data) {
             const NetworkDnsValidation canonical = canonicalizeDnsServers(decoded);
             if (!canonical.valid || canonical.servers.size() != decoded.size()) {
-                result.validDnsData = false;
+                result.valid_data = false;
             } else {
                 for (const QString &server : canonical.servers) {
                     QHostAddress address;
                     if (!address.setAddress(server) || address.protocol() != protocol) {
-                        result.validDnsData = false;
+                        result.valid_data = false;
                         break;
                     }
                     result.servers.append(address.toString());
@@ -103,92 +107,45 @@ FamilyDns inspectFamily(const QVariantMap &family, QAbstractSocket::NetworkLayer
     if (family.contains(ignoreKey)) {
         const QVariant value = unwrap(family.value(ignoreKey));
         if (value.metaType() == QMetaType::fromType<bool>())
-            result.ignoreAutomatic = value.toBool();
+            result.ignore_automatic = value.toBool();
         else
-            result.validIgnoreAutomatic = false;
+            result.valid_ignore = false;
     }
-    result.hasLegacyDns = family.contains(QStringLiteral("dns"));
+    result.legacy = family.contains(QStringLiteral("dns"));
     return result;
-}
-
-QStringList settingServers(const FamilyDns &family)
-{
-    return family.validDnsData ? family.servers : QStringList{};
 }
 
 } // namespace
 
 NetworkDnsProjection projectDns(const NetworkConnectionSettings &settings)
 {
-    NetworkDnsProjection result;
-    const QVariantMap ipv4 = settings.sections.value(QStringLiteral("ipv4"));
-    const QVariantMap ipv6 = settings.sections.value(QStringLiteral("ipv6"));
-    const FamilyDns v4 = inspectFamily(ipv4, QAbstractSocket::IPv4Protocol);
-    const FamilyDns v6 = inspectFamily(ipv6, QAbstractSocket::IPv6Protocol);
-    result.configuredIpv4DnsServers = settingServers(v4);
-    result.configuredIpv6DnsServers = settingServers(v6);
-    result.dnsEditable = v4.knownMethod && v6.knownMethod && v4.validDnsData
-        && v6.validDnsData && v4.validIgnoreAutomatic && v6.validIgnoreAutomatic;
-
-    if (!result.dnsEditable || (!v4.capable && !v6.capable))
-        return result;
-
-    const bool unsupportedDnsState = (!v4.capable && (v4.hasDnsData || v4.hasLegacyDns
-                                        || v4.ignoreAutomatic))
-        || (!v6.capable && (v6.hasDnsData || v6.hasLegacyDns || v6.ignoreAutomatic));
-    if (unsupportedDnsState || (!v4.hasDnsData && v4.hasLegacyDns)
-        || (!v6.hasDnsData && v6.hasLegacyDns))
-        return result;
-
-    const bool anyManual = !v4.servers.isEmpty() || !v6.servers.isEmpty();
-    const bool allAutomatic = (!v4.capable || !v4.ignoreAutomatic)
-        && (!v6.capable || !v6.ignoreAutomatic);
-    const bool allCustom = (!v4.capable || v4.ignoreAutomatic)
-        && (!v6.capable || v6.ignoreAutomatic);
-    if (!anyManual && allAutomatic) {
-        result.mode = NetworkDnsMode::Automatic;
-    } else if (anyManual && allCustom) {
-        result.mode = NetworkDnsMode::Custom;
-    }
-    return result;
+    const auto v4 = inspectFamily(settings.sections.value(QStringLiteral("ipv4")), QAbstractSocket::IPv4Protocol);
+    const auto v6 = inspectFamily(settings.sections.value(QStringLiteral("ipv6")), QAbstractSocket::IPv6Protocol);
+    auto projection = RustDns::project(v4, v6);
+    return {static_cast<NetworkDnsMode>(projection.mode), std::move(projection.ipv4),
+            std::move(projection.ipv6), projection.editable};
 }
 
 NetworkDnsValidation canonicalizeDnsServers(const QStringList &servers)
 {
-    NetworkDnsValidation result;
-    QSet<QString> seen;
+    std::vector<RustDns::Address> parsed;
+    parsed.reserve(servers.size());
     for (const QString &raw : servers) {
         const QString trimmed = raw.trimmed();
         if (trimmed.isEmpty())
             continue;
         QHostAddress address;
         if (!address.setAddress(trimmed)) {
-            result.error = QStringLiteral("Enter literal IPv4 or IPv6 addresses only");
-            return result;
+            parsed.push_back({{}, 0});
+            break;
         }
-        const QString canonical = address.toString();
-        if (seen.contains(canonical))
-            continue;
-        seen.insert(canonical);
-        result.servers.append(canonical);
-        if (address.protocol() == QAbstractSocket::IPv4Protocol)
-            result.ipv4Servers.append(canonical);
-        else if (address.protocol() == QAbstractSocket::IPv6Protocol)
-            result.ipv6Servers.append(canonical);
-        else {
-            result.error = QStringLiteral("Enter literal IPv4 or IPv6 addresses only");
-            result.servers.clear();
-            result.ipv4Servers.clear();
-            result.ipv6Servers.clear();
-            return result;
-        }
+        const auto family = address.protocol() == QAbstractSocket::IPv4Protocol ? 4
+            : address.protocol() == QAbstractSocket::IPv6Protocol ? 6 : 255;
+        parsed.push_back({address.toString(), static_cast<uint8_t>(family)});
     }
-    if (result.servers.isEmpty()) {
-        result.error = QStringLiteral("Enter at least one DNS server");
-        return result;
-    }
-    result.valid = true;
-    return result;
+    auto result = RustDns::validate({parsed.data(), parsed.size()});
+    return {result.valid, std::move(result.servers), std::move(result.ipv4),
+            std::move(result.ipv6), std::move(result.error)};
 }
 
 NetworkDnsPatchResult patchDnsSettings(const NetworkConnectionSettings &settings,
@@ -213,26 +170,18 @@ NetworkDnsPatchResult patchDnsSettings(const NetworkConnectionSettings &settings
 
     QVariantMap ipv4 = settings.sections.value(QStringLiteral("ipv4"));
     QVariantMap ipv6 = settings.sections.value(QStringLiteral("ipv6"));
-    FamilyDns v4 = inspectFamily(ipv4, QAbstractSocket::IPv4Protocol);
-    FamilyDns v6 = inspectFamily(ipv6, QAbstractSocket::IPv6Protocol);
-    if (!v4.knownMethod || !v6.knownMethod) {
-        result.error = QStringLiteral("The connection uses an unsupported IP method");
-        return result;
-    }
-    if (mode == NetworkDnsMode::Custom
-        && ((!canonical.ipv4Servers.isEmpty() && !v4.capable)
-            || (!canonical.ipv6Servers.isEmpty() && !v6.capable))) {
-        result.error = QStringLiteral("A DNS server family is incompatible with this connection's IP method");
-        return result;
-    }
-    if (!v4.capable && !v6.capable) {
-        result.error = QStringLiteral("This connection has no IP family that supports DNS servers");
+    const auto v4 = inspectFamily(ipv4, QAbstractSocket::IPv4Protocol);
+    const auto v6 = inspectFamily(ipv6, QAbstractSocket::IPv6Protocol);
+    const auto policy = RustDns::patch_policy(v4, v6, static_cast<RustDns::Mode>(mode),
+        !canonical.ipv4Servers.isEmpty(), !canonical.ipv6Servers.isEmpty());
+    if (!policy.error.isEmpty()) {
+        result.error = policy.error;
         return result;
     }
 
-    const auto patchFamily = [mode](QVariantMap *family, const FamilyDns &dns,
+    const auto patchFamily = [mode](QVariantMap *family, bool capable,
                                     const QStringList &familyServers) {
-        if (!dns.capable)
+        if (!capable)
             return;
         family->insert(QStringLiteral("ignore-auto-dns"), mode == NetworkDnsMode::Custom);
         family->remove(QStringLiteral("dns"));
@@ -242,8 +191,8 @@ NetworkDnsPatchResult patchDnsSettings(const NetworkConnectionSettings &settings
             family->insert(QStringLiteral("dns-data"), familyServers);
         }
     };
-    patchFamily(&ipv4, v4, canonical.ipv4Servers);
-    patchFamily(&ipv6, v6, canonical.ipv6Servers);
+    patchFamily(&ipv4, policy.patch_v4, canonical.ipv4Servers);
+    patchFamily(&ipv6, policy.patch_v6, canonical.ipv6Servers);
     result.settings.sections.insert(QStringLiteral("ipv4"), std::move(ipv4));
     result.settings.sections.insert(QStringLiteral("ipv6"), std::move(ipv6));
     result.valid = true;
@@ -281,29 +230,9 @@ QList<QVariant> dnsReapplyArguments(const NetworkDnsReapplyPayload &payload)
 
 NetworkDnsAuthorityLossResult dnsAuthorityLossResult(NetworkDnsTransactionPhase phase)
 {
-    NetworkDnsAuthorityLossResult result;
-    switch (phase) {
-    case NetworkDnsTransactionPhase::Idle:
-        return result;
-    case NetworkDnsTransactionPhase::Preparing:
-        result.shouldComplete = true;
-        result.outcome = NetworkDnsOutcome::Failed;
-        result.error = QStringLiteral(
-            "NetworkManager became unavailable before DNS settings could be saved.");
-        return result;
-    case NetworkDnsTransactionPhase::Persisting:
-    case NetworkDnsTransactionPhase::VerifyingPersistence:
-        result.shouldComplete = true;
-        result.outcome = NetworkDnsOutcome::Indeterminate;
-        result.error = QStringLiteral(
-            "Astrea could not confirm whether the DNS settings were saved. Reload the current connection settings before trying again.");
-        return result;
-    case NetworkDnsTransactionPhase::ApplyingRuntime:
-        result.shouldComplete = true;
-        result.outcome = NetworkDnsOutcome::SavedNeedsReconnect;
-        return result;
-    }
-    return result;
+    auto result = RustDns::authority_loss(static_cast<RustDns::Phase>(phase));
+    return {result.complete, static_cast<NetworkDnsOutcome>(result.outcome),
+            std::move(result.error), false};
 }
 
 NetworkDnsTransactionPhase dnsTransactionPhaseAfterTerminalResult()
@@ -319,59 +248,35 @@ NetworkDnsProfileReadDecision dnsProfileReadDecision(bool firstVersionAvailable,
                                                      int attempt,
                                                      int maximumAttempts)
 {
-    if (!firstVersionAvailable || !settingsAvailable || !secondVersionAvailable
-        || firstVersion == 0 || secondVersion == 0 || maximumAttempts <= 0 || attempt < 0)
-        return NetworkDnsProfileReadDecision::Failed;
-    if (firstVersion == secondVersion)
-        return NetworkDnsProfileReadDecision::Proceed;
-    return attempt + 1 < maximumAttempts ? NetworkDnsProfileReadDecision::Retry
-                                         : NetworkDnsProfileReadDecision::Conflict;
+    return static_cast<NetworkDnsProfileReadDecision>(RustDns::read_decision(
+        firstVersionAvailable, settingsAvailable, secondVersionAvailable,
+        firstVersion, secondVersion, attempt, maximumAttempts));
 }
 
 NetworkDnsUpdateDisposition dnsUpdateErrorDisposition(const QString &errorName)
 {
-    if (errorName == QLatin1String(
-            "org.freedesktop.NetworkManager.Settings.Connection.Error.VersionIdMismatch"))
-        return NetworkDnsUpdateDisposition::Conflict;
-    if (errorName.isEmpty()
-        || errorName == QLatin1String("org.freedesktop.DBus.Error.NoReply")
-        || errorName == QLatin1String("org.freedesktop.DBus.Error.Timeout")
-        || errorName == QLatin1String("org.freedesktop.DBus.Error.Disconnected")
-        || errorName == QLatin1String("org.freedesktop.DBus.Error.ServiceUnknown")
-        || errorName == QLatin1String("org.freedesktop.DBus.Error.NameHasNoOwner")
-        || errorName == QLatin1String("org.freedesktop.DBus.Error.NoServer"))
-        return NetworkDnsUpdateDisposition::Verify;
-    return NetworkDnsUpdateDisposition::Rejected;
+    return static_cast<NetworkDnsUpdateDisposition>(RustDns::update_disposition(errorName));
 }
 
 NetworkDnsPersistenceDecision dnsPersistenceDecision(
     bool profileAvailable, const NetworkDnsProjection &projection,
     quint64 observedVersionId, const NetworkDnsIntent &intent)
 {
-    if (!profileAvailable || observedVersionId == 0)
-        return NetworkDnsPersistenceDecision::Indeterminate;
-    if (projection.mode == intent.mode
+    const bool matches = projection.mode == intent.mode
         && projection.configuredIpv4DnsServers == intent.ipv4Servers
-        && projection.configuredIpv6DnsServers == intent.ipv6Servers)
-        return NetworkDnsPersistenceDecision::Confirmed;
-    if (intent.preCommitProfileVersionId != 0
-        && observedVersionId == intent.preCommitProfileVersionId)
-        return NetworkDnsPersistenceDecision::Failed;
-    return NetworkDnsPersistenceDecision::Conflict;
+        && projection.configuredIpv6DnsServers == intent.ipv6Servers;
+    return static_cast<NetworkDnsPersistenceDecision>(RustDns::persistence(
+        profileAvailable, matches, observedVersionId, intent.preCommitProfileVersionId));
 }
 
 bool sameNetworkDnsOperationIdentity(const NetworkDnsOperationIdentity &captured,
                                      const NetworkDnsOperationIdentity &current)
 {
-    return captured.running && current.running
-        && captured.daemonGeneration == current.daemonGeneration
-        && captured.refreshGeneration == current.refreshGeneration
-        && captured.primaryEpoch == current.primaryEpoch
-        && captured.requestId != 0 && captured.requestId == current.requestId
-        && !captured.activeConnectionPath.isEmpty()
-        && captured.activeConnectionPath == current.activeConnectionPath
-        && !captured.profilePath.isEmpty() && captured.profilePath == current.profilePath
-        && !captured.devicePath.isEmpty() && captured.devicePath == current.devicePath;
+    const auto convert = [](const NetworkDnsOperationIdentity &id) -> RustDns::Identity {
+        return {id.running, id.daemonGeneration, id.refreshGeneration, id.primaryEpoch,
+                id.requestId, id.activeConnectionPath, id.profilePath, id.devicePath};
+    };
+    return RustDns::same_identity(convert(captured), convert(current));
 }
 
 QDBusArgument &operator<<(QDBusArgument &argument,

@@ -20,9 +20,43 @@ mod ffi {
         Cooldown,
     }
 
+    struct ScanEffects {
+        accepted: bool,
+        send: bool,
+        publish: bool,
+        refresh_access_points: bool,
+        retry: bool,
+        // -1 cancels, 0 leaves unchanged, positive arms the timer.
+        timer_ms: i32,
+    }
     extern "Rust" {
         type ScanState;
         fn new_scan_state() -> Box<ScanState>;
+        fn schedule_request(
+            self: &mut ScanState,
+            generation: u64,
+            device: &QString,
+            last_scan: i64,
+            now_ms: i64,
+            request_id: u64,
+        ) -> ScanEffects;
+        fn complete_request(
+            self: &mut ScanState,
+            generation: u64,
+            device: &QString,
+            request_id: u64,
+            success: bool,
+            now_ms: i64,
+            last_scan: i64,
+        ) -> ScanEffects;
+        fn timer_elapsed(self: &mut ScanState, now_ms: i64) -> ScanEffects;
+        fn observe_scan(
+            self: &mut ScanState,
+            generation: u64,
+            device: &QString,
+            last_scan: i64,
+            now_ms: i64,
+        ) -> ScanEffects;
         fn request(
             self: &mut ScanState,
             generation: u64,
@@ -75,8 +109,22 @@ mod ffi {
     }
 }
 
-use ffi::ScanPhase;
+use ffi::{ScanEffects, ScanPhase};
 const COOLDOWN_MS: i64 = 3000;
+const REQUEST_TIMEOUT_MS: i32 = 5000;
+
+impl Default for ScanEffects {
+    fn default() -> Self {
+        Self {
+            accepted: false,
+            send: false,
+            publish: false,
+            refresh_access_points: false,
+            retry: false,
+            timer_ms: 0,
+        }
+    }
+}
 
 struct ScanState {
     phase: ScanPhase,
@@ -107,6 +155,114 @@ fn new_scan_state() -> Box<ScanState> {
 }
 
 impl ScanState {
+    fn schedule_request(
+        &mut self,
+        generation: u64,
+        device: &QString,
+        last_scan: i64,
+        now_ms: i64,
+        request_id: u64,
+    ) -> ScanEffects {
+        let mut effect = ScanEffects {
+            accepted: true,
+            publish: true,
+            ..Default::default()
+        };
+        self.request(generation, device, last_scan, request_id);
+        effect.send = self.phase == ScanPhase::RequestPending && self.request_id == request_id;
+        if effect.send {
+            effect.timer_ms = REQUEST_TIMEOUT_MS;
+        } else if self.phase == ScanPhase::Cooldown {
+            effect.timer_ms = self
+                .cooldown
+                .saturating_sub(now_ms)
+                .clamp(1, i64::from(i32::MAX)) as i32;
+        }
+        effect
+    }
+
+    fn complete_request(
+        &mut self,
+        generation: u64,
+        device: &QString,
+        request_id: u64,
+        success: bool,
+        now_ms: i64,
+        last_scan: i64,
+    ) -> ScanEffects {
+        if self.phase != ScanPhase::RequestPending
+            || self.generation != generation
+            || &self.device != device
+            || self.request_id != request_id
+        {
+            return ScanEffects::default();
+        }
+        self.request_finished(generation, device, request_id, success, now_ms);
+        if success {
+            self.last_scan_advanced(generation, device, last_scan, now_ms);
+        }
+        let timer_ms = match self.phase {
+            ScanPhase::Cooldown => COOLDOWN_MS as i32,
+            ScanPhase::WaitingForLastScan => REQUEST_TIMEOUT_MS,
+            _ => -1,
+        };
+        ScanEffects {
+            accepted: true,
+            publish: !success,
+            refresh_access_points: success,
+            timer_ms,
+            ..Default::default()
+        }
+    }
+
+    fn timer_elapsed(&mut self, now_ms: i64) -> ScanEffects {
+        if self.phase == ScanPhase::Cooldown {
+            // Qt's coarse timer may fire early. Always rearm until the real deadline.
+            if now_ms < self.cooldown {
+                return ScanEffects {
+                    timer_ms: self
+                        .cooldown
+                        .saturating_sub(now_ms)
+                        .clamp(1, i64::from(i32::MAX)) as i32,
+                    ..Default::default()
+                };
+            }
+            return ScanEffects {
+                retry: self.cooldown_expired(now_ms),
+                ..Default::default()
+            };
+        }
+        if self.active() {
+            self.timeout(now_ms);
+            return ScanEffects {
+                publish: true,
+                timer_ms: if self.phase == ScanPhase::Cooldown {
+                    COOLDOWN_MS as i32
+                } else {
+                    -1
+                },
+                ..Default::default()
+            };
+        }
+        ScanEffects::default()
+    }
+
+    fn observe_scan(
+        &mut self,
+        generation: u64,
+        device: &QString,
+        last_scan: i64,
+        now_ms: i64,
+    ) -> ScanEffects {
+        if self.last_scan_advanced(generation, device, last_scan, now_ms) {
+            return ScanEffects {
+                accepted: true,
+                timer_ms: COOLDOWN_MS as i32,
+                ..Default::default()
+            };
+        }
+        ScanEffects::default()
+    }
     fn request(
         &mut self,
         generation: u64,
@@ -277,6 +433,22 @@ impl WirelessRefreshState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scheduling_rearms_early_timer_and_rejects_stale_completion() {
+        let mut state = ScanState::default();
+        let device = QString::from("/wifi");
+        let initial = state.schedule_request(1, &device, 10, 0, 7);
+        assert!(initial.send && initial.timer_ms == 5000);
+        assert!(!state.schedule_request(1, &device, 10, 1, 8).send);
+        assert!(!state.complete_request(1, &device, 8, true, 2, 11).accepted);
+        let done = state.complete_request(1, &device, 7, true, 3, 11);
+        assert!(done.refresh_access_points && done.timer_ms == 3000);
+        let early = state.timer_elapsed(3000);
+        assert_eq!(early.timer_ms, 3);
+        assert!(!early.retry);
+        assert!(state.timer_elapsed(3003).retry);
+    }
 
     #[test]
     fn stale_replies_and_queued_scan() {

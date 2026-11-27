@@ -1,6 +1,7 @@
 #include "system/network/NetworkManagerBackend.hpp"
 #include <astrea_system_backend/src/network_bus.cxxqt.h>
 #include <astrea_system_backend/src/network_projection.cxx.h>
+#include <astrea_system_backend/src/network_state.cxx.h>
 
 #include <QDBusArgument>
 #include <QDBusMetaType>
@@ -275,16 +276,7 @@ bool NetworkManagerBackend::start(const Callbacks &callbacks, QString *errorOut)
     connect(m_scanCooldownTimer, &QTimer::timeout, this, [this] {
         if (!m_running)
             return;
-        if (m_scanState.phase() == NetworkScanPhase::Cooldown) {
-            if (m_scanState.cooldownExpired(m_scanClock.elapsed()))
-                requestWifiScan();
-        } else if (m_scanState.active()) {
-            m_scanState.timeout(m_scanClock.elapsed());
-            m_snapshot.wifiScanning = false;
-            publishReconciledSnapshot();
-            if (m_scanState.phase() == NetworkScanPhase::Cooldown && m_scanCooldownTimer)
-                m_scanCooldownTimer->start(3000);
-        }
+        applyScanEffects(m_scanState.timerElapsed(m_scanClock.elapsed()));
     });
 
     m_bus->start();
@@ -381,78 +373,55 @@ bool NetworkManagerBackend::applyDns(NetworkDnsMode mode, const QStringList &ser
     return true;
 }
 
+void NetworkManagerBackend::applyScanEffects(const RustNetwork::ScanEffects &effects)
+{
+    if (m_scanCooldownTimer) {
+        if (effects.timer_ms < 0)
+            m_scanCooldownTimer->stop();
+        else if (effects.timer_ms > 0)
+            m_scanCooldownTimer->start(effects.timer_ms);
+    }
+    if (effects.publish) {
+        m_snapshot.wifiScanning = m_scanState.active();
+        publishReconciledSnapshot();
+    }
+    if (effects.refresh_access_points)
+        refreshAccessPoints();
+    if (effects.retry)
+        requestWifiScan();
+}
+
 bool NetworkManagerBackend::requestWifiScan()
 {
     if (!m_running || m_wifiDevicePath.isEmpty() || !m_snapshot.wifiAvailable)
         return false;
-    const qint64 now = m_scanClock.elapsed();
-    const qint64 lastScan = m_state.lastScan(m_wifiDevicePath);
     const quint64 requestId = ++m_scanOperationId;
-    m_scanState.request(m_generation, m_wifiDevicePath, lastScan, now, requestId);
-    if (m_scanState.phase() != NetworkScanPhase::RequestPending
-        || m_scanState.requestId() != requestId) {
-        if (m_scanState.phase() == NetworkScanPhase::Cooldown && m_scanCooldownTimer)
-            m_scanCooldownTimer->start(static_cast<int>(std::max<qint64>(1,
-                m_scanState.cooldownUntilMs() - now)));
-        m_snapshot.wifiScanning = m_scanState.active();
-        publishReconciledSnapshot();
+    const auto effects = m_scanState.scheduleRequest(m_generation, m_wifiDevicePath,
+        m_state.lastScan(m_wifiDevicePath), m_scanClock.elapsed(), requestId);
+    applyScanEffects(effects);
+    if (!effects.send)
         return true;
-    }
-    m_snapshot.wifiScanning = true;
-    publishReconciledSnapshot();
+
     QDBusMessage call = QDBusMessage::createMethodCall(
         QString::fromLatin1(serviceName), m_wifiDevicePath,
         QString::fromLatin1(wirelessInterface), QStringLiteral("RequestScan"));
     call << QVariantMap{};
     const quint64 generation = m_generation;
-    auto *watcher = m_bus->call(call, this);
     const QString devicePath = m_wifiDevicePath;
-    if (m_scanCooldownTimer)
-        m_scanCooldownTimer->start(5000);
+    auto *watcher = m_bus->call(call, this);
     connect(watcher, &NetworkBusCall::finished, this,
-            [this, generation, devicePath, requestId](NetworkBusCall *finished) {
-        if (generation != m_generation || !m_running) {
-            finished->deleteLater();
-            return;
-        }
-        reportAsyncError(finished, m_callbacks);
-        const bool success = finished->reply().type() != QDBusMessage::ErrorMessage;
-        const qint64 now = m_scanClock.elapsed();
-        if (m_scanState.phase() != NetworkScanPhase::RequestPending
-            || m_scanState.generation() != generation
-            || m_scanState.devicePath() != devicePath
-            || m_scanState.requestId() != requestId) {
-            finished->deleteLater();
-            return;
-        }
-        m_scanState.requestFinished(generation, devicePath, requestId, success, now);
-        if (!success) {
-            if (m_scanCooldownTimer)
-                m_scanCooldownTimer->stop();
-            m_snapshot.wifiScanning = false;
-        }
-        else if (m_scanState.phase() == NetworkScanPhase::WaitingForLastScan) {
-            const qint64 lastScan = m_state.lastScan(devicePath);
-            if (m_scanState.lastScanAdvanced(m_generation, devicePath, lastScan, now)) {
-                if (m_scanCooldownTimer)
-                    m_scanCooldownTimer->start(3000);
-            } else if (m_scanCooldownTimer) {
-                m_scanCooldownTimer->start(5000);
+        [this, generation, devicePath, requestId](NetworkBusCall *finished) {
+            if (generation == m_generation && m_running) {
+                const auto effects = m_scanState.completeRequest(generation, devicePath, requestId,
+                    finished->reply().type() != QDBusMessage::ErrorMessage, m_scanClock.elapsed(),
+                    m_state.lastScan(devicePath));
+                if (effects.accepted) {
+                    reportAsyncError(finished, m_callbacks);
+                    applyScanEffects(effects);
+                }
             }
-        }
-        finished->deleteLater();
-        if (success && devicePath == m_wifiDevicePath) {
-            refreshAccessPoints();
-        } else if (!success && m_scanState.phase() == NetworkScanPhase::Cooldown) {
-            if (m_scanCooldownTimer)
-                m_scanCooldownTimer->start(3000);
-            publishReconciledSnapshot();
-        } else {
-            publishReconciledSnapshot();
-        }
-    });
-    if (m_scanCooldownTimer)
-        m_scanCooldownTimer->start(5000);
+            finished->deleteLater();
+        });
     return true;
 }
 
@@ -1081,11 +1050,8 @@ void NetworkManagerBackend::propertiesChanged(const QString &path, const QString
         ++m_ipv6ConfigRequestId;
     if (effects.invalidate_profile)
         ++m_profileRequestId;
-    if (effects.last_scan_changed && m_scanState.lastScanAdvanced(
-            m_generation, path, effects.last_scan, m_scanClock.elapsed())) {
-        if (m_scanCooldownTimer)
-            m_scanCooldownTimer->start(3000);
-    }
+    if (effects.last_scan_changed)
+        applyScanEffects(m_scanState.observeScan(m_generation, path, effects.last_scan, m_scanClock.elapsed()));
     if (!effects.active_ap.isEmpty())
         refreshAccessPoint(effects.active_ap);
     if (effects.track_paths)
@@ -1132,6 +1098,8 @@ void NetworkManagerBackend::publishUnavailable()
     m_activeConnectionPath.clear();
     m_state.reset();
     m_scanState.invalidate();
+    if (m_scanCooldownTimer)
+        m_scanCooldownTimer->stop();
     m_trafficSampler.reset();
     updateTrackedPaths();
     m_snapshot = {};

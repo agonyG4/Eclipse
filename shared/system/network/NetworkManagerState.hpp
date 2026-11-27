@@ -9,6 +9,7 @@
 
 namespace Astrea::System {
 namespace RustProjection { struct PropertyEffects; }
+namespace RustNetwork { struct ScanEffects; }
 
 struct PrimaryConnectionProfileState {
     QString objectPath;
@@ -111,6 +112,12 @@ class NetworkScanState final {
 public:
     NetworkScanState();
     ~NetworkScanState();
+    RustNetwork::ScanEffects scheduleRequest(quint64 generation, const QString &device, qint64 lastScan,
+                                              qint64 nowMs, quint64 requestId);
+    RustNetwork::ScanEffects completeRequest(quint64 generation, const QString &device, quint64 requestId,
+                                              bool success, qint64 nowMs, qint64 lastScan);
+    RustNetwork::ScanEffects timerElapsed(qint64 nowMs);
+    RustNetwork::ScanEffects observeScan(quint64 generation, const QString &device, qint64 lastScan, qint64 nowMs);
     bool request(quint64 generation, const QString &devicePath, qint64 lastScan,
                  qint64 nowMs, quint64 requestId);
     bool requestFinished(quint64 generation, const QString &devicePath,

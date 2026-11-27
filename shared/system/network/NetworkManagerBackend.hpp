@@ -76,6 +76,7 @@ private:
     bool reconcileSelectedWifiDevice();
     void publishReconciledSnapshot();
     void sampleTraffic();
+    void applyScanEffects(const RustNetwork::ScanEffects &effects);
 
     friend struct NetworkManagerBackendTestAccess;
 

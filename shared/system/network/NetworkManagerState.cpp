@@ -396,6 +396,29 @@ struct NetworkScanState::Impl {
 NetworkScanState::NetworkScanState() : m_impl(std::make_unique<Impl>()) {}
 NetworkScanState::~NetworkScanState() = default;
 
+RustNetwork::ScanEffects NetworkScanState::scheduleRequest(
+    quint64 generation, const QString &device, qint64 lastScan, qint64 nowMs, quint64 requestId)
+{
+    return m_impl->state->schedule_request(generation, device, lastScan, nowMs, requestId);
+}
+
+RustNetwork::ScanEffects NetworkScanState::completeRequest(
+    quint64 generation, const QString &device, quint64 requestId, bool success, qint64 nowMs, qint64 lastScan)
+{
+    return m_impl->state->complete_request(generation, device, requestId, success, nowMs, lastScan);
+}
+
+RustNetwork::ScanEffects NetworkScanState::timerElapsed(qint64 nowMs)
+{
+    return m_impl->state->timer_elapsed(nowMs);
+}
+
+RustNetwork::ScanEffects NetworkScanState::observeScan(
+    quint64 generation, const QString &device, qint64 lastScan, qint64 nowMs)
+{
+    return m_impl->state->observe_scan(generation, device, lastScan, nowMs);
+}
+
 bool NetworkScanState::request(quint64 generation, const QString &devicePath, qint64 lastScan,
                                qint64 nowMs, quint64 requestId)
 {

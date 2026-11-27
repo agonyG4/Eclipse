@@ -1,10 +1,98 @@
 #include "core/BarStatusOrderStore.hpp"
 
+#include <QByteArray>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+
+namespace {
+
+struct LegacyCommitResult {
+    bool accepted = false;
+    QStringList order;
+    QString error;
+};
+
+// Mirrors BarStatusOrderStore::commitVisibleOrder from 41e45f4^.
+LegacyCommitResult legacyCommitVisibleOrder(const QStringList &current,
+                                            const QStringList &visible,
+                                            const QStringList &builtins)
+{
+    QSet<QString> visibleSet;
+    for (const QString &key : visible) {
+        if (key.isEmpty() || visibleSet.contains(key)) {
+            return {false, current,
+                    QStringLiteral("Topbar order contains an empty or duplicate key")};
+        }
+        visibleSet.insert(key);
+    }
+
+    QStringList candidate = current;
+    for (const QString &key : visible) {
+        if (candidate.contains(key))
+            continue;
+        if (key.startsWith(QStringLiteral("tray:"))
+            || key.startsWith(QStringLiteral("tray-fallback:"))) {
+            int firstBuiltin = candidate.size();
+            for (const QString &builtin : builtins) {
+                const int position = candidate.indexOf(builtin);
+                if (position >= 0)
+                    firstBuiltin = qMin(firstBuiltin, position);
+            }
+            candidate.insert(firstBuiltin, key);
+        } else {
+            candidate.append(key);
+        }
+    }
+
+    QList<int> visiblePositions;
+    for (int i = 0; i < candidate.size(); ++i) {
+        if (visibleSet.contains(candidate.at(i)))
+            visiblePositions.append(i);
+    }
+    if (visiblePositions.size() != visible.size()) {
+        return {false, current, QStringLiteral("Topbar order could not match all visible items")};
+    }
+    for (qsizetype i = 0; i < visiblePositions.size(); ++i)
+        candidate[visiblePositions.at(i)] = visible.at(i);
+    return {true, candidate, {}};
+}
+
+void compareCommitScenario(const QString &path, bool taskbar, const QStringList &current,
+                           const QStringList &visible, const QStringList &builtins)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QJsonArray items;
+    for (const QString &key : current)
+        items.append(key);
+    const QByteArray payload = QJsonDocument(
+        QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("items"), items}})
+                                  .toJson(QJsonDocument::Compact);
+    QCOMPARE(file.write(payload), static_cast<qint64>(payload.size()));
+    file.close();
+
+    const LegacyCommitResult expected = legacyCommitVisibleOrder(current, visible, builtins);
+    BarStatusOrderStore store(path, nullptr, taskbar);
+    QCOMPARE(store.order(), current);
+    QSignalSpy orderChanges(&store, &BarStatusOrderStore::orderChanged);
+    QSignalSpy failures(&store, &BarStatusOrderStore::persistenceFailed);
+
+    QCOMPARE(store.commitVisibleOrder(visible), expected.accepted);
+    QCOMPARE(store.order(), expected.order);
+    QCOMPARE(store.lastError(), expected.error);
+    QCOMPARE(failures.count(), expected.accepted ? 0 : 1);
+    QCOMPARE(orderChanges.count(), expected.accepted && expected.order != current ? 1 : 0);
+}
+
+} // namespace
 
 class TopbarReorderTest final : public QObject {
     Q_OBJECT
@@ -15,6 +103,7 @@ private slots:
     void persistedOrderNormalizationKeepsFirstValidIdsAndDefaultSlots();
     void committedVisibleOrderPersistsAndKeepsAbsentItems();
     void committedVisibleOrderPlacesTrayAndNewItemsWithoutDroppingSavedSlots();
+    void commitVisibleOrderMatchesPreRustRuleAcrossDeterministicCases();
     void failedSaveReportsErrorWithoutChangingOrder();
     void hiddenItemsPersistAndOnlyBuiltinsCanBeHidden();
     void filesWithoutHiddenListStillLoad();
@@ -170,6 +259,71 @@ void TopbarReorderTest::committedVisibleOrderPlacesTrayAndNewItemsWithoutDroppin
 
     const BarStatusOrderStore restored(path);
     QCOMPARE(restored.order(), store.order());
+}
+
+void TopbarReorderTest::commitVisibleOrderMatchesPreRustRuleAcrossDeterministicCases()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    int scenario = 0;
+
+    for (const bool taskbar : {false, true}) {
+        const QStringList builtins = taskbar
+            ? QStringList{QStringLiteral("builtin:workspaces"), QStringLiteral("builtin:astrea"),
+                          QStringLiteral("builtin:apps"), QStringLiteral("builtin:network"),
+                          QStringLiteral("builtin:bluetooth"), QStringLiteral("builtin:volume"),
+                          QStringLiteral("builtin:clock")}
+            : QStringList{QStringLiteral("builtin:network"), QStringLiteral("builtin:bluetooth"),
+                          QStringLiteral("builtin:volume"), QStringLiteral("builtin:clock")};
+        const QString trayExisting = QStringLiteral("tray:existing:/StatusNotifierItem");
+        const QString fallbackExisting = QStringLiteral("tray-fallback::1.42|/StatusNotifierItem");
+        const QString composed = QStringLiteral("custom:caf\u00e9");
+        const QString decomposed = QStringLiteral("custom:cafe\u0301");
+
+        const QStringList pool{builtins.first(), builtins.last(), trayExisting,
+                               QStringLiteral("tray:new:/StatusNotifierItem"),
+                               QStringLiteral("tray-fallback::1.99|/StatusNotifierItem"),
+                               composed, decomposed};
+        const unsigned maskCount = 1U << static_cast<unsigned>(pool.size());
+        for (int layout = 0; layout < 3; ++layout) {
+            QStringList current;
+            for (qsizetype i = 0; i < builtins.size(); ++i) {
+                const qsizetype index = layout == 2
+                    ? builtins.size() - i - 1
+                    : (i + (layout == 1 ? 2 : 0)) % builtins.size();
+                current.append(builtins.at(index));
+            }
+            if (layout == 1) {
+                current.insert(1, trayExisting);
+                current.append(composed);
+            } else if (layout == 2) {
+                current.insert(2, fallbackExisting);
+                current.append(decomposed);
+            }
+
+            for (unsigned mask = 0; mask < maskCount; ++mask) {
+                QStringList visible;
+                for (qsizetype bit = 0; bit < pool.size(); ++bit) {
+                    if (mask & (1U << static_cast<unsigned>(bit)))
+                        visible.append(pool.at(bit));
+                }
+                const QString path = directory.filePath(
+                    QStringLiteral("case-%1.json").arg(scenario++));
+                compareCommitScenario(path, taskbar, current, visible, builtins);
+            }
+
+            const QList<QStringList> invalidOrders{
+                QStringList{QString()},
+                QStringList{builtins.first(), builtins.first()},
+                QStringList{composed, composed},
+            };
+            for (const QStringList &visible : invalidOrders) {
+                const QString path = directory.filePath(
+                    QStringLiteral("case-%1.json").arg(scenario++));
+                compareCommitScenario(path, taskbar, current, visible, builtins);
+            }
+        }
+    }
 }
 
 void TopbarReorderTest::failedSaveReportsErrorWithoutChangingOrder()

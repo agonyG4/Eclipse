@@ -932,9 +932,12 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     QTRY_VERIFY(microphone->isVisible());
     QTRY_VERIFY(layout->implicitWidth() > idleWidth);
     QVERIFY(microphone->property("interactive").toBool());
+    // In use, the item's background is the coloured privacy capsule.
     auto *dot = microphone->findChild<QQuickItem *>(QStringLiteral("microphoneActivityPill"));
     QVERIFY(dot && dot->isVisible());
     QVERIFY(dot->width() > dot->height());
+    QTRY_COMPARE(dot->property("color").value<QColor>(),
+                 microphone->property("pillColor").value<QColor>());
     const auto microphoneCenter = [&] {
         return microphone->mapToItem(window->contentItem(), microphone->width() / 2,
                                      microphone->height() / 2).toPoint();
@@ -944,7 +947,8 @@ void BarQmlSmokeTest::statusSurfaceUsesInjectedSystemServices()
     QCOMPARE(popup.kind(), BarPopupController::PopupKind::Microphone);
     QVERIFY(audio.setProperty("inputMuted", true));
     QVERIFY(audio.setProperty("microphoneInUse", false));
-    QVERIFY(!dot->isVisible());
+    QTRY_VERIFY(dot->property("color").value<QColor>()
+                != microphone->property("pillColor").value<QColor>());
     popup.clearForOutput();
     QVERIFY(microphone->isVisible());
     QVERIFY(audio.setProperty("inputMuted", false));

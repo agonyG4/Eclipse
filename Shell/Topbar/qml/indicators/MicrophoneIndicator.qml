@@ -1,6 +1,5 @@
 import QtQuick
 import Astrea.System
-import Astrea.Shared as MotionShared
 import "../components"
 
 TopbarIndicator {
@@ -35,36 +34,24 @@ TopbarIndicator {
     ShellBarTheme { id: theme }
     TopbarPreferences { id: preferences }
 
-    // macOS-style privacy indicator: a filled capsule in the indicator color
-    // with the microphone glyph cut out in white (or black on a light color).
-    Rectangle {
-        id: pill
-        objectName: "microphoneActivityPill"
-        readonly property color fill: preferences.microphoneColor
-        readonly property bool lightFill: 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b > 0.72
-        visible: root.inUse
-        width: 26
-        height: 16
-        radius: height / 2
-        color: fill
-        scale: root.inUse ? 1 : 0.6
-        Behavior on scale {
-            enabled: MotionShared.Motion.enabled
-            SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.005 }
-        }
-
-        Text {
-            anchors.centerIn: parent
-            text: root.muted ? "󰍭" : "󰍬"
-            color: pill.lightFill ? "#1d1d1f" : "#ffffff"
-            font { family: theme.iconFontFamily; pixelSize: 12 }
-        }
-    }
+    // macOS-style privacy indicator: in use, the item's own background (the
+    // same rounded shape hover draws) fills with the indicator color, and the
+    // glyph turns white (near-black on a light color). Hover, press and the
+    // open popover darken it instead of drawing the grey highlight.
+    readonly property color pillColor: preferences.microphoneColor
+    readonly property bool lightPill:
+        0.2126 * pillColor.r + 0.7152 * pillColor.g + 0.0722 * pillColor.b > 0.72
+    backgroundObjectName: "microphoneActivityPill"
+    idleColor: inUse ? pillColor : "transparent"
+    hoverColor: inUse ? Qt.darker(pillColor, 1.08) : theme.shellHover
+    pressedColor: inUse ? Qt.darker(pillColor, 1.2) : theme.shellPressed
+    activeColor: inUse ? Qt.darker(pillColor, 1.14) : theme.shellActive
 
     Text {
-        visible: !root.inUse
+        objectName: "microphoneGlyph"
         text: root.muted ? "󰍭" : root.editGlyph
-        color: root.muted ? theme.shellIconWarning : theme.shellIconMuted
+        color: root.inUse ? (root.lightPill ? "#1d1d1f" : "#ffffff")
+             : root.muted ? theme.shellIconWarning : theme.shellIconMuted
         font { family: theme.iconFontFamily; pixelSize: theme.fontSizeIcon }
     }
 }

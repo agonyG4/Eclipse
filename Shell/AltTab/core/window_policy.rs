@@ -96,9 +96,166 @@ pub unsafe extern "C" fn astrea_alttab_initial(focus: *const i32, count: i32, of
     let active = values.iter().position(|&v| v == 0).unwrap_or(0) as i32;
     astrea_alttab_cycle(active, offset, count)
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Operation {
+    // 0 remove, 1 insert, 2 reposition, 3 update
+    kind: u8,
+    from: i32,
+    to: i32,
+    source: i32,
+}
+
+fn reconcile(old: &[&[u16]], new: &[&[u16]], selected: i32) -> (Vec<Operation>, i32) {
+    use std::collections::HashSet;
+    let selected_id = usize::try_from(selected)
+        .ok()
+        .and_then(|i| old.get(i))
+        .copied()
+        .filter(|id| !id.is_empty());
+    let desired: HashSet<_> = new.iter().copied().collect();
+    let mut current = old.to_vec();
+    let mut ops = Vec::with_capacity(old.len().saturating_add(new.len()));
+    let mut seen = HashSet::new();
+    let duplicate_old: HashSet<_> = old
+        .iter()
+        .enumerate()
+        .filter_map(|(i, id)| (!seen.insert(*id)).then_some(i))
+        .collect();
+    for i in (0..current.len()).rev() {
+        if !desired.contains(current[i]) || duplicate_old.contains(&i) {
+            current.remove(i);
+            ops.push(Operation {
+                kind: 0,
+                from: i as i32,
+                to: 0,
+                source: 0,
+            });
+        }
+    }
+    seen.clear();
+    let mut target = 0usize;
+    for (source, &id) in new.iter().enumerate() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if current.get(target) == Some(&id) {
+            ops.push(Operation {
+                kind: 3,
+                from: target as i32,
+                to: target as i32,
+                source: source as i32,
+            });
+        } else if let Some(relative) = current[target..].iter().position(|&v| v == id) {
+            let from = target + relative;
+            current.remove(from);
+            current.insert(target, id);
+            ops.push(Operation {
+                kind: 2,
+                from: from as i32,
+                to: target as i32,
+                source: source as i32,
+            });
+        } else {
+            current.insert(target, id);
+            ops.push(Operation {
+                kind: 1,
+                from: 0,
+                to: target as i32,
+                source: source as i32,
+            });
+        }
+        target += 1;
+    }
+    let next = if current.is_empty() {
+        -1
+    } else {
+        selected_id
+            .and_then(|id| current.iter().position(|&v| v == id))
+            .map(|i| i as i32)
+            .unwrap_or_else(|| selected.clamp(0, current.len() as i32 - 1))
+    };
+    (ops, next)
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_reconcile(
+    old: *const Text,
+    old_count: usize,
+    new: *const Text,
+    new_count: usize,
+    selected: i32,
+    out: *mut Operation,
+    capacity: usize,
+    next: *mut i32,
+) -> usize {
+    if old_count > i32::MAX as usize
+        || new_count > i32::MAX as usize
+        || old_count.saturating_add(new_count) > capacity
+        || out.is_null()
+        || next.is_null()
+    {
+        return 0;
+    }
+    let read = |ptr: *const Text, count: usize| -> Vec<&[u16]> {
+        if count == 0 || ptr.is_null() {
+            return vec![];
+        }
+        unsafe { slice::from_raw_parts(ptr, count) }
+            .iter()
+            .map(|v| unsafe { v.read() })
+            .collect()
+    };
+    let old = read(old, old_count);
+    let new = read(new, new_count);
+    let (ops, selection) = reconcile(&old, &new, selected);
+    unsafe {
+        std::ptr::copy_nonoverlapping(ops.as_ptr(), out, ops.len());
+        *next = selection;
+    }
+    ops.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reconciliation_preserves_selection_and_deduplicates() {
+        let a = [97u16];
+        let b = [98u16];
+        let c = [99u16];
+        let d = [100u16];
+        let (ops, selected) = reconcile(&[&a, &b, &c], &[&c, &d, &b, &b], 1);
+        assert_eq!(selected, 2);
+        assert_eq!(
+            ops,
+            vec![
+                Operation {
+                    kind: 0,
+                    from: 0,
+                    to: 0,
+                    source: 0
+                },
+                Operation {
+                    kind: 2,
+                    from: 1,
+                    to: 0,
+                    source: 0
+                },
+                Operation {
+                    kind: 1,
+                    from: 0,
+                    to: 1,
+                    source: 1
+                },
+                Operation {
+                    kind: 3,
+                    from: 2,
+                    to: 2,
+                    source: 2
+                },
+            ]
+        );
+    }
     #[test]
     fn workspace_and_cycle_boundaries() {
         let valid = |s: &str| eligible_workspace(&s.encode_utf16().collect::<Vec<_>>());

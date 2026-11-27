@@ -1,6 +1,19 @@
 #include "core/AltTabWindowModel.hpp"
 #include <QUrl>
 
+#include <cstdint>
+#include <cstddef>
+
+namespace {
+struct PolicyText { const char16_t *data; size_t size; };
+PolicyText view(const QString &s) {
+    return {reinterpret_cast<const char16_t *>(s.utf16()), static_cast<size_t>(s.size())};
+}
+struct PolicyOperation { uint8_t kind; int32_t from, to, source; };
+extern "C" size_t astrea_alttab_reconcile(const PolicyText *, size_t, const PolicyText *,
+    size_t, int32_t, PolicyOperation *, size_t, int32_t *);
+}
+
 AltTabWindowModel::AltTabWindowModel(QObject *parent)
     : QAbstractListModel(parent) {}
 
@@ -107,12 +120,6 @@ void AltTabWindowModel::setWindows(const QVector<WindowInfo> &newWindows) {
         return;
     }
 
-    const int oldSelectedIndex = m_selectedIndex;
-    WindowId oldSelectedId;
-    if (m_selectedIndex >= 0 && m_selectedIndex < m_windows.size()) {
-        oldSelectedId = m_windows[m_selectedIndex].windowId;
-    }
-
     bool identical = (m_windows.size() == newWindows.size());
     if (identical) {
         for (int i = 0; i < m_windows.size(); ++i) {
@@ -135,66 +142,36 @@ void AltTabWindowModel::setWindows(const QVector<WindowInfo> &newWindows) {
 
     const int oldCount = m_windows.size();
 
-    // Remove windows that are no longer present
-    for (int i = m_windows.size() - 1; i >= 0; --i) {
-        bool found = false;
-        for (const auto &nw : newWindows) {
-            if (nw.windowId == m_windows[i].windowId) {
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            beginRemoveRows({}, i, i);
-            m_windows.removeAt(i);
+    QVector<PolicyText> oldIds, newIds;
+    oldIds.reserve(m_windows.size());
+    newIds.reserve(newWindows.size());
+    for (const auto &w : std::as_const(m_windows))
+        oldIds.append(view(w.windowId.value));
+    for (const auto &w : newWindows)
+        newIds.append(view(w.windowId.value));
+    QVector<PolicyOperation> operations(oldIds.size() + newIds.size());
+    int32_t selected = -1;
+    const auto count = astrea_alttab_reconcile(oldIds.constData(), static_cast<size_t>(oldIds.size()),
+        newIds.constData(), static_cast<size_t>(newIds.size()), m_selectedIndex,
+        operations.data(), static_cast<size_t>(operations.size()), &selected);
+    for (size_t i = 0; i < count; ++i) {
+        const auto &op = operations.at(static_cast<qsizetype>(i));
+        if (op.kind == 0 || op.kind == 2) {
+            beginRemoveRows({}, op.from, op.from);
+            m_windows.removeAt(op.from);
             endRemoveRows();
         }
-    }
-
-    // Insert or update windows to match newWindows order/existence
-    for (int i = 0; i < newWindows.size(); ++i) {
-        const auto &nw = newWindows[i];
-        int currentIdx = -1;
-        for (int j = 0; j < m_windows.size(); ++j) {
-            if (m_windows[j].windowId == nw.windowId) {
-                currentIdx = j;
-                break;
-            }
-        }
-
-        if (currentIdx < 0) {
-            beginInsertRows({}, i, i);
-            m_windows.insert(i, nw);
+        if (op.kind == 1 || op.kind == 2) {
+            beginInsertRows({}, op.to, op.to);
+            m_windows.insert(op.to, newWindows.at(op.source));
             endInsertRows();
-        } else if (currentIdx != i) {
-            beginRemoveRows({}, currentIdx, currentIdx);
-            m_windows.removeAt(currentIdx);
-            endRemoveRows();
-
-            beginInsertRows({}, i, i);
-            m_windows.insert(i, nw);
-            endInsertRows();
-        } else {
-            QVector<int> roles = collectChangedRoles(m_windows[i], nw);
+        } else if (op.kind == 3) {
+            const auto roles = collectChangedRoles(m_windows[op.to], newWindows.at(op.source));
             if (!roles.isEmpty())
-                emit dataChanged(index(i), index(i), roles);
+                emit dataChanged(index(op.to), index(op.to), roles);
         }
     }
-
-    int newSelectedIndex = -1;
-    if (!oldSelectedId.isEmpty()) {
-        for (int i = 0; i < m_windows.size(); ++i) {
-            if (m_windows[i].windowId == oldSelectedId) {
-                newSelectedIndex = i;
-                break;
-            }
-        }
-    }
-
-    if (newSelectedIndex == -1 && !m_windows.isEmpty()) {
-        newSelectedIndex = qBound(0, oldSelectedIndex, m_windows.size() - 1);
-    }
-    setSelectedIndex(newSelectedIndex);
+    setSelectedIndex(selected);
 
     if (oldCount != m_windows.size())
         emit countChanged();

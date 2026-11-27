@@ -51,11 +51,11 @@ fn parent(dir: &Path) -> i64 {
         .unwrap_or(0)
 }
 
-fn process_dir(root: &Path, pid: i64) -> PathBuf {
+pub(super) fn process_dir(root: &Path, pid: i64) -> PathBuf {
     root.join(pid.to_string())
 }
 
-fn environment_entries(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+pub(super) fn environment_entries(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
     data.split_inclusive(|&b| b == 0).filter_map(|entry| {
         let entry = entry.strip_suffix(&[0])?;
         let pos = entry.iter().position(|&b| b == b'=')?;

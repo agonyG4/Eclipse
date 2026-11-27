@@ -11,3 +11,6 @@ mod process_inspector;
 
 #[path = "apps/appidentity/steam_metadata.rs"]
 mod steam_metadata;
+
+#[path = "apps/appidentity/wine_executable.rs"]
+mod wine_executable;

@@ -13,6 +13,7 @@ add_custom_command(
             "${CMAKE_CURRENT_SOURCE_DIR}/apps/desktop_entry.rs"
             "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/process_inspector.rs"
             "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/steam_metadata.rs"
+            "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/wine_executable.rs"
     COMMENT "Compiling shared Rust core policy"
     VERBATIM
 )

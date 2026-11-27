@@ -4,7 +4,26 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick Test)
 
+find_program(ASTREA_PAPER_RUSTC rustc REQUIRED)
+set(astrea_paper_descriptor_policy_source
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/wallpaper_descriptor_policy.rs")
+set(astrea_paper_descriptor_policy_object
+    "${CMAKE_CURRENT_BINARY_DIR}/wallpaper_descriptor_policy.o")
+add_custom_command(
+    OUTPUT "${astrea_paper_descriptor_policy_object}"
+    COMMAND "${ASTREA_PAPER_RUSTC}" --edition=2024 --crate-type=lib --emit=obj
+            -C panic=abort -C relocation-model=pic -O
+            -o "${astrea_paper_descriptor_policy_object}"
+            "${astrea_paper_descriptor_policy_source}"
+    DEPENDS "${astrea_paper_descriptor_policy_source}"
+    COMMENT "Compiling Paper wallpaper descriptor policy"
+    VERBATIM
+)
+set_source_files_properties("${astrea_paper_descriptor_policy_object}"
+    PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
+
 add_library(astrea-paper-core STATIC
+    "${astrea_paper_descriptor_policy_object}"
     core/WallpaperCatalog.cpp
     core/WallpaperCatalog.hpp
     core/WallpaperDescriptor.cpp
@@ -28,6 +47,9 @@ add_library(astrea-paper-core STATIC
     platform/ipc/WallpaperControlServer.cpp
     platform/ipc/WallpaperControlServer.hpp
 )
+add_custom_target(astrea-paper-descriptor-policy-build
+    DEPENDS "${astrea_paper_descriptor_policy_object}")
+add_dependencies(astrea-paper-core astrea-paper-descriptor-policy-build)
 target_include_directories(astrea-paper-core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../.."
@@ -68,6 +90,17 @@ qt_add_qml_module(astrea-paper-core
 )
 
 if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
+    set(astrea_paper_policy_test "${CMAKE_CURRENT_BINARY_DIR}/paper-descriptor-policy-test${CMAKE_EXECUTABLE_SUFFIX}")
+    add_custom_command(
+        OUTPUT "${astrea_paper_policy_test}"
+        COMMAND "${ASTREA_PAPER_RUSTC}" --edition=2024 --test
+                -o "${astrea_paper_policy_test}" "${astrea_paper_descriptor_policy_source}"
+        DEPENDS "${astrea_paper_descriptor_policy_source}"
+        COMMENT "Compiling Paper wallpaper descriptor policy tests"
+        VERBATIM)
+    add_custom_target(paper-descriptor-policy-test-build ALL DEPENDS "${astrea_paper_policy_test}")
+    add_test(NAME paper-descriptor-policy-test COMMAND "${astrea_paper_policy_test}")
+
     add_executable(paper-catalog-test
         tests/WallpaperCatalogTest.cpp
     )

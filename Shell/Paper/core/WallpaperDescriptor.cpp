@@ -2,148 +2,118 @@
 
 #include <QJsonValue>
 
+#include <cstddef>
+#include <cstdint>
+
+extern "C" {
+std::uint32_t paper_wallpaper_kind_from_utf16(const ushort *value, std::size_t length);
+std::uint32_t paper_wallpaper_source_kind_from_utf16(const ushort *value, std::size_t length);
+std::uint32_t paper_wallpaper_origin_from_utf16(const ushort *value, std::size_t length);
+std::uint32_t paper_wallpaper_origin_for_source_kind(std::uint32_t sourceKind);
+std::uint32_t paper_wallpaper_fit_from_utf16(const ushort *value, std::size_t length);
+std::int32_t paper_wallpaper_fit_from_utf16_strict(const ushort *value, std::size_t length);
+std::uint32_t paper_wallpaper_scope_from_utf16(const ushort *value, std::size_t length);
+bool paper_wallpaper_descriptor_is_valid(std::uint32_t kind,
+                                         std::uint32_t sourceKind,
+                                         std::uint32_t scope,
+                                         bool sourceIsEmpty);
+const char *paper_wallpaper_kind_to_ascii(std::uint32_t kind);
+const char *paper_wallpaper_source_kind_to_ascii(std::uint32_t sourceKind);
+const char *paper_wallpaper_origin_to_ascii(std::uint32_t origin);
+const char *paper_wallpaper_fit_to_ascii(std::uint32_t fit);
+const char *paper_wallpaper_scope_to_ascii(std::uint32_t scope);
+}
+
 namespace Paper {
+static_assert(sizeof(ushort) == sizeof(std::uint16_t));
+static_assert(static_cast<std::uint32_t>(WallpaperKind::Image) == 0);
+static_assert(static_cast<std::uint32_t>(WallpaperKind::Dynamic) == 1);
+static_assert(static_cast<std::uint32_t>(WallpaperKind::Video) == 2);
+static_assert(static_cast<std::uint32_t>(WallpaperKind::Slideshow) == 3);
+static_assert(static_cast<std::uint32_t>(WallpaperSourceKind::SystemResource) == 0);
+static_assert(static_cast<std::uint32_t>(WallpaperSourceKind::ExternalFile) == 1);
+static_assert(static_cast<std::uint32_t>(WallpaperOrigin::System) == 0);
+static_assert(static_cast<std::uint32_t>(WallpaperOrigin::User) == 1);
+static_assert(static_cast<std::uint32_t>(WallpaperFit::Cover) == 0);
+static_assert(static_cast<std::uint32_t>(WallpaperFit::Contain) == 1);
+static_assert(static_cast<std::uint32_t>(WallpaperFit::Stretch) == 2);
+static_assert(static_cast<std::uint32_t>(WallpaperFit::Center) == 3);
+static_assert(static_cast<std::uint32_t>(WallpaperFit::Tile) == 4);
+static_assert(static_cast<std::uint32_t>(WallpaperScope::Global) == 0);
+static_assert(static_cast<std::uint32_t>(WallpaperScope::Output) == 1);
+
 namespace {
 
-QString normalized(const QString &value)
+template<typename Function>
+auto parseString(const QString &value, Function function)
 {
-    return value.trimmed().toLower();
+    const auto normalizedValue = value.trimmed().toLower();
+    return function(normalizedValue.utf16(), static_cast<std::size_t>(normalizedValue.size()));
+}
+
+QString fromPolicyString(const char *value)
+{
+    return QString::fromLatin1(value);
 }
 
 } // namespace
 
 QString wallpaperKindToString(const WallpaperKind kind)
 {
-    switch (kind) {
-    case WallpaperKind::Image:
-        return QStringLiteral("image");
-    case WallpaperKind::Dynamic:
-        return QStringLiteral("dynamic");
-    case WallpaperKind::Video:
-        return QStringLiteral("video");
-    case WallpaperKind::Slideshow:
-        return QStringLiteral("slideshow");
-    }
-    return QStringLiteral("image");
+    return fromPolicyString(paper_wallpaper_kind_to_ascii(static_cast<std::uint32_t>(kind)));
 }
 
 WallpaperKind wallpaperKindFromString(const QString &value)
 {
-    const auto normalizedValue = normalized(value);
-    if (normalizedValue == QStringLiteral("dynamic")) {
-        return WallpaperKind::Dynamic;
-    }
-    if (normalizedValue == QStringLiteral("video")) {
-        return WallpaperKind::Video;
-    }
-    if (normalizedValue == QStringLiteral("slideshow")) {
-        return WallpaperKind::Slideshow;
-    }
-    return WallpaperKind::Image;
+    return static_cast<WallpaperKind>(parseString(value, paper_wallpaper_kind_from_utf16));
 }
 
 QString wallpaperSourceKindToString(const WallpaperSourceKind kind)
 {
-    switch (kind) {
-    case WallpaperSourceKind::SystemResource:
-        return QStringLiteral("system-resource");
-    case WallpaperSourceKind::ExternalFile:
-        return QStringLiteral("external-file");
-    }
-    return QStringLiteral("external-file");
+    return fromPolicyString(
+        paper_wallpaper_source_kind_to_ascii(static_cast<std::uint32_t>(kind)));
 }
 
 WallpaperSourceKind wallpaperSourceKindFromString(const QString &value)
 {
-    if (normalized(value) == QStringLiteral("system-resource")) {
-        return WallpaperSourceKind::SystemResource;
-    }
-    return WallpaperSourceKind::ExternalFile;
+    return static_cast<WallpaperSourceKind>(
+        parseString(value, paper_wallpaper_source_kind_from_utf16));
 }
 
 QString wallpaperOriginToString(const WallpaperOrigin origin)
 {
-    return origin == WallpaperOrigin::System ? QStringLiteral("system")
-                                              : QStringLiteral("user");
+    return fromPolicyString(paper_wallpaper_origin_to_ascii(static_cast<std::uint32_t>(origin)));
 }
 
 WallpaperOrigin wallpaperOriginFromString(const QString &value)
 {
-    return normalized(value) == QStringLiteral("system") ? WallpaperOrigin::System
-                                                            : WallpaperOrigin::User;
+    return static_cast<WallpaperOrigin>(parseString(value, paper_wallpaper_origin_from_utf16));
 }
 
 QString wallpaperFitToString(const WallpaperFit fit)
 {
-    switch (fit) {
-    case WallpaperFit::Cover:
-        return QStringLiteral("cover");
-    case WallpaperFit::Contain:
-        return QStringLiteral("contain");
-    case WallpaperFit::Stretch:
-        return QStringLiteral("stretch");
-    case WallpaperFit::Center:
-        return QStringLiteral("center");
-    case WallpaperFit::Tile:
-        return QStringLiteral("tile");
-    }
-    return QStringLiteral("cover");
+    return fromPolicyString(paper_wallpaper_fit_to_ascii(static_cast<std::uint32_t>(fit)));
 }
 
 WallpaperFit wallpaperFitFromString(const QString &value)
 {
-    const auto normalizedValue = normalized(value);
-    if (normalizedValue == QStringLiteral("contain")) {
-        return WallpaperFit::Contain;
-    }
-    if (normalizedValue == QStringLiteral("stretch")) {
-        return WallpaperFit::Stretch;
-    }
-    if (normalizedValue == QStringLiteral("center")) {
-        return WallpaperFit::Center;
-    }
-    if (normalizedValue == QStringLiteral("tile")) {
-        return WallpaperFit::Tile;
-    }
-    return WallpaperFit::Cover;
+    return static_cast<WallpaperFit>(parseString(value, paper_wallpaper_fit_from_utf16));
 }
 
 std::optional<WallpaperFit> wallpaperFitFromStringStrict(const QString &value)
 {
-    const auto normalizedValue = normalized(value);
-    if (normalizedValue == QStringLiteral("cover")) {
-        return WallpaperFit::Cover;
-    }
-    if (normalizedValue == QStringLiteral("contain")) {
-        return WallpaperFit::Contain;
-    }
-    if (normalizedValue == QStringLiteral("stretch")) {
-        return WallpaperFit::Stretch;
-    }
-    if (normalizedValue == QStringLiteral("center")) {
-        return WallpaperFit::Center;
-    }
-    if (normalizedValue == QStringLiteral("tile")) {
-        return WallpaperFit::Tile;
-    }
-    return std::nullopt;
+    const auto parsed = parseString(value, paper_wallpaper_fit_from_utf16_strict);
+    return parsed < 0 ? std::nullopt : std::optional<WallpaperFit>(static_cast<WallpaperFit>(parsed));
 }
 
 QString wallpaperScopeToString(const WallpaperScope scope)
 {
-    switch (scope) {
-    case WallpaperScope::Global:
-        return QStringLiteral("global");
-    case WallpaperScope::Output:
-        return QStringLiteral("output");
-    }
-    return QStringLiteral("global");
+    return fromPolicyString(paper_wallpaper_scope_to_ascii(static_cast<std::uint32_t>(scope)));
 }
 
 WallpaperScope wallpaperScopeFromString(const QString &value)
 {
-    return normalized(value) == QStringLiteral("output") ? WallpaperScope::Output
-                                                            : WallpaperScope::Global;
+    return static_cast<WallpaperScope>(parseString(value, paper_wallpaper_scope_from_utf16));
 }
 
 WallpaperDescriptor WallpaperDescriptor::externalFile(const QString &source,
@@ -273,10 +243,10 @@ void WallpaperDescriptor::setDisplayName(const QString &displayName)
 
 bool WallpaperDescriptor::isValid() const
 {
-    return !m_source.isEmpty() && m_kind == WallpaperKind::Image
-        && (m_sourceKind == WallpaperSourceKind::SystemResource
-            || m_sourceKind == WallpaperSourceKind::ExternalFile)
-        && m_scope == WallpaperScope::Global;
+    return paper_wallpaper_descriptor_is_valid(static_cast<std::uint32_t>(m_kind),
+                                               static_cast<std::uint32_t>(m_sourceKind),
+                                               static_cast<std::uint32_t>(m_scope),
+                                               m_source.isEmpty());
 }
 
 QJsonObject WallpaperDescriptor::toJson() const
@@ -309,9 +279,8 @@ WallpaperDescriptor WallpaperDescriptor::fromJson(const QJsonObject &json)
         json.value(QStringLiteral("sourceKind")).toString());
     descriptor.m_origin = json.contains(QStringLiteral("origin"))
         ? wallpaperOriginFromString(json.value(QStringLiteral("origin")).toString())
-        : descriptor.m_sourceKind == WallpaperSourceKind::SystemResource
-            ? WallpaperOrigin::System
-            : WallpaperOrigin::User;
+        : static_cast<WallpaperOrigin>(paper_wallpaper_origin_for_source_kind(
+              static_cast<std::uint32_t>(descriptor.m_sourceKind)));
     descriptor.m_fit = wallpaperFitFromString(json.value(QStringLiteral("fit")).toString());
     descriptor.m_scope = wallpaperScopeFromString(json.value(QStringLiteral("scope")).toString());
     descriptor.m_logicalId = json.value(QStringLiteral("logicalId")).toString();

@@ -18,6 +18,8 @@ private slots:
     void defaultsMissingAndUnknownJsonFieldsPermissively();
     void roundTripsCompleteDescriptorJson();
     void infersSystemOriginForLegacySystemJson();
+    void parsesUnicodeWhitespaceAroundAsciiEnumValues();
+    void rejectsEmptyAndInvalidTypedDescriptorFields();
 };
 
 void WallpaperDescriptorTest::acceptsImageGlobalDescriptor()
@@ -140,6 +142,34 @@ void WallpaperDescriptorTest::infersSystemOriginForLegacySystemJson()
                     {QStringLiteral("logicalId"), QStringLiteral("astrea://wallpaper/default")},
                     {QStringLiteral("source"), QStringLiteral("/usr/share/default.jpg")} });
     QCOMPARE(descriptor.origin(), WallpaperOrigin::System);
+}
+
+void WallpaperDescriptorTest::parsesUnicodeWhitespaceAroundAsciiEnumValues()
+{
+    const auto descriptor = WallpaperDescriptor::fromJson(
+        QJsonObject{{QStringLiteral("kind"), QStringLiteral("\u2003SlIdEsHoW\t")},
+                    {QStringLiteral("sourceKind"), QStringLiteral(" SYSTEM-RESOURCE ")},
+                    {QStringLiteral("origin"), QStringLiteral(" SYSTEM ")},
+                    {QStringLiteral("fit"), QStringLiteral("\u00a0CeNtEr\u00a0")},
+                    {QStringLiteral("scope"), QStringLiteral(" GLOBAL ")},
+                    {QStringLiteral("source"), QStringLiteral("/tmp/wallpaper.png")} });
+
+    QCOMPARE(descriptor.kind(), WallpaperKind::Slideshow);
+    QCOMPARE(descriptor.sourceKind(), WallpaperSourceKind::SystemResource);
+    QCOMPARE(descriptor.origin(), WallpaperOrigin::System);
+    QCOMPARE(descriptor.fit(), WallpaperFit::Center);
+    QCOMPARE(descriptor.scope(), WallpaperScope::Global);
+}
+
+void WallpaperDescriptorTest::rejectsEmptyAndInvalidTypedDescriptorFields()
+{
+    auto emptySource = WallpaperDescriptor::externalFile({}, WallpaperFit::Cover);
+    QVERIFY(!emptySource.isValid());
+
+    auto invalidSourceKind = WallpaperDescriptor::externalFile(
+        QStringLiteral("/tmp/wallpaper.png"), WallpaperFit::Cover);
+    invalidSourceKind.setSourceKind(static_cast<WallpaperSourceKind>(99));
+    QVERIFY(!invalidSourceKind.isValid());
 }
 
 QTEST_MAIN(WallpaperDescriptorTest)

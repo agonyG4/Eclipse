@@ -89,8 +89,9 @@ QQuickWindow *TransientQmlWindowSlot::ensureCreated(QQmlEngine *engine,
     window->setScreen(request.screen);
     if (request.size.isValid() && !request.size.isEmpty())
         window->resize(request.size);
-    window->setPersistentGraphics(false);
-    window->setPersistentSceneGraph(false);
+    const bool keepWarm = request.hiddenRetention.count() > 0;
+    window->setPersistentGraphics(keepWarm);
+    window->setPersistentSceneGraph(keepWarm);
 
     if (request.requireSurfaceReadyGate
         && window->metaObject()->indexOfProperty("surfaceReady") < 0) {
@@ -136,6 +137,22 @@ QQuickWindow *TransientQmlWindowSlot::ensureCreated(QQmlEngine *engine,
         failCreation(window, reason.isEmpty()
             ? QStringLiteral("Transient QML window installation failed") : reason, errorOut);
         return nullptr;
+    }
+    if (keepWarm) {
+        auto *retireTimer = new QTimer(window);
+        retireTimer->setSingleShot(true);
+        retireTimer->setInterval(request.hiddenRetention);
+        connect(retireTimer, &QTimer::timeout, this, [this, window] {
+            if (m_window == window && !window->isVisible())
+                destroyWhenSafe();
+        });
+        connect(window, &QWindow::visibleChanged, retireTimer, [retireTimer](bool visible) {
+            if (visible)
+                retireTimer->stop();
+            else
+                retireTimer->start();
+        });
+        retireTimer->start();
     }
     if (request.requireSurfaceReadyGate
         && !window->setProperty("surfaceReady", true)) {

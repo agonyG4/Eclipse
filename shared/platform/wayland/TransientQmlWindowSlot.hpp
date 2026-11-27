@@ -7,6 +7,7 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <chrono>
 
 class QQmlEngine;
 class QQuickWindow;
@@ -28,6 +29,9 @@ public:
         WindowCallback configure;
         WindowCallback install;
         BeforeDestroyCallback beforeDestroy;
+        // Keep the QML and graphics warm across rapid reopens, then retire
+        // the entire window after a bounded idle interval. Zero disables it.
+        std::chrono::milliseconds hiddenRetention{0};
     };
 
     explicit TransientQmlWindowSlot(QString diagnosticId, QObject *parent = nullptr);

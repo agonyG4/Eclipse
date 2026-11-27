@@ -2,7 +2,6 @@
 
 #include "Dock/core/DockController.hpp"
 #include "Dock/platform/wayland/DockLayerShellSurface.hpp"
-#include "platform/wayland/HiddenSurfaceRelease.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 #include "platform/wayland/TransientQmlWindowSlot.hpp"
 #include "runtime/ShellRuntime.hpp"
@@ -108,11 +107,9 @@ QQuickWindow *AstreaShellApplication::prepareStartMenuSurface()
     request.configure = [config](QQuickWindow *window, QString *error) {
         return AstreaLayerShellHelper::configure(window, config, error);
     };
-    request.install = [](QQuickWindow *window, QString *) {
-        // Retain the QML items while releasing the hidden native window and its graphics.
-        AstreaHiddenSurface::releaseWhileHidden(window, std::chrono::milliseconds(0));
-        return true;
-    };
+    // Avoid rebuilding an EGL context and scene graph on every open/close.
+    // Full retirement after a quiet period also triggers the shell heap trim.
+    request.hiddenRetention = std::chrono::seconds(15);
     if (existing && !existing->isVisible()) {
         existing->resize(request.size);
         for (const auto &[name, value] : request.initialProperties.asKeyValueRange())

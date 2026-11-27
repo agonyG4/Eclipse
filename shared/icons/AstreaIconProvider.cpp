@@ -31,7 +31,10 @@ struct AstreaIconProvider::TileShared final {
     // Restyled 512 px icons by style key; 1 MB each.
     QCache<QString, QImage> styled{32 * 1024 * 1024};
     QSet<QString> pending;
-    QSet<QString> failed;
+    // Negative results can accumulate across changed icon files or tints.
+    // Bound them independently of the positive image caches.
+    QCache<QString, bool> failed{1024};
+    void rememberFailure(const QString &key) { failed.insert(key, new bool(true), 1); }
 };
 
 namespace {
@@ -294,7 +297,7 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveTiledIcon(
             QMutexLocker lock(&shared->mutex);
             shared->pending.remove(masterKey);
             if (masters.isNull())
-                shared->failed.insert(masterKey);
+                shared->rememberFailure(masterKey);
         }
         if (QCoreApplication *app = QCoreApplication::instance()) {
             QMetaObject::invokeMethod(app, [self] {
@@ -444,7 +447,7 @@ AstreaIconProvider::TileOutcome AstreaIconProvider::resolveStyledIcon(
             QMutexLocker lock(&shared->mutex);
             shared->pending.remove(styleKey);
             if (styled.isNull())
-                shared->failed.insert(styleKey);
+                shared->rememberFailure(styleKey);
             else
                 shared->styled.insert(styleKey, new QImage(styled), int(styled.sizeInBytes()));
         }

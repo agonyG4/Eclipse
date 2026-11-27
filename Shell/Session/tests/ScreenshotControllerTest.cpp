@@ -1,4 +1,5 @@
 #include <QFile>
+#include <QDir>
 #include <QClipboard>
 #include <QEventLoop>
 #include <QGuiApplication>
@@ -115,6 +116,16 @@ void ScreenshotControllerTest::initTestCase()
     QVERIFY(m_configHome.isValid());
     m_previousConfigHome = qgetenv("XDG_CONFIG_HOME");
     qputenv("XDG_CONFIG_HOME", m_configHome.path().toUtf8());
+    // Keep screenshot persistence tests independent of the user's Pictures
+    // directory (which may be a missing or redirected XDG directory).
+    const QString pictures = qEnvironmentVariable("ASTREA_TEST_PICTURES_DIR",
+                                                  m_configHome.filePath("Pictures"));
+    QVERIFY(QDir().mkpath(pictures));
+    QFile userDirs(m_configHome.filePath("user-dirs.dirs"));
+    QVERIFY(userDirs.open(QIODevice::WriteOnly));
+    const QByteArray config = "XDG_PICTURES_DIR=\"" + pictures.toUtf8() + "\"\n";
+    QCOMPARE(userDirs.write(config), config.size());
+    userDirs.close();
 }
 
 void ScreenshotControllerTest::cleanupTestCase()

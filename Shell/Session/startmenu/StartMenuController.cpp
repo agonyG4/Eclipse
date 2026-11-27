@@ -452,6 +452,10 @@ void StartMenuController::refreshFileIndex()
             }
         }
     });
+    // If the controller is destroyed during indexing, its destructor waits
+    // for the thread and QObject ownership reclaims it even without a
+    // queued finished callback.
+    m_indexThread->setParent(this);
     connect(m_indexThread, &QThread::finished, this, [this, result] {
         m_indexThread->deleteLater();
         m_indexThread = nullptr;

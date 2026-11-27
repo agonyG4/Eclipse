@@ -22,6 +22,7 @@ private slots:
     void startsUncreatedAndReusesTheLiveWindow();
     void destroysAtTheQueuedGuiBoundaryAndBalancesCounters();
     void aReopenInvalidatesQueuedDestruction();
+    void warmWindowIsReusedAndRetiredAfterInactivity();
     void componentFailureLeavesTheSlotUncreated();
     void configurationFailureDestroysThePartialWindow();
     void visibleDemandCannotMapBeforeConfiguration();
@@ -140,6 +141,33 @@ void TransientQmlWindowSlotTest::aReopenInvalidatesQueuedDestruction()
     QCOMPARE(slot.createCount(), quint64(1));
     QCOMPARE(slot.destroyCount(), quint64(0));
     slot.destroyNow();
+    QCOMPARE(slot.destroyCount(), quint64(1));
+}
+
+void TransientQmlWindowSlotTest::warmWindowIsReusedAndRetiredAfterInactivity()
+{
+    const QUrl url = createQmlFile(QStringLiteral(
+        "import QtQuick\nimport QtQuick.Window\n"
+        "Window { visible: false; width: 64; height: 48 }"));
+    TransientQmlWindowSlot slot(QStringLiteral("warm"));
+    TransientQmlWindowSlot::CreateRequest request;
+    request.sourceUrl = url;
+    request.screen = m_screen;
+    request.hiddenRetention = std::chrono::milliseconds(300);
+    QPointer<QQuickWindow> window = slot.ensureCreated(&m_engine, request);
+    QVERIFY(window);
+    QVERIFY(window->isPersistentGraphics());
+    QVERIFY(window->isPersistentSceneGraph());
+    window->show();
+    window->hide();
+    QTest::qWait(50);
+    QCOMPARE(slot.ensureCreated(&m_engine, request), window.data());
+    window->show();
+    QTest::qWait(350);
+    QVERIFY(window);
+    QCOMPARE(slot.createCount(), quint64(1));
+    window->hide();
+    QTRY_VERIFY_WITH_TIMEOUT(window.isNull(), 2000);
     QCOMPARE(slot.destroyCount(), quint64(1));
 }
 

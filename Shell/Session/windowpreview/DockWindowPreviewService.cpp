@@ -156,10 +156,23 @@ QString DockWindowPreviewService::detailImageUrl(const QString &windowId) const
 
 void DockWindowPreviewService::releaseDetailImage()
 {
-    QMutexLocker lock(&m_mutex);
-    m_detailDemand.clear();
-    m_detailWindowId.clear();
-    m_detailImage = {};
+    bool cancelActive = false;
+    {
+        QMutexLocker lock(&m_mutex);
+        m_detailDemand.clear();
+        m_detailWindowId.clear();
+        m_detailImage = {};
+        if (m_requestInFlight && m_activeIsDetail) {
+            m_requestInFlight = false;
+            m_activeIsDetail = false;
+            m_activeWindowId.clear();
+            cancelActive = true;
+        }
+    }
+    // A late full-size reply must not repopulate an already released image.
+    if (cancelActive && m_client)
+        m_client->cancelCapture();
+    requestNext();
 }
 
 QImage DockWindowPreviewService::detailImageForWindow(const QString &windowId)
@@ -176,6 +189,12 @@ void DockWindowPreviewService::reconcileLiveWindowIds(const QStringList &windowI
         QMutexLocker lock(&m_mutex);
         m_hasLiveWindowSet = true;
         m_liveWindowIds = live.values();
+        if (!live.contains(m_detailWindowId)) {
+            m_detailWindowId.clear();
+            m_detailImage = {};
+        }
+        if (!live.contains(m_detailDemand))
+            m_detailDemand.clear();
         for (auto it = m_cache.begin(); it != m_cache.end();) {
             if (!live.contains(it.key())) {
                 m_cachedBytes -= it->bytes;

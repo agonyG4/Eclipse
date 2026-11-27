@@ -619,6 +619,8 @@ QJsonObject AstreaShellApplication::surfaceResidencyJson() const
             {QStringLiteral("contextMenuOverlay"), transientSurfaceJson(contextOverlay)},
             {QStringLiteral("altTab"), transientSurfaceJson(altTab)},
             {QStringLiteral("spotlight"), transientSurfaceJson(spotlight)},
+            {QStringLiteral("startMenu"), transientSurfaceJson(m_startMenuSlot
+                ? m_startMenuSlot->residencySnapshot() : emptyTransientSurfaceSnapshot())},
             {QStringLiteral("screenshotOverlay"), transientSurfaceJson(screenshotOverlay)},
             {QStringLiteral("screenshotThumbnail"), transientSurfaceJson(screenshotThumbnail)},
             {QStringLiteral("screenshotPreview"), transientSurfaceJson(screenshotPreview)},

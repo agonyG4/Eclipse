@@ -376,7 +376,8 @@ void ScreenshotController::handleCaptureReady(QImage image, std::uint64_t genera
         return;
     }
 
-    m_image = image.copy();
+    // The capture client supplies an owning QImage; transfer its storage.
+    m_image = std::move(image);
     ++m_imageGeneration;
     emit imageChanged();
     if (token != m_operationToken || m_phase != ScreenshotPhase::WaitingCapture)
@@ -659,7 +660,8 @@ bool ScreenshotController::persistResult(const QImage &result, std::uint64_t tok
     const bool nextThumbnailVisible = m_thumbnailDragActive
         ? m_thumbnailVisible : shouldShowThumbnail;
     const bool thumbnailChangedValue = m_thumbnailVisible != nextThumbnailVisible;
-    m_image = result.copy();
+    // QImage is implicitly shared, so retaining the immutable result is enough.
+    m_image = result;
     m_imagePngData = std::move(pngData);
     ++m_imageGeneration;
     m_resultPath = path;

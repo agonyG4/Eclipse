@@ -487,6 +487,8 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         astrea-shell-runtime
         astrea-shared-coreplugin
         astrea-shared-system-qtplugin
+        astrea-shared-system-qt
+        astrea_system_backend
         astrea-shared-wayland-effects
         astrea-shared-wayland-effectsplugin
         Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test

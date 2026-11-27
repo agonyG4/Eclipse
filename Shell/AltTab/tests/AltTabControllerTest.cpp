@@ -231,6 +231,7 @@ private slots:
     void testStateTransitions();
     void testDuplicateCommitIdempotent();
     void testDuplicateCancelIdempotent();
+    void testCancelReentrantReopenStillCloses();
     void testOpenChangedEmissions();
     void testSurfaceVisibilityEmissions();
     void testOpenTimeoutGenerationSafety();
@@ -443,6 +444,33 @@ void TestAltTabController::testDuplicateCancelIdempotent() {
 
     controller.cancel();
     QCOMPARE(controller.state(), AltTabController::State::Hidden);
+    delete fake;
+}
+
+void TestAltTabController::testCancelReentrantReopenStillCloses() {
+    FakeWindowSource *fake = new FakeWindowSource({makeWindow(QStringLiteral("0x1"), 0)});
+    AltTabController controller(fake, m_resolver);
+    controller.step(1);
+    QCOMPARE(controller.state(), AltTabController::State::Open);
+
+    bool reopenedDuringCancel = false;
+    connect(&controller, &AltTabController::stateChanged, &controller, [&] {
+        if (!reopenedDuringCancel && controller.state() == AltTabController::State::Closing) {
+            reopenedDuringCancel = true;
+            controller.show();
+            QCOMPARE(controller.state(), AltTabController::State::Open);
+        }
+    }, Qt::DirectConnection);
+
+    QSignalSpy closedSpy(&controller, &AltTabController::closed);
+    controller.cancel();
+
+    QVERIFY(reopenedDuringCancel);
+    QCOMPARE(controller.state(), AltTabController::State::Hidden);
+    QVERIFY(!controller.isOpen());
+    QVERIFY(!controller.surfaceVisible());
+    QCOMPARE(controller.windowCount(), 0);
+    QCOMPARE(closedSpy.count(), 1);
     delete fake;
 }
 

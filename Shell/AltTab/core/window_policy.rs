@@ -1,5 +1,68 @@
 //! Window eligibility, focus ordering and cyclic selection.
 use std::slice;
+
+#[repr(C)]
+pub struct ControllerState {
+    phase: u8,
+    pending_offset: i64,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn astrea_alttab_state_new() -> *mut ControllerState {
+    Box::into_raw(Box::new(ControllerState {
+        phase: 0,
+        pending_offset: 0,
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_free(state: *mut ControllerState) {
+    if !state.is_null() {
+        drop(unsafe { Box::from_raw(state) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_phase(state: *const ControllerState) -> u8 {
+    unsafe { state.as_ref() }.map_or(0, |state| state.phase)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_transition(
+    state: *mut ControllerState,
+    next: u8,
+) -> u8 {
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return 0;
+    };
+    // Qt signals are synchronous: a slot can re-enter the controller between
+    // two state updates (for example, reopening during cancel()). Preserve
+    // the controller's prior ability to apply any public phase in that case.
+    let allowed = next <= 4;
+    if allowed {
+        state.phase = next;
+    }
+    u8::from(allowed)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_set_offset(state: *mut ControllerState, offset: i64) {
+    if let Some(state) = unsafe { state.as_mut() } {
+        state.pending_offset = offset;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_offset(state: *const ControllerState) -> i64 {
+    unsafe { state.as_ref() }.map_or(0, |state| state.pending_offset)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn astrea_alttab_state_reset(state: *mut ControllerState) {
+    if let Some(state) = unsafe { state.as_mut() } {
+        state.pending_offset = 0;
+    }
+}
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Text {
@@ -87,6 +150,17 @@ pub extern "C" fn astrea_alttab_cycle(index: i32, offset: i64, count: i32) -> i3
             .rem_euclid(i64::from(count)) as i32
     }
 }
+
+/// Accumulate a shortcut step while the opening snapshot is still pending.
+/// Keep the bounded offset consumed by `astrea_alttab_initial` without relying
+/// on signed C++ addition, which can overflow before its clamp is applied.
+#[unsafe(no_mangle)]
+pub extern "C" fn astrea_alttab_accumulate_offset(current: i64, direction: i32) -> i64 {
+    const LOWER: i128 = (i64::MIN as i128) / 2;
+    const UPPER: i128 = (i64::MAX as i128) / 2;
+    (i128::from(current) + i128::from(direction)).clamp(LOWER, UPPER) as i64
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astrea_alttab_initial(focus: *const i32, count: i32, offset: i64) -> i32 {
     if count <= 0 || focus.is_null() {
@@ -218,6 +292,42 @@ pub unsafe extern "C" fn astrea_alttab_reconcile(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn controller_state_preserves_reentrant_phase_updates_and_pending_offset() {
+        let state = astrea_alttab_state_new();
+        unsafe {
+            assert_eq!(astrea_alttab_state_phase(state), 0);
+            assert_eq!(astrea_alttab_state_transition(state, 2), 1);
+            assert_eq!(astrea_alttab_state_transition(state, 1), 1);
+            astrea_alttab_state_set_offset(state, 3);
+            astrea_alttab_state_set_offset(
+                state,
+                astrea_alttab_accumulate_offset(astrea_alttab_state_offset(state), -1),
+            );
+            assert_eq!(astrea_alttab_state_offset(state), 2);
+            assert_eq!(astrea_alttab_state_transition(state, 2), 1);
+            assert_eq!(astrea_alttab_state_transition(state, 3), 1);
+            assert_eq!(astrea_alttab_state_transition(state, 4), 1);
+            assert_eq!(astrea_alttab_state_transition(state, 0), 1);
+            assert_eq!(astrea_alttab_state_phase(state), 0);
+            assert_eq!(astrea_alttab_state_transition(state, 5), 0);
+            astrea_alttab_state_free(state);
+        }
+    }
+
+    #[test]
+    fn opening_offset_accumulation_is_bounded_without_overflow() {
+        let lower = i64::MIN / 2;
+        let upper = i64::MAX / 2;
+        assert_eq!(astrea_alttab_accumulate_offset(0, 1), 1);
+        assert_eq!(astrea_alttab_accumulate_offset(upper, 1), upper);
+        assert_eq!(astrea_alttab_accumulate_offset(lower, -1), lower);
+        assert_eq!(astrea_alttab_accumulate_offset(i64::MAX, 1), upper);
+        assert_eq!(astrea_alttab_accumulate_offset(i64::MIN, -1), lower);
+        assert_eq!(astrea_alttab_accumulate_offset(upper + 1, 0), upper);
+        assert_eq!(astrea_alttab_accumulate_offset(lower - 1, 0), lower);
+    }
+
     #[test]
     fn reconciliation_preserves_selection_and_deduplicates() {
         let a = [97u16];

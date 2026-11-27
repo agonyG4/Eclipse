@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <memory>
 
+struct AltTabPolicyState;
+
 class AltTabController : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool open READ isOpen NOTIFY openChanged)
@@ -30,10 +32,11 @@ public:
 
     explicit AltTabController(CompositorBackend *backend, AppIdentityResolver *identityResolver,
                               QObject *parent = nullptr);
+    ~AltTabController() override;
 
-    State state() const { return m_state; }
+    State state() const;
     QString stateName() const;
-    bool isOpen() const { return m_state == State::Open || m_state == State::Opening; }
+    bool isOpen() const { return state() == State::Open || state() == State::Opening; }
     bool surfaceVisible() const { return m_surfaceVisible; }
     AltTabWindowModel *windowModel() { return &m_model; }
     int windowCount() const { return m_model.count(); }
@@ -79,12 +82,10 @@ private:
     void timerEvent(QTimerEvent *event) override;
     void cleanup();
 
-    State m_state = State::Hidden;
+    AltTabPolicyState *m_policyState = nullptr;
     bool m_surfaceVisible = false;
     int m_selectedIndex = -1;
-    qint64 m_pendingOpenOffset = 0;
     bool m_commitAfterLoad = false;
-    bool m_commitInFlight = false;
 
     quint64 m_openingGeneration = 0;
     quint64 m_lastOpeningSnapshotRequestGeneration = 0;

@@ -112,6 +112,8 @@ enum Reply {
     Properties(Properties),
     Paths(Vec<OwnedObjectPath>),
     Settings(Baseline),
+    Coherent(Baseline, u64),
+    Inventory(Vec<(String, Properties, Option<Properties>)>),
     Empty,
 }
 
@@ -123,6 +125,102 @@ async fn connection(slot: &smol::lock::Mutex<Option<Connection>>) -> zbus::Resul
     let conn = zbus::connection::Builder::system()?.build().await?;
     *guard = Some(conn.clone());
     Ok(conn)
+}
+
+const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
+const WIRELESS: &str = "org.freedesktop.NetworkManager.Device.Wireless";
+const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
+const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
+const MAX_CONCURRENT_READS: usize = 16;
+const VERSION_CONFLICT: &str =
+    "org.freedesktop.NetworkManager.Settings.Connection.Error.VersionIdMismatch";
+
+async fn get_properties(
+    conn: &Connection,
+    owner: &str,
+    path: &str,
+    interface: &str,
+) -> zbus::Result<Properties> {
+    let reply = conn
+        .call_method(Some(owner), path, Some(PROPERTIES), "GetAll", &(interface,))
+        .await?;
+    Ok(reply.body().deserialize()?)
+}
+
+async fn profile_version(conn: &Connection, owner: &str, path: &str) -> zbus::Result<u64> {
+    let props = get_properties(conn, owner, path, PROFILE).await?;
+    props
+        .get("VersionId")
+        .and_then(|v| u64::try_from(v).ok())
+        .filter(|v| *v != 0)
+        .ok_or_else(|| {
+            zbus::Error::Failure("Could not read the current DNS profile version".into())
+        })
+}
+
+async fn coherent_profile(conn: &Connection, owner: &str, path: &str) -> zbus::Result<Reply> {
+    for _ in 0..3 {
+        let first = profile_version(conn, owner, path).await?;
+        let reply = conn
+            .call_method(Some(owner), path, Some(PROFILE), "GetSettings", &())
+            .await?;
+        let settings: Settings = reply.body().deserialize()?;
+        let second = profile_version(conn, owner, path).await?;
+        if first == second {
+            return Ok(Reply::Coherent(
+                Baseline {
+                    settings,
+                    owner: owner.to_owned(),
+                    path: path.to_owned(),
+                    applied_version: None,
+                },
+                second,
+            ));
+        }
+    }
+    Err(zbus::Error::Failure(VERSION_CONFLICT.into()))
+}
+
+async fn inventory(
+    conn: &Connection,
+    owner: &str,
+    path: &str,
+    devices: bool,
+) -> zbus::Result<Reply> {
+    let (interface, member) = if devices {
+        (SERVICE, "GetDevices")
+    } else {
+        (WIRELESS, "GetAllAccessPoints")
+    };
+    let reply = conn
+        .call_method(Some(owner), path, Some(interface), member, &())
+        .await?;
+    let mut paths: Vec<OwnedObjectPath> = reply.body().deserialize()?;
+    paths.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    paths.dedup();
+    let mut rows = futures::stream::iter(paths.into_iter().map(|path| async move {
+        let path = path.as_str();
+        let properties = get_properties(conn, owner, path, if devices { DEVICE } else { AP })
+            .await
+            .ok()?;
+        let wifi = if devices
+            && properties
+                .get("DeviceType")
+                .and_then(|v| u32::try_from(v).ok())
+                == Some(2)
+        {
+            get_properties(conn, owner, path, WIRELESS).await.ok()
+        } else {
+            None
+        };
+        Some((path.to_owned(), properties, wifi))
+    }))
+    .buffer_unordered(MAX_CONCURRENT_READS)
+    .filter_map(|row| async { row })
+    .collect::<Vec<_>>()
+    .await;
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(Reply::Inventory(rows))
 }
 
 async fn execute(
@@ -137,6 +235,10 @@ async fn execute(
 ) -> zbus::Result<Reply> {
     let conn = connection(slot).await?;
     match member {
+        "ReadCoherentProfile" => coherent_profile(&conn, destination, path).await,
+        "ReadDeviceInventory" | "ReadAccessPointInventory" => {
+            inventory(&conn, destination, path, member == "ReadDeviceInventory").await
+        }
         "GetAll" => {
             let response = conn
                 .call_method(
@@ -404,7 +506,31 @@ fn arguments(reply: Reply) -> QList<QVariant> {
             }
             result.append(QVariant::from(&list));
         }
-        Reply::Settings(_) => unreachable!("settings require a retained baseline projection"),
+        Reply::Inventory(rows) => {
+            let mut list = QList::<QVariant>::default();
+            for (path, properties, wifi) in rows {
+                let mut row = QtMap::default();
+                row.insert(
+                    QString::from("path"),
+                    QVariant::from(&QString::from(path.as_str())),
+                );
+                let props = arguments(Reply::Properties(properties));
+                if let Some(value) = props.get(0) {
+                    row.insert_clone(&QString::from("properties"), value);
+                }
+                if let Some(wifi) = wifi {
+                    let props = arguments(Reply::Properties(wifi));
+                    if let Some(value) = props.get(0) {
+                        row.insert_clone(&QString::from("wireless"), value);
+                    }
+                }
+                list.append(QVariant::from(&row));
+            }
+            result.append(QVariant::from(&list));
+        }
+        Reply::Coherent(_, _) | Reply::Settings(_) => {
+            unreachable!("settings require a retained baseline projection")
+        }
         Reply::Empty => {}
     }
     result
@@ -412,6 +538,10 @@ fn arguments(reply: Reply) -> QList<QVariant> {
 
 fn error_details(error: zbus::Error) -> (String, String) {
     match error {
+        zbus::Error::Failure(message) if message == VERSION_CONFLICT => (
+            VERSION_CONFLICT.into(),
+            "DNS profile changed during read".into(),
+        ),
         zbus::Error::MethodError(name, description, _) => {
             let name = name.to_string();
             let description = description.unwrap_or_else(|| name.clone());
@@ -696,6 +826,16 @@ impl qobject::RustNetworkBus {
             let _ = thread.queue(move |mut bus| {
                 if bus.rust().request_generation != generation { return; }
                 let (name, message, args) = match reply {
+                    Ok(Reply::Coherent(baseline, version)) => {
+                        let mut args = settings_projection(&baseline.settings, if retain { id } else { 0 }, None);
+                        args.append(QVariant::from(&version));
+                        if retain {
+                            let mut state = bus.as_mut().rust_mut();
+                            while state.baselines.len() >= MAX_BASELINES { state.baselines.pop_first(); }
+                            state.baselines.insert(id, baseline);
+                        }
+                        (QString::default(), QString::default(), args)
+                    }
                     Ok(Reply::Settings(baseline)) => {
                         let args = settings_projection(&baseline.settings, if retain { id } else { 0 }, baseline.applied_version);
                         if retain {

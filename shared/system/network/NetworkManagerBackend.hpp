@@ -49,12 +49,10 @@ private:
     void refreshWiredProperties(const QString &devicePath);
     void refreshPrimaryIpConfig(bool ipv4);
     void refreshPrimaryConnectionProfile();
-    void refreshProfileVersion(const QString &profilePath,
-                              std::function<void(bool, quint64)> completion);
     void readCoherentDnsProfile(quint64 daemonGeneration, quint64 refreshGeneration,
                                 quint64 primaryEpoch, quint64 profileRequestId,
                                 const QString &activeConnectionPath,
-                                const QString &profilePath, int attempt,
+                                const QString &profilePath,
                                 std::function<void(bool, NetworkConnectionSettings, quint64)> completion,
                                 bool requirePrimaryIdentity = true);
     void beginDnsOperation(NetworkDnsMode mode, const QStringList &servers,
@@ -63,7 +61,7 @@ private:
                               quint64 primaryEpoch, quint64 requestId,
                               const QString &activeConnectionPath, const QString &profilePath,
                               const QString &devicePath, NetworkDnsMode mode,
-                              const QStringList &servers, int attempt);
+                              const QStringList &servers);
     void persistDnsOperation(quint64 daemonGeneration, quint64 refreshGeneration,
                              quint64 primaryEpoch, quint64 requestId,
                              const QString &activeConnectionPath, const QString &profilePath,
@@ -91,7 +89,6 @@ private:
     void publishUnavailable();
     void publishFromProperties(const QVariantMap &properties);
     void rebuildPropertyWatchers();
-    void reconcileDevices(quint64 generation);
     void finishDeviceReconciliation(quint64 generation);
     bool reconcileSelectedWifiDevice();
     void publishReconciledSnapshot();
@@ -109,7 +106,6 @@ private:
     quint64 m_generation = 0;
     quint64 m_scanOperationId = 0;
     quint64 m_refreshGeneration = 0;
-    int m_pendingDeviceProperties = 0;
     QString m_wifiDevicePath;
     QString m_activeAccessPointPath;
     bool m_running = false;
@@ -126,9 +122,7 @@ private:
     quint64 m_profileRequestId = 0;
     quint64 m_dnsRequestId = 0;
     NetworkDnsTransactionPhase m_dnsTransactionPhase = NetworkDnsTransactionPhase::Idle;
-    int m_pendingAccessPointProperties = 0;
     quint64 m_accessPointRefreshGeneration = 0;
-    NetworkWirelessRefreshState m_wirelessRefresh;
 };
 
 } // namespace Astrea::System

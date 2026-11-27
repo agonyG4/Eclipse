@@ -205,19 +205,6 @@ NetworkConnectionSettings connectionSettingsFromDbus(const QVariant &value, bool
     return settings;
 }
 
-bool profileVersionFromProperties(const QVariantMap &properties, quint64 *version)
-{
-    const auto it = properties.constFind(QStringLiteral("VersionId"));
-    if (it == properties.cend())
-        return false;
-    bool ok = false;
-    const quint64 parsed = it->toULongLong(&ok);
-    if (!ok || parsed == 0)
-        return false;
-    *version = parsed;
-    return true;
-}
-
 QString safeDbusFailure(const QDBusMessage &reply)
 {
     const QString name = reply.errorName();
@@ -359,7 +346,6 @@ void NetworkManagerBackend::stop()
     m_managerProperties.clear();
     m_deviceProperties.clear();
     m_state.reset();
-    m_pendingAccessPointProperties = 0;
     ++m_accessPointRefreshGeneration;
     m_snapshot = {};
     m_callbacks = {};
@@ -544,103 +530,33 @@ void NetworkManagerBackend::refreshDevices()
     m_snapshot = m_state.snapshot();
     m_snapshot.wifiScanning = m_scanState.active();
     publishReconciledSnapshot();
-    m_pendingDeviceProperties = 0;
-    QDBusMessage call = QDBusMessage::createMethodCall(
+    const auto call = QDBusMessage::createMethodCall(
         QString::fromLatin1(serviceName), QString::fromLatin1(managerPath),
-        QString::fromLatin1(managerInterface), QStringLiteral("GetDevices"));
+        QString::fromLatin1(managerInterface), QStringLiteral("ReadDeviceInventory"));
     auto *watcher = m_bus->call(call, this);
     connect(watcher, &NetworkBusCall::finished, this,
             [this, generation, refreshGeneration](NetworkBusCall *finished) {
-        if (generation != m_generation || refreshGeneration != m_refreshGeneration
-            || !m_running) {
+        if (generation != m_generation || refreshGeneration != m_refreshGeneration || !m_running) {
             finished->deleteLater();
             return;
         }
-        const QDBusMessage reply = finished->reply();
-        QVector<QString> paths;
-        if (reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty()) {
-            for (const QVariant &path : reply.arguments().constFirst().toList())
-                paths.append(objectPathString(path));
+        const auto reply = finished->reply();
+        m_state.reset();
+        m_state.setManagerProperties(m_managerProperties);
+        m_deviceProperties.clear();
+        for (const QVariant &entry : reply.arguments().value(0).toList()) {
+            const auto row = entry.toMap();
+            const auto path = row.value(QStringLiteral("path")).toString();
+            const auto properties = row.value(QStringLiteral("properties")).toMap();
+            m_deviceProperties.insert(path, properties);
+            m_state.upsertDevice(path, properties);
+            if (row.contains(QStringLiteral("wireless")))
+                m_state.setWirelessProperties(path, row.value(QStringLiteral("wireless")).toMap());
         }
-        std::sort(paths.begin(), paths.end());
-        m_state.clearAccessPoints();
-        m_pendingDeviceProperties = paths.size();
-        if (m_pendingDeviceProperties == 0) {
-            rebuildPropertyWatchers();
-            reconcileDevices(generation);
-            finished->deleteLater();
-            return;
-        }
-        for (const QString &path : paths) {
-            QDBusMessage propertiesCall = QDBusMessage::createMethodCall(
-                QString::fromLatin1(serviceName), path,
-                QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
-            propertiesCall << QString::fromLatin1(deviceInterface);
-            auto *propertiesWatcher = m_bus->call(propertiesCall, this);
-            connect(propertiesWatcher, &NetworkBusCall::finished, this,
-                    [this, generation, refreshGeneration, path](NetworkBusCall *deviceWatcher) {
-                if (generation == m_generation && refreshGeneration == m_refreshGeneration
-                    && m_running) {
-                    const QDBusMessage deviceReply = deviceWatcher->reply();
-                    if (deviceReply.type() != QDBusMessage::ErrorMessage
-                        && !deviceReply.arguments().isEmpty())
-                        m_deviceProperties.insert(
-                            path, propertyMapFromDbus(deviceReply.arguments().constFirst()));
-                    if (--m_pendingDeviceProperties == 0) {
-                        rebuildPropertyWatchers();
-                        reconcileDevices(generation);
-                    }
-                }
-                deviceWatcher->deleteLater();
-            });
-        }
+        rebuildPropertyWatchers();
+        finishDeviceReconciliation(generation);
         finished->deleteLater();
     });
-}
-
-void NetworkManagerBackend::reconcileDevices(quint64 generation)
-{
-    if (!m_running || generation != m_generation)
-        return;
-    m_state.reset();
-    m_state.setManagerProperties(m_managerProperties);
-    for (auto it = m_deviceProperties.cbegin(); it != m_deviceProperties.cend(); ++it)
-        m_state.upsertDevice(it.key(), it.value());
-    QStringList wifiPaths;
-    for (auto it = m_deviceProperties.cbegin(); it != m_deviceProperties.cend(); ++it) {
-        if (it.value().value(QStringLiteral("DeviceType")).toUInt() == 2)
-            wifiPaths.append(it.key());
-    }
-    std::sort(wifiPaths.begin(), wifiPaths.end());
-    const quint64 refreshGeneration = m_refreshGeneration;
-    m_wirelessRefresh.begin(generation, refreshGeneration, wifiPaths);
-    if (!wifiPaths.isEmpty()) {
-        for (const QString &path : wifiPaths) {
-            QDBusMessage wirelessCall = QDBusMessage::createMethodCall(
-                QString::fromLatin1(serviceName), path,
-                QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
-            wirelessCall << QString::fromLatin1(wirelessInterface);
-            auto *wirelessWatcher = m_bus->call(wirelessCall, this);
-            connect(wirelessWatcher, &NetworkBusCall::finished, this,
-                    [this, generation, refreshGeneration, path](NetworkBusCall *finished) {
-                if (generation != m_generation || refreshGeneration != m_refreshGeneration
-                    || !m_running
-                    || !m_wirelessRefresh.acceptReply(generation, refreshGeneration, path)) {
-                    finished->deleteLater();
-                    return;
-                }
-                const QDBusMessage reply = finished->reply();
-                if (reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty())
-                    m_state.setWirelessProperties(
-                        path, propertyMapFromDbus(reply.arguments().constFirst()));
-                if (m_wirelessRefresh.complete())
-                    finishDeviceReconciliation(generation);
-                finished->deleteLater();
-            });
-        }
-        return;
-    }
-    finishDeviceReconciliation(generation);
 }
 
 void NetworkManagerBackend::finishDeviceReconciliation(quint64 generation)
@@ -869,31 +785,9 @@ void NetworkManagerBackend::refreshPrimaryIpConfig(bool ipv4)
     });
 }
 
-void NetworkManagerBackend::refreshProfileVersion(
-    const QString &profilePath, std::function<void(bool, quint64)> completion)
-{
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QString::fromLatin1(serviceName), profilePath,
-        QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
-    call << QString::fromLatin1(settingsConnectionInterface);
-    auto *watcher = m_bus->call(call, this);
-    connect(watcher, &NetworkBusCall::finished, this,
-            [completion = std::move(completion)](NetworkBusCall *finished) mutable {
-        const QDBusMessage reply = finished->reply();
-        quint64 version = 0;
-        const bool success = reply.type() != QDBusMessage::ErrorMessage
-            && !reply.arguments().isEmpty()
-            && profileVersionFromProperties(propertyMapFromDbus(reply.arguments().constFirst()),
-                                            &version);
-        completion(success, version);
-        finished->deleteLater();
-    });
-}
-
 void NetworkManagerBackend::readCoherentDnsProfile(
     quint64 daemonGeneration, quint64 refreshGeneration, quint64 primaryEpoch,
     quint64 profileRequestId, const QString &activeConnectionPath, const QString &profilePath,
-    int attempt,
     std::function<void(bool, NetworkConnectionSettings, quint64)> completion,
     bool requirePrimaryIdentity)
 {
@@ -904,9 +798,8 @@ void NetworkManagerBackend::readCoherentDnsProfile(
             && (!requirePrimaryIdentity
                 || (refreshGeneration == m_refreshGeneration
                     && primaryEpoch == m_primaryEpoch
-                    && profileRequestId == m_profileRequestId))
-            && (!requirePrimaryIdentity
-                || (activeConnectionPath == m_activeConnectionPath
+                    && profileRequestId == m_profileRequestId
+                    && activeConnectionPath == m_activeConnectionPath
                     && activeConnectionPath == m_state.primaryPath()
                     && profilePath == m_state.primaryProfilePath()))
             && !profilePath.isEmpty() && profilePath != QLatin1String("/");
@@ -915,67 +808,23 @@ void NetworkManagerBackend::readCoherentDnsProfile(
         completion(false, {}, 0);
         return;
     }
-
-    refreshProfileVersion(profilePath,
-        [this, daemonGeneration, refreshGeneration, primaryEpoch, profileRequestId,
-         activeConnectionPath, profilePath, attempt, completion, current, requirePrimaryIdentity]
-        (bool hasFirstVersion, quint64 firstVersion) mutable {
-        if (!current()) {
-            completion(false, {}, 0);
-            return;
+    const auto call = QDBusMessage::createMethodCall(
+        QString::fromLatin1(serviceName), profilePath,
+        QString::fromLatin1(settingsConnectionInterface), QStringLiteral("ReadCoherentProfile"));
+    auto *watcher = m_bus->call(call, this);
+    connect(watcher, &NetworkBusCall::finished, this,
+        [current, completion = std::move(completion)](NetworkBusCall *finished) {
+        const auto reply = finished->reply();
+        bool decoded = false;
+        bool versionOk = false;
+        NetworkConnectionSettings settings;
+        quint64 version = 0;
+        if (current() && reply.type() == QDBusMessage::ReplyMessage && reply.arguments().size() == 2) {
+            settings = connectionSettingsFromDbus(reply.arguments().at(0), &decoded);
+            version = reply.arguments().at(1).toULongLong(&versionOk);
         }
-        if (!hasFirstVersion) {
-            completion(false, {}, 0);
-            return;
-        }
-        QDBusMessage call = QDBusMessage::createMethodCall(
-            QString::fromLatin1(serviceName), profilePath,
-            QString::fromLatin1(settingsConnectionInterface), QStringLiteral("GetSettings"));
-        auto *watcher = m_bus->call(call, this);
-        connect(watcher, &NetworkBusCall::finished, this,
-                [this, daemonGeneration, refreshGeneration, primaryEpoch, profileRequestId,
-                 activeConnectionPath, profilePath, attempt, firstVersion, completion,
-                 current, requirePrimaryIdentity](NetworkBusCall *finished) mutable {
-            const QDBusMessage reply = finished->reply();
-            if (!current()) {
-                completion(false, {}, 0);
-                finished->deleteLater();
-                return;
-            }
-            bool decoded = false;
-            NetworkConnectionSettings settings;
-            if (reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty())
-                settings = connectionSettingsFromDbus(reply.arguments().constFirst(), &decoded);
-            if (!decoded) {
-                completion(false, {}, 0);
-                finished->deleteLater();
-                return;
-            }
-            refreshProfileVersion(profilePath,
-                [this, daemonGeneration, refreshGeneration, primaryEpoch, profileRequestId,
-                 activeConnectionPath, profilePath, attempt, firstVersion,
-                 settings = std::move(settings), completion, current, requirePrimaryIdentity]
-                (bool hasSecondVersion, quint64 secondVersion) mutable {
-                if (!current()) {
-                    completion(false, {}, 0);
-                    return;
-                }
-                const NetworkDnsProfileReadDecision decision = dnsProfileReadDecision(
-                    true, true, hasSecondVersion, firstVersion, secondVersion, attempt);
-                if (decision == NetworkDnsProfileReadDecision::Proceed) {
-                    completion(true, std::move(settings), secondVersion);
-                    return;
-                }
-                if (decision != NetworkDnsProfileReadDecision::Retry) {
-                    completion(false, {}, 0);
-                    return;
-                }
-                readCoherentDnsProfile(daemonGeneration, refreshGeneration, primaryEpoch,
-                    profileRequestId, activeConnectionPath, profilePath, attempt + 1,
-                    std::move(completion), requirePrimaryIdentity);
-            });
-            finished->deleteLater();
-        });
+        finished->deleteLater();
+        completion(decoded && versionOk && version != 0, std::move(settings), version);
     });
 }
 
@@ -997,7 +846,7 @@ void NetworkManagerBackend::refreshPrimaryConnectionProfile()
     const quint64 primaryEpoch = m_primaryEpoch;
     const QString activeConnectionPath = m_activeConnectionPath;
     readCoherentDnsProfile(daemonGeneration, refreshGeneration, primaryEpoch,
-        profileRequestId, activeConnectionPath, profilePath, 0,
+        profileRequestId, activeConnectionPath, profilePath,
         [this, daemonGeneration, refreshGeneration, primaryEpoch, profileRequestId,
          activeConnectionPath, profilePath]
         (bool success, NetworkConnectionSettings settings, quint64 versionId) {
@@ -1031,7 +880,7 @@ void NetworkManagerBackend::beginDnsOperation(NetworkDnsMode mode, const QString
     const QString profilePath = m_state.primaryProfilePath();
     const QString devicePath = m_state.primaryDevicePath();
     continueDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                         activeConnectionPath, profilePath, devicePath, mode, servers, 0);
+                         activeConnectionPath, profilePath, devicePath, mode, servers);
 }
 
 bool NetworkManagerBackend::dnsRequestCurrent(quint64 daemonGeneration, quint64 requestId) const
@@ -1061,107 +910,61 @@ bool NetworkManagerBackend::dnsIdentityCurrent(
 void NetworkManagerBackend::continueDnsOperation(
     quint64 daemonGeneration, quint64 refreshGeneration, quint64 primaryEpoch,
     quint64 requestId, const QString &activeConnectionPath, const QString &profilePath,
-    const QString &devicePath, NetworkDnsMode mode, const QStringList &servers, int attempt)
+    const QString &devicePath, NetworkDnsMode mode, const QStringList &servers)
 {
     if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
                             activeConnectionPath, profilePath, devicePath)) {
         finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Conflict, {}, false);
         return;
     }
-    refreshProfileVersion(profilePath,
+    const auto call = QDBusMessage::createMethodCall(
+        QString::fromLatin1(serviceName), profilePath,
+        QString::fromLatin1(settingsConnectionInterface), QStringLiteral("ReadCoherentProfile"));
+    auto *watcher = m_bus->call(call, this, true);
+    connect(watcher, &NetworkBusCall::finished, this,
         [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-         activeConnectionPath, profilePath, devicePath, mode, servers, attempt]
-        (bool hasFirstVersion, quint64 firstVersion) {
+         activeConnectionPath, profilePath, devicePath, mode, servers](NetworkBusCall *finished) {
+        const auto reply = finished->reply();
+        finished->deleteLater();
         if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
                                 activeConnectionPath, profilePath, devicePath)) {
             finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Conflict, {}, false);
             return;
         }
-        if (!hasFirstVersion) {
-            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed,
-                               QStringLiteral("Could not read the current DNS profile version"));
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            const bool conflict = dnsUpdateErrorDisposition(reply.errorName()) == NetworkDnsUpdateDisposition::Conflict;
+            finishDnsOperation(daemonGeneration, requestId,
+                conflict ? NetworkDnsOutcome::Conflict : NetworkDnsOutcome::Failed,
+                conflict ? QString() : QStringLiteral("Could not read a consistent DNS profile"));
             return;
         }
-        QDBusMessage call = QDBusMessage::createMethodCall(
-            QString::fromLatin1(serviceName), profilePath,
-            QString::fromLatin1(settingsConnectionInterface), QStringLiteral("GetSettings"));
-        auto *watcher = m_bus->call(call, this, true);
-        connect(watcher, &NetworkBusCall::finished, this,
-                [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                 activeConnectionPath, profilePath, devicePath, mode, servers, attempt,
-                 firstVersion](NetworkBusCall *finished) {
-            const QDBusMessage reply = finished->reply();
-            if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch,
-                                    requestId, activeConnectionPath, profilePath, devicePath)) {
-                finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Conflict,
-                                   {}, false);
-                finished->deleteLater();
+        bool decoded = false, versionOk = false;
+        const auto settings = connectionSettingsFromDbus(reply.arguments().value(0), &decoded);
+        const quint64 version = reply.arguments().value(1).toULongLong(&versionOk);
+        if (!decoded || !versionOk || version == 0) {
+            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed,
+                               QStringLiteral("Could not read the current DNS profile"));
+            return;
+        }
+        const auto patched = patchDnsSettings(settings, mode, servers);
+        if (!patched.valid) {
+            finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed, patched.error);
+            return;
+        }
+        NetworkDnsIntent intent;
+        intent.mode = mode;
+        intent.preCommitProfileVersionId = version;
+        if (mode == NetworkDnsMode::Custom) {
+            const auto canonical = canonicalizeDnsServers(servers);
+            if (!canonical.valid) {
+                finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed, canonical.error);
                 return;
             }
-            bool decoded = false;
-            NetworkConnectionSettings settings;
-            if (reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty())
-                settings = connectionSettingsFromDbus(reply.arguments().constFirst(), &decoded);
-            if (!decoded) {
-                finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed,
-                                   QStringLiteral("Could not read the current DNS profile"));
-                finished->deleteLater();
-                return;
-            }
-            refreshProfileVersion(profilePath,
-                [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
-                 activeConnectionPath, profilePath, devicePath, mode, servers, attempt,
-                 firstVersion, settings = std::move(settings)]
-                (bool hasSecondVersion, quint64 secondVersion) mutable {
-                if (!dnsIdentityCurrent(daemonGeneration, refreshGeneration, primaryEpoch,
-                                        requestId, activeConnectionPath, profilePath, devicePath)) {
-                    finishDnsOperation(daemonGeneration, requestId,
-                                       NetworkDnsOutcome::Conflict, {}, false);
-                    return;
-                }
-                const NetworkDnsProfileReadDecision decision = dnsProfileReadDecision(
-                    true, true, hasSecondVersion, firstVersion, secondVersion, attempt);
-                if (decision == NetworkDnsProfileReadDecision::Retry) {
-                    continueDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch,
-                        requestId, activeConnectionPath, profilePath, devicePath,
-                        mode, servers, attempt + 1);
-                    return;
-                }
-                if (decision == NetworkDnsProfileReadDecision::Conflict) {
-                    finishDnsOperation(daemonGeneration, requestId,
-                                       NetworkDnsOutcome::Conflict);
-                    return;
-                }
-                if (decision == NetworkDnsProfileReadDecision::Failed) {
-                    finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed,
-                                       QStringLiteral("Could not verify the current DNS profile version"));
-                    return;
-                }
-                const NetworkDnsPatchResult patched = patchDnsSettings(settings, mode, servers);
-                if (!patched.valid) {
-                    finishDnsOperation(daemonGeneration, requestId, NetworkDnsOutcome::Failed,
-                                       patched.error);
-                    return;
-                }
-                NetworkDnsIntent intent;
-                intent.mode = mode;
-                intent.preCommitProfileVersionId = secondVersion;
-                if (mode == NetworkDnsMode::Custom) {
-                    const NetworkDnsValidation canonical = canonicalizeDnsServers(servers);
-                    if (!canonical.valid) {
-                        finishDnsOperation(daemonGeneration, requestId,
-                                           NetworkDnsOutcome::Failed, canonical.error);
-                        return;
-                    }
-                    intent.ipv4Servers = canonical.ipv4Servers;
-                    intent.ipv6Servers = canonical.ipv6Servers;
-                }
-                persistDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch,
-                    requestId, activeConnectionPath, profilePath, devicePath,
-                    patched.settings, std::move(intent));
-            });
-            finished->deleteLater();
-        });
+            intent.ipv4Servers = canonical.ipv4Servers;
+            intent.ipv6Servers = canonical.ipv6Servers;
+        }
+        persistDnsOperation(daemonGeneration, refreshGeneration, primaryEpoch, requestId,
+            activeConnectionPath, profilePath, devicePath, patched.settings, std::move(intent));
     });
 }
 
@@ -1244,7 +1047,7 @@ void NetworkManagerBackend::verifyDnsPersistence(
     m_dnsTransactionPhase = NetworkDnsTransactionPhase::VerifyingPersistence;
     const quint64 profileRequestId = ++m_profileRequestId;
     readCoherentDnsProfile(daemonGeneration, refreshGeneration, primaryEpoch,
-        profileRequestId, activeConnectionPath, profilePath, 0,
+        profileRequestId, activeConnectionPath, profilePath,
         [this, daemonGeneration, refreshGeneration, primaryEpoch, requestId,
          activeConnectionPath, profilePath, devicePath, intent]
         (bool success, NetworkConnectionSettings settings, quint64 versionId) mutable {
@@ -1441,62 +1244,26 @@ void NetworkManagerBackend::refreshAccessPoints()
     const quint64 accessPointRefreshGeneration = ++m_accessPointRefreshGeneration;
     const QString wifiDevicePath = m_wifiDevicePath;
     m_state.clearAccessPoints();
-    QDBusMessage call = QDBusMessage::createMethodCall(
+    const auto call = QDBusMessage::createMethodCall(
         QString::fromLatin1(serviceName), wifiDevicePath,
-        QString::fromLatin1(wirelessInterface), QStringLiteral("GetAllAccessPoints"));
+        QString::fromLatin1(wirelessInterface), QStringLiteral("ReadAccessPointInventory"));
     auto *watcher = m_bus->call(call, this);
     connect(watcher, &NetworkBusCall::finished, this,
             [this, generation, refreshGeneration, accessPointRefreshGeneration,
              wifiDevicePath](NetworkBusCall *finished) {
-        if (generation != m_generation || refreshGeneration != m_refreshGeneration
-            || accessPointRefreshGeneration != m_accessPointRefreshGeneration
-            || wifiDevicePath != m_wifiDevicePath || !m_running) {
-            finished->deleteLater();
-            return;
-        }
-        QVector<QString> paths;
-        const QDBusMessage reply = finished->reply();
-        if (reply.type() != QDBusMessage::ErrorMessage && !reply.arguments().isEmpty()) {
-            for (const QVariant &path : reply.arguments().constFirst().toList())
-                paths.append(objectPathString(path));
-        }
-        std::sort(paths.begin(), paths.end());
-        m_pendingAccessPointProperties = paths.size();
-        if (paths.isEmpty()) {
+        if (generation == m_generation && refreshGeneration == m_refreshGeneration
+            && accessPointRefreshGeneration == m_accessPointRefreshGeneration
+            && wifiDevicePath == m_wifiDevicePath && m_running) {
+            const auto reply = finished->reply();
+            for (const QVariant &entry : reply.arguments().value(0).toList()) {
+                const auto row = entry.toMap();
+                m_state.upsertAccessPoint(row.value(QStringLiteral("path")).toString(),
+                    row.value(QStringLiteral("properties")).toMap());
+            }
             m_snapshot = m_state.snapshot();
             m_snapshot.wifiScanning = m_scanState.active();
             publishReconciledSnapshot();
-            finished->deleteLater();
-            return;
-        }
-        for (const QString &path : paths) {
-            QDBusMessage propertiesCall = QDBusMessage::createMethodCall(
-                QString::fromLatin1(serviceName), path,
-                QString::fromLatin1(propertiesInterface), QStringLiteral("GetAll"));
-            propertiesCall << QString::fromLatin1(accessPointInterface);
-            auto *propertiesWatcher = m_bus->call(propertiesCall, this);
-            connect(propertiesWatcher, &NetworkBusCall::finished, this,
-                    [this, generation, refreshGeneration, accessPointRefreshGeneration,
-                     path](NetworkBusCall *apWatcher) {
-                if (generation == m_generation && refreshGeneration == m_refreshGeneration
-                    && accessPointRefreshGeneration == m_accessPointRefreshGeneration
-                    && m_running) {
-                    const QDBusMessage apReply = apWatcher->reply();
-                    if (apReply.type() != QDBusMessage::ErrorMessage
-                        && !apReply.arguments().isEmpty()) {
-                        const QVariantMap properties = propertyMapFromDbus(
-                            apReply.arguments().constFirst());
-                        m_state.upsertAccessPoint(path, properties);
-                    }
-                    if (--m_pendingAccessPointProperties == 0) {
-                        m_snapshot = m_state.snapshot();
-                        m_snapshot.wifiScanning = m_scanState.active();
-                        publishReconciledSnapshot();
-                        rebuildPropertyWatchers();
-                    }
-                }
-                apWatcher->deleteLater();
-            });
+            rebuildPropertyWatchers();
         }
         finished->deleteLater();
     });

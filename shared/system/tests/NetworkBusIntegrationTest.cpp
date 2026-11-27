@@ -101,11 +101,14 @@ public:
             return send({props});
         }
         if (member == QStringLiteral("GetDevices"))
-            return send({paths({dev, wifi})});
+            return send({paths({dev, wifi, wifi})});
         if (member == QStringLiteral("GetAllAccessPoints"))
-            return send({paths({ap})});
-        if (member == QStringLiteral("GetSettings") && object == profile)
+            return send({paths({ap, ap})});
+        if (member == QStringLiteral("GetSettings") && object == profile) {
+            ++profileReads;
+            if (unstableReads > 0) { --unstableReads; ++version; }
             return send({QVariant::fromValue(settings)});
+        }
         if (member == QStringLiteral("GetAppliedConnection") && object == dev)
             return send({QVariant::fromValue(applied), QVariant::fromValue(appliedVersion)});
         if (member == QStringLiteral("Update2") || member == QStringLiteral("Reapply")) {
@@ -174,6 +177,7 @@ public:
     quint64 version = 123, appliedVersion = 567;
     qint64 lastScan = 100;
     int writes = 0, reapplies = 0, toggles = 0, scans = 0;
+    int profileReads = 0, unstableReads = 0;
     bool enabled = true, preserved = true;
 };
 } // namespace
@@ -211,6 +215,8 @@ private slots:
         QCOMPARE(snapshot.wifiNetworks.constFirst().strength, 77);
         QCOMPARE(snapshot.linkSpeedMbps, 1000u);
 
+        const int initialReads = fixture.profileReads;
+        fixture.unstableReads = 1;
         QVERIFY2(backend.applyDns(NetworkDnsMode::Custom, {QStringLiteral("1.1.1.1")}, 91, &error), qPrintable(error));
         QTRY_VERIFY_WITH_TIMEOUT(!operations.isEmpty(), 5000);
         QCOMPARE(operations.constLast().requestId, quint64(91));
@@ -218,9 +224,16 @@ private slots:
         QCOMPARE(fixture.writes, 1);
         QCOMPARE(fixture.reapplies, 1);
         QVERIFY(fixture.preserved);
+        QVERIFY(fixture.profileReads >= initialReads + 2);
+        QTRY_VERIFY_WITH_TIMEOUT(snapshot.dnsEditable, 5000);
+        fixture.unstableReads = 3;
+        QVERIFY2(backend.applyDns(NetworkDnsMode::Custom, {QStringLiteral("9.9.9.9")}, 93, &error), qPrintable(error));
+        QTRY_COMPARE_WITH_TIMEOUT(operations.size(), 2, 5000);
+        QCOMPARE(operations.constLast().dnsOutcome, NetworkDnsOutcome::Conflict);
+        QCOMPARE(fixture.writes, 1);
 
         QVERIFY(backend.setWifiEnabled(false, 92));
-        QTRY_VERIFY_WITH_TIMEOUT(operations.size() >= 2, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(operations.size() >= 3, 5000);
         QCOMPARE(operations.constLast().requestId, quint64(92));
         QVERIFY(operations.constLast().success);
         QCOMPARE(fixture.toggles, 1);

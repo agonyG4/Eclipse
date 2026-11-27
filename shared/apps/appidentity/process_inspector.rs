@@ -15,13 +15,13 @@ pub struct Bytes {
 }
 
 impl Bytes {
-    fn view(data: &[u8]) -> Self {
+    pub(super) fn view(data: &[u8]) -> Self {
         Self {
             data: data.as_ptr(),
             size: data.len(),
         }
     }
-    unsafe fn read<'a>(self) -> &'a [u8] {
+    pub(super) unsafe fn read<'a>(self) -> &'a [u8] {
         if self.data.is_null() || self.size == 0 || self.size > isize::MAX as usize {
             &[]
         } else {
@@ -29,7 +29,7 @@ impl Bytes {
         }
     }
 }
-fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+pub(super) fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     File::open(path)?.take(limit).read_to_end(&mut bytes)?;
     Ok(bytes)

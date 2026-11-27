@@ -8,3 +8,6 @@ mod icon_directory_policy;
 
 #[path = "apps/appidentity/process_inspector.rs"]
 mod process_inspector;
+
+#[path = "apps/appidentity/steam_metadata.rs"]
+mod steam_metadata;

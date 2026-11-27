@@ -42,9 +42,6 @@ private slots:
 
 private:
     void scanSteam();
-    void parseLibraryFolders(const QString &steamPath, SteamAppSnapshot &snap);
-    void scanLibrary(const QString &libPath, SteamAppSnapshot &snap);
-    void parseManifest(const QString &manifestPath, const QString &libPath, SteamAppSnapshot &snap);
 
     mutable QReadWriteLock m_snapshotLock;
     std::shared_ptr<const SteamAppSnapshot> m_snapshot;

@@ -2,11 +2,51 @@
 
 #include <QDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QReadLocker>
-#include <QRegularExpression>
-#include <QTextStream>
 #include <QWriteLocker>
+
+#include <cstdint>
+#include <cstddef>
+
+namespace {
+struct RustSteamBytes { const uint8_t *data; size_t size; };
+using SteamEmit = void (*)(void *, uint8_t, RustSteamBytes, RustSteamBytes, RustSteamBytes, RustSteamBytes);
+extern "C" void astrea_scan_steam(RustSteamBytes home, SteamEmit emitField, void *context);
+extern "C" void astrea_find_steam_icon(RustSteamBytes home, RustSteamBytes root, RustSteamBytes id,
+    void (*emitPath)(void *, RustSteamBytes), void *context);
+
+RustSteamBytes view(const QByteArray &bytes)
+{
+    return {reinterpret_cast<const uint8_t *>(bytes.constData()), static_cast<size_t>(bytes.size())};
+}
+QString text(RustSteamBytes bytes)
+{
+    return QString::fromUtf8(reinterpret_cast<const char *>(bytes.data), static_cast<qsizetype>(bytes.size));
+}
+QString path(RustSteamBytes bytes)
+{
+    return QFile::decodeName(QByteArray(reinterpret_cast<const char *>(bytes.data), static_cast<qsizetype>(bytes.size)));
+}
+struct ScanProjection {
+    SteamAppSnapshot &snapshot;
+    QStringList watched;
+};
+void project(void *context, uint8_t kind, RustSteamBytes a, RustSteamBytes b, RustSteamBytes c, RustSteamBytes d)
+{
+    auto &result = *static_cast<ScanProjection *>(context);
+    switch (kind) {
+    case 0: result.snapshot.steamRoot = path(a); break;
+    case 1: result.snapshot.libraryPaths.append(path(a)); break;
+    case 2: result.watched.append(path(a)); break;
+    case 3: {
+        SteamAppInfo app{text(a), text(b), text(c), path(d)};
+        result.snapshot.apps.insert(app.appId, app);
+        break;
+    }
+    default: break;
+    }
+}
+} // namespace
 
 SteamMetadataIndex::SteamMetadataIndex(QObject *parent)
     : QObject(parent), m_snapshot(std::make_shared<const SteamAppSnapshot>())
@@ -29,29 +69,18 @@ std::optional<SteamAppInfo> SteamMetadataIndex::getAppInfo(const QString &appId)
 }
 
 QString SteamMetadataIndex::findIconPath(const QString &appId) const {
-    QString iconThemePath = QStringLiteral("/usr/share/icons/hicolor/48x48/apps/steam_icon_") + appId + QStringLiteral(".png");
-    if (QFileInfo::exists(iconThemePath))
-        return iconThemePath;
-
-    QStringList candidates;
-    QString steamRoot;
-    QString homeDir;
+    QByteArray home, root;
     {
         QReadLocker lock(&m_snapshotLock);
-        steamRoot = m_snapshot->steamRoot;
-        homeDir = m_snapshot->homeDir;
+        home = QFile::encodeName(m_snapshot->homeDir);
+        root = QFile::encodeName(m_snapshot->steamRoot);
     }
-    if (!steamRoot.isEmpty())
-        candidates << steamRoot + QStringLiteral("/appcache/librarycache/") + appId + QStringLiteral("/icon.png");
-    candidates << homeDir + QStringLiteral("/.steam/steam/appcache/librarycache/") + appId + QStringLiteral("/icon.png")
-               << homeDir + QStringLiteral("/.steam/root/appcache/librarycache/") + appId + QStringLiteral("/icon.png")
-               << homeDir + QStringLiteral("/.local/share/Steam/appcache/librarycache/") + appId + QStringLiteral("/icon.png");
-
-    for (const auto &candidate : candidates) {
-        if (QFileInfo::exists(candidate))
-            return candidate;
-    }
-    return {};
+    const QByteArray id = appId.toUtf8();
+    QString result;
+    astrea_find_steam_icon(view(home), view(root), view(id),
+        [](void *context, RustSteamBytes bytes) { *static_cast<QString *>(context) = path(bytes); },
+        &result);
+    return result;
 }
 
 int SteamMetadataIndex::revision() const {
@@ -59,35 +88,28 @@ int SteamMetadataIndex::revision() const {
     return static_cast<int>(m_snapshot->revision);
 }
 
-void SteamMetadataIndex::scanSteam() {
+void SteamMetadataIndex::scanSteam()
+{
     auto snap = std::make_shared<SteamAppSnapshot>();
     snap->homeDir = m_homeDir;
-    snap->revision = m_snapshot ? m_snapshot->revision + 1 : 1;
-
-    QStringList roots = {
-        m_homeDir + QStringLiteral("/.steam/steam"),
-        m_homeDir + QStringLiteral("/.steam/root"),
-        m_homeDir + QStringLiteral("/.local/share/Steam")
-    };
-
-    for (const auto &root : roots) {
-        if (QDir(root).exists()) {
-            snap->steamRoot = root;
-            break;
-        }
+    {
+        QReadLocker lock(&m_snapshotLock);
+        snap->revision = m_snapshot->revision + 1;
     }
+    ScanProjection result{*snap, {}};
+    const QByteArray home = QFile::encodeName(m_homeDir);
+    astrea_scan_steam(view(home), project, &result);
 
-    if (snap->steamRoot.isEmpty()) {
-        QWriteLocker lock(&m_snapshotLock);
-        m_snapshot = std::move(snap);
-        return;
+    // Keep the Qt filesystem watcher as an event-loop adapter only.
+    const QStringList existing = m_watcher->directories();
+    for (const QString &directory : existing) {
+        if (!result.watched.contains(directory))
+            m_watcher->removePath(directory);
     }
-
-    snap->libraryPaths << snap->steamRoot;
-    parseLibraryFolders(snap->steamRoot, *snap);
-    for (const auto &library : snap->libraryPaths)
-        scanLibrary(library, *snap);
-
+    for (const QString &directory : result.watched) {
+        if (!existing.contains(directory))
+            m_watcher->addPath(directory);
+    }
     {
         QWriteLocker lock(&m_snapshotLock);
         m_snapshot = std::move(snap);
@@ -95,72 +117,7 @@ void SteamMetadataIndex::scanSteam() {
     emit indexUpdated();
 }
 
-void SteamMetadataIndex::parseLibraryFolders(const QString &steamPath, SteamAppSnapshot &snap) {
-    QFile file(steamPath + QStringLiteral("/steamapps/libraryfolders.vdf"));
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return;
-
-    QTextStream ts(&file);
-    static const QRegularExpression re(QStringLiteral("\"path\"\\s+\"([^\"]+)\""), QRegularExpression::CaseInsensitiveOption);
-    while (!ts.atEnd()) {
-        QString line = ts.readLine();
-        auto match = re.match(line);
-        if (match.hasMatch()) {
-            QString path = match.captured(1);
-            if (QDir(path).exists() && !snap.libraryPaths.contains(path))
-                snap.libraryPaths << path;
-        }
-    }
-}
-
-void SteamMetadataIndex::scanLibrary(const QString &libPath, SteamAppSnapshot &snap) {
-    QString appsDir = libPath + QStringLiteral("/steamapps");
-    QDir dir(appsDir);
-    if (!dir.exists())
-        return;
-
-    m_watcher->addPath(appsDir);
-    const auto files = dir.entryList({QStringLiteral("appmanifest_*.acf")}, QDir::Files);
-    for (const auto &file : files)
-        parseManifest(dir.absoluteFilePath(file), libPath, snap);
-}
-
-void SteamMetadataIndex::parseManifest(const QString &manifestPath, const QString &libPath, SteamAppSnapshot &snap) {
-    QFile file(manifestPath);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return;
-
-    QTextStream ts(&file);
-    SteamAppInfo app;
-    app.libraryPath = libPath;
-
-    static const QRegularExpression idRe(QStringLiteral("\"appid\"\\s+\"([^\"]+)\""), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression nameRe(QStringLiteral("\"name\"\\s+\"([^\"]+)\""), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression dirRe(QStringLiteral("\"installdir\"\\s+\"([^\"]+)\""), QRegularExpression::CaseInsensitiveOption);
-
-    while (!ts.atEnd()) {
-        QString line = ts.readLine();
-        auto mId = idRe.match(line);
-        if (mId.hasMatch()) {
-            app.appId = mId.captured(1);
-            continue;
-        }
-        auto mName = nameRe.match(line);
-        if (mName.hasMatch()) {
-            app.name = mName.captured(1);
-            continue;
-        }
-        auto mDir = dirRe.match(line);
-        if (mDir.hasMatch())
-            app.installDir = mDir.captured(1);
-    }
-
-    if (!app.appId.isEmpty())
-        snap.apps.insert(app.appId, app);
-}
-
 void SteamMetadataIndex::onDirectoryChanged(const QString &path) {
     Q_UNUSED(path);
     scanSteam();
-    emit indexUpdated();
 }

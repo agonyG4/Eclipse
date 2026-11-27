@@ -20,6 +20,9 @@ Item {
     property string editGlyph: ""
     // Right-click asks the layout for the menu bar menu instead of clicking.
     property bool rightClickOpensBarMenu: true
+    // A left click still acts while the menu bar is edited (items with a
+    // popover open it); a press and move drags instead.
+    property bool clickableWhileEditing: false
     readonly property bool editing: !!statusLayout && statusLayout.editing
     // Outside edit mode only app (tray) icons can be dragged; the built-in
     // items need Edit Menu Bar.
@@ -152,9 +155,11 @@ Item {
                 pressSceneX = point.x
                 pressSceneY = point.y
                 lastSceneY = point.y
-                // Super-drag (and any drag while editing) reorders at once,
-                // like Command-drag on macOS.
-                if (control.editing || (mouse.modifiers & Qt.MetaModifier)) {
+                // Super-drag reorders at once, like Command-drag on macOS.
+                // While editing, an item that takes clicks waits for the
+                // pointer to move; the others lift at once.
+                if ((control.editing && !control.clickableWhileEditing)
+                        || (mouse.modifiers & Qt.MetaModifier)) {
                     holdTimer.stop()
                     holdTimer.triggered()
                 } else {
@@ -175,9 +180,15 @@ Item {
                 holdTimer.stop()
             // Press-and-drag on a tray icon outside edit mode: a short click
             // keeps its action, a horizontal move past the threshold reorders.
-            if (!dragging && !holdConsumed && !control.editing && control.draggable
+            // While editing, an item that takes clicks starts its drag the
+            // same way, and a downward pull counts too.
+            const editDrag = control.editing && control.clickableWhileEditing
+            if (!dragging && !holdConsumed && control.draggable
+                    && (!control.editing || editDrag)
                     && (mouse.buttons & Qt.LeftButton)
-                    && Math.abs(point.x - pressSceneX) >= control.dragStartDistance) {
+                    && (Math.abs(point.x - pressSceneX) >= control.dragStartDistance
+                        || (editDrag
+                            && Math.abs(point.y - pressSceneY) >= control.dragStartDistance))) {
                 holdTimer.stop()
                 dragging = control.statusLayout.beginDrag(control.reorderItem || control,
                                                           control.orderKey, pressSceneX)
@@ -231,7 +242,10 @@ Item {
         }
 
         onClicked: mouse => {
-            if (holdConsumed || control.editing)
+            if (holdConsumed)
+                return
+            if (control.editing && (!control.clickableWhileEditing
+                                    || mouse.button !== Qt.LeftButton))
                 return
             const point = control.mapToItem(null, control.width / 2, control.height / 2)
             if (mouse.button === Qt.RightButton && control.rightClickOpensBarMenu

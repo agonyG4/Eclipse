@@ -297,6 +297,7 @@ private slots:
     void rightClickOnIndicatorsAndEmptySpaceOpensTheBarMenu();
     void editModeHidesAndRestoresItemsWithoutActivatingThem();
     void editModeDragsAtOnceAndPullingDownRemoves();
+    void itemPopoversOpenWhileEditing();
     void dismissingTheGalleryEndsEditMode();
     void galleryListsOnlyBuiltinsAndFiltersBySearch();
     void galleryTileClickNeverAddsAndFlagsItemsInTheBar();
@@ -778,8 +779,12 @@ void TopbarReorderQmlTest::editModeDragsAtOnceAndPullingDownRemoves()
     QTRY_VERIFY(layout->property("editing").toBool());
     layout->setProperty("holdInterval", 100000);
 
-    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
-                      fixture.center(network) + QPoint(8, 0));
+    // Items with a popover keep their click while editing: the drag starts
+    // once the pointer moves.
+    const QPoint networkGrab = fixture.center(network) + QPoint(8, 0);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, networkGrab);
+    QVERIFY(!layout->property("dragActive").toBool());
+    QTest::mouseMove(fixture.window.get(), networkGrab + QPoint(10, 0), 20);
     QVERIFY(layout->property("dragActive").toBool());
     QVERIFY(fixture.popup.isOpen());
     QPoint target = clock->mapToItem(fixture.window->contentItem(),
@@ -792,9 +797,87 @@ void TopbarReorderQmlTest::editModeDragsAtOnceAndPullingDownRemoves()
 
     const QPoint start = fixture.center(volume) + QPoint(8, 0);
     QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(fixture.window.get(), start + QPoint(0, 10), 20);
     QVERIFY(layout->property("dragActive").toBool());
     fixture.drop(start + QPoint(0, 60));
     QTRY_VERIFY(fixture.store.hidden().contains(QStringLiteral("builtin:volume")));
+}
+
+void TopbarReorderQmlTest::itemPopoversOpenWhileEditing()
+{
+    ReorderFixture fixture;
+    QVERIFY2(fixture.window, qPrintable(fixture.error));
+    auto *layout = fixture.item(QStringLiteral("statusItemLayout"));
+    auto *network = fixture.item(QStringLiteral("networkIndicator"));
+    auto *volume = fixture.item(QStringLiteral("volumeIndicator"));
+    auto *microphone = fixture.item(QStringLiteral("microphoneIndicator"));
+    QVERIFY(layout && network && volume && microphone);
+    fixture.enterEditMode();
+    QTRY_VERIFY(microphone->isVisible());
+    QTRY_VERIFY(microphone->width() > 0);
+    QTRY_VERIFY(!layout->property("settling").toBool());
+
+    // A click opens the item's popover over the gallery; edit mode goes on.
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
+                      fixture.center(network));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::Network);
+    QVERIFY(fixture.popup.editGalleryParked());
+    QVERIFY(fixture.popup.editSessionActive());
+    QVERIFY(fixture.controller.menuBarEditing());
+    QVERIFY(!layout->property("dragActive").toBool());
+
+    // Another item switches popovers; the gallery stays parked.
+    QTRY_VERIFY(microphone->mapToItem(fixture.window->contentItem(),
+                                      QPointF(microphone->width(), 0)).x()
+                <= fixture.window->width());
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
+                      fixture.center(microphone));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::Microphone);
+    QVERIFY(fixture.popup.editGalleryParked());
+    QVERIFY(fixture.controller.menuBarEditing());
+
+    // Clicking it again closes it and the gallery comes back where it was.
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
+                      fixture.center(microphone));
+    QVERIFY(fixture.popup.closing());
+    QVERIFY(fixture.controller.menuBarEditing());
+    fixture.popup.completeClose();
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
+    QVERIFY(fixture.popup.isOpen());
+    QCOMPARE(fixture.popup.anchorX(), 100);
+    QVERIFY(!fixture.popup.editGalleryParked());
+    QVERIFY(fixture.controller.menuBarEditing());
+
+    // Dragging an item closes its popover and brings the gallery back.
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
+                      fixture.center(volume));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::Volume);
+    const QPoint grab = fixture.center(network);
+    QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, grab);
+    QTest::mouseMove(fixture.window.get(), grab + QPoint(10, 0), 20);
+    QVERIFY(layout->property("dragActive").toBool());
+    QVERIFY(fixture.popup.closing());
+    fixture.popup.completeClose();
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::EditMenuBar);
+    fixture.drop(grab);
+    QTRY_VERIFY(!layout->property("dragActive").toBool());
+    QVERIFY(fixture.controller.menuBarEditing());
+
+    // The output going away with a popover up still ends the session.
+    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, Qt::NoModifier,
+                      fixture.center(network));
+    QCOMPARE(fixture.popup.kind(), BarPopupController::PopupKind::Network);
+    fixture.popup.clearForOutput();
+    QVERIFY(!fixture.popup.editGalleryParked());
+    QVERIFY(!fixture.controller.menuBarEditing());
+
+    // Opening the bar menu over a parked gallery ends edit mode too.
+    fixture.enterEditMode();
+    fixture.popup.toggleNetwork(300);
+    QVERIFY(fixture.popup.editGalleryParked());
+    fixture.popup.openBarContextMenu(300);
+    QVERIFY(!fixture.popup.editGalleryParked());
+    QVERIFY(!fixture.controller.menuBarEditing());
 }
 
 void TopbarReorderQmlTest::dismissingTheGalleryEndsEditMode()
@@ -1303,8 +1386,8 @@ void TopbarReorderQmlTest::pullingAnItemOutClosesItsSlot()
 
     const QPoint start = fixture.center(volume) + QPoint(8, 0);
     QTest::mousePress(fixture.window.get(), Qt::LeftButton, Qt::NoModifier, start);
-    QVERIFY(layout->property("dragActive").toBool());
     QTest::mouseMove(fixture.window.get(), start + QPoint(0, 20), 10);
+    QVERIFY(layout->property("dragActive").toBool());
     QTest::mouseMove(fixture.window.get(), start + QPoint(0, 60), 10);
     QVERIFY(layout->property("pulledOut").toBool());
     // The window keeps its width while the slot closes behind the item.

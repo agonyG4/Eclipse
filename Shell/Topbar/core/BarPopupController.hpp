@@ -13,6 +13,10 @@ class BarPopupController final : public QObject {
     // 0 hangs popups from the top bar. A positive value opens them upward
     // from that distance above the bottom edge (the taskbar's height).
     Q_PROPERTY(int bottomInset READ bottomInset NOTIFY changed)
+    // An item's own popover replaced the edit gallery while the menu bar is
+    // edited. Edit mode goes on, and the gallery comes back once the
+    // popover closes.
+    Q_PROPERTY(bool editGalleryParked READ editGalleryParked NOTIFY changed)
 
 public:
     enum class PopupKind {
@@ -38,6 +42,14 @@ public:
     int anchorX() const { return m_anchorX; }
     QString contextKey() const { return m_contextKey; }
     int bottomInset() const { return m_bottomInset; }
+    bool editGalleryParked() const { return m_editGalleryParked; }
+    // The gallery or a popover opened over it: the edit session owns the
+    // overlay.
+    bool editSessionActive() const
+    {
+        return m_editGalleryParked
+            || (m_kind == PopupKind::EditMenuBar && m_surfaceRequired);
+    }
 
     Q_INVOKABLE void open(PopupKind kind, int anchorX);
     Q_INVOKABLE void toggle(PopupKind kind, int anchorX);
@@ -61,6 +73,9 @@ signals:
 
 private:
     static bool isSupported(PopupKind kind);
+    // Item popovers that may open over the edit gallery without ending edit
+    // mode.
+    static bool opensOverEditGallery(PopupKind kind);
     void openWithContext(PopupKind kind, int anchorX, const QString &contextKey);
     PopupKind m_kind = PopupKind::None;
     bool m_open = false;
@@ -69,4 +84,7 @@ private:
     int m_anchorX = 0;
     QString m_contextKey;
     int m_bottomInset = 0;
+    bool m_editGalleryParked = false;
+    int m_parkedGalleryAnchorX = 0;
+    int m_parkedGalleryBottomInset = 0;
 };

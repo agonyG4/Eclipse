@@ -444,9 +444,11 @@ void BarSurfaceBundle::syncPopupMapping()
     // While the menu bar is edited the pills must stay usable: the overlay's
     // click shield leaves the bar band to the surfaces below it.
     // The gallery also takes the keyboard so Escape ends the edit session.
+    // A popover opened from an item while editing keeps the band open too, so
+    // the other items still open theirs and can be dragged.
     const bool editGallery =
         m_popupController->kind() == BarPopupController::PopupKind::EditMenuBar;
-    if (editGallery) {
+    if (m_popupController->editSessionActive()) {
         const int bottomInset = m_popupController->bottomInset();
         if (bottomInset > 0) {
             window->setMask(QRegion(0, 0, window->width(),

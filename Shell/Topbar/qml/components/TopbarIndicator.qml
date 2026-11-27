@@ -15,6 +15,8 @@ IndicatorButton {
         : false
 
     active: root.popupActive
+    // Popovers still open while the menu bar is edited.
+    clickableWhileEditing: root.popupKind !== 0
 
     onWidthChanged: {
         if (root.statusLayout)

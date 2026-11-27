@@ -24,6 +24,23 @@ bool BarPopupController::isSupported(PopupKind kind)
     return false;
 }
 
+bool BarPopupController::opensOverEditGallery(PopupKind kind)
+{
+    switch (kind) {
+    case PopupKind::AstreaMenu:
+    case PopupKind::Network:
+    case PopupKind::Bluetooth:
+    case PopupKind::Volume:
+    case PopupKind::Microphone:
+        return true;
+    case PopupKind::None:
+    case PopupKind::BarContextMenu:
+    case PopupKind::EditMenuBar:
+        return false;
+    }
+    return false;
+}
+
 void BarPopupController::setBottomInset(int inset)
 {
     const int next = qMax(0, inset);
@@ -50,8 +67,22 @@ void BarPopupController::openWithContext(PopupKind kind, int anchorX,
     if (m_kind == kind && m_anchorX == anchorX && m_contextKey == contextKey
         && m_open && !m_closing)
         return;
-    const bool leavingEditGallery = m_kind == PopupKind::EditMenuBar
-        && kind != PopupKind::EditMenuBar;
+    bool leavingEditGallery = false;
+    if (kind == PopupKind::EditMenuBar) {
+        m_editGalleryParked = false;
+    } else if (opensOverEditGallery(kind)) {
+        // An item's popover opened while editing parks the gallery; switching
+        // between popovers keeps it parked.
+        if (m_kind == PopupKind::EditMenuBar && !m_closing) {
+            m_editGalleryParked = true;
+            m_parkedGalleryAnchorX = m_anchorX;
+            m_parkedGalleryBottomInset = m_bottomInset;
+        }
+    } else {
+        leavingEditGallery = m_editGalleryParked
+            || m_kind == PopupKind::EditMenuBar;
+        m_editGalleryParked = false;
+    }
     m_kind = kind;
     m_open = true;
     m_closing = false;
@@ -123,6 +154,19 @@ void BarPopupController::completeClose()
 {
     if (!m_closing)
         return;
+    if (m_editGalleryParked && m_kind != PopupKind::EditMenuBar) {
+        // The popover is gone: the edit gallery comes back where it was.
+        m_editGalleryParked = false;
+        m_kind = PopupKind::EditMenuBar;
+        m_open = true;
+        m_closing = false;
+        m_surfaceRequired = true;
+        m_anchorX = m_parkedGalleryAnchorX;
+        m_bottomInset = m_parkedGalleryBottomInset;
+        m_contextKey.clear();
+        emit changed();
+        return;
+    }
     m_open = false;
     m_closing = false;
     m_surfaceRequired = false;
@@ -136,7 +180,9 @@ void BarPopupController::clearForOutput()
 {
     if (!m_surfaceRequired && m_kind == PopupKind::None && m_anchorX == 0)
         return;
-    const bool wasEditGallery = m_kind == PopupKind::EditMenuBar && !m_closing;
+    const bool wasEditGallery = m_editGalleryParked
+        || (m_kind == PopupKind::EditMenuBar && !m_closing);
+    m_editGalleryParked = false;
     m_open = false;
     m_closing = false;
     m_surfaceRequired = false;

@@ -849,8 +849,12 @@ mod tests {
 
     #[test]
     fn registration_places_new_system_items_before_the_clock() {
-        let (_current_text, current) =
-            views(&["builtin:network", "builtin:volume", "builtin:clock", "tray:a:/x"]);
+        let (_current_text, current) = views(&[
+            "builtin:network",
+            "builtin:volume",
+            "builtin:clock",
+            "tray:a:/x",
+        ]);
         let (_key_text, key) = views(&["builtin:display"]);
         let (_builtin_text, builtins) =
             views(&["builtin:network", "builtin:volume", "builtin:clock"]);

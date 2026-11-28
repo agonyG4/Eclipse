@@ -116,14 +116,15 @@ names only as thin facades that pass its theme to these types.
 | `AppTextField` | Themed single-line field (`monospace` for technical values) |
 | `AppButtonCapsule`, `AppFloatingButton`, `AppDualButton` | Capsule, floating and two-part buttons |
 | `AppHoverTooltip` | Delayed hover hint (`targetItem`, `requested`, `label`) |
-| `ShellActionPopup` | The Eclipse context menu (Start menu, Dock, apps): `popup(x, y, [{text, glyph, action}])`, follows the shell material by default |
+| `AppActionMenu` | The Eclipse context menu for apps: `popup(x, y, [{text, glyph, action}])`. It opens in its own popup surface (xdg_popup), may leave the window, and in the Transparent and Frosted styles is tinted glass over a compositor blur, as on other systems |
+| `ShellActionPopup` | The same menu drawn inside a shell surface (Start menu), on the shell material |
 | `AppContextMenu`, `AppContextMenuAction`, `AppContextMenuDivider` | The Settings in-window menu, kept for Settings |
 | `AppDialog` | Modal dialog (`title`, `message`, custom content, `acceptText`, `destructive`) |
 | `AppSettingRow`, `AppPageHeader`, `AppEmptyState`, `AppStatusDot`, `AppDivider` | Form rows, page titles and feedback |
 | `AppDisplayLabel`, `AppTextLabel` | Labels bound to a typography role |
 
 Each type takes an optional `theme` (an `AppTheme`) and defaults to
-`AppThemeDefault`. Floating surfaces (select lists, dialogs, menus) use the
+`AppThemeDefault`. Floating surfaces (select lists, dialogs) use the
 popup material, because `cardBg` is a translucent tint meant for a window
 surface.
 

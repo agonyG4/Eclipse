@@ -136,3 +136,7 @@ qt_add_qml_module(astrea-shared-wayland-effects
 )
 
 astrea_shared_enable_sanitizers(astrea-shared-wayland-effects)
+
+# The SDK links both into its shared library.
+set_target_properties(astrea-shared-wayland-effects astrea-shared-wayland-effectsplugin
+    PROPERTIES POSITION_INDEPENDENT_CODE ON)

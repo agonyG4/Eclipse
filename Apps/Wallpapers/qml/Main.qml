@@ -322,12 +322,11 @@ ApplicationWindow {
                         visible: running
                     }
 
-                    // The same menu as the Start menu and other Eclipse surfaces.
-                    Shared.ShellActionPopup {
+                    // The Eclipse menu in its own blurred popup surface.
+                    Shared.AppActionMenu {
                         id: menu
                         property var target: null
                         menuWidth: 240
-                        fontFamily: window.theme.fontFamily
                         onTriggered: action => contentPane.runMenuAction(action, target)
                     }
 

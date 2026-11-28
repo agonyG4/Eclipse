@@ -183,6 +183,7 @@ bool installedSharedTypesWork(QQmlEngine &engine)
             AppDisplayLabel { text: "Probe" }
             AppTextLabel { text: "Probe" }
             AppDialog { title: "Probe"; message: "SDK" }
+            AppActionMenu { width: 10; height: 10 }
             Item { id: probeViewport }
             ThemeTokens { id: themeTokens }
             ThemeComponentLoader {

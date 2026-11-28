@@ -242,6 +242,8 @@ qt_add_qml_module(astrea-shared-core
         qml/AppDisplayLabel.qml
         qml/AppTextLabel.qml
         qml/AppDialog.qml
+        qml/AppActionMenu.qml
+        qml/ShellActionMenuCard.qml
 )
 
 qt_add_resources(astrea-shared-core astrea_motion_defaults

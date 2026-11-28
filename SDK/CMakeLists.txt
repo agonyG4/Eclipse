@@ -25,6 +25,8 @@ target_link_libraries(astrea-sdk-core
     PRIVATE
     astrea-shared-core
     astrea-shared-coreplugin
+    astrea-shared-wayland-effects
+    astrea-shared-wayland-effectsplugin
 )
 
 include(CMakePackageConfigHelpers)

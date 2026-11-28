@@ -15,7 +15,8 @@ supplies `Astrea.Shared`, icons and the live theme through its C ABI
 The interface is built from the `Astrea.Shared` app components, the same
 ones Settings uses: page header, form card, select, toggle, slider, text
 field, dialog, hover tooltip and empty state. Its context menu is the
-Eclipse `ShellActionPopup`, the same menu as the Start menu. Only the
+Eclipse menu (`AppActionMenu`): a separate popup surface with compositor
+blur, like the shell's own menus. Only the
 wallpaper grid, tile and properties sheet are specific to this app.
 
 | File | Responsibility |

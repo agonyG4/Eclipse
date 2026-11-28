@@ -189,14 +189,12 @@ endif()
 if(settings_tests_cmake MATCHES "qt_add_qml_module")
     message(FATAL_ERROR "Settings tests must consume astrea-settings-ui, not declare a QML module")
 endif()
-if(settings_core_cmake MATCHES "astrea-shared-core")
-    message(FATAL_ERROR "astrea-settings-core must not link astrea-shared-core")
-endif()
 foreach(core_boundary_token IN ITEMS
     "target_link_libraries(astrea-settings-core PUBLIC"
     "Qt6::Core"
+    "astrea-shared-core"
     "astrea-shared-dock"
-    "astrea-shared-system"
+    "astrea-shared-system-qt"
     "target_link_libraries(astrea-settings-core PRIVATE"
     "Qt6::Network"
     "../../../shared"
@@ -492,8 +490,8 @@ foreach(relative_path IN LISTS production_source_files)
 endforeach()
 
 foreach(bar_bluetooth_source IN ITEMS
-    "${SETTINGS_SOURCE_DIR}/../../Shell/Topbar/qml/BluetoothPopup.qml"
-    "${SETTINGS_SOURCE_DIR}/../../Shell/Topbar/qml/components/BluetoothIndicator.qml"
+    "${SETTINGS_SOURCE_DIR}/../../Shell/Topbar/qml/popups/BluetoothPopup.qml"
+    "${SETTINGS_SOURCE_DIR}/../../Shell/Topbar/qml/indicators/BluetoothIndicator.qml"
 )
     if(NOT EXISTS "${bar_bluetooth_source}")
         message(FATAL_ERROR "The existing Bar Bluetooth QML source is missing: ${bar_bluetooth_source}")
@@ -588,8 +586,10 @@ foreach(display_required_token IN ITEMS
     "objectName: \"displayRefreshError\""
     "objectName: \"displayRetryButton\""
     "SettingsController.wallpaper"
-    "effectivePreviewUrl"
-    "effectiveFit"
+    "Components.WallpaperPreviewImage"
+    "wallpaper: root.wallpaper"
+    "objectName: \"displayNightShiftToggle\""
+    "root.nightShiftController.apply(JSON.stringify(next))"
     "Text.PlainText"
     "modelData.preferred"
     "Additional displays are not shown."
@@ -603,6 +603,13 @@ foreach(display_required_token IN ITEMS
         message(FATAL_ERROR "Display page is missing '${display_required_token}'")
     endif()
 endforeach()
+file(READ "${SETTINGS_SOURCE_DIR}/qml/components/WallpaperPreviewImage.qml" wallpaper_preview_source)
+foreach(wallpaper_preview_token IN ITEMS "effectivePreviewUrl" "effectiveFit")
+    string(FIND "${wallpaper_preview_source}" "${wallpaper_preview_token}" wallpaper_preview_position)
+    if(wallpaper_preview_position EQUAL -1)
+        message(FATAL_ERROR "Wallpaper preview is missing '${wallpaper_preview_token}'")
+    endif()
+endforeach()
 string(FIND "${display_page_source}" "Native" display_native_label_position)
 if(NOT display_native_label_position EQUAL -1)
     message(FATAL_ERROR "Display preferred-mode evidence must not be labeled Native")
@@ -612,7 +619,6 @@ foreach(display_forbidden_token IN ITEMS
     "hyprctl"
     "xrandr"
     "Keep Changes"
-    "ToggleSwitch"
     "pointerShape: Qt.PointingHandCursor"
 )
     string(FIND "${display_page_source}" "${display_forbidden_token}" display_forbidden_position)

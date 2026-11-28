@@ -30,6 +30,7 @@ public:
     QVariantList displays() const { return m_displays; }
     QString appliedName() const { return m_appliedName; }
     Q_INVOKABLE void refresh(const QString &search = {});
+    Q_INVOKABLE void releaseLibrary();
     Q_INVOKABLE void apply(const QString &wallpaperId, const QString &displayId);
     Q_INVOKABLE void stopAll();
     Q_INVOKABLE void resumeAll();
@@ -44,6 +45,8 @@ private:
     void run(const QStringList &arguments, Reply reply);
     void fail(const QString &message);
     void finish();
+    void clearReleasedLibrary();
+    bool m_releaseLibraryPending = false;
     QProcess m_process;
     QTimer m_timer;
     Reply m_reply;

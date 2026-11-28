@@ -117,7 +117,10 @@ AnimatedWallpaperController::AnimatedWallpaperController(QObject *parent)
         }
     });
     connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
-        m_output += m_process.readAllStandardOutput();
+        auto bytes = m_process.readAllStandardOutput();
+        if (!m_busy || !m_reply)
+            return;
+        m_output += bytes;
         if (m_output.size() > 4 * 1024 * 1024) {
             m_reply = {};
             m_process.kill();
@@ -142,6 +145,7 @@ AnimatedWallpaperController::AnimatedWallpaperController(QObject *parent)
             return;
         }
         const auto document = QJsonDocument::fromJson(m_output);
+        m_output = QByteArray{};
         if (status != QProcess::NormalExit || code != 0 || !document.isObject()) {
             fail(QStringLiteral("Waywallen request failed (%1). Check that the daemon is running.").arg(code));
             return;
@@ -224,7 +228,9 @@ void AnimatedWallpaperController::fail(const QString &message)
     m_error = message;
     m_timer.stop();
     m_reply = {};
+    m_output = QByteArray{};
     m_busy = false;
+    clearReleasedLibrary();
     emit changed();
 }
 
@@ -232,14 +238,38 @@ void AnimatedWallpaperController::finish()
 {
     m_timer.stop();
     m_reply = {};
+    m_output = QByteArray{};
     m_busy = false;
+    clearReleasedLibrary();
     emit changed();
+}
+
+void AnimatedWallpaperController::clearReleasedLibrary()
+{
+    if (!m_releaseLibraryPending || m_busy)
+        return;
+    m_releaseLibraryPending = false;
+    m_wallpapers = QVariantList{};
+    m_displays = QVariantList{};
+    m_available = false;
+}
+
+void AnimatedWallpaperController::releaseLibrary()
+{
+    // A running apply/stop/refresh must finish normally; only its UI cache
+    // is discarded. Never cancel an external side effect on page teardown.
+    m_releaseLibraryPending = true;
+    if (!m_busy) {
+        clearReleasedLibrary();
+        emit changed();
+    }
 }
 
 void AnimatedWallpaperController::refresh(const QString &search)
 {
     if (m_busy || m_process.state() != QProcess::NotRunning)
         return;
+    m_releaseLibraryPending = false;
     m_busy = true;
     m_error.clear();
     m_available = false;

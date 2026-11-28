@@ -103,6 +103,10 @@ Item {
     }
 
     Component.onCompleted: root.controller.refreshLibrary()
+    Component.onDestruction: {
+        if (root.animatedEngine && typeof root.animatedEngine.releaseLibrary === "function")
+            root.animatedEngine.releaseLibrary()
+    }
 
     Form.ScrollPage {
         id: scrollPage

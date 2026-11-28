@@ -130,6 +130,20 @@ esac
     QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
     QCOMPARE(controller.appliedName(), QStringLiteral("Scene"));
     QVERIFY(controller.error().isEmpty());
+    controller.releaseLibrary();
+    QVERIFY(controller.wallpapers().isEmpty());
+    QVERIFY(controller.displays().isEmpty());
+    QVERIFY(!controller.available());
+    // Leaving the page during a refresh must release the completed catalog.
+    controller.refresh();
+    QVERIFY(controller.busy());
+    controller.releaseLibrary();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+    QVERIFY(controller.wallpapers().isEmpty());
+    QVERIFY(controller.displays().isEmpty());
+    controller.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+    QCOMPARE(controller.wallpapers().size(), 1);
 }
 
 void SettingsWallpaperControllerTest::usesNativeBoundedJsonControlRequest()

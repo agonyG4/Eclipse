@@ -175,6 +175,11 @@ void ThemeControllerTest::iconAppearanceNormalizesCanonicalValues()
     controller.setIconAppearance(QStringLiteral("TiNtEd"));
     QCOMPARE(controller.iconAppearance(), QStringLiteral("tinted"));
 
+    controller.setIconAppearance(QStringLiteral("DARK"));
+    QCOMPARE(controller.iconAppearance(), QStringLiteral("dark"));
+    controller.setIconAppearance(QStringLiteral("CLEAR"));
+    QCOMPARE(controller.iconAppearance(), QStringLiteral("clear"));
+
     controller.setIconAppearance(QStringLiteral("DEFAULT"));
     QCOMPARE(controller.iconAppearance(), QStringLiteral("default"));
 }
@@ -187,7 +192,7 @@ void ThemeControllerTest::iconAppearanceRejectsInvalidValues()
     controller.setIconAppearance(QStringLiteral("unsupported"));
     QCOMPARE(controller.iconAppearance(), QStringLiteral("default"));
 
-    controller.applyConfig({{QStringLiteral("icon_appearance"), QStringLiteral("dark")}});
+    controller.applyConfig({{QStringLiteral("icon_appearance"), QStringLiteral("unsupported")}});
     QCOMPARE(controller.iconAppearance(), QStringLiteral("default"));
 }
 

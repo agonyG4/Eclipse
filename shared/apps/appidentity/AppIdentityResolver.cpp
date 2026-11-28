@@ -1,6 +1,7 @@
 #include "apps/appidentity/AppIdentityResolver.hpp"
 
 #include "apps/appidentity/ExecutableIconCache.hpp"
+#include "apps/appidentity/DesktopIdentityScore.hpp"
 #include "apps/appidentity/ProcessInspector.hpp"
 #include "apps/appidentity/WineExecutableResolver.hpp"
 
@@ -9,8 +10,6 @@
 #include <QFile>
 #include <QRegularExpression>
 #include <QRunnable>
-
-#include <algorithm>
 
 namespace {
 
@@ -497,26 +496,13 @@ AppIdentity AppIdentityResolver::resolveDesktopEntry(const WindowIdentityInput &
     for (const auto &entry : desktopSnap->entries) {
         if (entry.hidden || entry.noDisplay)
             continue;
-        int score = 0;
         const QString entryId = entry.id.toLower();
         const QString entryName = entry.name.toLower();
         const QString wmClass = entry.startupWmClass.toLower();
-
-        if (!wmClass.isEmpty() && (wmClass == cls || wmClass == initCls))
-            score = 10;
-        if (cls == entryId || initCls == entryId)
-            score = std::max(score, 8);
-        // Qt apps that never set a desktop file name report
-        // "<reversed domain>.<name>" (e.g. "local.astrea-explorer").
-        if (!entryId.isEmpty() && (cls.endsWith(QLatin1Char('.') + entryId)
-                                   || initCls.endsWith(QLatin1Char('.') + entryId)))
-            score = std::max(score, 9);
-        if (!entryName.isEmpty() && (cls.contains(entryName) || initCls.contains(entryName)
-                                      || (!cls.isEmpty() && entryName.contains(cls))
-                                      || (!initCls.isEmpty() && entryName.contains(initCls))))
-            score = std::max(score, 5);
-        if (input.className == QStringLiteral("org.quickshell") && !title.isEmpty() && entryName == title)
-            score = std::max(score, 7);
+        const int score = astrea_desktop_identity_score(
+            desktopIdentityView(cls), desktopIdentityView(initCls), desktopIdentityView(title),
+            desktopIdentityView(entryId), desktopIdentityView(entryName), desktopIdentityView(wmClass),
+            input.className == QStringLiteral("org.quickshell"));
 
         if (score > bestScore) {
             bestScore = score;

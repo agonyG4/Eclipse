@@ -8,6 +8,7 @@ set(astrea_core_policy_dependencies
     "${CMAKE_CURRENT_SOURCE_DIR}/launch/desktop_exec.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/desktop_entry.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/desktop_catalog_index.rs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/desktop_score.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/process_inspector.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/steam_metadata.rs"
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/appidentity/wine_executable.rs"

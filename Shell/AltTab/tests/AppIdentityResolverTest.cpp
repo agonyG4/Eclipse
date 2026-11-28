@@ -4,8 +4,11 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QSignalSpy>
+#include <QRandomGenerator>
+#include <algorithm>
 
 #include "apps/appidentity/AppIdentityResolver.hpp"
+#include "apps/appidentity/DesktopIdentityScore.hpp"
 #include "apps/appidentity/WineExecutableResolver.hpp"
 
 class TestAppIdentityResolver : public QObject {
@@ -33,7 +36,38 @@ private slots:
     void testThemedDesktopIconBeatsWindowIcon();
     void testWineProcessFoundBehindProxyPid();
     void testWindowsPathTranslation();
+    void desktopScoreMatchesQtReference();
 };
+
+void TestAppIdentityResolver::desktopScoreMatchesQtReference()
+{
+    const QStringList values = {QString(), QStringLiteral("example"), QStringLiteral("local.example"),
+        QStringLiteral("other"), QStringLiteral("x.example"), QStringLiteral("例子"),
+        QString(QChar(0xd800)), QStringLiteral("org.quickshell")};
+    QRandomGenerator random(0x324982u);
+    for (int n = 0; n < 8192; ++n) {
+        const auto pick = [&] { return values.at(random.bounded(int(values.size()))); };
+        const QString cls = pick(), initial = pick(), title = pick();
+        const QString id = pick(), name = pick(), wmClass = pick();
+        const bool quickshell = random.bounded(2) != 0;
+        int expected = 0;
+        if (!wmClass.isEmpty() && (wmClass == cls || wmClass == initial))
+            expected = 10;
+        if (cls == id || initial == id)
+            expected = std::max(expected, 8);
+        if (!id.isEmpty() && (cls.endsWith(QLatin1Char('.') + id)
+                              || initial.endsWith(QLatin1Char('.') + id)))
+            expected = std::max(expected, 9);
+        if (!name.isEmpty() && (cls.contains(name) || initial.contains(name)
+            || (!cls.isEmpty() && name.contains(cls)) || (!initial.isEmpty() && name.contains(initial))))
+            expected = std::max(expected, 5);
+        if (quickshell && !title.isEmpty() && name == title)
+            expected = std::max(expected, 7);
+        QCOMPARE(astrea_desktop_identity_score(desktopIdentityView(cls), desktopIdentityView(initial),
+            desktopIdentityView(title), desktopIdentityView(id), desktopIdentityView(name),
+            desktopIdentityView(wmClass), quickshell), expected);
+    }
+}
 
 void TestAppIdentityResolver::gamescopeWindowPixelsAreFallbackWhileResolvingExecutable() {
     AppIdentityResolver resolver;

@@ -289,6 +289,19 @@ void writeHicolorFolderPreview(const QString &iconsRoot)
         qFatal("Could not create hicolor preview fixture at %s", qPrintable(iconPath));
 }
 
+void writeAppearanceAppIcons(const QString &iconsRoot)
+{
+    writeIconTheme(iconsRoot, QStringLiteral("hicolor"), QStringLiteral("hicolor"));
+    QImage icon(48, 48, QImage::Format_ARGB32);
+    icon.fill(QColor(52, 120, 220));
+    for (const auto name : {"org.gnome.Settings", "firefox", "org.gnome.Nautilus"}) {
+        const QString path = QDir(iconsRoot).filePath(
+            QStringLiteral("hicolor/48x48/apps/%1.png").arg(QString::fromLatin1(name)));
+        if (!icon.save(path))
+            qFatal("Could not create app icon fixture at %s", qPrintable(path));
+    }
+}
+
 void writeSystemIconThemePreference(const QString &path, const QString &themeId)
 {
     QJsonObject object;
@@ -1175,10 +1188,15 @@ void SettingsQmlSmokeTest::unavailableEffectTextUsesRequestedEffect()
 
 void SettingsQmlSmokeTest::loadsAppearanceRouteFromHubOffscreen()
 {
+    QTemporaryDir iconData;
+    QVERIFY(iconData.isValid());
+    XdgDataDirectoriesGuard dataGuard(iconData.path());
+    writeAppearanceAppIcons(QDir(iconData.path()).filePath(QStringLiteral("icons")));
     SettingsController settingsController;
     SettingsTranslationController translationController;
     ThemeController themeController;
     QQmlApplicationEngine engine;
+    auto *iconProvider = new AstreaIconProvider;
     QList<QQmlError> qmlWarnings;
 
     connect(&engine, &QQmlApplicationEngine::warnings, this,
@@ -1189,6 +1207,8 @@ void SettingsQmlSmokeTest::loadsAppearanceRouteFromHubOffscreen()
     engine.rootContext()->setContextProperty(QStringLiteral("SettingsController"), &settingsController);
     engine.rootContext()->setContextProperty(QStringLiteral("I18n"), &translationController);
     engine.rootContext()->setContextProperty(QStringLiteral("ThemeController"), &themeController);
+    engine.rootContext()->setContextProperty(QStringLiteral("AstreaIconProvider"), iconProvider);
+    engine.addImageProvider(QStringLiteral("astrea-icon"), iconProvider);
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Settings/qml/Main.qml")));
 
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -2036,12 +2056,15 @@ void SettingsQmlSmokeTest::appearanceIconChoicesPreserveControllerPropagation()
     QTemporaryDir home;
     QVERIFY(home.isValid());
     HomeEnvironmentGuard homeGuard(home.path());
+    XdgDataDirectoriesGuard dataGuard(home.filePath(QStringLiteral("data")));
+    writeAppearanceAppIcons(home.filePath(QStringLiteral("data/icons")));
 
     SettingsController settingsController;
     SettingsTranslationController translationController;
     ThemeController themeController;
     connectAppearanceReload(settingsController, themeController);
     QQmlApplicationEngine engine;
+    auto *iconProvider = new AstreaIconProvider;
     QList<QQmlError> qmlWarnings;
 
     connect(&engine, &QQmlApplicationEngine::warnings, this,
@@ -2052,6 +2075,8 @@ void SettingsQmlSmokeTest::appearanceIconChoicesPreserveControllerPropagation()
     engine.rootContext()->setContextProperty(QStringLiteral("SettingsController"), &settingsController);
     engine.rootContext()->setContextProperty(QStringLiteral("I18n"), &translationController);
     engine.rootContext()->setContextProperty(QStringLiteral("ThemeController"), &themeController);
+    engine.rootContext()->setContextProperty(QStringLiteral("AstreaIconProvider"), iconProvider);
+    engine.addImageProvider(QStringLiteral("astrea-icon"), iconProvider);
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Settings/qml/Main.qml")));
 
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -2065,25 +2090,27 @@ void SettingsQmlSmokeTest::appearanceIconChoicesPreserveControllerPropagation()
     QObject *defaultAppearance = page->findChild<QObject *>(QStringLiteral("iconAppearance-default"));
     QObject *monochrome = page->findChild<QObject *>(QStringLiteral("iconAppearance-monochrome"));
     QObject *tinted = page->findChild<QObject *>(QStringLiteral("iconAppearance-tinted"));
-    QObject *tintedDisplay = page->findChild<QObject *>(
-        QStringLiteral("iconPreview-tinted-display"));
+    QObject *tintedDisplay = findVisualItem(qobject_cast<QQuickItem *>(page),
+                                           QStringLiteral("iconPreview-tinted-display"));
     QVERIFY(defaultAppearance != nullptr);
     QVERIFY(monochrome != nullptr);
     QVERIFY(tinted != nullptr);
     QVERIFY(tintedDisplay != nullptr);
     for (const auto choice : {"default", "monochrome", "tinted"}) {
         for (const auto asset : {"display", "network", "sound"}) {
-            QVERIFY(page->findChild<QObject *>(QStringLiteral("iconPreview-%1-%2")
-                                                   .arg(QString::fromLatin1(choice),
-                                                        QString::fromLatin1(asset)))
+            QVERIFY(findVisualItem(qobject_cast<QQuickItem *>(page),
+                                   QStringLiteral("iconPreview-%1-%2")
+                                       .arg(QString::fromLatin1(choice), QString::fromLatin1(asset)))
                     != nullptr);
         }
     }
     QCOMPARE(tintedDisplay->property("appearanceOverride").toString(),
              QStringLiteral("tinted"));
-    QVERIFY(tintedDisplay->property("hasTintColorOverride").toBool());
-    QCOMPARE(tintedDisplay->property("tintColorOverride").value<QColor>(),
-             QColor(QStringLiteral("#0a84ff")));
+    const auto effectiveTint = [&themeController] {
+        const QVariant value = themeController.styleTokens().value(QStringLiteral("appIconTint"));
+        return value.isValid() ? value.value<QColor>() : QColor(themeController.accentHex());
+    };
+    QCOMPARE(tintedDisplay->property("effectiveTintColor").value<QColor>(), effectiveTint());
 
     QCOMPARE(themeController.iconAppearance(), QStringLiteral("default"));
     const QString initialThemePreference = themeController.themePreference();
@@ -2121,8 +2148,8 @@ void SettingsQmlSmokeTest::appearanceIconChoicesPreserveControllerPropagation()
 
     QTRY_COMPARE_WITH_TIMEOUT(themeController.iconAppearance(), QStringLiteral("tinted"), 1500);
     QTRY_COMPARE_WITH_TIMEOUT(themeController.accentHex(), QStringLiteral("#30d158"), 1500);
-    QTRY_COMPARE_WITH_TIMEOUT(tintedDisplay->property("tintColorOverride").value<QColor>(),
-                              QColor(QStringLiteral("#30d158")), 1500);
+    QTRY_COMPARE_WITH_TIMEOUT(tintedDisplay->property("effectiveTintColor").value<QColor>(),
+                              effectiveTint(), 1500);
     QTRY_VERIFY_WITH_TIMEOUT(projectedAppearance.evaluate().toString() == QStringLiteral("tinted"),
                              1500);
     QVERIFY(tinted->property("selected").toBool());
@@ -2134,8 +2161,8 @@ void SettingsQmlSmokeTest::appearanceIconChoicesPreserveControllerPropagation()
 
     QTRY_COMPARE_WITH_TIMEOUT(themeController.iconAppearance(), QStringLiteral("default"), 1500);
     QTRY_COMPARE_WITH_TIMEOUT(themeController.accentHex(), QStringLiteral("#bf5af2"), 1500);
-    QTRY_COMPARE_WITH_TIMEOUT(tintedDisplay->property("tintColorOverride").value<QColor>(),
-                              QColor(QStringLiteral("#bf5af2")), 1500);
+    QTRY_COMPARE_WITH_TIMEOUT(tintedDisplay->property("effectiveTintColor").value<QColor>(),
+                              effectiveTint(), 1500);
     QTRY_VERIFY_WITH_TIMEOUT(projectedAppearance.evaluate().toString() == QStringLiteral("default"),
                              1500);
     QVERIFY(defaultAppearance->property("selected").toBool());

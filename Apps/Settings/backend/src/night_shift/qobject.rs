@@ -88,11 +88,11 @@ impl qobject::SettingsNightShiftController {
             Ok(value) => (Some(value.to_string()), String::new()),
             Err(error) => (None, error),
         };
-        if let Some(state) = state {
-            if self.rust().state_json != state {
-                self.as_mut().rust_mut().state_json = state;
-                self.as_mut().state_changed();
-            }
+        if let Some(state) = state
+            && self.rust().state_json != state
+        {
+            self.as_mut().rust_mut().state_json = state;
+            self.as_mut().state_changed();
         }
         if self.rust().last_error != error {
             self.as_mut().rust_mut().last_error = error;

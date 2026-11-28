@@ -269,9 +269,11 @@ fn material_program_parameter_request_contains_the_complete_typed_override_map()
 
 #[test]
 fn refresh_runs_phase2a_then_atomic_program_state_then_effective_description() {
-    let mut controller = SettingsVisualEffectsControllerRust::default();
-    controller.phase2a_refresh_pending = true;
-    controller.material_program_refresh_pending = true;
+    let mut controller = SettingsVisualEffectsControllerRust {
+        phase2a_refresh_pending: true,
+        material_program_refresh_pending: true,
+        ..Default::default()
+    };
 
     assert!(matches!(
         controller.next_request(),

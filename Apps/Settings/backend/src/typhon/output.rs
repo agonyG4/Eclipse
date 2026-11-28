@@ -346,8 +346,8 @@ impl OutputListSnapshot {
                 return Err(OutputSnapshotError::InvalidStructure);
             }
         }
-        if let Some(transaction) = &self.transaction {
-            if transaction.id == 0
+        if let Some(transaction) = &self.transaction
+            && (transaction.id == 0
                 || transaction.output_id.is_empty()
                 || transaction.applied_configuration_generation == 0
                 || transaction.remaining_ms > OUTPUT_CONFIRMATION_TIMEOUT_MS
@@ -376,10 +376,9 @@ impl OutputListSnapshot {
                     .is_some_and(|output| {
                         output.configuration_generation
                             != transaction.applied_configuration_generation
-                    })
-            {
-                return Err(OutputSnapshotError::InvalidStructure);
-            }
+                    }))
+        {
+            return Err(OutputSnapshotError::InvalidStructure);
         }
         Ok(())
     }

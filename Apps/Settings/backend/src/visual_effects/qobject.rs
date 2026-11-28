@@ -707,14 +707,12 @@ impl SettingsVisualEffectsControllerRust {
             changes.material_program_availability |= program_available;
             changes.snapshot |= phase_available;
             changes.material_program |= program_available;
-        } else if matches!(&error, ClientError::Request(_)) {
-            if material_program_refresh_error {
-                let was_available = self.material_program.is_available();
-                self.material_program.set_unavailable();
-                self.material_program_description_pending = false;
-                changes.material_program_availability |= was_available;
-                changes.material_program = true;
-            }
+        } else if matches!(&error, ClientError::Request(_)) && material_program_refresh_error {
+            let was_available = self.material_program.is_available();
+            self.material_program.set_unavailable();
+            self.material_program_description_pending = false;
+            changes.material_program_availability |= was_available;
+            changes.material_program = true;
         }
     }
 
@@ -792,26 +790,23 @@ impl SettingsVisualEffectsControllerRust {
             self.phase2a_refresh_pending = false;
             return Some(ActiveRequest::Phase2ARefresh);
         }
-        if !self.material_program_recovery_blocked {
-            if self.material_program_refresh_pending {
-                self.material_program_refresh_pending = false;
-                return Some(ActiveRequest::MaterialProgramStateRefresh);
-            }
-            if self.material_program_description_pending
+        if !self.material_program_recovery_blocked && self.material_program_refresh_pending {
+            self.material_program_refresh_pending = false;
+            return Some(ActiveRequest::MaterialProgramStateRefresh);
+        }
+        if !self.material_program_recovery_blocked
+            && (self.material_program_description_pending
                 || (self.material_program.is_available()
-                    && !self.material_program.has_current_description())
-            {
-                if let Some((registry_generation, name, schema_signature)) =
-                    self.material_program.description_target()
-                {
-                    self.material_program_description_pending = false;
-                    return Some(ActiveRequest::MaterialProgramDescribe {
-                        registry_generation,
-                        name,
-                        schema_signature,
-                    });
-                }
-            }
+                    && !self.material_program.has_current_description()))
+            && let Some((registry_generation, name, schema_signature)) =
+                self.material_program.description_target()
+        {
+            self.material_program_description_pending = false;
+            return Some(ActiveRequest::MaterialProgramDescribe {
+                registry_generation,
+                name,
+                schema_signature,
+            });
         }
         if self.debounce_elapsed
             && let Some(configuration) = self.state.pending_configuration_for_submission()

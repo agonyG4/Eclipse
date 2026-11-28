@@ -1,5 +1,8 @@
 #![no_std]
 
+#[path = "wallpaper_persistence_policy.rs"]
+mod persistence;
+
 use core::ffi::c_char;
 use core::slice;
 

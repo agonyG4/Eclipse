@@ -7,6 +7,8 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick Test)
 find_program(ASTREA_PAPER_RUSTC rustc REQUIRED)
 set(astrea_paper_descriptor_policy_source
     "${CMAKE_CURRENT_SOURCE_DIR}/core/wallpaper_descriptor_policy.rs")
+set(astrea_paper_persistence_policy_source
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/wallpaper_persistence_policy.rs")
 set(astrea_paper_descriptor_policy_object
     "${CMAKE_CURRENT_BINARY_DIR}/wallpaper_descriptor_policy.o")
 add_custom_command(
@@ -16,6 +18,7 @@ add_custom_command(
             -o "${astrea_paper_descriptor_policy_object}"
             "${astrea_paper_descriptor_policy_source}"
     DEPENDS "${astrea_paper_descriptor_policy_source}"
+            "${astrea_paper_persistence_policy_source}"
     COMMENT "Compiling Paper wallpaper descriptor policy"
     VERBATIM
 )
@@ -62,6 +65,10 @@ target_link_libraries(astrea-paper-core PUBLIC
     Qt6::Quick
     astrea-shared-layer-shell
 )
+# Reuse the existing panic=abort Rust policy archive for the no_std policy object.
+# This keeps every Paper consumer on the shared Rust runtime instead of adding a
+# Paper-specific panic implementation or another Rust static library.
+target_link_libraries(astrea-paper-core PRIVATE astrea-core-policy)
 
 target_compile_definitions(astrea-paper-core PRIVATE
     ASTREA_PAPER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
@@ -96,6 +103,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
         COMMAND "${ASTREA_PAPER_RUSTC}" --edition=2024 --test
                 -o "${astrea_paper_policy_test}" "${astrea_paper_descriptor_policy_source}"
         DEPENDS "${astrea_paper_descriptor_policy_source}"
+                "${astrea_paper_persistence_policy_source}"
         COMMENT "Compiling Paper wallpaper descriptor policy tests"
         VERBATIM)
     add_custom_target(paper-descriptor-policy-test-build ALL DEPENDS "${astrea_paper_policy_test}")

@@ -7,17 +7,118 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+
+extern "C" {
+std::ptrdiff_t paper_persistence_decode(const std::uint8_t *input, std::size_t inputLength,
+                                        std::uint8_t *output, std::size_t outputCapacity);
+std::ptrdiff_t paper_persistence_serialize_descriptor(
+    const std::uint8_t *source, std::size_t sourceLength,
+    const std::uint8_t *logicalId, std::size_t logicalIdLength,
+    const std::uint8_t *kind, std::size_t kindLength,
+    const std::uint8_t *sourceKind, std::size_t sourceKindLength,
+    const std::uint8_t *fit, std::size_t fitLength,
+    const std::uint8_t *scope, std::size_t scopeLength,
+    std::uint8_t *output, std::size_t outputCapacity);
+std::ptrdiff_t paper_persistence_serialize_selection(
+    const std::uint8_t *logicalId, std::size_t logicalIdLength,
+    const std::uint8_t *fit, std::size_t fitLength,
+    std::uint8_t *output, std::size_t outputCapacity);
+}
+
 namespace Paper {
 namespace {
 
-QByteArray encode(const QString &value)
+QByteArray serializeDescriptor(const WallpaperDescriptor &descriptor)
 {
-    return value.toUtf8().toPercentEncoding();
+    const auto source = descriptor.source().toUtf8();
+    const auto logicalId = descriptor.logicalId().toUtf8();
+    const auto kind = wallpaperKindToString(descriptor.kind()).toLatin1();
+    const auto sourceKind = wallpaperSourceKindToString(descriptor.sourceKind()).toLatin1();
+    const auto fit = wallpaperFitToString(descriptor.fit()).toLatin1();
+    const auto scope = wallpaperScopeToString(descriptor.scope()).toLatin1();
+    constexpr qsizetype framingCapacity = 128;
+    const auto encodedIdSize = logicalId.isEmpty() ? source.size() : logicalId.size();
+    const auto fixedCapacity = kind.size() + sourceKind.size() + fit.size() + scope.size()
+        + framingCapacity;
+    const auto maxSize = std::numeric_limits<qsizetype>::max();
+    const auto maxEscapedSize = (maxSize - fixedCapacity) / 3;
+    if (encodedIdSize > maxEscapedSize
+        || source.size() > maxEscapedSize - encodedIdSize) {
+        return {};
+    }
+    const auto outputCapacity = (source.size() + encodedIdSize) * 3 + fixedCapacity;
+    QByteArray output(outputCapacity, Qt::Uninitialized);
+    const auto length = paper_persistence_serialize_descriptor(
+        reinterpret_cast<const std::uint8_t *>(source.constData()),
+        static_cast<std::size_t>(source.size()),
+        reinterpret_cast<const std::uint8_t *>(logicalId.constData()),
+        static_cast<std::size_t>(logicalId.size()),
+        reinterpret_cast<const std::uint8_t *>(kind.constData()),
+        static_cast<std::size_t>(kind.size()),
+        reinterpret_cast<const std::uint8_t *>(sourceKind.constData()),
+        static_cast<std::size_t>(sourceKind.size()),
+        reinterpret_cast<const std::uint8_t *>(fit.constData()),
+        static_cast<std::size_t>(fit.size()),
+        reinterpret_cast<const std::uint8_t *>(scope.constData()),
+        static_cast<std::size_t>(scope.size()),
+        reinterpret_cast<std::uint8_t *>(output.data()),
+        static_cast<std::size_t>(output.size()));
+    if (length < 0) {
+        return {};
+    }
+    output.resize(static_cast<qsizetype>(length));
+    return output;
 }
 
 QString decode(const QString &value)
 {
-    return QString::fromUtf8(QByteArray::fromPercentEncoding(value.toUtf8()));
+    const auto input = value.toUtf8();
+    if (input.isEmpty()) {
+        return {};
+    }
+    QByteArray output(input.size(), Qt::Uninitialized);
+    const auto length = paper_persistence_decode(
+        reinterpret_cast<const std::uint8_t *>(input.constData()),
+        static_cast<std::size_t>(input.size()),
+        reinterpret_cast<std::uint8_t *>(output.data()),
+        static_cast<std::size_t>(output.size()));
+    if (length == -2) {
+        // Qt's result for malformed escapes varies across supported versions.
+        return QString::fromUtf8(QByteArray::fromPercentEncoding(input));
+    }
+    if (length < 0) {
+        return {};
+    }
+    output.resize(static_cast<qsizetype>(length));
+    return QString::fromUtf8(output);
+}
+
+QByteArray serializeSelection(const WallpaperSelection &selection)
+{
+    const auto logicalId = selection.wallpaperId.toUtf8();
+    const auto fit = wallpaperFitToString(selection.fit).toLatin1();
+    constexpr qsizetype framingCapacity = 64;
+    if (logicalId.size() > (std::numeric_limits<qsizetype>::max() - fit.size()
+                            - framingCapacity) / 3) {
+        return {};
+    }
+    const auto outputCapacity = logicalId.size() * 3 + fit.size() + framingCapacity;
+    QByteArray output(outputCapacity, Qt::Uninitialized);
+    const auto length = paper_persistence_serialize_selection(
+        reinterpret_cast<const std::uint8_t *>(logicalId.constData()),
+        static_cast<std::size_t>(logicalId.size()),
+        reinterpret_cast<const std::uint8_t *>(fit.constData()),
+        static_cast<std::size_t>(fit.size()),
+        reinterpret_cast<std::uint8_t *>(output.data()),
+        static_cast<std::size_t>(output.size()));
+    if (length < 0) {
+        return {};
+    }
+    output.resize(static_cast<qsizetype>(length));
+    return output;
 }
 
 void setError(QString *errorMessage, const QString &message)
@@ -154,20 +255,11 @@ bool XdgWallpaperPersistence::save(const WallpaperDescriptor &descriptor,
         return false;
     }
 
-    const auto logicalId = descriptor.logicalId().isEmpty() ? descriptor.source()
-                                                              : descriptor.logicalId();
-    const QByteArray contents = QByteArrayLiteral("[wallpaper]\n")
-        + QByteArrayLiteral("version=1\n")
-        + QByteArrayLiteral("source=") + encode(descriptor.source()) + QByteArrayLiteral("\n")
-        + QByteArrayLiteral("logicalId=") + encode(logicalId) + QByteArrayLiteral("\n")
-        + QByteArrayLiteral("kind=") + wallpaperKindToString(descriptor.kind()).toUtf8()
-        + QByteArrayLiteral("\n")
-        + QByteArrayLiteral("sourceKind=")
-        + wallpaperSourceKindToString(descriptor.sourceKind()).toUtf8() + QByteArrayLiteral("\n")
-        + QByteArrayLiteral("fit=") + wallpaperFitToString(descriptor.fit()).toUtf8()
-        + QByteArrayLiteral("\n")
-        + QByteArrayLiteral("scope=") + wallpaperScopeToString(descriptor.scope()).toUtf8()
-        + QByteArrayLiteral("\n");
+    const QByteArray contents = serializeDescriptor(descriptor);
+    if (contents.isEmpty()) {
+        setError(errorMessage, QStringLiteral("Could not serialize Paper configuration"));
+        return false;
+    }
     if (file.write(contents) != contents.size() || !file.commit()) {
         setError(errorMessage, QStringLiteral("Could not atomically write Paper configuration"));
         return false;
@@ -198,11 +290,11 @@ bool XdgWallpaperPersistence::saveSelection(const WallpaperSelection &selection,
         setError(errorMessage, QStringLiteral("Could not open Paper configuration for writing"));
         return false;
     }
-    const QByteArray contents = QByteArrayLiteral("[wallpaper]\n")
-        + QByteArrayLiteral("version=2\n")
-        + QByteArrayLiteral("logicalId=") + encode(selection.wallpaperId) + QByteArrayLiteral("\n")
-        + QByteArrayLiteral("fit=") + wallpaperFitToString(selection.fit).toUtf8()
-        + QByteArrayLiteral("\n");
+    const QByteArray contents = serializeSelection(selection);
+    if (contents.isEmpty()) {
+        setError(errorMessage, QStringLiteral("Could not serialize Paper selection"));
+        return false;
+    }
     if (file.write(contents) != contents.size() || !file.commit()) {
         setError(errorMessage, QStringLiteral("Could not atomically write Paper selection"));
         return false;

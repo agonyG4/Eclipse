@@ -1416,6 +1416,10 @@ void TestSpotlightBackend::testApplicationLauncher() {
                      QFileDevice::ReadOwner | QFileDevice::ReadUser |
                      QFileDevice::WriteOwner);
 
+    // The session may provide a Typhon shell bridge, which otherwise overrides
+    // launchPath and sends this test's requests to the real shell.
+    ScopedEnvironment compositor("ASTREA_COMPOSITOR", "TYPHON");
+    ScopedEnvironment bridge("ASTREA_SHELL_CONTROL_BRIDGE", QFile::encodeName(launchPath));
     ApplicationLauncher launcher(launchPath);
     QSignalSpy successSpy(&launcher, &ApplicationLauncher::launchSucceeded);
     QSignalSpy failSpy(&launcher, &ApplicationLauncher::launchFailed);

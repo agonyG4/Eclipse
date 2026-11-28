@@ -443,8 +443,11 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
     auto updatedCatalog = std::make_shared<DesktopEntrySnapshot>(*catalog);
     updatedCatalog->entries[0].name = QStringLiteral("Updated label");
     dock.setCatalogSnapshot(updatedCatalog);
+    QCOMPARE(panel->property("draggedTaskKey").toString(), QStringLiteral("desktop:one.desktop"));
     QTest::mouseMove(&window, leftTo, 30);
-    QTRY_VERIFY(qAbs(center("one.desktop").x() - leftTo.x()) <= 2);
+    // The scaled delegate can be a few pixels from the pointer; the
+    // subsequent drop verifies the exact destination.
+    QTRY_VERIFY(qAbs(center("one.desktop").x() - leftTo.x()) <= 8);
     QCOMPARE(dock.appModel()->desktopFileNameAt(2), QStringLiteral("one.desktop"));
     QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, leftTo);
     QTRY_COMPARE(dock.appModel()->desktopFileNameAt(0), QStringLiteral("one.desktop"));

@@ -377,22 +377,18 @@ void StatusNotifierService::aboutToShowMenu(const QString &itemKey, int nodeId)
 void StatusNotifierService::applyUnreadCount(const QString &sender, const QString &entry,
                                              int count, bool visible)
 {
+    const bool hadUnreadSender = m_model->hasUnreadSender(sender);
+    m_model->applyUnreadCountForSender(sender, entry, count, visible);
     if (visible && count > 0) {
-        m_unreadBySender[sender].insert(entry, count);
         resolveBusProcess(sender);
-    } else if (const auto found = m_unreadBySender.find(sender); found != m_unreadBySender.end()) {
-        found->remove(entry);
-        if (found->isEmpty()) {
-            m_unreadBySender.erase(found);
-            releaseBusProcess(sender);
-        }
+    } else if (hadUnreadSender && !m_model->hasUnreadSender(sender)) {
+        releaseBusProcess(sender);
     }
-    refreshUnreadCounts();
 }
 
 void StatusNotifierService::resolveBusProcess(const QString &uniqueName)
 {
-    if (!uniqueName.startsWith(QLatin1Char(':')) || m_busProcesses.contains(uniqueName)
+    if (!uniqueName.startsWith(QLatin1Char(':')) || m_model->hasSenderProcessId(uniqueName)
         || m_pendingBusProcesses.contains(uniqueName))
         return;
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -410,8 +406,7 @@ void StatusNotifierService::resolveBusProcess(const QString &uniqueName)
         finished->deleteLater();
         m_pendingBusProcesses.remove(uniqueName);
         if (reply.isValid() && busNameInUse(uniqueName)) {
-            m_busProcesses.insert(uniqueName, reply.value());
-            refreshUnreadCounts();
+            m_model->setSenderProcessId(uniqueName, reply.value());
         }
     });
 }
@@ -419,12 +414,12 @@ void StatusNotifierService::resolveBusProcess(const QString &uniqueName)
 void StatusNotifierService::releaseBusProcess(const QString &uniqueName)
 {
     if (!busNameInUse(uniqueName))
-        m_busProcesses.remove(uniqueName);
+        m_model->removeSenderProcessId(uniqueName);
 }
 
 bool StatusNotifierService::busNameInUse(const QString &uniqueName) const
 {
-    if (m_unreadBySender.contains(uniqueName))
+    if (m_model->hasUnreadSender(uniqueName))
         return true;
     const QStringList keys = m_model->keys();
     return std::any_of(keys.cbegin(), keys.cend(), [&](const QString &key) {
@@ -432,29 +427,9 @@ bool StatusNotifierService::busNameInUse(const QString &uniqueName) const
     });
 }
 
-void StatusNotifierService::refreshUnreadCounts()
-{
-    const QStringList keys = m_model->keys();
-    for (const QString &key : keys) {
-        const QString owner = m_model->item(key).address.uniqueOwner;
-        const uint ownerProcess = m_busProcesses.value(owner);
-        int count = 0;
-        for (auto sender = m_unreadBySender.cbegin(); sender != m_unreadBySender.cend(); ++sender) {
-            if (sender.key() != owner
-                && (ownerProcess == 0 || m_busProcesses.value(sender.key()) != ownerProcess))
-                continue;
-            int senderCount = 0;
-            for (const int entryCount : *sender)
-                senderCount += entryCount;
-            count = std::max(count, senderCount);
-        }
-        m_model->setUnreadCount(key, count);
-    }
-}
-
 void StatusNotifierService::setBusProcessForTest(const QString &uniqueName, uint processId)
 {
-    m_busProcesses.insert(uniqueName, processId);
+    m_model->setSenderProcessId(uniqueName, processId);
 }
 
 void StatusNotifierService::upsertTestItem(const ItemSnapshot &snapshot)
@@ -559,8 +534,6 @@ void StatusNotifierService::applySnapshotProjection(const ItemSnapshot &snapshot
         m_model->upsert(snapshot, source);
     }
     resolveBusProcess(snapshot.address.uniqueOwner);
-    refreshUnreadCounts();
-
     // A presentation revision is the commit marker for a coherent StatusNotifier projection.
     bumpPresentationRevision();
     if (menuChange == MenuIdentityChange::Changed)

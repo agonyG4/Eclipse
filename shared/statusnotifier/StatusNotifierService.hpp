@@ -118,7 +118,6 @@ private:
     void resolveBusProcess(const QString &uniqueName);
     void releaseBusProcess(const QString &uniqueName);
     bool busNameInUse(const QString &uniqueName) const;
-    void refreshUnreadCounts();
 
     std::unique_ptr<StatusNotifierWatcherBridge> m_watcher;
     std::unique_ptr<StatusNotifierIconStore> m_iconStore;
@@ -126,8 +125,6 @@ private:
     QHash<QString, RustStatusNotifierItemProxy *> m_proxies;
     QHash<QString, RustDBusMenuController *> m_menus;
     QHash<QString, RustDBusMenuModel *> m_menuModels;
-    QHash<QString, QHash<QString, int>> m_unreadBySender;
-    QHash<QString, uint> m_busProcesses;
     QSet<QString> m_pendingBusProcesses;
     QFileSystemWatcher m_iconThemeWatcher;
     QString m_lastHealthWarning;

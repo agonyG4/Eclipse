@@ -107,6 +107,7 @@ private slots:
     void acceptedSubtreeReplacementUpdatesLiveTree();
     void displayTitleUsesProductionFallbackOrder();
     void unreadCountFollowsTheItemProcess();
+    void unreadRefreshRevalidatesRowsAfterSynchronousRemoval();
     void presentationRevisionTracksVisibleStateChanges();
     void serviceProjectsSnapshotsAtomically();
     void metadataSnapshotsDoNotChurnIconProjection();
@@ -753,6 +754,53 @@ void StatusNotifierTest::unreadCountFollowsTheItemProcess()
     QCOMPARE(shown(), 7);
     service.applyUnreadCount(sibling, QStringLiteral("app.desktop"), 7, false);
     QCOMPARE(shown(), 0);
+}
+
+void StatusNotifierTest::unreadRefreshRevalidatesRowsAfterSynchronousRemoval()
+{
+    StatusNotifierService service;
+    const QString firstOwner = QStringLiteral(":1.320");
+    const QString secondOwner = QStringLiteral(":1.321");
+    const QString sender = QStringLiteral(":1.322");
+    for (const QString &uniqueName : {firstOwner, secondOwner, sender})
+        service.setBusProcessForTest(uniqueName, 4200);
+
+    ItemSnapshot first;
+    first.address = {QStringLiteral("org.example.UnreadFirst"),
+                     QStringLiteral("/StatusNotifierItem"), firstOwner};
+    ItemSnapshot second;
+    second.address = {QStringLiteral("org.example.UnreadSecond"),
+                      QStringLiteral("/StatusNotifierItem"), secondOwner};
+    const QString firstKey = first.address.key();
+    const QString secondKey = second.address.key();
+    service.upsertTestItem(first);
+    service.upsertTestItem(second);
+
+    auto *model = service.typedItemModel();
+    QStringList changedKeys;
+    bool removedSecond = false;
+    bool invalidDataChanged = false;
+    connect(model, &QAbstractItemModel::dataChanged, model,
+            [&](const QModelIndex &topLeft, const QModelIndex &bottomRight,
+                const QList<int> &) {
+        if (!topLeft.isValid() || !bottomRight.isValid()) {
+            invalidDataChanged = true;
+            return;
+        }
+        changedKeys.append(model->data(topLeft, StatusNotifierItemModel::KeyRole).toString());
+        if (!removedSecond) {
+            removedSecond = true;
+            service.removeTestItem(secondKey);
+        }
+    }, Qt::DirectConnection);
+
+    service.applyUnreadCount(sender, QStringLiteral("app.desktop"), 5, true);
+
+    QVERIFY(removedSecond);
+    QVERIFY(!invalidDataChanged);
+    QCOMPARE(changedKeys, QStringList{firstKey});
+    QCOMPARE(model->keys(), QStringList{firstKey});
+    QCOMPARE(model->data(model->index(0), StatusNotifierItemModel::UnreadCountRole).toInt(), 5);
 }
 
 void StatusNotifierTest::displayTitleUsesProductionFallbackOrder()

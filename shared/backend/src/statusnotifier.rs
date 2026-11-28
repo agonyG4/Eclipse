@@ -2,6 +2,9 @@ pub mod menu;
 pub mod menu_client;
 pub mod menu_controller;
 pub mod menu_model;
+mod unread_policy;
+
+use self::unread_policy::UnreadBadgePolicy;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{
@@ -58,6 +61,28 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setUnreadCount"]
         fn set_unread_count(self: Pin<&mut RustStatusNotifierItemModel>, key: &QString, count: i32);
+        #[cxx_name = "applyUnreadCountForSender"]
+        fn apply_unread_count_for_sender(
+            self: Pin<&mut RustStatusNotifierItemModel>,
+            sender: &QString,
+            entry: &QString,
+            count: i32,
+            visible: bool,
+        );
+        #[cxx_name = "hasUnreadSender"]
+        fn has_unread_sender(self: &RustStatusNotifierItemModel, sender: &QString) -> bool;
+        #[cxx_name = "hasSenderProcessId"]
+        fn has_sender_process_id(self: &RustStatusNotifierItemModel, sender: &QString) -> bool;
+        #[cxx_name = "setSenderProcessId"]
+        fn set_sender_process_id(
+            self: Pin<&mut RustStatusNotifierItemModel>,
+            sender: &QString,
+            pid: u32,
+        );
+        #[cxx_name = "removeSenderProcessId"]
+        fn remove_sender_process_id(self: Pin<&mut RustStatusNotifierItemModel>, sender: &QString);
+        #[cxx_name = "refreshUnreadCounts"]
+        fn refresh_unread_counts(self: Pin<&mut RustStatusNotifierItemModel>);
         #[qinvokable]
         #[cxx_name = "removeKey"]
         fn remove_key(self: Pin<&mut RustStatusNotifierItemModel>, key: &QString) -> bool;
@@ -129,9 +154,18 @@ struct Row {
     unread_count: i32,
 }
 
+fn item_owner(values: &QMap<QMapPair_QString_QVariant>) -> String {
+    values
+        .get(&QString::from("uniqueOwner"))
+        .and_then(|value| value.value::<QString>())
+        .map(String::from)
+        .unwrap_or_default()
+}
+
 #[derive(Default)]
 pub struct RustStatusNotifierItemModelRust {
     rows: Vec<Row>,
+    unread_policy: UnreadBadgePolicy,
 }
 
 impl qobject::RustStatusNotifierItemModel {
@@ -195,6 +229,12 @@ impl qobject::RustStatusNotifierItemModel {
     }
 
     fn upsert(mut self: Pin<&mut Self>, key: &QString, values: &QMap<QMapPair_QString_QVariant>) {
+        let owner = item_owner(values);
+        let unread_count = self
+            .as_ref()
+            .rust()
+            .unread_policy
+            .unread_count_for_item(&owner);
         if let Some(row_index) = self
             .as_ref()
             .rust()
@@ -204,6 +244,7 @@ impl qobject::RustStatusNotifierItemModel {
         {
             let row = &mut self.as_mut().rust_mut().rows[row_index];
             row.values = values.clone();
+            row.unread_count = unread_count;
             let parent = QModelIndex::default();
             let index = unsafe { self.as_ref().index(row_index as i32, 0, &parent) };
             let roles = cxx_qt_lib::QList::default();
@@ -220,7 +261,7 @@ impl qobject::RustStatusNotifierItemModel {
             self.as_mut().rust_mut().rows.push(Row {
                 key: key.clone(),
                 values: values.clone(),
-                unread_count: 0,
+                unread_count,
             });
             self.as_mut().end_insert_rows();
         }
@@ -247,6 +288,89 @@ impl qobject::RustStatusNotifierItemModel {
             let mut roles: cxx_qt_lib::QList<i32> = cxx_qt_lib::QList::default();
             roles.append(268);
             self.as_mut().data_changed(&index, &index, &roles);
+        }
+    }
+
+    fn apply_unread_count_for_sender(
+        mut self: Pin<&mut Self>,
+        sender: &QString,
+        entry: &QString,
+        count: i32,
+        visible: bool,
+    ) {
+        self.as_mut().rust_mut().unread_policy.update(
+            &String::from(sender),
+            &String::from(entry),
+            count,
+            visible,
+        );
+        self.as_mut().refresh_unread_counts();
+    }
+
+    fn has_unread_sender(&self, sender: &QString) -> bool {
+        self.rust()
+            .unread_policy
+            .has_unread_sender(&String::from(sender))
+    }
+
+    fn has_sender_process_id(&self, sender: &QString) -> bool {
+        self.rust()
+            .unread_policy
+            .has_process_id(&String::from(sender))
+    }
+
+    fn set_sender_process_id(mut self: Pin<&mut Self>, sender: &QString, pid: u32) {
+        self.as_mut()
+            .rust_mut()
+            .unread_policy
+            .set_process_id(&String::from(sender), pid);
+        self.as_mut().refresh_unread_counts();
+    }
+
+    fn remove_sender_process_id(mut self: Pin<&mut Self>, sender: &QString) {
+        self.as_mut()
+            .rust_mut()
+            .unread_policy
+            .remove_process_id(&String::from(sender));
+        self.as_mut().refresh_unread_counts();
+    }
+
+    fn refresh_unread_counts(mut self: Pin<&mut Self>) {
+        let changed_keys = {
+            let model = self.as_mut().rust_mut().get_mut();
+            let RustStatusNotifierItemModelRust {
+                rows,
+                unread_policy,
+            } = model;
+            rows.iter_mut()
+                .filter_map(|row| {
+                    let owner = item_owner(&row.values);
+                    let count = unread_policy.unread_count_for_item(&owner);
+                    if row.unread_count == count {
+                        return None;
+                    }
+                    row.unread_count = count;
+                    Some((row.key.clone(), count))
+                })
+                .collect::<Vec<_>>()
+        };
+        let parent = QModelIndex::default();
+        for (key, count) in changed_keys {
+            let Some(row) = self
+                .as_ref()
+                .rust()
+                .rows
+                .iter()
+                .position(|row| row.key == key && row.unread_count == count)
+            else {
+                continue;
+            };
+            let index = unsafe { self.as_ref().index(row as i32, 0, &parent) };
+            let mut roles: cxx_qt_lib::QList<i32> = cxx_qt_lib::QList::default();
+            roles.append(268);
+            unsafe {
+                self.as_mut().data_changed(&index, &index, &roles);
+            }
         }
     }
 

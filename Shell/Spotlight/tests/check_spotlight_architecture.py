@@ -532,7 +532,9 @@ def main() -> int:
         and shell_runtime_cpp.count("make_unique<SpotlightDesktopCatalogAdapter>") == 1
         and shell_runtime_cpp.count("make_unique<SpotlightApplicationLauncherAdapter>") == 1
         and shell_runtime_cpp.count("make_unique<DesktopEntryCatalog>") == 1
-        and shell_runtime_cpp.count("make_unique<ApplicationLauncher>") == 1
+        and shell_runtime_cpp.count("make_unique<ShellApplicationLauncher>") == 1
+        and "class ShellApplicationLauncher final : public ApplicationLauncher" in shell_runtime_cpp
+        and "m_launcher = std::move(launcher)" in shell_runtime_cpp
         and "spotlightPaths.controllerPaths()" in shell_runtime_cpp
         and re.search(
             r"make_unique<SpotlightController>\s*\(\s*spotlightPaths\.controllerPaths\(\)\s*,\s*"

@@ -1,21 +1,25 @@
 import QtQuick
 
-// A small context menu inside a shell surface. `entries` is a list of
+// The Eclipse context menu, for shell surfaces and apps alike. `entries` is a list of
 // {text, glyph, action}; an entry without text is a separator. A click
 // anywhere outside closes it.
 Item {
     id: root
 
     property var entries: []
-    property bool dark: true
+    // The Eclipse shell material, as the Launcher menu uses it. Surfaces with
+    // their own palette (the Windows-style menus) override the colors.
+    ShellMaterialTheme { id: ownMaterial }
+    property ShellMaterialTheme material: ownMaterial
+    property bool dark: !material.isLight
     property string fontFamily: ""
-    property real menuRadius: 8
+    property real menuRadius: material.radiusLarge
     property real menuWidth: 232
-    property color menuColor: dark ? Qt.rgba(0.17, 0.17, 0.18, 0.98) : Qt.rgba(0.98, 0.98, 0.98, 0.98)
-    property color strokeColor: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.10)
-    property color hoverColor: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
-    property color glyphColor: dark ? "#e6e6e6" : "#1f1f1f"
-    property color textColor: dark ? "#f2f2f2" : "#1b1b1b"
+    property color menuColor: material.surfaceElevated
+    property color strokeColor: material.border
+    property color hoverColor: material.hover
+    property color glyphColor: material.iconActive
+    property color textColor: material.textMain
     signal triggered(string action)
 
     anchors.fill: parent

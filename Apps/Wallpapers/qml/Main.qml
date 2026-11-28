@@ -159,9 +159,8 @@ ApplicationWindow {
                             entries.push({ text: "Delete Wallpaper", glyph: "close", action: "delete" })
                         }
                         menu.target = item
-                        menu.entries = entries
                         const point = contentPane.mapFromItem(null, x, y)
-                        menu.openAt(point.x, point.y)
+                        menu.popup(point.x, point.y, entries)
                     }
 
                     function runMenuAction(action, item) {
@@ -323,42 +322,13 @@ ApplicationWindow {
                         visible: running
                     }
 
-                    Shared.AppContextMenu {
+                    // The same menu as the Start menu and other Eclipse surfaces.
+                    Shared.ShellActionPopup {
                         id: menu
                         property var target: null
-                        property var entries: []
-                        theme: window.theme
                         menuWidth: 240
-                        onMenuOpenChanged: if (!menuOpen) entries = []
-
-                        Repeater {
-                            model: menu.entries
-                            delegate: Loader {
-                                id: entry
-                                required property var modelData
-                                width: parent ? parent.width : 0
-                                sourceComponent: modelData.text === "" ? divider : action
-
-                                Component {
-                                    id: divider
-                                    Shared.AppContextMenuDivider { theme: window.theme }
-                                }
-                                Component {
-                                    id: action
-                                    Shared.AppContextMenuAction {
-                                        theme: window.theme
-                                        label: entry.modelData.text
-                                        destructive: entry.modelData.action === "delete"
-                                        onTriggered: {
-                                            const target = menu.target
-                                            const name = entry.modelData.action
-                                            menu.closeMenu()
-                                            contentPane.runMenuAction(name, target)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        fontFamily: window.theme.fontFamily
+                        onTriggered: action => contentPane.runMenuAction(action, target)
                     }
 
                     PropertiesPanel {

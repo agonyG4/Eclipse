@@ -26,7 +26,38 @@ private slots:
     void storePreservesUnknownKeysAndExactPins();
     void personalizationWritePreservesRawPins();
     void malformedExistingJsonIsRefusedWithoutReplacement();
+    void pinValidationMatchesQtAndPreservesErrors();
 };
+
+void DockConfigTest::pinValidationMatchesQtAndPreservesErrors()
+{
+    QString nul = QStringLiteral("a.desktop");
+    nul.insert(1, QChar::Null);
+    const QStringList names = {QString(), QStringLiteral("one.desktop"),
+        QStringLiteral("ONE.DESKTOP"), QStringLiteral("one.deſktop"),
+        QStringLiteral("../one.desktop"), QStringLiteral("x/y.desktop"),
+        QStringLiteral("x\\y.desktop"), nul, QString(QChar(0xd800)) + QStringLiteral(".desktop"),
+        QString(247, QLatin1Char('x')) + QStringLiteral(".desktop"),
+        QString(248, QLatin1Char('x')) + QStringLiteral(".desktop")};
+    for (const QString &name : names) {
+        const bool expected = !name.isEmpty() && name.size() <= DockConfigCodec::kMaximumPinLength
+            && name.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)
+            && !name.contains(QLatin1Char('/')) && !name.contains(QLatin1Char('\\'))
+            && !name.contains(QChar::Null) && !name.contains(QStringLiteral(".."));
+        QCOMPARE(DockConfigCodec::validDesktopFileName(name), expected);
+    }
+    QString error;
+    QVERIFY(DockConfigCodec::validatePinList({QStringLiteral("one.desktop"),
+                                               QStringLiteral("ONE.desktop")}, &error));
+    QVERIFY(!DockConfigCodec::validatePinList({QStringLiteral("one.desktop"),
+                                                QStringLiteral("one.desktop")}, &error));
+    QCOMPARE(error, QStringLiteral("duplicate desktop filename in pins: one.desktop"));
+    QVERIFY(!DockConfigCodec::validatePinList({QStringLiteral("one.desktop"),
+                                                QStringLiteral("../bad.desktop")}, &error));
+    QCOMPARE(error, QStringLiteral("invalid desktop filename in pins: ../bad.desktop"));
+    QVERIFY(!DockConfigCodec::validatePinList(QStringList(257, QStringLiteral("one.desktop")), &error));
+    QCOMPARE(error, QStringLiteral("pins contains too many entries"));
+}
 
 static QString configPath(const QTemporaryDir &directory)
 {

@@ -1,12 +1,24 @@
 #include "dock/DockConfig.hpp"
 
-#include <QChar>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QtMath>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+struct DockPinView {
+    const ushort *name;
+    std::size_t len;
+    bool hasDesktopSuffix;
+};
+
+extern "C" bool astrea_dock_valid_pin(const ushort *name, std::size_t len, bool hasDesktopSuffix);
+extern "C" std::uint32_t astrea_dock_validate_pins(const DockPinView *pins, std::size_t count,
+                                                   std::size_t *badIndex);
 
 namespace {
 
@@ -278,12 +290,8 @@ DockConfig parse(const QJsonObject &object, QStringList *errors)
 
 bool validDesktopFileName(const QString &fileName)
 {
-    return !fileName.isEmpty() && fileName.size() <= kMaximumPinLength
-        && fileName.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)
-        && !fileName.contains(QLatin1Char('/'))
-        && !fileName.contains(QLatin1Char('\\'))
-        && !fileName.contains(QChar::Null)
-        && !fileName.contains(QStringLiteral(".."));
+    return astrea_dock_valid_pin(fileName.utf16(), static_cast<std::size_t>(fileName.size()),
+        fileName.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive));
 }
 
 bool validatePinList(const QStringList &pins, QString *errorOut)
@@ -293,22 +301,22 @@ bool validatePinList(const QStringList &pins, QString *errorOut)
             *errorOut = QStringLiteral("pins contains too many entries");
         return false;
     }
-    QStringList seen;
-    seen.reserve(pins.size());
+    std::vector<DockPinView> views;
+    views.reserve(static_cast<std::size_t>(pins.size()));
     for (const QString &pin : pins) {
-        if (!validDesktopFileName(pin)) {
-            if (errorOut)
-                *errorOut = QStringLiteral("invalid desktop filename in pins: %1").arg(pin);
-            return false;
-        }
-        if (seen.contains(pin)) {
-            if (errorOut)
-                *errorOut = QStringLiteral("duplicate desktop filename in pins: %1").arg(pin);
-            return false;
-        }
-        seen.append(pin);
+        views.push_back({pin.utf16(), static_cast<std::size_t>(pin.size()),
+            pin.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)});
     }
-    return true;
+    std::size_t badIndex = 0;
+    const auto status = astrea_dock_validate_pins(views.data(), views.size(), &badIndex);
+    if (status == 0)
+        return true;
+    if (errorOut && badIndex < views.size()) {
+        *errorOut = status == 3
+            ? QStringLiteral("duplicate desktop filename in pins: %1").arg(pins.at(static_cast<qsizetype>(badIndex)))
+            : QStringLiteral("invalid desktop filename in pins: %1").arg(pins.at(static_cast<qsizetype>(badIndex)));
+    }
+    return false;
 }
 
 bool validateConfig(const DockConfig &config, QString *errorOut)

@@ -23,6 +23,9 @@ mod wine_executable;
 #[path = "../Shell/Dock/core/runtime/dock_policy.rs"]
 mod dock_policy;
 
+#[path = "dock/dock_config_policy.rs"]
+mod dock_config_policy;
+
 #[path = "../Shell/Session/notifications/notification_policy.rs"]
 mod notification_policy;
 

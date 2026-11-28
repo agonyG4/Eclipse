@@ -548,6 +548,7 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
     target_link_libraries(taskbar-qml-test PRIVATE
         astrea-shell-runtime astrea-shared-coreplugin
         astrea-shared-system-qtplugin astrea-shared-wayland-effectsplugin
+        astrea-shared-system-qt astrea_system_backend
         Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
     qt_import_qml_plugins(taskbar-qml-test)
     shell_enable_sanitizers(taskbar-qml-test)

@@ -379,11 +379,18 @@ void StatusNotifierIntegrationTest::realSessionBusRegistrationActionsAndMenuLife
                                  != initialNestedIconSource, 3000);
     QCOMPARE(service.iconStore()->image(nestedIconKey, QSize(16, 16)).pixel(0, 0),
              qRgba(0xe1, 0x42, 0x73, 0xff));
+    menuClient->requestLayout(0);
+    QTRY_VERIFY_WITH_TIMEOUT(!menuClient->loading(), 3000);
+    QCOMPARE(service.iconStore()->image(nestedIconKey, QSize(16, 16)).pixel(0, 0),
+             qRgba(0xe1, 0x42, 0x73, 0xff));
 
     QVERIFY(menu.call(QStringLiteral("EmitRemovedNestedIcon")).type()
                 != QDBusMessage::ErrorMessage);
     QTRY_VERIFY_WITH_TIMEOUT(!service.iconStore()->hasIcon(nestedIconKey), 3000);
     QTRY_VERIFY_WITH_TIMEOUT(nested->data(nested->index(0, 0), 260).toString().isEmpty(), 3000);
+    menuClient->requestLayout(0);
+    QTRY_VERIFY_WITH_TIMEOUT(!menuClient->loading(), 3000);
+    QVERIFY(!service.iconStore()->hasIcon(nestedIconKey));
 
     const int rootStateBeforeSubmenuFailure = menuClient->state();
     QTRY_VERIFY_WITH_TIMEOUT(!menuClient->loading(), 3000);

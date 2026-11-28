@@ -352,6 +352,8 @@ public:
     bool lazySubmenu = false;
     bool failAboutToShow = false;
     bool failEvent = false;
+    bool nestedIconUpdated = false;
+    bool nestedIconRemoved = false;
     int eventCount = 0;
     int aboutToShowCount = 0;
     int rootAboutToShowCount = 0;
@@ -386,7 +388,8 @@ public:
         FixtureMenuLayoutNodeWire leaf;
         leaf.id = 30;
         QImage iconImage(1, 1, QImage::Format_ARGB32);
-        iconImage.fill(qRgba(0x31, 0x72, 0xb5, 0xff));
+        iconImage.fill(nestedIconUpdated ? qRgba(0xe1, 0x42, 0x73, 0xff)
+                                         : qRgba(0x31, 0x72, 0xb5, 0xff));
         QByteArray iconData;
         QBuffer iconBuffer(&iconData);
         iconBuffer.open(QIODevice::WriteOnly);
@@ -394,6 +397,8 @@ public:
         leaf.properties = {{QStringLiteral("label"), QStringLiteral("Leaf")},
                            {QStringLiteral("enabled"), true},
                            {QStringLiteral("icon-data"), iconData}};
+        if (nestedIconRemoved)
+            leaf.properties.remove(QStringLiteral("icon-data"));
         nested.children = {leaf};
         tools.children = lazySubmenu ? QList<FixtureMenuLayoutNodeWire>{}
                                      : QList<FixtureMenuLayoutNodeWire>{open, nested};
@@ -532,6 +537,7 @@ public slots:
 
     void EmitRemovedNestedIcon()
     {
+        m_menu->nestedIconRemoved = true;
         DBusMenuRemovedProperties removed;
         removed.id = 30;
         removed.properties = {QStringLiteral("icon-data")};
@@ -540,6 +546,8 @@ public slots:
 
     void EmitUpdatedNestedIcon()
     {
+        m_menu->nestedIconUpdated = true;
+        m_menu->nestedIconRemoved = false;
         QImage image(1, 1, QImage::Format_ARGB32);
         image.fill(qRgba(0xe1, 0x42, 0x73, 0xff));
         QByteArray iconData;

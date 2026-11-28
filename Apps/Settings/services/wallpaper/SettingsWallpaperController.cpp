@@ -265,7 +265,9 @@ void AnimatedWallpaperController::run(const QStringList &arguments, Reply reply)
     // AppImage sibling libraries, if present, must remain usable without
     // launching its GUI. Never invoke a shell or interpolate arguments.
     const auto lib = QDir(QFileInfo(program).absolutePath()).absoluteFilePath(QStringLiteral("../lib"));
-    if (program.startsWith(QStringLiteral("/tmp/.mount_")) && QFileInfo(lib).isDir()) {
+    if ((program.startsWith(QStringLiteral("/tmp/.mount_"))
+         || program.contains(QStringLiteral("/astrea/plugins/org.astrea.wallpaper-engine/native/usr/bin/")))
+        && QFileInfo(lib).isDir()) {
         const auto previous = environment.value(QStringLiteral("LD_LIBRARY_PATH"));
         environment.insert(QStringLiteral("LD_LIBRARY_PATH"), previous.isEmpty() ? lib : lib + QLatin1Char(':') + previous);
     }

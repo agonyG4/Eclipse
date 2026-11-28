@@ -58,20 +58,18 @@ Shared.AppFormCard {
             enabled: !!root.group && root.group.count > 0
             onClicked: root.rotating ? Wallpapers.stopRotation() : Wallpapers.startGroup(root.group.id)
         }
-        Shared.AppButton {
+        IconButton {
             theme: root.theme
-            flat: true
             visible: root.rotating
             iconText: ""
-            minWidth: 34
+            tip: "Previous"
             onClicked: Wallpapers.stepRotation(-1)
         }
-        Shared.AppButton {
+        IconButton {
             theme: root.theme
-            flat: true
             visible: root.rotating
             iconText: ""
-            minWidth: 34
+            tip: "Next"
             onClicked: Wallpapers.stepRotation(1)
         }
 
@@ -90,68 +88,49 @@ Shared.AppFormCard {
             Layout.preferredWidth: 170
             theme: root.theme
             options: root.intervals.map(i => i.text)
-            currentIndex: {
+            label: options[selectedIndex] ?? ""
+            selectedIndex: {
                 const minutes = root.group ? root.group.intervalMinutes : 30
                 const index = root.intervals.findIndex(i => i.minutes === minutes)
                 return index < 0 ? 4 : index
             }
-            onActivated: index => Wallpapers.setGroupInterval(root.group.id, root.intervals[index].minutes)
+            onSelected: index => Wallpapers.setGroupInterval(root.group.id, root.intervals[index].minutes)
         }
 
+        Text {
+            text: "Shuffle"
+            color: root.theme.textSecondary
+            font.pixelSize: root.theme.fontSizeSmall
+        }
         Shared.AppToggle {
             theme: root.theme
-            text: "Shuffle"
+            accessibleName: "Shuffle"
             checked: !!root.group && root.group.shuffle
             onToggled: value => Wallpapers.setGroupShuffle(root.group.id, value)
         }
 
-        Shared.AppButton {
+        IconButton {
             theme: root.theme
-            flat: true
             iconText: ""
-            minWidth: 34
+            tip: "Rename Group"
             onClicked: root.rename()
         }
-        Shared.AppButton {
+        IconButton {
             theme: root.theme
-            flat: true
             danger: true
             iconText: ""
-            minWidth: 34
+            tip: "Delete Group"
             onClicked: confirm.open()
         }
     }
 
-    Popup {
+    Shared.AppDialog {
         id: confirm
-        x: root.width - width - 8
-        y: root.height + 6
-        padding: 14
-        modal: true
-        background: Rectangle {
-            radius: 12
-            color: root.theme.popupBg
-            border.width: 1
-            border.color: root.theme.cardBorder
-        }
-        contentItem: ColumnLayout {
-            spacing: 10
-            Text {
-                text: "Delete “" + (root.group ? root.group.name : "") + "”?\nThe wallpapers stay in your library."
-                color: root.theme.textPrimary
-                font.pixelSize: root.theme.fontSizeNormal
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                Shared.AppButton { theme: root.theme; flat: true; text: "Cancel"; onClicked: confirm.close() }
-                Shared.AppButton {
-                    theme: root.theme
-                    danger: true
-                    primary: true
-                    text: "Delete"
-                    onClicked: { confirm.close(); root.remove() }
-                }
-            }
-        }
+        theme: root.theme
+        title: "Delete “" + (root.group ? root.group.name : "") + "”?"
+        message: "The wallpapers stay in your library."
+        acceptText: "Delete"
+        destructive: true
+        onAccepted: root.remove()
     }
 }

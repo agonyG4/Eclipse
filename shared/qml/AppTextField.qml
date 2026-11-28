@@ -1,27 +1,36 @@
 import QtQuick
 import QtQuick.Controls
-
-// The Astrea text field: a rounded, themed single-line input.
+// Single-line text input sized to match SelectButton (36 px) so fields and
+// dropdowns line up when they share a row.
 TextField {
-    id: root
+    id: field
 
     property var theme: AppThemeDefault
 
-    implicitHeight: 34
-    leftPadding: 12
-    rightPadding: 12
-    color: root.theme.textPrimary
-    placeholderTextColor: root.theme.textTertiary
-    selectionColor: Qt.rgba(root.theme.accent.r, root.theme.accent.g, root.theme.accent.b, 0.35)
-    selectedTextColor: root.theme.textPrimary
-    font: root.theme.typography.font("body")
-    opacity: enabled ? 1 : root.theme.opacityMuted
+    // Technical values (commands, paths) read better in the monospace face;
+    // placeholders and everything else use the regular body face.
+    property bool monospace: false
+
+    implicitHeight: Math.max(36, Math.ceil(field.theme.typography.role("label").pixelSize
+                                          * field.theme.typography.role("label").lineHeight) + 16)
+    leftPadding: field.theme.spacingMedium
+    rightPadding: field.theme.spacingMedium
+    verticalAlignment: TextInput.AlignVCenter
+    selectByMouse: true
+    color: field.theme.textPrimary
+    selectionColor: field.theme.accent
+    selectedTextColor: field.theme.accentForeground
+    placeholderTextColor: field.theme.textTertiary
+    font.family: field.monospace ? field.theme.monoFontFamily
+                                 : field.theme.typography.role("body").family
+    font.pixelSize: field.theme.typography.role("body").pixelSize
+    opacity: enabled ? 1 : field.theme.opacityDisabled
 
     background: Rectangle {
-        radius: root.theme.controlRadius
-        color: root.theme.controlSubtleFill
+        radius: field.theme.controlRadius
+        color: field.theme.windowBackground
         border.width: 1
-        border.color: root.activeFocus ? root.theme.accent : root.theme.cardBorder
-        Behavior on border.color { ColorAnimation { duration: root.theme.animationFast } }
+        border.color: field.activeFocus ? field.theme.accent : field.theme.cardBorder
+        Behavior on border.color { ColorAnimation { duration: field.theme.animationFast } }
     }
 }

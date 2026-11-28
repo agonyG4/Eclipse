@@ -223,9 +223,25 @@ qt_add_qml_module(astrea-shared-core
         qml/AppSidebarFrame.qml
         qml/AppWindowFrame.qml
         qml/AppSelect.qml
+        qml/AppSearchableSelect.qml
         qml/AppToggle.qml
         qml/AppSlider.qml
         qml/AppTextField.qml
+        qml/AppButtonCapsule.qml
+        qml/AppFloatingButton.qml
+        qml/AppDualButton.qml
+        qml/AppHoverTooltip.qml
+        qml/AppContextMenu.qml
+        qml/AppContextMenuAction.qml
+        qml/AppContextMenuDivider.qml
+        qml/AppEmptyState.qml
+        qml/AppStatusDot.qml
+        qml/AppSettingRow.qml
+        qml/AppPageHeader.qml
+        qml/AppDivider.qml
+        qml/AppDisplayLabel.qml
+        qml/AppTextLabel.qml
+        qml/AppDialog.qml
 )
 
 qt_add_resources(astrea-shared-core astrea_motion_defaults

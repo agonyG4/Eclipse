@@ -102,11 +102,10 @@ Item {
                 onClicked: Wallpapers.apply(root.target.key)
             }
 
-            Text {
+            Shared.AppEmptyState {
+                theme: root.theme
                 visible: root.loaded && root.model.items.length === 0
                 text: "This wallpaper has no adjustable properties."
-                color: root.theme.textTertiary
-                font.pixelSize: root.theme.fontSizeNormal
             }
             BusyIndicator {
                 Layout.alignment: Qt.AlignHCenter
@@ -175,37 +174,31 @@ Item {
                                 }
                             }
 
-                            RowLayout {
+                            Shared.AppSlider {
                                 Layout.fillWidth: true
                                 visible: row.modelData.type === "slider"
-                                Shared.AppSlider {
-                                    id: slider
-                                    Layout.fillWidth: true
-                                    theme: root.theme
-                                    from: Number(row.modelData.min ?? 0)
-                                    to: Number(row.modelData.max ?? 100)
-                                    stepSize: Number(row.modelData.step ?? 0)
-                                    value: Number(row.modelData.value ?? 0)
-                                    onCommitted: value => Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(value))
-                                }
-                                Text {
-                                    Layout.preferredWidth: 52
-                                    horizontalAlignment: Text.AlignRight
-                                    text: (slider.stepSize >= 1 || slider.stepSize === 0 && slider.to - slider.from > 20
-                                        ? Math.round(slider.value) : slider.value.toFixed(2)) + (row.modelData.suffix || "")
-                                    color: root.theme.textSecondary
-                                    font.pixelSize: root.theme.fontSizeSmall
-                                }
+                                theme: root.theme
+                                from: Number(row.modelData.min ?? 0)
+                                to: Number(row.modelData.max ?? 100)
+                                stepSize: Number(row.modelData.step ?? 0)
+                                value: Number(row.modelData.value ?? 0)
+                                showEndpointGlyphs: false
+                                showValueLabel: true
+                                valueText: (stepSize >= 1 || stepSize === 0 && to - from > 20
+                                    ? Math.round(value) : value.toFixed(2)) + (row.modelData.suffix || "")
+                                // The engine applies a property per call, so
+                                // only the released value is sent.
+                                onPressedChanged: if (!pressed) Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(value))
                             }
-
                             Shared.AppSelect {
                                 readonly property var choices: Array.isArray(row.modelData.options) ? row.modelData.options : []
                                 Layout.fillWidth: true
                                 visible: row.modelData.type === "combo" && choices.length > 0
                                 theme: root.theme
                                 options: choices.map(o => String(o.label ?? o.value))
-                                currentIndex: Math.max(0, choices.findIndex(o => String(o.value) === String(row.modelData.value)))
-                                onActivated: index => Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(choices[index].value))
+                                selectedIndex: Math.max(0, choices.findIndex(o => String(o.value) === String(row.modelData.value)))
+                                label: options[selectedIndex] ?? ""
+                                onSelected: index => Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(choices[index].value))
                             }
 
                             Shared.AppTextField {
@@ -223,70 +216,51 @@ Item {
     }
 
     // Compact HSV picker for color properties.
-    Popup {
+    Shared.AppDialog {
         id: picker
         property var entry: null
         property real hue: 0
         property real saturation: 0
         property real lightness: 0.5
+        readonly property color current: Qt.hsla(hue, saturation, lightness, 1)
         function openFor(item) {
             entry = item
             const color = root.toColor(item.value)
             hue = Math.max(0, color.hslHue)
             saturation = color.hslSaturation
             lightness = color.hslLightness
+            title = item.text
             open()
         }
-        readonly property color current: Qt.hsla(hue, saturation, lightness, 1)
-        x: sheet.x + 16
-        y: sheet.y + 120
-        width: sheet.width - 32
-        padding: 14
-        modal: true
-        background: Rectangle {
-            radius: 12
-            color: root.theme.popupBg
+        theme: root.theme
+        acceptText: "Apply"
+        onAccepted: Wallpapers.setWallpaperProperty(root.target.id, picker.entry.key, root.fromColor(picker.current))
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 40
+            radius: root.theme.controlRadius
+            color: picker.current
             border.width: 1
             border.color: root.theme.cardBorder
         }
-        contentItem: ColumnLayout {
-            spacing: 8
-            Rectangle {
+        Repeater {
+            model: [["Hue", "hue"], ["Saturation", "saturation"], ["Lightness", "lightness"]]
+            delegate: RowLayout {
+                required property var modelData
                 Layout.fillWidth: true
-                height: 36
-                radius: 8
-                color: picker.current
-            }
-            Repeater {
-                model: [["Hue", "hue"], ["Saturation", "saturation"], ["Lightness", "lightness"]]
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    Text {
-                        Layout.preferredWidth: 72
-                        text: modelData[0]
-                        color: root.theme.textSecondary
-                        font.pixelSize: root.theme.fontSizeSmall
-                    }
-                    Shared.AppSlider {
-                        Layout.fillWidth: true
-                        theme: root.theme
-                        value: picker[modelData[1]]
-                        onMoved: picker[modelData[1]] = value
-                    }
+                Text {
+                    Layout.preferredWidth: 78
+                    text: modelData[0]
+                    color: root.theme.textSecondary
+                    font.pixelSize: root.theme.fontSizeSmall
                 }
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                Shared.AppButton { theme: root.theme; flat: true; text: "Cancel"; onClicked: picker.close() }
-                Shared.AppButton {
+                Shared.AppSlider {
+                    Layout.fillWidth: true
                     theme: root.theme
-                    primary: true
-                    text: "Apply"
-                    onClicked: {
-                        Wallpapers.setWallpaperProperty(root.target.id, picker.entry.key, root.fromColor(picker.current))
-                        picker.close()
-                    }
+                    showEndpointGlyphs: false
+                    value: picker[modelData[1]]
+                    onMoved: picker[modelData[1]] = value
                 }
             }
         }

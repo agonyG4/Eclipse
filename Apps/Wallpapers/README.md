@@ -12,6 +12,11 @@ through `cxx-qt-lib`, and QML handles presentation only. `AstreaSDK::Core`
 supplies `Astrea.Shared`, icons and the live theme through its C ABI
 (`AstreaSDK/CApi.h`).
 
+The interface is built from the `Astrea.Shared` app components, the same
+ones Settings uses: page header, form card, select, toggle, slider, text
+field, context menu, dialog, hover tooltip and empty state. Only the
+wallpaper grid, tile and properties sheet are specific to this app.
+
 | File | Responsibility |
 |---|---|
 | `src/main.rs` | Single instance, SDK initialization, QML load |

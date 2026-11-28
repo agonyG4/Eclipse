@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import Astrea.Shared as Shared
 
 Item {
     id: root
@@ -37,14 +38,11 @@ Item {
         }
     }
 
-    Text {
+    Shared.AppEmptyState {
         anchors.centerIn: parent
-        width: Math.min(parent.width - 80, 460)
+        width: Math.min(parent.width - 80, 480)
+        theme: root.theme
         visible: root.items.length === 0 && root.emptyText !== ""
         text: root.emptyText
-        wrapMode: Text.WordWrap
-        horizontalAlignment: Text.AlignHCenter
-        color: root.theme.textSecondary
-        font.pixelSize: root.theme.fontSizeLarge
     }
 }

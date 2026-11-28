@@ -976,10 +976,11 @@ foreach(hub_row_required_token IN ITEMS "destinationId" "signal clicked" "chevro
     endif()
 endforeach()
 
-file(READ "${SETTINGS_SOURCE_DIR}/qml/components/form/SettingRow.qml" setting_row_source)
+# SettingRow is a facade over the SDK row, which owns the geometry.
+file(READ "${SETTINGS_SOURCE_DIR}/../../shared/qml/AppSettingRow.qml" setting_row_source)
 foreach(setting_row_invariant IN ITEMS
-    "spacing: Components.Theme.spacingMicro"
-    "implicitHeight: Math.max(sr.sublabel !== \"\" ? 64 : 52, rowLayout.implicitHeight + Components.Theme.spacingMedium * 2)"
+    "spacing: sr.theme.spacingMicro"
+    "implicitHeight: Math.max(sr.sublabel !== \"\" ? 64 : 52, rowLayout.implicitHeight + sr.theme.spacingMedium * 2)"
 )
     string(FIND "${setting_row_source}" "${setting_row_invariant}" setting_row_invariant_position)
     if(setting_row_invariant_position EQUAL -1)

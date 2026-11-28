@@ -58,25 +58,24 @@ Shared.AppFormCard {
             readonly property var choices: [{ name: "All displays", id: "" }].concat(root.displays.map(d => ({
                 name: d.name + (d.width ? "  " + d.width + "×" + d.height : ""), id: d.id })))
             options: choices.map(d => d.name)
-            currentIndex: Math.max(0, choices.findIndex(d => d.id === (root.engine.selectedDisplay || "")))
-            onActivated: index => Wallpapers.setDisplay(choices[index].id)
+            selectedIndex: Math.max(0, choices.findIndex(d => d.id === (root.engine.selectedDisplay || "")))
+            label: options[selectedIndex] ?? ""
+            onSelected: index => Wallpapers.setDisplay(choices[index].id)
         }
 
-        Shared.AppButton {
+        IconButton {
             theme: root.theme
-            flat: true
             visible: root.available
             enabled: !root.engine.stopped
             iconText: root.engine.paused ? "" : ""
-            minWidth: 34
+            tip: root.engine.paused ? "Resume" : "Pause"
             onClicked: Wallpapers.engineAction(root.engine.paused ? "resume" : "pause")
         }
-        Shared.AppButton {
+        IconButton {
             theme: root.theme
-            flat: true
             visible: root.available
             iconText: root.engine.muted ? "" : ""
-            minWidth: 34
+            tip: root.engine.muted ? "Unmute" : "Mute"
             onClicked: Wallpapers.engineAction(root.engine.muted ? "unmute" : "mute")
         }
         Shared.AppButton {
@@ -99,8 +98,9 @@ Shared.AppFormCard {
             Layout.preferredWidth: 110
             theme: root.theme
             options: root.fitLabels
-            currentIndex: Math.max(0, root.fits.indexOf(root.engine.fit || "cover"))
-            onActivated: index => Wallpapers.setFit(root.fits[index])
+            selectedIndex: Math.max(0, root.fits.indexOf(root.engine.fit || "cover"))
+            label: options[selectedIndex] ?? ""
+            onSelected: index => Wallpapers.setFit(root.fits[index])
         }
     }
 }

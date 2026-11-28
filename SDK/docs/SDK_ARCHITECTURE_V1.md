@@ -101,16 +101,30 @@ according to the application's Qt deployment process. `SDK/examples/sdk-consumer
 is the package-install integration consumer and does not refer to Eclipse
 source-tree paths.
 
-### Form controls
+### App components
 
-`AppSelect`, `AppToggle`, `AppSlider` and `AppTextField` are the Settings
-form controls for any app. Each one takes an optional `theme` (an `AppTheme`)
-and defaults to `AppThemeDefault`. `AppSelect` takes string `options` and a
-`currentIndex`, and emits `activated(index)`. `AppToggle` takes `checked`
-and an optional leading `text`, and emits `toggled(checked)`; the owner
-stores the new state. `AppSlider` is a Qt Quick `Slider` that also emits
-`committed(value)` when it is released. `AppTextField` is a themed
-`TextField`. Apps build on these instead of the Qt Basic style controls.
+`Astrea.Shared` carries the Settings component set, so every Astrea app
+looks and behaves like Settings without copying QML. Settings keeps its old
+names only as thin facades that pass its theme to these types.
+
+| Type | Purpose |
+|---|---|
+| `AppSelect` | Drop-down (`label`, `options`, `selectedIndex`, `selected(index)`) |
+| `AppSearchableSelect` | Searchable drop-down over `{id, name}` options |
+| `AppToggle` | Switch (`checked`, `toggled(targetChecked)`) |
+| `AppSlider` | Qt Quick `Slider` with value tooltip, value label and detent |
+| `AppTextField` | Themed single-line field (`monospace` for technical values) |
+| `AppButtonCapsule`, `AppFloatingButton`, `AppDualButton` | Capsule, floating and two-part buttons |
+| `AppHoverTooltip` | Delayed hover hint (`targetItem`, `requested`, `label`) |
+| `AppContextMenu`, `AppContextMenuAction`, `AppContextMenuDivider` | In-window context menu, opened with `openAt(x, y)` |
+| `AppDialog` | Modal dialog (`title`, `message`, custom content, `acceptText`, `destructive`) |
+| `AppSettingRow`, `AppPageHeader`, `AppEmptyState`, `AppStatusDot`, `AppDivider` | Form rows, page titles and feedback |
+| `AppDisplayLabel`, `AppTextLabel` | Labels bound to a typography role |
+
+Each type takes an optional `theme` (an `AppTheme`) and defaults to
+`AppThemeDefault`. Floating surfaces (select lists, dialogs, menus) use the
+popup material, because `cardBg` is a translucent tint meant for a window
+surface.
 
 ### Live theme and the C ABI
 

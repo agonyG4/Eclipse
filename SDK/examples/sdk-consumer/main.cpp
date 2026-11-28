@@ -165,10 +165,24 @@ bool installedSharedTypesWork(QQmlEngine &engine)
             ShellReorderModel { id: reorderProbe; viewport: probeViewport }
             ShellReorderGhost { reorderModel: reorderProbe }
             ShellAppFolderIcon { apps: [{ name: "SDK probe" }] }
-            AppSelect { options: ["One", "Two"]; currentIndex: 1 }
-            AppToggle { text: "Probe"; checked: true }
+            AppSelect { label: "Two"; options: ["One", "Two"]; selectedIndex: 1 }
+            AppSearchableSelect { options: [{ id: "one", name: "One" }]; currentId: "one" }
+            AppToggle { checked: true }
             AppSlider { from: 0; to: 10; value: 5 }
             AppTextField { text: "probe" }
+            AppButtonCapsule { label: "Probe"; primary: true }
+            AppFloatingButton { iconText: "+" }
+            AppDualButton { leftLabel: "A"; rightLabel: "B" }
+            AppHoverTooltip { label: "Probe" }
+            AppContextMenu { AppContextMenuAction { label: "Probe" } AppContextMenuDivider {} }
+            AppEmptyState { text: "Nothing" }
+            AppStatusDot { active: true }
+            AppSettingRow { label: "Probe" }
+            AppPageHeader { title: "Probe"; subtitle: "SDK" }
+            AppDivider {}
+            AppDisplayLabel { text: "Probe" }
+            AppTextLabel { text: "Probe" }
+            AppDialog { title: "Probe"; message: "SDK" }
             Item { id: probeViewport }
             ThemeTokens { id: themeTokens }
             ThemeComponentLoader {

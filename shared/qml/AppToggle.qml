@@ -1,66 +1,71 @@
 import QtQuick
-
-// The Astrea switch (as in Settings), with an optional leading label.
-// `toggled(checked)` reports the requested state; the owner stores it.
 Item {
-    id: root
+    id: toggle
 
     property var theme: AppThemeDefault
-    property bool checked: false
-    property string text: ""
-    signal toggled(bool checked)
-
-    implicitWidth: row.implicitWidth
+    implicitWidth: 48
     implicitHeight: 32
-    opacity: enabled ? 1 : root.theme.opacityMuted
-    activeFocusOnTab: enabled
-    Accessible.role: Accessible.CheckBox
-    Accessible.name: text
-    Accessible.checked: checked
-    Keys.onSpacePressed: if (enabled) root.toggled(!root.checked)
+    width: implicitWidth
+    height: implicitHeight
+    property bool checked: false
+    property string accessibleName: ""
+    signal toggled(bool targetChecked)
 
-    Row {
-        id: row
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 8
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.text !== ""
-            text: root.text
-            color: root.theme.textSecondary
-            font: root.theme.typography.font("label")
-        }
-        Item {
-            width: 40
-            height: 24
-            Rectangle {
-                id: track
-                anchors.centerIn: parent
-                width: 36
-                height: 20
-                radius: 10
-                color: root.checked ? root.theme.accent
-                    : (root.theme.isLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(1, 1, 1, 0.18))
-                Behavior on color { ColorAnimation { duration: root.theme.animationFast; easing: Motion.curve("curves.standard") } }
-            }
-            Rectangle {
-                // The knob stretches toward its travel while pressed.
-                width: area.pressed ? 18 : 14
-                height: 14
-                radius: 7
-                color: "#ffffff"
-                anchors.verticalCenter: track.verticalCenter
-                x: track.x + (root.checked ? track.width - width - 3 : 3)
-                Behavior on x { NumberAnimation { duration: root.theme.animationFast; easing: Motion.curve("curves.standard") } }
-                Behavior on width { NumberAnimation { duration: root.theme.animationQuick } }
-            }
-        }
+    focus: enabled
+    activeFocusOnTab: true
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: accessibleName
+
+    Keys.onSpacePressed: function(event) {
+        event.accepted = true
+        if (toggle.enabled)
+            toggle.toggled(!toggle.checked)
     }
+    Keys.onReturnPressed: function(event) {
+        event.accepted = true
+        if (toggle.enabled)
+            toggle.toggled(!toggle.checked)
+    }
+    Keys.onEnterPressed: function(event) {
+        event.accepted = true
+        if (toggle.enabled)
+            toggle.toggled(!toggle.checked)
+    }
+
+    opacity: enabled ? 1.0 : 0.55
+    Behavior on opacity { NumberAnimation { duration: toggle.theme.animationMicro } }
+
+    Rectangle {
+        id: track
+        width: 36
+        height: 20
+        radius: toggle.theme.controlRadius
+        anchors.centerIn: parent
+        color: toggle.checked ? toggle.theme.accent
+            : (toggle.theme.isLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(1, 1, 1, 0.18))
+        Behavior on color { ColorAnimation { duration: toggle.theme.animationFast; easing: Motion.curve("curves.standard") } }
+    }
+
+    Rectangle {
+        id: knob
+        // The knob stretches toward its travel while pressed, like macOS.
+        width: toggleArea.pressed ? 18 : 14
+        height: 14
+        radius: height / 2
+        color: "#ffffff"
+        anchors.verticalCenter: track.verticalCenter
+        x: track.x + (toggle.checked ? track.width - width - 3 : 3)
+        Behavior on x { NumberAnimation { duration: toggle.theme.animationFast; easing: Motion.curve("curves.standard") } }
+        Behavior on width { NumberAnimation { duration: toggle.theme.animationQuick; easing: Motion.curve("curves.standard") } }
+    }
+
     MouseArea {
-        id: area
+        id: toggleArea
         anchors.fill: parent
-        enabled: root.enabled
+        enabled: toggle.enabled
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.toggled(!root.checked)
+        onClicked: {
+            toggle.toggled(!toggle.checked)
+        }
     }
 }

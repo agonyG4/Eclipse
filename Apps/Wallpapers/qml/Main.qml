@@ -159,8 +159,9 @@ ApplicationWindow {
                             entries.push({ text: "Delete Wallpaper", glyph: "close", action: "delete" })
                         }
                         menu.target = item
+                        menu.entries = entries
                         const point = contentPane.mapFromItem(null, x, y)
-                        menu.popup(point.x, point.y, entries)
+                        menu.openAt(point.x, point.y)
                     }
 
                     function runMenuAction(action, item) {
@@ -192,55 +193,53 @@ ApplicationWindow {
                         anchors { fill: parent; margins: 20; topMargin: 18 }
                         spacing: 14
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 10
-
-                            Shared.TitleText {
-                                Layout.fillWidth: true
-                                text: window.currentGroup ? window.currentGroup.name
-                                    : window.view === "pictures" ? "Pictures"
-                                    : window.view === "animated" ? "Animated" : "All Wallpapers"
-                                color: window.theme.textPrimary
-                                font.pixelSize: window.theme.fontSizeHeader
-                                font.weight: window.theme.fontWeightBold
-                                elide: Text.ElideRight
+                        Shared.AppPageHeader {
+                            Layout.bottomMargin: 0
+                            theme: window.theme
+                            title: window.currentGroup ? window.currentGroup.name
+                                : window.view === "pictures" ? "Pictures"
+                                : window.view === "animated" ? "Animated" : "All Wallpapers"
+                            subtitle: {
+                                const count = window.currentGroup ? window.currentGroup.items.length : window.visibleItems().length
+                                return count + (count === 1 ? " wallpaper" : " wallpapers")
                             }
 
-                            Shared.AppSearchField {
-                                id: searchField
-                                Layout.preferredWidth: 240
-                                controlHeight: 34
-                                theme: window.theme
-                                placeholderText: "Search"
-                                text: window.search
-                                onTextEdited: value => window.search = value
-                                onCleared: window.search = ""
-                            }
+                            RowLayout {
+                                spacing: 10
 
-                            Shared.AppButton {
-                                theme: window.theme
-                                visible: !window.currentGroup && window.view !== "animated"
-                                iconText: ""
-                                text: "Add Pictures"
-                                onClicked: importDialog.open()
-                            }
+                                Shared.AppSearchField {
+                                    id: searchField
+                                    Layout.preferredWidth: 240
+                                    controlHeight: 34
+                                    theme: window.theme
+                                    placeholderText: "Search"
+                                    text: window.search
+                                    onTextEdited: value => window.search = value
+                                    onCleared: window.search = ""
+                                }
 
-                            Shared.AppButton {
-                                theme: window.theme
-                                flat: true
-                                iconText: ""
-                                minWidth: 34
-                                enabled: !Wallpapers.busy
-                                onClicked: Wallpapers.refresh()
-                            }
+                                Shared.AppButton {
+                                    theme: window.theme
+                                    visible: !window.currentGroup && window.view !== "animated"
+                                    iconText: ""
+                                    text: "Add Pictures"
+                                    onClicked: importDialog.open()
+                                }
 
-                            Shared.AppButton {
-                                theme: window.theme
-                                flat: true
-                                iconText: ""
-                                minWidth: 34
-                                onClicked: window.close()
+                                IconButton {
+                                    theme: window.theme
+                                    iconText: ""
+                                    tip: "Refresh"
+                                    enabled: !Wallpapers.busy
+                                    onClicked: Wallpapers.refresh()
+                                }
+
+                                IconButton {
+                                    theme: window.theme
+                                    iconText: ""
+                                    tip: "Close"
+                                    onClicked: window.close()
+                                }
                             }
                         }
 
@@ -324,14 +323,41 @@ ApplicationWindow {
                         visible: running
                     }
 
-                    Shared.ShellActionPopup {
+                    Shared.AppContextMenu {
                         id: menu
                         property var target: null
-                        dark: !window.theme.isLight
-                        fontFamily: window.theme.fontFamily
-                        onTriggered: action => {
-                            dismiss()
-                            contentPane.runMenuAction(action, target)
+                        property var entries: []
+                        theme: window.theme
+                        menuWidth: 240
+                        onMenuOpenChanged: if (!menuOpen) entries = []
+
+                        Repeater {
+                            model: menu.entries
+                            delegate: Loader {
+                                id: entry
+                                required property var modelData
+                                width: parent ? parent.width : 0
+                                sourceComponent: modelData.text === "" ? divider : action
+
+                                Component {
+                                    id: divider
+                                    Shared.AppContextMenuDivider { theme: window.theme }
+                                }
+                                Component {
+                                    id: action
+                                    Shared.AppContextMenuAction {
+                                        theme: window.theme
+                                        label: entry.modelData.text
+                                        destructive: entry.modelData.action === "delete"
+                                        onTriggered: {
+                                            const target = menu.target
+                                            const name = entry.modelData.action
+                                            menu.closeMenu()
+                                            contentPane.runMenuAction(name, target)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -343,7 +369,6 @@ ApplicationWindow {
 
                     NameDialog {
                         id: nameDialog
-                        anchors.fill: parent
                         theme: window.theme
                     }
                 }

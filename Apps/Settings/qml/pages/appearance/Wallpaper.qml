@@ -367,6 +367,19 @@ Item {
 
                 Form.FormCard {
                     Form.SettingRow {
+                        visible: animatedControls.engine.managedProvider
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.provider", "Wallpaper provider")
+                        sublabel: I18n.tr("apps.settings.pages.paper.wallpaper.animated.provider_hint", "Start enables the engine for future sessions. After starting, refresh the library.")
+                        Controls.SelectButton {
+                            width: 120
+                            isButton: true
+                            showButtonIcon: false
+                            label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.enable_provider", "Start engine")
+                            enabled: !animatedControls.engine.busy
+                            onSelected: animatedControls.engine.startProvider()
+                        }
+                    }
+                    Form.SettingRow {
                         label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.library", "Wallpaper Engine library")
                         sublabel: animatedControls.engine.busy
                             ? I18n.tr("apps.settings.pages.paper.wallpaper.animated.loading", "Connecting to wallpaper engine...")
@@ -440,14 +453,21 @@ Item {
 
                     Form.SettingRow {
                         label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.static", "Return to static wallpapers")
-                        sublabel: I18n.tr("apps.settings.pages.paper.wallpaper.animated.global", "Stops animated playback on all displays. Paper remains the static fallback.")
+                        sublabel: animatedControls.engine.managedProvider
+                            ? I18n.tr("apps.settings.pages.paper.wallpaper.animated.disable_provider_hint", "Stops the engine and disables future session activation. Paper remains the static fallback.")
+                            : I18n.tr("apps.settings.pages.paper.wallpaper.animated.global", "Stops animated playback on all displays. Paper remains the static fallback.")
                         Controls.SelectButton {
                             width: 120
                             isButton: true
                             showButtonIcon: false
                             label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.stop", "Stop all")
-                            enabled: animatedControls.engine.available && !animatedControls.engine.busy
-                            onSelected: animatedControls.engine.stopAll()
+                            enabled: (animatedControls.engine.managedProvider || animatedControls.engine.available) && !animatedControls.engine.busy
+                            onSelected: {
+                                if (animatedControls.engine.managedProvider)
+                                    animatedControls.engine.stopProvider()
+                                else
+                                    animatedControls.engine.stopAll()
+                            }
                         }
                     }
 

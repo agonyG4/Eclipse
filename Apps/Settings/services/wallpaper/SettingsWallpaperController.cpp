@@ -201,6 +201,57 @@ QString AnimatedWallpaperController::executable()
     return {};
 }
 
+QString AnimatedWallpaperController::managedControl() const
+{
+    // Fixed per-user installation path, never an executable from metadata.
+    const auto root = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    const auto path = QDir(root).filePath(QStringLiteral("astrea/plugins/org.astrea.wallpaper-engine/bin/astrea-wallpaper-plugin"));
+    const QFileInfo helper(path);
+    return !root.isEmpty() && helper.isFile() && helper.isExecutable()
+        && helper.ownerId() == getuid() && !helper.isSymLink() ? helper.absoluteFilePath() : QString();
+}
+
+bool AnimatedWallpaperController::managedProvider() const
+{
+    return !managedControl().isEmpty();
+}
+
+void AnimatedWallpaperController::runManaged(const QString &action)
+{
+    if (m_busy || m_process.state() != QProcess::NotRunning)
+        return;
+    const auto program = managedControl();
+    if (program.isEmpty()) {
+        fail(QStringLiteral("Managed wallpaper provider is not installed."));
+        return;
+    }
+    m_busy = true;
+    m_error.clear();
+    m_output.clear();
+    m_reply = [this, action](const QJsonObject &) {
+        m_available = false;
+        m_displays = QVariantList{};
+        m_wallpapers = QVariantList{};
+        if (action == QStringLiteral("stop"))
+            m_appliedName.clear();
+        finish();
+    };
+    emit changed();
+    m_process.setProcessEnvironment(QProcessEnvironment::systemEnvironment());
+    m_process.start(program, {QStringLiteral("--json"), action});
+    m_timer.start(15000);
+}
+
+void AnimatedWallpaperController::startProvider()
+{
+    runManaged(QStringLiteral("start"));
+}
+
+void AnimatedWallpaperController::stopProvider()
+{
+    runManaged(QStringLiteral("stop"));
+}
+
 void AnimatedWallpaperController::run(const QStringList &arguments, Reply reply)
 {
     const auto program = executable();

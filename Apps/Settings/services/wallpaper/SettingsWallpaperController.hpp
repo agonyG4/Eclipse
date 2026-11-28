@@ -17,6 +17,7 @@ class AnimatedWallpaperController final : public QObject
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool available READ available NOTIFY changed)
+    Q_PROPERTY(bool managedProvider READ managedProvider CONSTANT)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList wallpapers READ wallpapers NOTIFY changed)
     Q_PROPERTY(QVariantList displays READ displays NOTIFY changed)
@@ -25,6 +26,7 @@ public:
     explicit AnimatedWallpaperController(QObject *parent = nullptr);
     bool busy() const { return m_busy; }
     bool available() const { return m_available; }
+    bool managedProvider() const;
     QString error() const { return m_error; }
     QVariantList wallpapers() const { return m_wallpapers; }
     QVariantList displays() const { return m_displays; }
@@ -34,11 +36,15 @@ public:
     Q_INVOKABLE void apply(const QString &wallpaperId, const QString &displayId);
     Q_INVOKABLE void stopAll();
     Q_INVOKABLE void resumeAll();
+    Q_INVOKABLE void startProvider();
+    Q_INVOKABLE void stopProvider();
 signals:
     void changed();
 private:
     using Reply = std::function<void(const QJsonObject &)>;
     QString executable();
+    QString managedControl() const;
+    void runManaged(const QString &action);
     QString m_cachedExecutable;
     QString m_cachedDaemonProcExe;
     QString m_cachedDaemonTarget;

@@ -24,6 +24,7 @@ class SettingsWallpaperControllerTest final : public QObject
 private slots:
     void animatedControllerCreatedOnlyOnDemand();
     void animatedLibraryAndExplicitTarget();
+    void animatedManagedProviderControl();
     void usesNativeBoundedJsonControlRequest();
     void exposesFallbackAndConfiguredStateFromSnapshot();
     void rejectsIncompleteResponseAndSurfacesTypedFailure();
@@ -144,6 +145,40 @@ esac
     controller.refresh();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
     QCOMPARE(controller.wallpapers().size(), 1);
+}
+
+void SettingsWallpaperControllerTest::animatedManagedProviderControl()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto old = qgetenv("XDG_DATA_HOME");
+    const bool wasSet = qEnvironmentVariableIsSet("XDG_DATA_HOME");
+    qputenv("XDG_DATA_HOME", temp.path().toUtf8());
+    const auto restore = qScopeGuard([&] {
+        if (wasSet) qputenv("XDG_DATA_HOME", old);
+        else qunsetenv("XDG_DATA_HOME");
+    });
+    const auto relative = QStringLiteral("astrea/plugins/org.astrea.wallpaper-engine/bin");
+    QVERIFY(QDir(temp.path()).mkpath(relative));
+    QFile script(QDir(temp.path()).filePath(relative + QStringLiteral("/astrea-wallpaper-plugin")));
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(R"SH(#!/bin/sh
+[ "$1" = --json ] || exit 4
+case "$2" in
+  start|stop) printf '%s' '{"ok":true}' ;;
+  *) exit 4 ;;
+esac
+)SH");
+    script.close();
+    QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    AnimatedWallpaperController controller;
+    QVERIFY(controller.managedProvider());
+    controller.startProvider();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+    QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
+    controller.stopProvider();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+    QVERIFY2(controller.error().isEmpty(), qPrintable(controller.error()));
 }
 
 void SettingsWallpaperControllerTest::usesNativeBoundedJsonControlRequest()

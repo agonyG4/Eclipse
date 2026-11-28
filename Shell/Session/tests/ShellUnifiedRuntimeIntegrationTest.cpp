@@ -18,6 +18,24 @@
 
 namespace {
 
+class ScopedTestEnvironment {
+public:
+    ScopedTestEnvironment(const char *key, const QByteArray &value)
+        : m_key(key), m_wasSet(qEnvironmentVariableIsSet(key)), m_previous(qgetenv(key))
+    { qputenv(key, value); }
+    ~ScopedTestEnvironment()
+    {
+        if (m_wasSet)
+            qputenv(m_key.constData(), m_previous);
+        else
+            qunsetenv(m_key.constData());
+    }
+private:
+    QByteArray m_key;
+    bool m_wasSet;
+    QByteArray m_previous;
+};
+
 bool writeTextFile(const QString &path, const QByteArray &contents)
 {
     QFile file(path);
@@ -78,6 +96,8 @@ void ShellUnifiedRuntimeIntegrationTest::unifiedRuntimeLifecycleAndStress()
 
     const QByteArray previousHome = qgetenv("HOME");
     qputenv("HOME", home.path().toUtf8());
+    const ScopedTestEnvironment configHome("XDG_CONFIG_HOME", home.filePath(QStringLiteral(".config")).toUtf8());
+    const ScopedTestEnvironment dataHome("XDG_DATA_HOME", home.filePath(QStringLiteral(".local/share")).toUtf8());
 
     FakeTyphonCompositor compositor(true, 2, true, false, true);
     ShellRuntime runtime;

@@ -101,6 +101,23 @@ according to the application's Qt deployment process. `SDK/examples/sdk-consumer
 is the package-install integration consumer and does not refer to Eclipse
 source-tree paths.
 
+### Live theme and the C ABI
+
+`AstreaSDK::Core::initializeTheme(engine, &error)` publishes an engine-owned
+`ThemeController` as the `ThemeController` context property. It reads and
+watches the user's `theme.json`, so `AppTheme`, `AppThemeDefault` and every
+`Astrea.Shared` control follow light/dark mode, accent and typography without
+the application linking private Shared headers. Repeated calls reuse it; a
+foreign object under that name is an error.
+
+Applications written in Rust (CXX-Qt) use the C ABI in `AstreaSDK/CApi.h`:
+`astrea_sdk_initialize_qml_engine(engine, ASTREA_SDK_ICONS | ASTREA_SDK_THEME,
+error, size)` takes the application's `QQmlEngine` or `QQmlApplicationEngine`
+as an opaque pointer, and `astrea_sdk_set_keep_running_without_windows()`
+lets an app keep background work alive after its last window closes.
+`Apps/Wallpapers` is the reference Rust consumer: it owns its
+`QGuiApplication` and engine through `cxx-qt-lib` and has no C++ of its own.
+
 ### Launcher controls
 
 Import `Astrea.Shared` to compose a launcher using `ShellSearchField`,

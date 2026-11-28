@@ -2,6 +2,7 @@
 #include <AstreaSDK/FileIconProvider.hpp>
 
 #include "icons/AstreaIconProvider.hpp"
+#include "theme/ThemeController.hpp"
 
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -79,5 +80,23 @@ bool AstreaSDK::Core::initializeFileIcons(QQmlEngine &engine,
         engine.addImageProvider(QStringLiteral("astrea-icons"), new FileIconProvider(&service));
     }
     engine.rootContext()->setContextProperty(QStringLiteral("AstreaFileIcons"), &service);
+    return true;
+}
+
+bool AstreaSDK::Core::initializeTheme(QQmlEngine &engine, QString *error)
+{
+    if (error)
+        error->clear();
+    const auto existing = engine.rootContext()->contextProperty(QStringLiteral("ThemeController"));
+    if (existing.isValid()) {
+        if (qobject_cast<ThemeController *>(existing.value<QObject *>()))
+            return true;
+        setError(error, QStringLiteral("The QML engine already has a non-Astrea ThemeController."));
+        return false;
+    }
+    // The engine owns the controller, so it lives exactly as long as the QML
+    // that binds to it.
+    auto *controller = new ThemeController({}, &engine);
+    engine.rootContext()->setContextProperty(QStringLiteral("ThemeController"), controller);
     return true;
 }

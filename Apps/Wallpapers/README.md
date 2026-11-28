@@ -1,0 +1,60 @@
+# Astrea Wallpapers
+
+A wallpaper manager for AstreaOS, written in Rust on the Astrea SDK. It shows
+the static Paper library and the animated engine library in one place,
+organizes wallpapers into groups, rotates a group on a timer, and edits the
+user properties of animated (Wallpaper Engine) wallpapers.
+
+## Structure
+
+The app has no C++ of its own. Rust owns `QGuiApplication` and the QML engine
+through `cxx-qt-lib`, and QML handles presentation only. `AstreaSDK::Core`
+supplies `Astrea.Shared`, icons and the live theme through its C ABI
+(`AstreaSDK/CApi.h`).
+
+| File | Responsibility |
+|---|---|
+| `src/main.rs` | Single instance, SDK initialization, QML load |
+| `src/bridge.rs` | The `Wallpapers` QML singleton. It forwards commands and exposes JSON snapshots |
+| `src/worker.rs` | Worker thread that owns all state, blocking IPC and the rotation timer |
+| `src/paper.rs` | Client of the Shell's Paper socket (`wallpaper <action> <json>`) |
+| `src/engine.rs` | Client of the optional engine through `waywallen-switch --json` |
+| `src/groups.rs` | Groups and rotation policy, saved atomically |
+| `src/instance.rs` | Per-user socket. A second launch shows the existing window |
+
+## Behaviour
+
+- Pictures are applied through Paper, which applies them globally with the
+  selected fit. The engine's texture replaces Paper on the native Typhon
+  display, so choosing a picture also stops animated playback.
+- Animated wallpapers (scene, video and web projects, plus Steam Workshop
+  images) are applied to every `Typhon-native-*` display, or to the one that
+  is selected. Choosing one restarts an engine that was stopped.
+- A group can mix pictures and animated wallpapers. Rotation is either manual
+  or timed (1 minute to 1 day), sequential or shuffled. A shuffled rotation
+  shows every item once per pass and never repeats an item across passes.
+  Items whose wallpaper has disappeared are skipped.
+- Closing the window while a timed group is playing keeps the process running
+  without a window, and the QML scene is unloaded. Launching the app again
+  shows the window. `astrea-wallpapers --background` starts without a window
+  and exits when there is nothing to rotate.
+- Groups are stored in `$XDG_CONFIG_HOME/astrea/wallpapers/groups.json`
+  (override: `ASTREA_WALLPAPER_GROUPS`). The Paper endpoint follows
+  `ASTREA_SESSION_INSTANCE`, as in Settings (override: `ASTREA_PAPER_ENDPOINT`).
+  The engine client is taken from `ASTREA_WAYWALLEN_SWITCH`, then from `PATH`,
+  then from the sibling of a running same-user daemon.
+
+## Build and test
+
+`cmake --build build/release --target astrea-wallpapers` builds the SDK and
+then runs Cargo. For a standalone Cargo build, point `ASTREA_SDK_LIB_DIR` at
+the directory that contains `libAstreaSDKCore.so` (by default
+`build/release/SDK`). The binary carries an rpath to that directory unless
+`ASTREA_SDK_NO_RPATH` is set, which packagers should set.
+
+```sh
+CARGO_TARGET_DIR=/mnt/Aether/Desktop/GitHub/Eclipse-target/wallpapers cargo test --locked
+```
+
+The unit tests cover group and rotation policy, Paper and engine JSON
+projection, property parsing and URL handling.

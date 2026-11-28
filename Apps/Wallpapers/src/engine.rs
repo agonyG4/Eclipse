@@ -1,0 +1,412 @@
+//! Control client of the optional animated wallpaper engine (Waywallen,
+//! which also renders Wallpaper Engine scene/video/web projects). It runs
+//! the supported headless `waywallen-switch --json` CLI; no renderer is
+//! linked and no shell is ever involved.
+
+use serde_json::{Map, Value, json};
+use std::io::Read;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const DEADLINE: Duration = Duration::from_millis(6500);
+const MAX_OUTPUT_BYTES: u64 = 8 * 1024 * 1024;
+pub const NATIVE_DISPLAY_PREFIX: &str = "Typhon-native-";
+const ANIMATED_TYPES: &[&str] = &["scene", "video", "web"];
+
+fn data_home() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
+}
+
+/// The provider plugin is installed, its daemon socket exists, or a client
+/// was configured explicitly. Cheap: spawns nothing.
+pub fn provider_present() -> bool {
+    std::env::var_os("ASTREA_WAYWALLEN_SWITCH").is_some()
+        || data_home().join("astrea/plugins/org.astrea.wallpaper-engine/manifest.json").is_file()
+        || crate::paper::runtime_dir().is_some_and(|dir| dir.join("waywallen/display.sock").exists())
+}
+
+fn is_executable(path: &Path) -> bool {
+    path.metadata().is_ok_and(|meta| meta.is_file() && meta.mode() & 0o111 != 0)
+}
+
+#[derive(Default)]
+pub struct EngineClient {
+    cached: Option<(PathBuf, PathBuf, PathBuf)>, // (/proc/N/exe, daemon target, client)
+}
+
+impl EngineClient {
+    fn executable(&mut self) -> Option<PathBuf> {
+        if let Some(configured) = std::env::var_os("ASTREA_WAYWALLEN_SWITCH") {
+            let path = PathBuf::from(configured);
+            return (path.is_absolute() && is_executable(&path)).then_some(path);
+        }
+        // An AppImage daemon mounts under a transient name: reuse the
+        // discovered client only while that same daemon is still running.
+        if let Some((proc_exe, target, client)) = &self.cached
+            && std::fs::read_link(proc_exe).ok().as_ref() == Some(target)
+            && is_executable(client)
+        {
+            return Some(client.clone());
+        }
+        self.cached = None;
+        if let Some(path) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&path) {
+                let candidate = dir.join("waywallen-switch");
+                if is_executable(&candidate) {
+                    return Some(candidate);
+                }
+            }
+        }
+        // Only the sibling of a same-UID running daemon, never arbitrary files.
+        let uid = unsafe { libc::getuid() };
+        for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+            let name = entry.file_name();
+            if !name.to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            if entry.metadata().map_or(true, |meta| meta.uid() != uid) {
+                continue;
+            }
+            let proc_exe = entry.path().join("exe");
+            let Ok(target) = std::fs::read_link(&proc_exe) else { continue };
+            if target.file_name().is_none_or(|name| name != "waywallen") {
+                continue;
+            }
+            let client = target.with_file_name("waywallen-switch");
+            if is_executable(&client) {
+                self.cached = Some((proc_exe, target, client.clone()));
+                return Some(client);
+            }
+        }
+        None
+    }
+
+    pub fn run(&mut self, arguments: &[&str]) -> Result<Map<String, Value>, String> {
+        let program = self.executable().ok_or_else(|| {
+            String::from(
+                "The animated wallpaper engine is not running. Install or start the Astrea Wallpaper Engine plugin.",
+            )
+        })?;
+        let mut command = Command::new(&program);
+        command
+            .args(["--json", "--timeout", "5"])
+            .args(arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        // The AppImage client needs its bundled libraries.
+        if program.starts_with("/tmp")
+            && let Some(lib) = program.parent().and_then(Path::parent).map(|usr| usr.join("lib"))
+            && lib.is_dir()
+        {
+            let previous = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+            let value = if previous.is_empty() {
+                lib.display().to_string()
+            } else {
+                format!("{}:{previous}", lib.display())
+            };
+            command.env("LD_LIBRARY_PATH", value);
+        }
+        let mut child = command
+            .spawn()
+            .map_err(|_| String::from("Could not start the wallpaper engine client."))?;
+        let mut stdout = child.stdout.take().expect("piped stdout");
+        let reader = std::thread::spawn(move || {
+            let mut output = Vec::new();
+            let _ = (&mut stdout).take(MAX_OUTPUT_BYTES + 1).read_to_end(&mut output);
+            output
+        });
+        let started = Instant::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if started.elapsed() < DEADLINE => std::thread::sleep(Duration::from_millis(10)),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        let output = reader.join().unwrap_or_default();
+        let Some(status) = status else {
+            return Err(String::from("The wallpaper engine did not answer in time."));
+        };
+        if output.len() as u64 > MAX_OUTPUT_BYTES {
+            return Err(String::from("The wallpaper engine reply was too large."));
+        }
+        if !status.success() {
+            return Err(match status.code() {
+                Some(2) => String::from("The wallpaper engine rejected the command."),
+                Some(3) => String::from("The wallpaper engine is not running."),
+                Some(4) => String::from("The wallpaper engine reported an error."),
+                Some(5) => String::from("The wallpaper engine did not answer in time."),
+                code => format!("The wallpaper engine request failed ({}).", code.unwrap_or(-1)),
+            });
+        }
+        match serde_json::from_slice::<Value>(&output) {
+            Ok(Value::Object(object)) => Ok(object),
+            _ if output.iter().all(u8::is_ascii_whitespace) => Ok(Map::new()),
+            _ => Err(String::from("The wallpaper engine returned invalid data.")),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Status {
+    pub paused: bool,
+    pub muted: bool,
+    pub stopped: bool,
+    /// Wallpaper IDs currently playing, by display ID.
+    pub playing: Vec<(String, String)>,
+}
+
+fn string_of(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) if !text.is_empty() && text != "0" => Some(text.clone()),
+        Value::Number(number) if number.as_u64() != Some(0) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
+pub fn parse_status(response: &Map<String, Value>) -> Status {
+    let playing = response
+        .get("playback")
+        .and_then(|playback| playback["displays"].as_array())
+        .map(|displays| {
+            displays
+                .iter()
+                .filter_map(|display| {
+                    let wallpaper = string_of(&display["wallpaper_id"])?;
+                    let id = string_of(&display["id"])
+                        .or_else(|| string_of(&display["display_id"]))
+                        .unwrap_or_default();
+                    Some((id, wallpaper))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Status {
+        paused: response.get("paused").and_then(Value::as_bool).unwrap_or(false),
+        muted: response.get("muted").and_then(Value::as_bool).unwrap_or(false),
+        stopped: response.get("stopped").and_then(Value::as_bool).unwrap_or(false),
+        playing,
+    }
+}
+
+/// Selectable displays registered by Typhon's native wallpaper consumer.
+pub fn parse_displays(response: &Map<String, Value>) -> Vec<Value> {
+    response
+        .get("displays")
+        .and_then(Value::as_array)
+        .map(|displays| {
+            displays
+                .iter()
+                .filter(|display| {
+                    display["selectable"].as_bool() == Some(true)
+                        && display["name"].as_str().is_some_and(|name| name.starts_with(NATIVE_DISPLAY_PREFIX))
+                })
+                .filter_map(|display| {
+                    let id = string_of(&display["id"])?;
+                    let name = display["name"].as_str().unwrap_or_default();
+                    let alias = display["alias"].as_str().filter(|alias| !alias.is_empty());
+                    Some(json!({
+                        "id": id,
+                        "name": alias.unwrap_or(name),
+                        "width": display["width"],
+                        "height": display["height"],
+                        "wallpaperId": string_of(&display["wallpaper_id"]).unwrap_or_default(),
+                    }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Animated library entries (scene, video and web projects, plus Steam
+/// Workshop images, which Paper does not know about).
+pub fn project_library(response: &Map<String, Value>) -> Vec<Value> {
+    response
+        .get("wallpapers")
+        .and_then(Value::as_array)
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| entry["hidden"].as_bool() != Some(true))
+                .filter_map(|entry| {
+                    let id = string_of(&entry["id"])?;
+                    let kind = entry["type"].as_str().unwrap_or_default();
+                    let workshop = entry["external_id"].as_str().is_some_and(|id| !id.is_empty());
+                    if !ANIMATED_TYPES.contains(&kind) && !(kind == "image" && workshop) {
+                        return None;
+                    }
+                    let preview = entry["preview"].as_str().map(crate::paper::preview_url).unwrap_or_default();
+                    Some(json!({
+                        "key": format!("engine:{id}"),
+                        "source": "engine",
+                        "id": id,
+                        "name": entry["name"].as_str().filter(|name| !name.trim().is_empty()).unwrap_or("Wallpaper"),
+                        "preview": preview,
+                        "animatedPreview": preview.to_lowercase().ends_with(".gif"),
+                        "type": kind,
+                        "description": entry["description"].as_str().unwrap_or_default(),
+                        "tags": entry["tags"].clone(),
+                        "workshopUrl": entry["web_url"].as_str().unwrap_or_default(),
+                        "width": entry["width"],
+                        "height": entry["height"],
+                        "removable": false,
+                    }))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn strip_markup(text: &str) -> String {
+    let mut result = String::new();
+    let mut rest = text;
+    // Drop <style>/<script> blocks entirely, then any remaining tag.
+    loop {
+        let lower = rest.to_lowercase();
+        let block = ["<style", "<script"].iter().filter_map(|tag| lower.find(tag).map(|i| (i, *tag))).min();
+        let Some((start, tag)) = block else { break };
+        result.push_str(&rest[..start]);
+        let close = format!("</{}>", &tag[1..]);
+        rest = match lower[start..].find(&close) {
+            Some(end) => &rest[start + end + close.len()..],
+            None => "",
+        };
+    }
+    result.push_str(rest);
+    let mut plain = String::new();
+    let mut in_tag = false;
+    for c in result.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => plain.push(c),
+            _ => {}
+        }
+    }
+    plain.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// User-editable properties of a wallpaper, as a stable list for QML.
+pub fn parse_properties(wallpaper_id: &str, response: &Map<String, Value>) -> Value {
+    let schema: Map<String, Value> = response
+        .get("schema_json")
+        .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default();
+    let overrides: Map<String, Value> = response
+        .get("overrides_json")
+        .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str(text).ok())
+        .unwrap_or_default();
+    let mut items: Vec<(i64, String, Value)> = schema
+        .iter()
+        .filter_map(|(key, spec)| {
+            let kind = spec["type"].as_str().unwrap_or("text");
+            if kind == "group" || kind == "label" {
+                return None;
+            }
+            let text = strip_markup(spec["text"].as_str().unwrap_or(key));
+            let value = overrides.get(key).cloned().unwrap_or_else(|| spec["value"].clone());
+            let value = match (kind, &value) {
+                ("bool", Value::String(text)) => Value::Bool(text == "true" || text == "1"),
+                ("slider", Value::String(text)) => text.parse::<f64>().map_or(spec["value"].clone(), |n| json!(n)),
+                _ => value,
+            };
+            let order = spec["order"].as_i64().unwrap_or(i64::MAX);
+            Some((
+                order,
+                key.clone(),
+                json!({
+                    "key": key,
+                    "text": if text.is_empty() { key.clone() } else { text },
+                    "type": kind,
+                    "value": value,
+                    "default": spec["value"],
+                    "overridden": overrides.contains_key(key),
+                    "min": spec["min"],
+                    "max": spec["max"],
+                    "step": spec["step"],
+                    "suffix": spec["suffix"],
+                    "options": spec["options"],
+                }),
+            ))
+        })
+        .collect();
+    items.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    json!({
+        "wallpaperId": wallpaper_id,
+        "items": items.into_iter().map(|(_, _, item)| item).collect::<Vec<_>>(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_native_displays() {
+        let response = json!({"displays": [
+            {"id": "13", "name": "Typhon-native-1", "selectable": true, "alias": ""},
+            {"id": "2", "name": "DP-1", "selectable": true},
+            {"id": "3", "name": "Typhon-native-2", "selectable": false}
+        ]});
+        let displays = parse_displays(response.as_object().unwrap());
+        assert_eq!(displays.len(), 1);
+        assert_eq!(displays[0]["id"], "13");
+    }
+
+    #[test]
+    fn keeps_animated_and_workshop_images_only() {
+        let response = json!({"wallpapers": [
+            {"id": "1", "type": "image", "name": "Air", "external_id": ""},
+            {"id": "2", "type": "image", "name": "Workshop", "external_id": "99"},
+            {"id": "3", "type": "scene", "name": "Arsenal", "preview": "/p/preview.jpg"},
+            {"id": "4", "type": "video", "name": "Stars", "preview": "/p/preview.gif"},
+            {"id": "5", "type": "web", "hidden": true}
+        ]});
+        let items = project_library(response.as_object().unwrap());
+        let ids: Vec<_> = items.iter().map(|item| item["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["2", "3", "4"]);
+        assert_eq!(items[2]["animatedPreview"], true);
+        assert_eq!(items[1]["key"], "engine:3");
+    }
+
+    #[test]
+    fn status_reads_playing_wallpapers() {
+        let response = json!({"paused": true, "stopped": false,
+            "playback": {"displays": [{"id": "13", "wallpaper_id": "32"}, {"id": "14", "wallpaper_id": "0"}]}});
+        let status = parse_status(response.as_object().unwrap());
+        assert!(status.paused);
+        assert_eq!(status.playing, vec![(String::from("13"), String::from("32"))]);
+    }
+
+    #[test]
+    fn properties_merge_overrides_and_strip_markup() {
+        let schema = json!({
+            "waywallen.playback_speed": {"type": "slider", "text": "Playback speed", "value": 100, "min": 10, "max": 400},
+            "scheme": {"type": "color", "text": "<style>\n img {}\n</style>\nColor scheme", "value": "0.2 0.1 0.1"},
+            "audio": {"type": "bool", "text": "Enable audio", "value": true}
+        });
+        let response = json!({
+            "schema_json": schema.to_string(),
+            "overrides_json": json!({"audio": "false", "waywallen.playback_speed": "50"}).to_string(),
+        });
+        let parsed = parse_properties("10", response.as_object().unwrap());
+        let items = parsed["items"].as_array().unwrap();
+        let find = |key: &str| items.iter().find(|item| item["key"] == key).unwrap();
+        assert_eq!(find("scheme")["text"], "Color scheme");
+        assert_eq!(find("audio")["value"], false);
+        assert_eq!(find("audio")["overridden"], true);
+        assert_eq!(find("waywallen.playback_speed")["value"], 50.0);
+    }
+}

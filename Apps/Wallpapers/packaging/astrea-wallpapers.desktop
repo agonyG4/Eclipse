@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Wallpapers
+GenericName=Wallpaper Manager
+Comment=Choose, group and rotate static and animated wallpapers
+Exec=astrea-wallpapers
+TryExec=astrea-wallpapers
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=wallpaper;background;desktop;animated;wallpaper engine;
+StartupNotify=true
+StartupWMClass=astrea-wallpapers

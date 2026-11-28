@@ -22,6 +22,13 @@ public:
         IconThemeService &service, QString *error = nullptr);
     [[nodiscard]] static bool initializeQmlEngine(QQmlEngine &engine,
                                                    QString *error = nullptr);
+    // Optional live Astrea theme for apps outside Eclipse. Publishes an
+    // engine-owned ThemeController (theme.json reader and watcher) as the
+    // `ThemeController` context property, so AppTheme and Astrea.Shared
+    // controls follow light/dark mode, accent and typography. Repeated calls
+    // reuse the existing controller.
+    [[nodiscard]] static bool initializeTheme(QQmlEngine &engine,
+                                              QString *error = nullptr);
 };
 
 } // namespace AstreaSDK

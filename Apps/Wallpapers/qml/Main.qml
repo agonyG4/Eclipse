@@ -1,0 +1,353 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import QtQuick.Window
+import Astrea.Shared as Shared
+import Astrea.Wallpapers
+
+ApplicationWindow {
+    id: window
+
+    readonly property var theme: Shared.AppThemeDefault
+    readonly property var library: parse(Wallpapers.libraryJson, ({ pictures: [], animated: [] }))
+    readonly property var engineState: parse(Wallpapers.stateJson, ({}))
+    readonly property var groupState: parse(Wallpapers.groupsJson, ({ groups: [] }))
+    readonly property var groups: groupState.groups || []
+    // "all", "pictures", "animated" or "group:<id>"
+    property string view: "all"
+    property string search: ""
+    readonly property string groupId: view.startsWith("group:") ? view.slice(6) : ""
+    readonly property var currentGroup: groups.find(g => g.id === groupId) || null
+
+    function parse(text, fallback) {
+        try { return JSON.parse(text) } catch (error) { return fallback }
+    }
+
+    function libraryItem(key) {
+        return library.pictures.find(i => i.key === key)
+            || library.animated.find(i => i.key === key) || null
+    }
+
+    function visibleItems() {
+        let items
+        if (currentGroup) {
+            items = currentGroup.items.map((stored, index) => {
+                const live = libraryItem(stored.key)
+                const item = Object.assign({}, stored, live || {}, { missing: !live, groupIndex: index })
+                item.playingInGroup = currentGroup.rotating && currentGroup.currentIndex === index
+                return item
+            })
+        } else if (view === "pictures") {
+            items = library.pictures
+        } else if (view === "animated") {
+            items = library.animated
+        } else {
+            items = library.pictures.concat(library.animated)
+        }
+        const query = search.trim().toLowerCase()
+        if (query === "")
+            return items
+        return items.filter(i => (i.name || "").toLowerCase().includes(query)
+            || (i.type || "").toLowerCase().includes(query)
+            || (i.tags || []).some(t => String(t).toLowerCase().includes(query)))
+    }
+
+    title: "Wallpapers"
+    visible: !Wallpapers.startHidden
+    width: 1120
+    height: Math.min(760, Screen.desktopAvailableHeight - 32)
+    minimumWidth: 820
+    minimumHeight: 560
+    color: "transparent"
+    flags: Qt.Window | Qt.FramelessWindowHint
+    font.family: theme.fontFamily
+    font.pixelSize: theme.fontSizeNormal
+    background: Rectangle { color: "transparent" }
+
+    // A closed window keeps a timed group rotating in the background; the
+    // next launch shows it again.
+    onClosing: close => {
+        if (groupState.rotationTimed) {
+            close.accepted = false
+            window.hide()
+        } else {
+            Qt.quit()
+        }
+    }
+
+    Connections {
+        target: Wallpapers
+        function onShowRequested() {
+            window.show()
+            window.raise()
+            window.requestActivate()
+        }
+    }
+
+    Timer {
+        // A background start with nothing to rotate has no reason to stay.
+        interval: 4000
+        running: Wallpapers.startHidden
+        onTriggered: if (!window.visible && !window.groupState.rotationTimed) Qt.quit()
+    }
+
+    Shortcut { sequences: [StandardKey.Find]; onActivated: searchField.focusField(true) }
+    Shortcut { sequences: [StandardKey.Refresh]; onActivated: Wallpapers.refresh() }
+    Shortcut { sequences: [StandardKey.Close, StandardKey.Quit]; onActivated: window.close() }
+
+    FileDialog {
+        id: importDialog
+        title: "Add Pictures"
+        fileMode: FileDialog.OpenFiles
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.avif *.jxl *.bmp)"]
+        onAccepted: Wallpapers.importFiles(JSON.stringify(selectedFiles.map(url => url.toString())))
+    }
+
+    Shared.AppWindowFrame {
+        anchors.fill: parent
+        theme: window.theme
+
+        // The whole UI is torn down while hidden so a background rotation
+        // holds no textures.
+        Loader {
+            anchors.fill: parent
+            active: window.visible
+            sourceComponent: RowLayout {
+                spacing: 0
+
+                Sidebar {
+                    Layout.preferredWidth: 236
+                    Layout.fillHeight: true
+                    theme: window.theme
+                    view: window.view
+                    groups: window.groups
+                    pictureCount: window.library.pictures.length
+                    animatedCount: window.library.animated.length
+                    engineInstalled: !!window.engineState.engineInstalled
+                    onSelect: id => { window.view = id; window.search = "" }
+                    onNewGroup: nameDialog.ask("New Group", "", name => {
+                        window.view = "group:" + Wallpapers.createGroup(name, "")
+                    })
+                }
+
+                Item {
+                    id: contentPane
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    function openMenu(item, x, y) {
+                        const entries = [{ text: "Set as Wallpaper", glyph: "check", action: "apply" }]
+                        if (item.source === "engine")
+                            entries.push({ text: "Properties…", glyph: "settings", action: "properties" })
+                        entries.push({ text: "" })
+                        for (const group of window.groups) {
+                            if (!group.items.some(i => i.key === item.key))
+                                entries.push({ text: "Add to “" + group.name + "”", glyph: "plus", action: "add:" + group.id })
+                        }
+                        entries.push({ text: "New Group with This…", glyph: "folder", action: "newgroup" })
+                        if (window.currentGroup) {
+                            entries.push({ text: "" })
+                            if (item.groupIndex > 0)
+                                entries.push({ text: "Move Earlier", glyph: "chevron-left", action: "earlier" })
+                            if (item.groupIndex < window.currentGroup.items.length - 1)
+                                entries.push({ text: "Move Later", glyph: "chevron-right", action: "later" })
+                            entries.push({ text: "Remove from Group", glyph: "minus", action: "ungroup" })
+                        }
+                        if (item.removable) {
+                            entries.push({ text: "" })
+                            entries.push({ text: "Delete Wallpaper", glyph: "close", action: "delete" })
+                        }
+                        menu.target = item
+                        const point = contentPane.mapFromItem(null, x, y)
+                        menu.popup(point.x, point.y, entries)
+                    }
+
+                    function runMenuAction(action, item) {
+                        if (action === "apply")
+                            Wallpapers.apply(item.key)
+                        else if (action === "properties")
+                            propertiesPanel.open(item)
+                        else if (action.startsWith("add:"))
+                            Wallpapers.addToGroup(action.slice(4), item.key)
+                        else if (action === "newgroup")
+                            nameDialog.ask("New Group", "", name => { window.view = "group:" + Wallpapers.createGroup(name, item.key) })
+                        else if (action === "earlier")
+                            Wallpapers.moveInGroup(window.groupId, item.groupIndex, item.groupIndex - 1)
+                        else if (action === "later")
+                            Wallpapers.moveInGroup(window.groupId, item.groupIndex, item.groupIndex + 1)
+                        else if (action === "ungroup")
+                            Wallpapers.removeFromGroup(window.groupId, item.key)
+                        else if (action === "delete")
+                            Wallpapers.removeStatic(item.id)
+                    }
+
+                    MouseArea {
+                        anchors { top: parent.top; left: parent.left; right: parent.right }
+                        height: 16
+                        onPressed: window.startSystemMove()
+                    }
+
+                    ColumnLayout {
+                        anchors { fill: parent; margins: 20; topMargin: 18 }
+                        spacing: 14
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            Shared.TitleText {
+                                Layout.fillWidth: true
+                                text: window.currentGroup ? window.currentGroup.name
+                                    : window.view === "pictures" ? "Pictures"
+                                    : window.view === "animated" ? "Animated" : "All Wallpapers"
+                                color: window.theme.textPrimary
+                                font.pixelSize: window.theme.fontSizeHeader
+                                font.weight: window.theme.fontWeightBold
+                                elide: Text.ElideRight
+                            }
+
+                            Shared.AppSearchField {
+                                id: searchField
+                                Layout.preferredWidth: 240
+                                controlHeight: 34
+                                theme: window.theme
+                                placeholderText: "Search"
+                                text: window.search
+                                onTextEdited: value => window.search = value
+                                onCleared: window.search = ""
+                            }
+
+                            Shared.AppButton {
+                                theme: window.theme
+                                visible: !window.currentGroup && window.view !== "animated"
+                                iconText: ""
+                                text: "Add Pictures"
+                                onClicked: importDialog.open()
+                            }
+
+                            Shared.AppButton {
+                                theme: window.theme
+                                flat: true
+                                iconText: ""
+                                minWidth: 34
+                                enabled: !Wallpapers.busy
+                                onClicked: Wallpapers.refresh()
+                            }
+
+                            Shared.AppButton {
+                                theme: window.theme
+                                flat: true
+                                iconText: ""
+                                minWidth: 34
+                                onClicked: window.close()
+                            }
+                        }
+
+                        GroupHeader {
+                            Layout.fillWidth: true
+                            visible: !!window.currentGroup
+                            theme: window.theme
+                            group: window.currentGroup
+                            nextSwitchMs: window.groupState.nextSwitchMs || 0
+                            onRename: nameDialog.ask("Rename Group", window.currentGroup.name,
+                                name => Wallpapers.renameGroup(window.groupId, name))
+                            onRemove: {
+                                Wallpapers.deleteGroup(window.groupId)
+                                window.view = "all"
+                            }
+                        }
+
+                        EngineBar {
+                            Layout.fillWidth: true
+                            visible: !window.currentGroup
+                            theme: window.theme
+                            engine: window.engineState
+                        }
+
+                        WallpaperGrid {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            theme: window.theme
+                            items: window.visibleItems()
+                            emptyText: window.currentGroup
+                                ? "This group is empty. Right-click any wallpaper and choose “Add to “" + window.currentGroup.name + "””."
+                                : window.search !== "" ? "No wallpapers match “" + window.search + "”."
+                                : window.view === "animated"
+                                    ? (window.engineState.engineInstalled
+                                        ? (window.engineState.engineError || "The engine library is empty. Add Wallpaper Engine projects to Waywallen.")
+                                        : "Animated wallpapers need the Astrea Wallpaper Engine plugin (Waywallen).")
+                                : (window.engineState.paperError || "No wallpapers yet.")
+                            onActivated: item => Wallpapers.apply(item.key)
+                            onContextRequested: (item, x, y) => contentPane.openMenu(item, x, y)
+                            onPropertiesRequested: item => propertiesPanel.open(item)
+                        }
+                    }
+
+                    // Status line for errors and confirmations.
+                    Rectangle {
+                        id: toast
+                        readonly property string message: Wallpapers.lastError || Wallpapers.notice
+                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 18 }
+                        width: Math.min(parent.width - 60, toastText.implicitWidth + 36)
+                        height: 36
+                        radius: 18
+                        color: Wallpapers.lastError ? Qt.rgba(0.55, 0.12, 0.10, 0.94)
+                            : (window.theme.isLight ? Qt.rgba(0.12, 0.12, 0.13, 0.92) : Qt.rgba(0.24, 0.24, 0.26, 0.96))
+                        opacity: message !== "" ? 1 : 0
+                        visible: opacity > 0
+                        Behavior on opacity { NumberAnimation { duration: window.theme.animationNormal } }
+                        onMessageChanged: if (message !== "") hideTimer.restart()
+
+                        Text {
+                            id: toastText
+                            anchors.centerIn: parent
+                            width: Math.min(implicitWidth, parent.width - 36)
+                            text: toast.message
+                            color: "white"
+                            elide: Text.ElideRight
+                            font.pixelSize: window.theme.fontSizeNormal
+                        }
+                        Timer {
+                            id: hideTimer
+                            interval: Wallpapers.lastError ? 6000 : 2600
+                            onTriggered: Wallpapers.clearMessages()
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: Wallpapers.clearMessages() }
+                    }
+
+                    BusyIndicator {
+                        anchors { right: parent.right; bottom: parent.bottom; margins: 22 }
+                        width: 22
+                        height: 22
+                        running: Wallpapers.busy
+                        visible: running
+                    }
+
+                    Shared.ShellActionPopup {
+                        id: menu
+                        property var target: null
+                        dark: !window.theme.isLight
+                        fontFamily: window.theme.fontFamily
+                        onTriggered: action => {
+                            dismiss()
+                            contentPane.runMenuAction(action, target)
+                        }
+                    }
+
+                    PropertiesPanel {
+                        id: propertiesPanel
+                        anchors.fill: parent
+                        theme: window.theme
+                    }
+
+                    NameDialog {
+                        id: nameDialog
+                        anchors.fill: parent
+                        theme: window.theme
+                    }
+                }
+            }
+        }
+    }
+}

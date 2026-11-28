@@ -1,4 +1,5 @@
 #include <AstreaSDK/Core.hpp>
+#include <AstreaSDK/CApi.h>
 #include <AstreaSDK/IconThemeService.hpp>
 #include <AstreaSDK/IconThemeCatalog.hpp>
 
@@ -299,6 +300,20 @@ int main(int argc, char **argv)
         QString error;
         if (!AstreaSDK::Core::initializeQmlEngine(engine, &error)) {
             qCritical().noquote() << "SDK initialization failed:" << error;
+            return 1;
+        }
+        if (!AstreaSDK::Core::initializeTheme(engine, &error)
+            || !engine.rootContext()->contextProperty(QStringLiteral("ThemeController")).isValid()
+            || !AstreaSDK::Core::initializeTheme(engine, &error)) {
+            qCritical().noquote() << "Live theme did not initialize idempotently:" << error;
+            return 1;
+        }
+        char cError[128] = {};
+        if (!astrea_sdk_initialize_qml_engine(&engine, ASTREA_SDK_ICONS | ASTREA_SDK_THEME,
+                                              cError, sizeof cError)
+            || astrea_sdk_initialize_qml_engine(nullptr, ASTREA_SDK_ICONS, cError, sizeof cError)
+            || cError[0] == '\0') {
+            qCritical("The C ABI did not accept an engine or reject a null one");
             return 1;
         }
         fileIcons = std::make_unique<AstreaSDK::IconThemeService>();

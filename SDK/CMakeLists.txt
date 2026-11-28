@@ -4,8 +4,10 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
 # target. External applications need not know about this implementation detail.
 add_library(astrea-sdk-core SHARED
     src/Core.cpp
+    src/CApi.cpp
     src/QmlPlugin.cpp
     include/AstreaSDK/Core.hpp
+    include/AstreaSDK/CApi.h
 )
 add_library(AstreaSDK::Core ALIAS astrea-sdk-core)
 set_target_properties(astrea-sdk-core PROPERTIES

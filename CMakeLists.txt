@@ -82,6 +82,7 @@ add_subdirectory(Shell/AltTab AltTab)
 add_subdirectory(Shell/Topbar Bar)
 add_subdirectory(Shell/Dock Dock)
 add_subdirectory(Apps/Settings Settings)
+add_subdirectory(Apps/Wallpapers Wallpapers)
 add_subdirectory(Shell)
 add_subdirectory(Downloads)
 

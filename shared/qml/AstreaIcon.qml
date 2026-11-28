@@ -199,7 +199,8 @@ Item {
         // Keep this Image as the shader's direct texture source. It is hidden
         // only while the shader owns the draw, so rounded mode cannot render
         // the source twice.
-        visible: root.imageVisible && root.hasDisplayableImage && root.iconRadius <= 0
+        visible: root.imageVisible && root.hasDisplayableImage
+            && (root.iconRadius <= 0 || !root.shadersAvailable)
             && root.presentationMode === 0
 
         onStatusChanged: {
@@ -216,7 +217,7 @@ Item {
         id: roundedEffectLoader
         objectName: "roundedIconEffectLoader"
         anchors.fill: iconImage
-        active: root.imageVisible && root.hasDisplayableImage
+        active: root.imageVisible && root.hasDisplayableImage && root.shadersAvailable
             && (root.iconRadius > 0 || root.presentationMode !== 0)
         sourceComponent: ShaderEffect {
             objectName: "roundedIconEffect"

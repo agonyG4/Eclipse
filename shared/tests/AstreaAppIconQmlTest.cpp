@@ -692,6 +692,8 @@ void AstreaAppIconQmlTest::opacityMaskPreservesInteriorDetailAtMaximumScale()
         legacy->setVisible(false);
         modern->setVisible(true);
         modern->setProperty("iconRadius", 7);
+        if (!modern->property("shadersAvailable").toBool())
+            QSKIP("Qt Quick software renderer does not support the rounded shader");
         QTRY_VERIFY_WITH_TIMEOUT(
             findObjectByName(modern.get(), QStringLiteral("roundedIconEffect")), 3000);
         QObject *effect = findObjectByName(modern.get(), QStringLiteral("roundedIconEffect"));
@@ -974,6 +976,9 @@ void AstreaAppIconQmlTest::presentationPixelsPreserveAlphaContrastAndTint()
     QVERIFY(sourceLeft.red() > sourceLeft.green() * 2);
     QVERIFY(sourceRight.red() > 200 && sourceRight.green() > 200 && sourceRight.blue() > 200);
 
+    if (!icon->property("shadersAvailable").toBool())
+        QSKIP("Qt Quick software renderer does not support presentation shaders");
+
     icon->setProperty("appearanceOverride", QStringLiteral("monochrome"));
     QTRY_VERIFY_WITH_TIMEOUT(
         findObjectByName(icon.get(), QStringLiteral("roundedIconEffect")), 3000);
@@ -1038,6 +1043,8 @@ void AstreaAppIconQmlTest::presentationPixelsPreservePartialAlphaPremultiplicati
     icon->setParentItem(window.contentItem());
     window.show();
     QTRY_VERIFY_WITH_TIMEOUT(icon->property("ready").toBool(), 3000);
+    if (!icon->property("shadersAvailable").toBool())
+        QSKIP("Qt Quick software renderer does not support presentation shaders");
     QTRY_VERIFY_WITH_TIMEOUT(
         findObjectByName(icon.get(), QStringLiteral("roundedIconEffect")), 3000);
 

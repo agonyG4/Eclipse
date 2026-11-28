@@ -310,9 +310,10 @@ DockAppInfo DockAppModel::makeItem(const QString &taskKey, const DockAppInfo *pr
         item.launchError = previous->launchError;
     }
 
-    const auto it = m_catalog->byDesktopFileName.constFind(item.desktopFileName);
-    if (!item.desktopFileName.isEmpty() && it != m_catalog->byDesktopFileName.constEnd()) {
-        const DesktopEntryRecord &record = m_catalog->entries.at(it.value());
+    const auto index = m_catalog->indexByDesktopFileName(item.desktopFileName);
+    if (!item.desktopFileName.isEmpty() && index && *index >= 0
+        && *index < m_catalog->entries.size()) {
+        const DesktopEntryRecord &record = m_catalog->entries.at(*index);
         item.desktopId = record.id;
         item.displayName = record.name.isEmpty() ? record.id : record.name;
         if (record.icon.startsWith(QLatin1Char('/')) || record.icon.startsWith(QStringLiteral("file://"))) {

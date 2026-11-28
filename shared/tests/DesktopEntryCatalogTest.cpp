@@ -6,6 +6,8 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 
+#include <utility>
+
 #include "apps/DesktopEntryCatalog.hpp"
 
 class DesktopEntryCatalogTest final : public QObject {
@@ -27,6 +29,8 @@ private slots:
     void nestedWatcherTracksCreateChangeAndDelete();
     void nestedDirectoryCreationBecomesIndexed();
     void publishesConsistentSnapshotIndexesPerRevision();
+    void exactIndexesPreserveUtf16KeysAndStartupClassOrder();
+    void indexHandleSurvivesSnapshotCopiesAndMoves();
 };
 
 static void writeDesktopFile(const QString &path, const QString &name)
@@ -61,7 +65,7 @@ void DesktopEntryCatalogTest::populatesDesktopIdentity()
     QCOMPARE(record->desktopFileName, QStringLiteral("example.desktop"));
     QCOMPARE(record->id, QStringLiteral("example"));
     QCOMPARE(record->sourceFilePath, applications + QStringLiteral("/example.desktop"));
-    QCOMPARE(snapshot->byDesktopId.value(QStringLiteral("example")), 0);
+    QCOMPARE(snapshot->indexByDesktopId(QStringLiteral("example")).value_or(-1), 0);
 }
 
 void DesktopEntryCatalogTest::missingApplicationsDirectoryRecovers()
@@ -483,19 +487,13 @@ void DesktopEntryCatalogTest::publishesConsistentSnapshotIndexesPerRevision()
     QVERIFY(initial == stable);
     const quint64 initialRevision = initial->revision;
 
-    for (auto it = initial->byDesktopId.constBegin(); it != initial->byDesktopId.constEnd(); ++it) {
-        QVERIFY(it.value() >= 0 && it.value() < initial->entries.size());
-        QCOMPARE(initial->entries.at(it.value()).id, it.key());
-    }
-    for (auto it = initial->byDesktopFileName.constBegin();
-         it != initial->byDesktopFileName.constEnd(); ++it) {
-        QVERIFY(it.value() >= 0 && it.value() < initial->entries.size());
-        QCOMPARE(initial->entries.at(it.value()).desktopFileName, it.key());
-    }
-    for (auto it = initial->byStartupWmClass.constBegin();
-         it != initial->byStartupWmClass.constEnd(); ++it) {
-        QVERIFY(it.value() >= 0 && it.value() < initial->entries.size());
-        QCOMPARE(initial->entries.at(it.value()).startupWmClass, it.key());
+    for (qsizetype i = 0; i < initial->entries.size(); ++i) {
+        const auto &entry = initial->entries.at(i);
+        QCOMPARE(initial->indexByDesktopId(entry.id).value_or(-1), static_cast<int>(i));
+        QCOMPARE(initial->indexByDesktopFileName(entry.desktopFileName).value_or(-1),
+                 static_cast<int>(i));
+        if (!entry.startupWmClass.isEmpty())
+            QVERIFY(initial->indexesByStartupWmClass(entry.startupWmClass).contains(static_cast<int>(i)));
     }
 
     QSignalSpy updatedSpy(&catalog, &DesktopEntryCatalog::indexUpdated);
@@ -511,11 +509,68 @@ void DesktopEntryCatalogTest::publishesConsistentSnapshotIndexesPerRevision()
     QVERIFY(replacement != initial);
     QCOMPARE(replacement->revision, initialRevision + 1);
     QCOMPARE(updatedSpy.count(), 1);
-    for (auto it = replacement->byDesktopId.constBegin();
-         it != replacement->byDesktopId.constEnd(); ++it) {
-        QVERIFY(it.value() >= 0 && it.value() < replacement->entries.size());
-        QCOMPARE(replacement->entries.at(it.value()).id, it.key());
+    for (qsizetype i = 0; i < replacement->entries.size(); ++i) {
+        const auto &entry = replacement->entries.at(i);
+        QCOMPARE(replacement->indexByDesktopId(entry.id).value_or(-1), static_cast<int>(i));
     }
+}
+
+void DesktopEntryCatalogTest::exactIndexesPreserveUtf16KeysAndStartupClassOrder()
+{
+    DesktopEntrySnapshot snapshot;
+    DesktopEntryRecord first;
+    first.id = QString::fromUtf8("café-😀");
+    first.desktopFileName = first.id + QStringLiteral(".desktop");
+    first.startupWmClass = QStringLiteral("SharedClass");
+    snapshot.entries.append(first);
+
+    DesktopEntryRecord second;
+    second.id = QStringLiteral("second");
+    second.desktopFileName = QStringLiteral("second.desktop");
+    second.startupWmClass = first.startupWmClass;
+    snapshot.entries.append(second);
+
+    const char16_t unpairedUnits[] = {u'u', 0xd800};
+    DesktopEntryRecord unpaired;
+    unpaired.id = QString::fromUtf16(unpairedUnits, 2);
+    unpaired.desktopFileName = QStringLiteral("unpaired.desktop");
+    snapshot.entries.append(unpaired);
+
+    DesktopEntryRecord replacement = first;
+    replacement.name = QStringLiteral("Replacement");
+    snapshot.entries.append(replacement);
+
+    QVERIFY(snapshot.rebuildIndexes());
+    QCOMPARE(snapshot.indexByDesktopId(first.id).value_or(-1), 3);
+    QCOMPARE(snapshot.indexByDesktopFileName(first.desktopFileName).value_or(-1), 3);
+    QVERIFY(!snapshot.indexByDesktopId(QStringLiteral("CAFÉ-😀")).has_value());
+    QCOMPARE(snapshot.indexByDesktopId(unpaired.id).value_or(-1), 2);
+    QCOMPARE(snapshot.indexesByStartupWmClass(first.startupWmClass), QVector<int>({3, 1, 0}));
+}
+
+void DesktopEntryCatalogTest::indexHandleSurvivesSnapshotCopiesAndMoves()
+{
+    auto original = std::make_shared<DesktopEntrySnapshot>();
+    DesktopEntryRecord entry;
+    entry.id = QStringLiteral("shared");
+    entry.desktopFileName = QStringLiteral("shared.desktop");
+    original->entries.append(entry);
+    QVERIFY(original->rebuildIndexes());
+
+    auto copy = std::make_shared<const DesktopEntrySnapshot>(*original);
+    original.reset();
+    QCOMPARE(copy->indexByDesktopId(QStringLiteral("shared")).value_or(-1), 0);
+
+    DesktopEntrySnapshot assigned;
+    assigned = *copy;
+    QCOMPARE(assigned.indexByDesktopFileName(QStringLiteral("shared.desktop")).value_or(-1), 0);
+
+    DesktopEntrySnapshot moved(std::move(assigned));
+    QCOMPARE(moved.indexByDesktopId(QStringLiteral("shared")).value_or(-1), 0);
+
+    DesktopEntrySnapshot moveAssigned;
+    moveAssigned = std::move(moved);
+    QCOMPARE(moveAssigned.indexByDesktopFileName(QStringLiteral("shared.desktop")).value_or(-1), 0);
 }
 
 QTEST_MAIN(DesktopEntryCatalogTest)

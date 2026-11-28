@@ -15,12 +15,11 @@ std::shared_ptr<DesktopEntrySnapshot> catalog()
         DesktopEntryRecord entry;
         entry.desktopFileName = fileName;
         entry.id = id;
-        result->byDesktopFileName.insert(fileName, result->entries.size());
-        result->byDesktopId.insert(id, result->entries.size());
         result->entries.append(entry);
     };
     add(QStringLiteral("one.desktop"), QStringLiteral("one"));
     add(QStringLiteral("two.desktop"), QStringLiteral("two"));
+    result->rebuildIndexes();
     return result;
 }
 
@@ -62,10 +61,8 @@ std::shared_ptr<DesktopEntrySnapshot> lateCatalog()
     entry.id = QStringLiteral("late-app");
     entry.name = QStringLiteral("Late App");
     entry.icon = QStringLiteral("late-icon");
-    const int index = result->entries.size();
     result->entries.append(entry);
-    result->byDesktopFileName.insert(entry.desktopFileName, index);
-    result->byDesktopId.insert(entry.id, index);
+    result->rebuildIndexes();
     return result;
 }
 
@@ -244,9 +241,8 @@ void DockApplicationStateProjectorTest::aWindowContributesToOnlyOneGroup()
     DesktopEntryRecord duplicate;
     duplicate.desktopFileName = QStringLiteral("duplicate.desktop");
     duplicate.id = QStringLiteral("one");
-    entries->byDesktopFileName.insert(duplicate.desktopFileName, entries->entries.size());
-    entries->byDesktopId.insert(duplicate.id, entries->entries.size());
     entries->entries.append(duplicate);
+    QVERIFY(entries->rebuildIndexes());
 
     DockApplicationStateProjector projector;
     const auto projection = projector.project(

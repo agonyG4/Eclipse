@@ -2,24 +2,36 @@
 
 #include <QFileSystemWatcher>
 #include <QJsonArray>
-#include <QMultiHash>
 #include <QObject>
 #include <QReadWriteLock>
 #include <QString>
 #include <QTimer>
 #include <QVector>
+#include <atomic>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "apps/DesktopEntryParser.hpp"
 
 struct DesktopEntrySnapshot {
+    DesktopEntrySnapshot() = default;
+    DesktopEntrySnapshot(const DesktopEntrySnapshot &other);
+    DesktopEntrySnapshot &operator=(const DesktopEntrySnapshot &other);
+    DesktopEntrySnapshot(DesktopEntrySnapshot &&other);
+    DesktopEntrySnapshot &operator=(DesktopEntrySnapshot &&other);
+
     quint64 revision = 0;
     QString homeDir;
     QVector<DesktopEntryRecord> entries;
-    QHash<QString, int> byDesktopId;
-    QHash<QString, int> byDesktopFileName;
-    QMultiHash<QString, int> byStartupWmClass;
+    // Build the Rust-owned exact indexes after filling entries and before publishing the snapshot.
+    bool rebuildIndexes();
+    std::optional<int> indexByDesktopId(const QString &id) const;
+    std::optional<int> indexByDesktopFileName(const QString &fileName) const;
+    QVector<int> indexesByStartupWmClass(const QString &wmClass) const;
+
+private:
+    std::atomic<std::shared_ptr<void>> m_rustIndexes;
 };
 
 class DesktopEntryCatalog : public QObject {

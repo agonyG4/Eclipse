@@ -117,19 +117,14 @@ static std::shared_ptr<DesktopEntrySnapshot> makeCatalog()
     record.desktopFileName = QStringLiteral("one.desktop");
     record.id = QStringLiteral("one");
     record.name = QStringLiteral("One");
-    const int index = snapshot->entries.size();
     snapshot->entries.append(record);
-    snapshot->byDesktopFileName.insert(record.desktopFileName, index);
-    snapshot->byDesktopId.insert(record.id, index);
 
     record = {};
     record.desktopFileName = QStringLiteral("two.desktop");
     record.id = QStringLiteral("two");
     record.name = QStringLiteral("Two");
-    const int secondIndex = snapshot->entries.size();
     snapshot->entries.append(record);
-    snapshot->byDesktopFileName.insert(record.desktopFileName, secondIndex);
-    snapshot->byDesktopId.insert(record.id, secondIndex);
+    snapshot->rebuildIndexes();
     return snapshot;
 }
 
@@ -913,10 +908,8 @@ void DockTyphonRuntimeIntegrationTest::catalogRebuildKeepsExactActionsAndMinimiz
         record.desktopFileName = QStringLiteral("late.desktop");
         record.id = QStringLiteral("late-app");
         record.name = QStringLiteral("Late App");
-        const int index = snapshot->entries.size();
         snapshot->entries.append(record);
-        snapshot->byDesktopFileName.insert(record.desktopFileName, index);
-        snapshot->byDesktopId.insert(record.id, index);
+        snapshot->rebuildIndexes();
         return snapshot;
     }());
 

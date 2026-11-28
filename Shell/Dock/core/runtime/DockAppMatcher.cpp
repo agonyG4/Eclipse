@@ -77,9 +77,9 @@ DockAppMatch DockAppMatcher::match(const DockRuntimeWindow &window) const
 
     const QString appId = window.appId.trimmed();
     if (appId.endsWith(QStringLiteral(".desktop"), Qt::CaseSensitive)) {
-        const auto fileIt = m_snapshot->byDesktopFileName.constFind(appId);
-        if (fileIt != m_snapshot->byDesktopFileName.constEnd())
-            return makeMatch(m_snapshot->entries.at(fileIt.value()),
+        const auto fileIndex = m_snapshot->indexByDesktopFileName(appId);
+        if (fileIndex && *fileIndex >= 0 && *fileIndex < m_snapshot->entries.size())
+            return makeMatch(m_snapshot->entries.at(*fileIndex),
                              DockAppMatchConfidence::ExactDesktopFileName);
     }
 
@@ -87,9 +87,9 @@ DockAppMatch DockAppMatcher::match(const DockRuntimeWindow &window) const
     if (desktopId.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive))
         desktopId.chop(QStringLiteral(".desktop").size());
 
-    const auto exactId = m_snapshot->byDesktopId.constFind(desktopId);
-    if (exactId != m_snapshot->byDesktopId.constEnd())
-        return makeMatch(m_snapshot->entries.at(exactId.value()),
+    const auto exactIndex = m_snapshot->indexByDesktopId(desktopId);
+    if (exactIndex && *exactIndex >= 0 && *exactIndex < m_snapshot->entries.size())
+        return makeMatch(m_snapshot->entries.at(*exactIndex),
                          DockAppMatchConfidence::ExactDesktopId);
 
     if (!m_fallback)

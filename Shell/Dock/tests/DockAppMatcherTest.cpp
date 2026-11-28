@@ -20,10 +20,6 @@ std::shared_ptr<DesktopEntrySnapshot> makeCatalog()
         entry.startupWmClass = wmClass;
         entry.hidden = hidden;
         entry.noDisplay = noDisplay;
-        snapshot->byDesktopFileName.insert(fileName, snapshot->entries.size());
-        snapshot->byDesktopId.insert(id, snapshot->entries.size());
-        if (!wmClass.isEmpty())
-            snapshot->byStartupWmClass.insert(wmClass, snapshot->entries.size());
         snapshot->entries.append(entry);
     };
 
@@ -33,6 +29,7 @@ std::shared_ptr<DesktopEntrySnapshot> makeCatalog()
     add(QStringLiteral("nodisplay.desktop"), QStringLiteral("NoDisplay"), QStringLiteral("NoDisplayClass"), false, true);
     add(QStringLiteral("a.desktop"), QStringLiteral("Tie"), QStringLiteral("TieClass"), false, false);
     add(QStringLiteral("z.desktop"), QStringLiteral("Tie2"), QStringLiteral("TieClass"), false, false);
+    snapshot->rebuildIndexes();
     return snapshot;
 }
 
@@ -101,9 +98,8 @@ void DockAppMatcherTest::normalizedReverseDnsIdMatches()
     entry.desktopFileName = QStringLiteral("org.example_normalized.desktop");
     entry.id = QStringLiteral("org.example-normalized");
     entry.name = QStringLiteral("Normalized");
-    catalog->byDesktopFileName.insert(entry.desktopFileName, catalog->entries.size());
-    catalog->byDesktopId.insert(entry.id, catalog->entries.size());
     catalog->entries.append(entry);
+    QVERIFY(catalog->rebuildIndexes());
 
     const auto result = match(catalog, QStringLiteral("org.example_normalized"));
     QCOMPARE(result.desktopFileName, QStringLiteral("org.example_normalized.desktop"));
@@ -117,9 +113,8 @@ void DockAppMatcherTest::domainPrefixedAppIdMatchesDesktopId()
     entry.desktopFileName = QStringLiteral("astrea-explorer.desktop");
     entry.id = QStringLiteral("astrea-explorer");
     entry.name = QStringLiteral("Astrea Explorer");
-    catalog->byDesktopFileName.insert(entry.desktopFileName, catalog->entries.size());
-    catalog->byDesktopId.insert(entry.id, catalog->entries.size());
     catalog->entries.append(entry);
+    QVERIFY(catalog->rebuildIndexes());
 
     const auto result = match(catalog, QStringLiteral("local.astrea-explorer"));
     QCOMPARE(result.desktopFileName, QStringLiteral("astrea-explorer.desktop"));
@@ -133,9 +128,8 @@ void DockAppMatcherTest::executableNameMatches()
     entry.desktopFileName = QStringLiteral("org.example.Viewer.desktop");
     entry.id = QStringLiteral("org.example.Viewer");
     entry.exec = QStringLiteral("env FOO=1 /usr/bin/imgview %U");
-    catalog->byDesktopFileName.insert(entry.desktopFileName, catalog->entries.size());
-    catalog->byDesktopId.insert(entry.id, catalog->entries.size());
     catalog->entries.append(entry);
+    QVERIFY(catalog->rebuildIndexes());
 
     const auto result = match(catalog, QStringLiteral("imgview"));
     QCOMPARE(result.desktopFileName, QStringLiteral("org.example.Viewer.desktop"));
@@ -153,13 +147,11 @@ void DockAppMatcherTest::visibleCandidateWinsAndTiesUseFileName()
         entry.desktopFileName = fileName;
         entry.id = fileName;
         entry.startupWmClass = QStringLiteral("same");
-        catalog->byDesktopFileName.insert(fileName, catalog->entries.size());
-        catalog->byDesktopId.insert(entry.id, catalog->entries.size());
-        catalog->byStartupWmClass.insert(entry.startupWmClass, catalog->entries.size());
         catalog->entries.append(entry);
     };
     add(QStringLiteral("b.desktop"));
     add(QStringLiteral("a.desktop"));
+    QVERIFY(catalog->rebuildIndexes());
     result = match(catalog, QStringLiteral("same"));
     QCOMPARE(result.desktopFileName, QStringLiteral("a.desktop"));
 }

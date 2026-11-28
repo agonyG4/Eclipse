@@ -109,10 +109,9 @@ static std::shared_ptr<DesktopEntrySnapshot> makeSnapshot(const QStringList &nam
         record.name = record.id.toUpper();
         record.icon = record.id + QStringLiteral("-icon");
         record.sourceFilePath = QStringLiteral("/tmp/") + fileName;
-        snapshot->byDesktopId.insert(record.id, snapshot->entries.size());
-        snapshot->byDesktopFileName.insert(record.desktopFileName, snapshot->entries.size());
         snapshot->entries.append(record);
     }
+    snapshot->rebuildIndexes();
     return snapshot;
 }
 

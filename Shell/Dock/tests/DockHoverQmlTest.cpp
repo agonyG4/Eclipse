@@ -576,8 +576,7 @@ std::shared_ptr<DesktopEntrySnapshot> oneDesktopCatalog()
     // name only makes the icon provider log misses.
     record.exec = QStringLiteral("one");
     catalog->entries.append(record);
-    catalog->byDesktopFileName.insert(record.desktopFileName, 0);
-    catalog->byDesktopId.insert(record.id, 0);
+    catalog->rebuildIndexes();
     return catalog;
 }
 
@@ -1115,10 +1114,8 @@ void DockHoverQmlTest::minimizeAnchorPredictsGlobalThumbnailOnEveryDockEdge()
         record.name = QStringLiteral("One");
         record.icon = QStringLiteral("one");
         record.exec = QStringLiteral("one");
-        const int catalogIndex = catalog->entries.size();
         catalog->entries.append(record);
-        catalog->byDesktopFileName.insert(record.desktopFileName, catalogIndex);
-        catalog->byDesktopId.insert(record.id, catalogIndex);
+        QVERIFY(catalog->rebuildIndexes());
 
         FakeWindowPreviewRuntimeBackend runtimeBackend;
         Astrea::Dock::DockRuntimeWindow runtimeWindow;
@@ -1235,8 +1232,7 @@ void DockHoverQmlTest::previewActivationTargetsWindowAndDismissesSurface()
     record.icon = QStringLiteral("one");
     record.exec = QStringLiteral("one");
     catalog->entries.append(record);
-    catalog->byDesktopFileName.insert(record.desktopFileName, 0);
-    catalog->byDesktopId.insert(record.id, 0);
+    QVERIFY(catalog->rebuildIndexes());
 
     FakeWindowPreviewRuntimeBackend runtimeBackend;
     Astrea::Dock::DockRuntimeWindow first;
@@ -1312,8 +1308,7 @@ void DockHoverQmlTest::closingDownToOneWindowDismissesThePreview()
     record.icon = QStringLiteral("one");
     record.exec = QStringLiteral("one");
     catalog->entries.append(record);
-    catalog->byDesktopFileName.insert(record.desktopFileName, 0);
-    catalog->byDesktopId.insert(record.id, 0);
+    QVERIFY(catalog->rebuildIndexes());
 
     FakeWindowPreviewRuntimeBackend runtimeBackend;
     Astrea::Dock::DockRuntimeWindow first;
@@ -1425,8 +1420,7 @@ void DockHoverQmlTest::doubleTapOpensANewWindowOnlyForARunningApp()
     record.icon = QStringLiteral("one");
     record.exec = QStringLiteral("one");
     catalog->entries.append(record);
-    catalog->byDesktopFileName.insert(record.desktopFileName, 0);
-    catalog->byDesktopId.insert(record.id, 0);
+    QVERIFY(catalog->rebuildIndexes());
 
     DockController controller;
     controller.setCatalogSnapshot(catalog);
@@ -5085,8 +5079,7 @@ void DockHoverQmlTest::disablingWindowPreviewsDismissesPopupAndRestoresTooltip()
     record.icon = QStringLiteral("one");
     record.exec = QStringLiteral("one");
     catalog->entries.append(record);
-    catalog->byDesktopFileName.insert(record.desktopFileName, 0);
-    catalog->byDesktopId.insert(record.id, 0);
+    QVERIFY(catalog->rebuildIndexes());
 
     FakeWindowPreviewRuntimeBackend runtimeBackend;
     Astrea::Dock::DockRuntimeWindow first;

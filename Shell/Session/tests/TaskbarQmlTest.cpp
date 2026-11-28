@@ -362,11 +362,9 @@ void TaskbarQmlTest::draggingAppsPersistsPinOrderWithoutLaunching()
         entry.id = name;
         entry.name = name;
         entry.exec = name;
-        const int row = catalog->entries.size();
         catalog->entries.append(entry);
-        catalog->byDesktopFileName.insert(entry.desktopFileName, row);
-        catalog->byDesktopId.insert(entry.id, row);
     }
+    QVERIFY(catalog->rebuildIndexes());
     dock.setCatalogSnapshot(catalog);
     auto config = DockConfig::defaults();
     config.style = "taskbar";

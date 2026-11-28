@@ -237,11 +237,9 @@ static std::shared_ptr<DesktopEntrySnapshot> makeCatalog()
         record.icon = record.id;
         record.exec = record.id;
         record.sourceFilePath = QStringLiteral("/tmp/") + fileName;
-        const int index = snapshot->entries.size();
         snapshot->entries.append(record);
-        snapshot->byDesktopFileName.insert(fileName, index);
-        snapshot->byDesktopId.insert(record.id, index);
     }
+    snapshot->rebuildIndexes();
     return snapshot;
 }
 
@@ -254,10 +252,8 @@ static std::shared_ptr<DesktopEntrySnapshot> makeLateCatalog()
     record.name = QStringLiteral("Late App");
     record.icon = QStringLiteral("late-icon");
     record.exec = QStringLiteral("late-app");
-    const int index = snapshot->entries.size();
     snapshot->entries.append(record);
-    snapshot->byDesktopFileName.insert(record.desktopFileName, index);
-    snapshot->byDesktopId.insert(record.id, index);
+    snapshot->rebuildIndexes();
     return snapshot;
 }
 

@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonObject>
 #include <QProcessEnvironment>
 #include <QReadLocker>
@@ -9,6 +10,31 @@
 #include <QWriteLocker>
 
 #include <algorithm>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+
+extern "C" {
+struct DesktopCatalogIndex;
+DesktopCatalogIndex *astrea_desktop_catalog_index_new();
+void astrea_desktop_catalog_index_free(DesktopCatalogIndex *index);
+bool astrea_desktop_catalog_index_insert(DesktopCatalogIndex *index,
+                                         const std::uint16_t *id, std::size_t idSize,
+                                         const std::uint16_t *fileName, std::size_t fileNameSize,
+                                         const std::uint16_t *startupWmClass,
+                                         std::size_t startupWmClassSize,
+                                         std::int32_t entryIndex);
+std::int32_t astrea_desktop_catalog_index_find_id(const DesktopCatalogIndex *index,
+                                                  const std::uint16_t *id,
+                                                  std::size_t idSize);
+std::int32_t astrea_desktop_catalog_index_find_file_name(const DesktopCatalogIndex *index,
+                                                         const std::uint16_t *fileName,
+                                                         std::size_t fileNameSize);
+std::size_t astrea_desktop_catalog_index_startup_wm_class_values(
+    const DesktopCatalogIndex *index, const std::uint16_t *wmClass, std::size_t wmClassSize,
+    const std::int32_t **valuesOut);
+}
 
 namespace {
 
@@ -91,6 +117,119 @@ CollectedRoot collectDesktopFiles(const QString &root)
 
 } // namespace
 
+DesktopEntrySnapshot::DesktopEntrySnapshot(const DesktopEntrySnapshot &other)
+    : revision(other.revision), homeDir(other.homeDir), entries(other.entries),
+      m_rustIndexes(other.m_rustIndexes.load(std::memory_order_acquire))
+{
+}
+
+DesktopEntrySnapshot &DesktopEntrySnapshot::operator=(const DesktopEntrySnapshot &other)
+{
+    if (this == &other)
+        return *this;
+    const auto indexes = other.m_rustIndexes.load(std::memory_order_acquire);
+    revision = other.revision;
+    homeDir = other.homeDir;
+    entries = other.entries;
+    m_rustIndexes.store(indexes, std::memory_order_release);
+    return *this;
+}
+
+DesktopEntrySnapshot::DesktopEntrySnapshot(DesktopEntrySnapshot &&other)
+    : revision(other.revision), homeDir(std::move(other.homeDir)),
+      entries(std::move(other.entries)),
+      m_rustIndexes(other.m_rustIndexes.exchange(std::shared_ptr<void>{},
+                                                  std::memory_order_acq_rel))
+{
+}
+
+DesktopEntrySnapshot &DesktopEntrySnapshot::operator=(DesktopEntrySnapshot &&other)
+{
+    if (this == &other)
+        return *this;
+    revision = other.revision;
+    homeDir = std::move(other.homeDir);
+    entries = std::move(other.entries);
+    auto indexes = other.m_rustIndexes.exchange(std::shared_ptr<void>{},
+                                                std::memory_order_acq_rel);
+    m_rustIndexes.store(std::move(indexes), std::memory_order_release);
+    return *this;
+}
+
+bool DesktopEntrySnapshot::rebuildIndexes()
+{
+    DesktopCatalogIndex *const rawIndex = astrea_desktop_catalog_index_new();
+    if (!rawIndex)
+        return false;
+
+    std::shared_ptr<void> nextIndex(rawIndex, [](void *index) {
+        astrea_desktop_catalog_index_free(static_cast<DesktopCatalogIndex *>(index));
+    });
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        if (i > std::numeric_limits<std::int32_t>::max())
+            return false;
+        const DesktopEntryRecord &entry = entries.at(i);
+        const auto utf16 = [](const QString &value) {
+            return reinterpret_cast<const std::uint16_t *>(value.utf16());
+        };
+        if (!astrea_desktop_catalog_index_insert(
+                rawIndex,
+                utf16(entry.id), static_cast<std::size_t>(entry.id.size()),
+                utf16(entry.desktopFileName), static_cast<std::size_t>(entry.desktopFileName.size()),
+                utf16(entry.startupWmClass), static_cast<std::size_t>(entry.startupWmClass.size()),
+                static_cast<std::int32_t>(i)))
+            return false;
+    }
+    m_rustIndexes.store(std::move(nextIndex), std::memory_order_release);
+    return true;
+}
+
+std::optional<int> DesktopEntrySnapshot::indexByDesktopId(const QString &id) const
+{
+    const auto indexes = m_rustIndexes.load(std::memory_order_acquire);
+    if (!indexes)
+        return std::nullopt;
+    const auto *index = static_cast<const DesktopCatalogIndex *>(indexes.get());
+    const auto *units = reinterpret_cast<const std::uint16_t *>(id.utf16());
+    const std::int32_t found = astrea_desktop_catalog_index_find_id(
+        index, units, static_cast<std::size_t>(id.size()));
+    return found < 0 ? std::nullopt : std::optional<int>(found);
+}
+
+std::optional<int> DesktopEntrySnapshot::indexByDesktopFileName(const QString &fileName) const
+{
+    const auto indexes = m_rustIndexes.load(std::memory_order_acquire);
+    if (!indexes)
+        return std::nullopt;
+    const auto *index = static_cast<const DesktopCatalogIndex *>(indexes.get());
+    const auto *units = reinterpret_cast<const std::uint16_t *>(fileName.utf16());
+    const std::int32_t found = astrea_desktop_catalog_index_find_file_name(
+        index, units, static_cast<std::size_t>(fileName.size()));
+    return found < 0 ? std::nullopt : std::optional<int>(found);
+}
+
+QVector<int> DesktopEntrySnapshot::indexesByStartupWmClass(const QString &wmClass) const
+{
+    QVector<int> result;
+    const auto indexes = m_rustIndexes.load(std::memory_order_acquire);
+    if (!indexes)
+        return result;
+    const auto *index = static_cast<const DesktopCatalogIndex *>(indexes.get());
+    const auto *units = reinterpret_cast<const std::uint16_t *>(wmClass.utf16());
+    const auto size = static_cast<std::size_t>(wmClass.size());
+    const std::int32_t *values = nullptr;
+    const std::size_t count = astrea_desktop_catalog_index_startup_wm_class_values(
+        index, units, size, &values);
+    if (count > static_cast<std::size_t>(std::numeric_limits<qsizetype>::max()))
+        return result;
+    if (count > 0 && !values)
+        return result;
+    result.reserve(static_cast<qsizetype>(count));
+    for (std::size_t ordinal = 0; ordinal < count; ++ordinal)
+        result.append(values[count - ordinal - 1]);
+    return result;
+}
+
 DesktopEntryCatalog::DesktopEntryCatalog(QObject *parent)
     : DesktopEntryCatalog(QVector<DesktopEntryRecord>{}, parent)
 {
@@ -124,19 +263,19 @@ std::shared_ptr<const DesktopEntrySnapshot> DesktopEntryCatalog::snapshot() cons
 std::optional<DesktopEntryRecord> DesktopEntryCatalog::findByDesktopFileName(const QString &fileName) const
 {
     const auto current = snapshot();
-    const auto it = current->byDesktopFileName.constFind(fileName);
-    if (it == current->byDesktopFileName.constEnd())
+    const auto index = current->indexByDesktopFileName(fileName);
+    if (!index || *index < 0 || *index >= current->entries.size())
         return std::nullopt;
-    return current->entries.at(it.value());
+    return current->entries.at(*index);
 }
 
 std::optional<DesktopEntryRecord> DesktopEntryCatalog::findByDesktopId(const QString &id) const
 {
     const auto current = snapshot();
-    const auto it = current->byDesktopId.constFind(id);
-    if (it == current->byDesktopId.constEnd())
+    const auto index = current->indexByDesktopId(id);
+    if (!index || *index < 0 || *index >= current->entries.size())
         return std::nullopt;
-    return current->entries.at(it.value());
+    return current->entries.at(*index);
 }
 
 int DesktopEntryCatalog::revision() const
@@ -287,12 +426,7 @@ void DesktopEntryCatalog::rebuildIndex()
         if (record.hidden)
             return;
 
-        const int index = static_cast<int>(next->entries.size());
         next->entries.append(record);
-        next->byDesktopFileName.insert(record.desktopFileName, index);
-        next->byDesktopId.insert(record.id, index);
-        if (!record.startupWmClass.isEmpty())
-            next->byStartupWmClass.insert(record.startupWmClass, index);
     };
     for (const auto &entry : m_builtIns)
         addEntry(entry);
@@ -307,6 +441,9 @@ void DesktopEntryCatalog::rebuildIndex()
                 addEntry(*parsed);
         }
     }
+
+    if (!next->rebuildIndexes())
+        return;
 
     watchDirectories(watchPaths);
     watchFiles(filePaths);

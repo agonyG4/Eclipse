@@ -1,8 +1,8 @@
 //! Pure Rust policies shared by the SDK and desktop shell.
-#[path = "apps/desktop_entry.rs"]
-mod desktop_entry;
 #[path = "apps/desktop_catalog_index.rs"]
 mod desktop_catalog_index;
+#[path = "apps/desktop_entry.rs"]
+mod desktop_entry;
 #[path = "launch/desktop_exec.rs"]
 mod desktop_exec;
 #[path = "icons/icon_directory_policy.rs"]

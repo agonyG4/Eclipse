@@ -1,6 +1,9 @@
 pub mod menu;
 pub mod menu_client;
 pub mod menu_controller;
+// The generated bridge retains the existing QML ABI and does not propagate
+// the safety docs attached to the C++ declarations into its Rust wrappers.
+#[allow(clippy::too_many_arguments, clippy::missing_safety_doc)]
 pub mod menu_model;
 mod unread_policy;
 
@@ -268,20 +271,22 @@ impl qobject::RustStatusNotifierItemModel {
     }
 
     fn set_unread_count(mut self: Pin<&mut Self>, key: &QString, count: i32) {
-        let mut model = self.as_mut().rust_mut();
-        let Some((index, row)) = model
-            .rows
-            .iter_mut()
-            .enumerate()
-            .find(|(_, row)| row.key == *key)
-        else {
-            return;
+        let index = {
+            let mut model = self.as_mut().rust_mut();
+            let Some((index, row)) = model
+                .rows
+                .iter_mut()
+                .enumerate()
+                .find(|(_, row)| row.key == *key)
+            else {
+                return;
+            };
+            if row.unread_count == count {
+                return;
+            }
+            row.unread_count = count;
+            index
         };
-        if row.unread_count == count {
-            return;
-        }
-        row.unread_count = count;
-        drop(model);
         let parent = QModelIndex::default();
         unsafe {
             let index = self.as_ref().index(index as i32, 0, &parent);

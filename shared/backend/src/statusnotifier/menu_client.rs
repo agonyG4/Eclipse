@@ -292,14 +292,12 @@ impl DBusMenuClient {
                 proxy.call_method("GetLayout", &(parent_id, -1i32, Vec::<String>::new())),
             )
             .await?;
-        let (revision, wire_root): (
-            u32,
-            (
-                i32,
-                std::collections::HashMap<String, OwnedValue>,
-                Vec<OwnedValue>,
-            ),
-        ) = reply
+        type WireNode = (
+            i32,
+            std::collections::HashMap<String, OwnedValue>,
+            Vec<OwnedValue>,
+        );
+        let (revision, wire_root): (u32, WireNode) = reply
             .body()
             .deserialize_unchecked()
             .map_err(MenuClientError::Dbus)?;

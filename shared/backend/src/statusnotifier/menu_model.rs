@@ -32,18 +32,26 @@ pub mod qobject {
         include!("cxx-qt-lib/core/qobjectmutptr.h");
         type QObjectMutPtr = cxx_qt_lib::QObjectMutPtr;
         include!("astrea_system_backend/menu_model_factory.h");
+        /// # Safety
+        /// `parent` must be null or a live Qt model on the current Qt thread.
         #[namespace = "Astrea::StatusNotifier"]
         #[cxx_name = "createRustMenuChildModel"]
         unsafe fn create_menu_child_model(
             parent: *mut QAbstractListModel,
             node_id: i32,
         ) -> QObjectMutPtr;
+        /// # Safety
+        /// `child` must be null or a live QObject on the current Qt thread.
         #[namespace = "Astrea::StatusNotifier"]
         #[cxx_name = "setRustMenuChildRows"]
         unsafe fn set_menu_child_rows(child: QObjectMutPtr, rows: &QJsonArray);
+        /// # Safety
+        /// `child` must be null or a live QObject on the current Qt thread.
         #[namespace = "Astrea::StatusNotifier"]
         #[cxx_name = "deleteRustMenuChildModel"]
         unsafe fn delete_menu_child_model(child: QObjectMutPtr);
+        /// # Safety
+        /// `store` must be null or a live QObject on the current Qt thread.
         #[namespace = "Astrea::StatusNotifier"]
         #[cxx_name = "updateRustMenuIcon"]
         unsafe fn update_menu_icon(
@@ -52,6 +60,8 @@ pub mod qobject {
             image_data: &QByteArray,
             icon_name: &QString,
         ) -> QString;
+        /// # Safety
+        /// `store` must be null or a live QObject on the current Qt thread.
         #[namespace = "Astrea::StatusNotifier"]
         #[cxx_name = "clearRustMenuIcon"]
         unsafe fn clear_menu_icon(store: QObjectMutPtr, key: &QString);
@@ -453,6 +463,8 @@ impl qobject::RustDBusMenuModel {
         true
     }
 
+    // This signature mirrors the existing QML-invokable API.
+    #[allow(clippy::too_many_arguments)]
     fn configure_limits(
         mut self: Pin<&mut Self>,
         max_depth: u32,

@@ -394,11 +394,13 @@ impl qobject::RustStatusNotifierItemProxy {
             run_item_proxy(
                 qt_thread,
                 run_generation,
-                key,
-                service,
-                object_path,
-                unique_owner,
-                generation,
+                ItemProxyIdentity {
+                    key,
+                    service,
+                    object_path,
+                    unique_owner,
+                    generation,
+                },
                 command_receiver,
                 listener_cancellations,
             )
@@ -709,17 +711,28 @@ async fn call_action(proxy: &Proxy<'_>, command: ProxyCommand) -> Result<(), zbu
     }
 }
 
-async fn run_item_proxy(
-    qt_thread: cxx_qt::CxxQtThread<qobject::RustStatusNotifierItemProxy>,
-    run_generation: u64,
+struct ItemProxyIdentity {
     key: String,
     service: String,
     object_path: String,
     unique_owner: String,
     generation: u64,
+}
+
+async fn run_item_proxy(
+    qt_thread: cxx_qt::CxxQtThread<qobject::RustStatusNotifierItemProxy>,
+    run_generation: u64,
+    identity: ItemProxyIdentity,
     commands: Receiver<ProxyCommand>,
     shared_cancellations: Arc<Mutex<Vec<Sender<()>>>>,
 ) {
+    let ItemProxyIdentity {
+        key,
+        service,
+        object_path,
+        unique_owner,
+        generation,
+    } = identity;
     let connection = match Connection::session().await {
         Ok(connection) => connection,
         Err(error) => {

@@ -185,8 +185,7 @@ impl qobject::RustDBusMenuController {
     }
 
     fn request_layout(mut self: Pin<&mut Self>, node_id: i32) {
-        if self.rust().menu_path.is_empty()
-            || self.rust().pending_presentations.contains(&node_id)
+        if self.rust().menu_path.is_empty() || self.rust().pending_presentations.contains(&node_id)
         {
             return;
         }
@@ -511,9 +510,12 @@ fn post_event(
                 controller.as_mut().rust_mut().revision = revision;
                 {
                     let rust = controller.as_mut().rust_mut();
-                    let root_state = (requested_parent_id == 0).then_some(
-                        if layout.root.children.is_empty() { 4 } else { 3 },
-                    );
+                    let root_state =
+                        (requested_parent_id == 0).then_some(if layout.root.children.is_empty() {
+                            4
+                        } else {
+                            3
+                        });
                     complete_presentation(rust.get_mut(), requested_parent_id, root_state);
                 }
                 controller

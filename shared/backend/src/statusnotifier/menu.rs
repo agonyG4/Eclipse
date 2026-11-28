@@ -11,7 +11,11 @@ mod tests {
         OwnedValue::try_from(zbus::zvariant::Value::new(value)).expect("owned D-Bus value")
     }
 
-    fn wire_node(id: i32, properties: HashMap<String, OwnedValue>, children: Vec<OwnedValue>) -> OwnedValue {
+    fn wire_node(
+        id: i32,
+        properties: HashMap<String, OwnedValue>,
+        children: Vec<OwnedValue>,
+    ) -> OwnedValue {
         let structure = StructureBuilder::new()
             .add_field(id)
             .add_field(properties)
@@ -62,8 +66,16 @@ mod tests {
 
     #[test]
     fn rejects_malformed_layout_shapes_and_enforces_wire_bounds() {
-        let root = wire_node(0, HashMap::new(), vec![wire_node(1, HashMap::new(), vec![])]);
-        let malformed_arity = wire_layout(vec![wire_value(1_i32), wire_value(2_i32), wire_value(3_i32)]);
+        let root = wire_node(
+            0,
+            HashMap::new(),
+            vec![wire_node(1, HashMap::new(), vec![])],
+        );
+        let malformed_arity = wire_layout(vec![
+            wire_value(1_i32),
+            wire_value(2_i32),
+            wire_value(3_i32),
+        ]);
         assert_eq!(
             parse_layout_reply(malformed_arity, &MenuLimits::default()).unwrap_err(),
             MenuError::MalformedIcon
@@ -71,7 +83,10 @@ mod tests {
         assert_eq!(
             parse_layout_reply(
                 wire_layout(vec![root.clone()]),
-                &MenuLimits { max_children: 0, ..MenuLimits::default() },
+                &MenuLimits {
+                    max_children: 0,
+                    ..MenuLimits::default()
+                },
             )
             .unwrap_err(),
             MenuError::ChildLimit
@@ -79,7 +94,10 @@ mod tests {
         assert_eq!(
             parse_layout_reply(
                 wire_layout(vec![root]),
-                &MenuLimits { max_depth: 0, ..MenuLimits::default() },
+                &MenuLimits {
+                    max_depth: 0,
+                    ..MenuLimits::default()
+                },
             )
             .unwrap_err(),
             MenuError::DepthLimit
@@ -93,7 +111,11 @@ mod tests {
             ("icon-data".to_owned(), wire_value(vec![0_u8, 1, 2, 3])),
         ]);
         let layout = parse_layout_reply(
-            wire_layout(vec![wire_node(0, HashMap::new(), vec![wire_node(3, properties, vec![])])]),
+            wire_layout(vec![wire_node(
+                0,
+                HashMap::new(),
+                vec![wire_node(3, properties, vec![])],
+            )]),
             &MenuLimits::default(),
         )
         .expect("invalid optional icon data does not reject the menu");

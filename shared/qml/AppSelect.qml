@@ -1,28 +1,32 @@
 import QtQuick
 import QtQuick.Controls
 
-// A themed drop-down: a capsule with the current choice that opens a list.
+// A drop-down: a capsule showing the current choice that opens a list.
+// `options` are strings; `activated(index)` reports a choice.
 Item {
     id: root
 
-    property var theme
-    property var options: [] // strings
+    property var theme: AppThemeDefault
+    property var options: []
     property int currentIndex: 0
+    property int maximumVisibleItems: 8
+    readonly property bool open: list.visible
     signal activated(int index)
 
     implicitWidth: 150
     implicitHeight: 32
-    activeFocusOnTab: true
+    opacity: enabled ? 1 : root.theme.opacityMuted
+    activeFocusOnTab: enabled
     Accessible.role: Accessible.ComboBox
     Accessible.name: label.text
-    Keys.onSpacePressed: list.open()
+    Keys.onSpacePressed: if (enabled) list.open()
 
     Rectangle {
         anchors.fill: parent
         radius: root.theme.controlRadius
         color: area.containsMouse || list.visible ? root.theme.controlHoverFill : root.theme.controlSubtleFill
         border.width: 1
-        border.color: root.theme.cardBorder
+        border.color: root.activeFocus ? root.theme.accent : root.theme.cardBorder
         Behavior on color { ColorAnimation { duration: root.theme.animationFast } }
     }
     Text {
@@ -31,19 +35,20 @@ Item {
         text: root.options[root.currentIndex] ?? ""
         elide: Text.ElideRight
         color: root.theme.textPrimary
-        font.pixelSize: root.theme.fontSizeNormal
+        font: root.theme.typography.font("label")
     }
-    Text {
+    ShellActionGlyph {
         id: chevron
         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-        text: ""
-        font.family: root.theme.iconFontFamily
-        font.pixelSize: 10
+        width: 12
+        height: 12
+        name: "chevron-down"
         color: root.theme.textSecondary
     }
     MouseArea {
         id: area
         anchors.fill: parent
+        enabled: root.enabled
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: list.visible ? list.close() : list.open()
@@ -61,7 +66,7 @@ Item {
             border.color: root.theme.cardBorder
         }
         contentItem: ListView {
-            implicitHeight: Math.min(contentHeight, 32 * 8)
+            implicitHeight: Math.min(contentHeight, 32 * root.maximumVisibleItems)
             clip: true
             model: root.options
             boundsBehavior: Flickable.StopAtBounds
@@ -78,7 +83,7 @@ Item {
                     text: modelData
                     elide: Text.ElideRight
                     color: root.theme.textPrimary
-                    font.pixelSize: root.theme.fontSizeNormal
+                    font: root.theme.typography.font("label")
                 }
                 MouseArea {
                     id: rowArea

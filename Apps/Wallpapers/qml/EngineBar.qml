@@ -6,7 +6,7 @@ import Astrea.Wallpapers
 
 // Playback controls of the animated wallpaper engine, plus the fit used
 // for static pictures.
-Rectangle {
+Shared.AppFormCard {
     id: root
 
     property var theme
@@ -17,14 +17,12 @@ Rectangle {
     readonly property var fits: ["cover", "contain", "stretch", "center", "tile"]
     readonly property var fitLabels: ["Fill", "Fit", "Stretch", "Center", "Tile"]
 
-    implicitHeight: 52
-    radius: root.theme.cardRadius
-    color: root.theme.cardBg
-    border.width: 1
-    border.color: root.theme.cardBorder
+    margins: 10
 
     RowLayout {
-        anchors { fill: parent; leftMargin: 14; rightMargin: 10 }
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        Layout.leftMargin: 4
         spacing: 8
 
         Shared.ShellStatusChip {
@@ -52,7 +50,7 @@ Rectangle {
             color: root.theme.textSecondary
             font.pixelSize: root.theme.fontSizeSmall
         }
-        Select {
+        Shared.AppSelect {
             id: displaySelect
             visible: root.displays.length > 1
             Layout.preferredWidth: 170
@@ -97,7 +95,7 @@ Rectangle {
             color: root.theme.textSecondary
             font.pixelSize: root.theme.fontSizeSmall
         }
-        Select {
+        Shared.AppSelect {
             Layout.preferredWidth: 110
             theme: root.theme
             options: root.fitLabels

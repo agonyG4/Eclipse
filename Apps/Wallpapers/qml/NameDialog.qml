@@ -50,21 +50,13 @@ Item {
                 font.pixelSize: root.theme.fontSizeTitle
                 font.weight: root.theme.fontWeightBold
             }
-            TextField {
+            Shared.AppTextField {
                 id: field
                 Layout.fillWidth: true
+                theme: root.theme
                 placeholderText: "Group name"
                 maximumLength: 128
                 onAccepted: root.accept()
-                color: root.theme.textPrimary
-                placeholderTextColor: root.theme.textTertiary
-                background: Rectangle {
-                    implicitHeight: 34
-                    radius: root.theme.controlRadius
-                    color: root.theme.controlSubtleFill
-                    border.width: 1
-                    border.color: field.activeFocus ? root.theme.accent : root.theme.cardBorder
-                }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight

@@ -222,6 +222,10 @@ qt_add_qml_module(astrea-shared-core
         qml/AppNavItem.qml
         qml/AppSidebarFrame.qml
         qml/AppWindowFrame.qml
+        qml/AppSelect.qml
+        qml/AppToggle.qml
+        qml/AppSlider.qml
+        qml/AppTextField.qml
 )
 
 qt_add_resources(astrea-shared-core astrea_motion_defaults

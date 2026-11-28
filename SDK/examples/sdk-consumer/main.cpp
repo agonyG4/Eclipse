@@ -165,6 +165,10 @@ bool installedSharedTypesWork(QQmlEngine &engine)
             ShellReorderModel { id: reorderProbe; viewport: probeViewport }
             ShellReorderGhost { reorderModel: reorderProbe }
             ShellAppFolderIcon { apps: [{ name: "SDK probe" }] }
+            AppSelect { options: ["One", "Two"]; currentIndex: 1 }
+            AppToggle { text: "Probe"; checked: true }
+            AppSlider { from: 0; to: 10; value: 5 }
+            AppTextField { text: "probe" }
             Item { id: probeViewport }
             ThemeTokens { id: themeTokens }
             ThemeComponentLoader {

@@ -10,8 +10,6 @@ const QML_FILES: &[&str] = &[
     "qml/EngineBar.qml",
     "qml/PropertiesPanel.qml",
     "qml/NameDialog.qml",
-    "qml/Select.qml",
-    "qml/Toggle.qml",
 ];
 
 fn main() {

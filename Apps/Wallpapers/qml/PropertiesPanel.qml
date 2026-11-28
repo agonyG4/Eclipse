@@ -142,7 +142,7 @@ Item {
                                     color: root.theme.textPrimary
                                     font.pixelSize: root.theme.fontSizeNormal
                                 }
-                                Toggle {
+                                Shared.AppToggle {
                                     visible: row.modelData.type === "bool"
                                     theme: root.theme
                                     checked: row.modelData.value === true
@@ -178,15 +178,15 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 visible: row.modelData.type === "slider"
-                                Slider {
+                                Shared.AppSlider {
                                     id: slider
                                     Layout.fillWidth: true
+                                    theme: root.theme
                                     from: Number(row.modelData.min ?? 0)
                                     to: Number(row.modelData.max ?? 100)
                                     stepSize: Number(row.modelData.step ?? 0)
                                     value: Number(row.modelData.value ?? 0)
-                                    onPressedChanged: if (!pressed)
-                                        Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(value))
+                                    onCommitted: value => Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(value))
                                 }
                                 Text {
                                     Layout.preferredWidth: 52
@@ -198,7 +198,7 @@ Item {
                                 }
                             }
 
-                            Select {
+                            Shared.AppSelect {
                                 readonly property var choices: Array.isArray(row.modelData.options) ? row.modelData.options : []
                                 Layout.fillWidth: true
                                 visible: row.modelData.type === "combo" && choices.length > 0
@@ -208,18 +208,12 @@ Item {
                                 onActivated: index => Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(choices[index].value))
                             }
 
-                            TextField {
+                            Shared.AppTextField {
                                 Layout.fillWidth: true
+                                theme: root.theme
                                 visible: ["bool", "slider", "color", "combo"].indexOf(row.modelData.type) < 0
                                 text: row.modelData.value === null || row.modelData.value === undefined ? "" : String(row.modelData.value)
                                 onEditingFinished: Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, text)
-                                color: root.theme.textPrimary
-                                background: Rectangle {
-                                    radius: root.theme.controlRadius
-                                    color: root.theme.controlSubtleFill
-                                    border.width: 1
-                                    border.color: root.theme.cardBorder
-                                }
                             }
                         }
                     }
@@ -274,8 +268,9 @@ Item {
                         color: root.theme.textSecondary
                         font.pixelSize: root.theme.fontSizeSmall
                     }
-                    Slider {
+                    Shared.AppSlider {
                         Layout.fillWidth: true
+                        theme: root.theme
                         value: picker[modelData[1]]
                         onMoved: picker[modelData[1]] = value
                     }

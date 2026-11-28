@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Astrea.Shared as Shared
 import Astrea.Wallpapers
 
-Rectangle {
+Shared.AppFormCard {
     id: root
 
     property var theme
@@ -26,11 +26,7 @@ Rectangle {
     ]
     property real now: Date.now()
 
-    implicitHeight: 60
-    radius: root.theme.cardRadius
-    color: root.theme.cardBg
-    border.width: 1
-    border.color: root.theme.cardBorder
+    margins: 10
 
     Timer {
         interval: 1000
@@ -49,7 +45,9 @@ Rectangle {
     }
 
     RowLayout {
-        anchors { fill: parent; leftMargin: 14; rightMargin: 10 }
+        Layout.fillWidth: true
+        Layout.preferredHeight: 40
+        Layout.leftMargin: 4
         spacing: 10
 
         Shared.AppButton {
@@ -88,7 +86,7 @@ Rectangle {
                 : root.group.count + (root.group.count === 1 ? " wallpaper" : " wallpapers")
         }
 
-        Select {
+        Shared.AppSelect {
             Layout.preferredWidth: 170
             theme: root.theme
             options: root.intervals.map(i => i.text)
@@ -100,7 +98,7 @@ Rectangle {
             onActivated: index => Wallpapers.setGroupInterval(root.group.id, root.intervals[index].minutes)
         }
 
-        Toggle {
+        Shared.AppToggle {
             theme: root.theme
             text: "Shuffle"
             checked: !!root.group && root.group.shuffle

@@ -101,6 +101,17 @@ according to the application's Qt deployment process. `SDK/examples/sdk-consumer
 is the package-install integration consumer and does not refer to Eclipse
 source-tree paths.
 
+### Form controls
+
+`AppSelect`, `AppToggle`, `AppSlider` and `AppTextField` are the Settings
+form controls for any app. Each one takes an optional `theme` (an `AppTheme`)
+and defaults to `AppThemeDefault`. `AppSelect` takes string `options` and a
+`currentIndex`, and emits `activated(index)`. `AppToggle` takes `checked`
+and an optional leading `text`, and emits `toggled(checked)`; the owner
+stores the new state. `AppSlider` is a Qt Quick `Slider` that also emits
+`committed(value)` when it is released. `AppTextField` is a themed
+`TextField`. Apps build on these instead of the Qt Basic style controls.
+
 ### Live theme and the C ABI
 
 `AstreaSDK::Core::initializeTheme(engine, &error)` publishes an engine-owned

@@ -12,6 +12,8 @@ use std::hash::{BuildHasher, Hasher};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
+const PAPER_RETRY: Duration = Duration::from_secs(2);
+
 pub enum Command {
     Refresh,
     Apply(String),
@@ -123,15 +125,27 @@ impl State {
         self.publish_groups();
         self.handle(Command::Refresh);
         loop {
-            let timeout = self
+            let mut timeout = self
                 .store
                 .ms_until_next(groups::now_ms())
                 .map_or(Duration::from_secs(3600), |ms| Duration::from_millis(ms as u64 + 50));
+            // The shell may still be starting (or restarting): poll Paper
+            // until it answers instead of showing an empty library.
+            if !self.paper_error.is_empty() {
+                timeout = timeout.min(PAPER_RETRY);
+            }
             match receiver.recv_timeout(timeout) {
                 Ok(command) => self.handle(command),
                 Err(RecvTimeoutError::Timeout) => {
                     if self.store.ms_until_next(groups::now_ms()) == Some(0) {
                         self.rotate(1, true);
+                    }
+                    if !self.paper_error.is_empty() {
+                        self.refresh_paper();
+                        if self.paper_error.is_empty() {
+                            self.publish_library();
+                            self.publish_state();
+                        }
                     }
                 }
                 Err(RecvTimeoutError::Disconnected) => break,

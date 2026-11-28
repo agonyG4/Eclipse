@@ -6,10 +6,57 @@
 #include <QPointer>
 #include <QUrl>
 #include <QVariantList>
+#include <QProcess>
+#include <QTimer>
+#include <functional>
+
+// Optional Waywallen control plane. No renderer or daemon dependency is linked
+// into Settings; the supported headless CLI is the protocol adapter.
+class AnimatedWallpaperController final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool available READ available NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QVariantList wallpapers READ wallpapers NOTIFY changed)
+    Q_PROPERTY(QVariantList displays READ displays NOTIFY changed)
+    Q_PROPERTY(QString appliedName READ appliedName NOTIFY changed)
+public:
+    explicit AnimatedWallpaperController(QObject *parent = nullptr);
+    bool busy() const { return m_busy; }
+    bool available() const { return m_available; }
+    QString error() const { return m_error; }
+    QVariantList wallpapers() const { return m_wallpapers; }
+    QVariantList displays() const { return m_displays; }
+    QString appliedName() const { return m_appliedName; }
+    Q_INVOKABLE void refresh(const QString &search = {});
+    Q_INVOKABLE void apply(const QString &wallpaperId, const QString &displayId);
+    Q_INVOKABLE void stopAll();
+    Q_INVOKABLE void resumeAll();
+signals:
+    void changed();
+private:
+    using Reply = std::function<void(const QJsonObject &)>;
+    static QString executable();
+    void run(const QStringList &arguments, Reply reply);
+    void fail(const QString &message);
+    void finish();
+    QProcess m_process;
+    QTimer m_timer;
+    Reply m_reply;
+    QByteArray m_output;
+    bool m_busy = false;
+    bool m_available = false;
+    QString m_error;
+    QString m_appliedName;
+    QVariantList m_wallpapers;
+    QVariantList m_displays;
+};
 
 class SettingsWallpaperController final : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(AnimatedWallpaperController *animatedEngine READ animatedEngine CONSTANT)
     Q_PROPERTY(QString configuredSource READ configuredSource NOTIFY snapshotChanged)
     Q_PROPERTY(QString configuredId READ configuredId NOTIFY snapshotChanged)
     Q_PROPERTY(QString configuredFit READ configuredFit NOTIFY snapshotChanged)
@@ -34,6 +81,7 @@ class SettingsWallpaperController final : public QObject
 public:
     explicit SettingsWallpaperController(QString endpoint = {}, QObject *parent = nullptr);
 
+    AnimatedWallpaperController *animatedEngine() { return &m_animatedEngine; }
     QString endpoint() const { return m_endpoint; }
     QString configuredSource() const { return m_configuredSource; }
     QString configuredId() const { return m_configuredId; }
@@ -89,6 +137,7 @@ private:
     void setBusy(bool busy, const QString &action = {});
     static bool isSupportedFit(const QString &fit);
 
+    AnimatedWallpaperController m_animatedEngine{this};
     QString m_endpoint;
     QString m_configuredSource;
     QString m_configuredId;

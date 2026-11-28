@@ -15,6 +15,7 @@ Item {
     objectName: "wallpaperPage"
 
     readonly property var controller: SettingsController.wallpaper
+    readonly property var animatedEngine: controller && typeof controller.animatedEngine !== "undefined" ? controller.animatedEngine : null
     readonly property var transitions: [
         I18n.tr("apps.settings.pages.paper.wallpaper.option.simple", "Simple"),
         I18n.tr("apps.settings.pages.paper.wallpaper.option.fade", "Fade"),
@@ -338,6 +339,136 @@ Item {
                     options: root.transitions
                     selectedIndex: 0
                     enabled: false
+                }
+            }
+        }
+
+        // Optional plugin controls are lazy: static Paper works even when
+        // Waywallen is not installed or the compositor has no native consumer.
+        Loader {
+            Layout.fillWidth: true
+            Layout.bottomMargin: 24
+            active: root.animatedEngine !== null
+            visible: active
+            sourceComponent: ColumnLayout {
+                id: animatedControls
+                spacing: 12
+                property var engine: root.animatedEngine
+                property int selectedDisplay: 0
+                property int selectedWallpaper: -1
+
+                Form.SectionHeader {
+                    text: I18n.tr("apps.settings.pages.paper.wallpaper.animated.header", "ANIMATED WALLPAPERS")
+                }
+
+                Form.FormCard {
+                    Form.SettingRow {
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.library", "Wallpaper Engine library")
+                        sublabel: animatedControls.engine.busy
+                            ? I18n.tr("apps.settings.pages.paper.wallpaper.animated.loading", "Connecting to wallpaper engine...")
+                            : (animatedControls.engine.error !== "" ? animatedControls.engine.error
+                                : (animatedControls.engine.available
+                                    ? I18n.tr("apps.settings.pages.paper.wallpaper.animated.ready", "Native Typhon integration")
+                                    : I18n.tr("apps.settings.pages.paper.wallpaper.animated.optional", "Optional engine. Start the daemon to browse your installed wallpapers.")))
+                        sublabelTextFormat: Text.PlainText
+
+                        Controls.SelectButton {
+                            width: 120
+                            isButton: true
+                            showButtonIcon: false
+                            label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.refresh", "Refresh")
+                            enabled: !animatedControls.engine.busy
+                            onSelected: animatedControls.engine.refresh(animatedSearch.text)
+                        }
+                    }
+
+                    Form.SettingRow {
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.search", "Search")
+                        Controls.FormTextField {
+                            id: animatedSearch
+                            width: 230
+                            placeholderText: I18n.tr("apps.settings.pages.paper.wallpaper.animated.search_placeholder", "Name or keyword")
+                            enabled: !animatedControls.engine.busy
+                            onAccepted: animatedControls.engine.refresh(text)
+                        }
+                    }
+
+                    Form.SettingRow {
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.output", "Display")
+                        Controls.SelectButton {
+                            width: 200
+                            options: animatedControls.engine.displays.map(display => display.alias || display.name)
+                            selectedIndex: animatedControls.selectedDisplay
+                            label: options[selectedIndex] || I18n.tr("apps.settings.pages.paper.wallpaper.animated.none", "None")
+                            enabled: !animatedControls.engine.busy && options.length > 0
+                            onSelected: index => { animatedControls.selectedDisplay = index }
+                        }
+                    }
+
+                    Form.SettingRow {
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.select", "Wallpaper")
+                        sublabel: animatedControls.engine.appliedName !== "" ? animatedControls.engine.appliedName : ""
+                        sublabelTextFormat: Text.PlainText
+                        Controls.SelectButton {
+                            width: 240
+                            options: animatedControls.engine.wallpapers.map(wallpaper => wallpaper.name)
+                            selectedIndex: animatedControls.selectedWallpaper
+                            label: options[selectedIndex] || I18n.tr("apps.settings.pages.paper.wallpaper.animated.choose", "Choose wallpaper")
+                            enabled: !animatedControls.engine.busy && options.length > 0
+                            onSelected: index => { animatedControls.selectedWallpaper = index }
+                        }
+                    }
+
+                    Form.SettingRow {
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.apply", "Apply selected wallpaper")
+                        Controls.SelectButton {
+                            width: 120
+                            isButton: true
+                            showButtonIcon: false
+                            label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.apply_button", "Apply")
+                            enabled: !animatedControls.engine.busy && animatedControls.selectedWallpaper >= 0
+                                && animatedControls.selectedWallpaper < animatedControls.engine.wallpapers.length
+                                && animatedControls.selectedDisplay >= 0 && animatedControls.selectedDisplay < animatedControls.engine.displays.length
+                            onSelected: animatedControls.engine.apply(animatedControls.engine.wallpapers[animatedControls.selectedWallpaper].id,
+                                                     animatedControls.engine.displays[animatedControls.selectedDisplay].id)
+                        }
+                    }
+
+                    Form.SettingRow {
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.static", "Return to static wallpapers")
+                        sublabel: I18n.tr("apps.settings.pages.paper.wallpaper.animated.global", "Stops animated playback on all displays. Paper remains the static fallback.")
+                        Controls.SelectButton {
+                            width: 120
+                            isButton: true
+                            showButtonIcon: false
+                            label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.stop", "Stop all")
+                            enabled: animatedControls.engine.available && !animatedControls.engine.busy
+                            onSelected: animatedControls.engine.stopAll()
+                        }
+                    }
+
+                    Form.SettingRow {
+                        label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.resume", "Resume animated playback")
+                        isLast: true
+                        Controls.SelectButton {
+                            width: 120
+                            isButton: true
+                            showButtonIcon: false
+                            label: I18n.tr("apps.settings.pages.paper.wallpaper.animated.start", "Start all")
+                            enabled: animatedControls.engine.available && !animatedControls.engine.busy
+                            onSelected: animatedControls.engine.resumeAll()
+                        }
+                    }
+                }
+
+                Connections {
+                    target: animatedControls.engine
+                    function onChanged() {
+                        if (animatedControls.engine.busy && animatedControls.engine.wallpapers.length === 0) {
+                            animatedControls.selectedDisplay = 0
+                            animatedControls.selectedWallpaper = -1
+                        }
+                    }
                 }
             }
         }

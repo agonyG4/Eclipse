@@ -4,6 +4,10 @@
 #include "platform/paper/PaperProtocol.hpp"
 
 #include <QDir>
+#include <QFileInfo>
+#include <QProcessEnvironment>
+#include <QRegularExpression>
+#include <unistd.h>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -100,6 +104,205 @@ QVariantMap projectWallpaper(const QJsonObject &object,
 }
 
 } // namespace
+
+AnimatedWallpaperController::AnimatedWallpaperController(QObject *parent)
+    : QObject(parent)
+{
+    m_timer.setSingleShot(true);
+    connect(&m_timer, &QTimer::timeout, this, [this] {
+        if (m_busy) {
+            m_reply = {};
+            m_process.kill();
+            fail(QStringLiteral("Animated wallpaper request timed out; refresh to check its state."));
+        }
+    });
+    connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
+        m_output += m_process.readAllStandardOutput();
+        if (m_output.size() > 4 * 1024 * 1024) {
+            m_reply = {};
+            m_process.kill();
+            fail(QStringLiteral("Animated wallpaper response is too large."));
+        }
+    });
+    connect(&m_process, &QProcess::readyReadStandardError, this, [this] {
+        m_process.readAllStandardError(); // Drain without retaining unbounded diagnostics.
+    });
+    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (m_busy && error == QProcess::FailedToStart)
+            fail(QStringLiteral("Could not start the Waywallen control client."));
+    });
+    connect(&m_process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+            this, [this](int code, QProcess::ExitStatus status) {
+        if (!m_busy || !m_reply)
+            return;
+        m_timer.stop();
+        m_output += m_process.readAllStandardOutput();
+        const auto document = QJsonDocument::fromJson(m_output);
+        if (status != QProcess::NormalExit || code != 0 || !document.isObject()) {
+            fail(QStringLiteral("Waywallen request failed (%1). Check that the daemon is running.").arg(code));
+            return;
+        }
+        auto reply = std::exchange(m_reply, {});
+        reply(document.object());
+    });
+}
+
+QString AnimatedWallpaperController::executable()
+{
+    const auto configured = qEnvironmentVariable("ASTREA_WAYWALLEN_SWITCH");
+    if (!configured.isEmpty()) {
+        const QFileInfo file(configured);
+        return file.isAbsolute() && file.isExecutable() && file.isFile() ? file.absoluteFilePath() : QString();
+    }
+    const auto installed = QStandardPaths::findExecutable(QStringLiteral("waywallen-switch"));
+    if (!installed.isEmpty())
+        return installed;
+    // AppImage mounts have transient names. Discover only the sibling of a
+    // currently running same-UID daemon, not arbitrary /tmp executables.
+    const QDir proc(QStringLiteral("/proc"));
+    for (const auto &entry : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        bool numeric = false;
+        entry.toUInt(&numeric);
+        if (!numeric)
+            continue;
+        const QFileInfo process(proc.filePath(entry));
+        if (process.ownerId() != getuid())
+            continue;
+        const QFileInfo exe(proc.filePath(entry + QStringLiteral("/exe")));
+        const auto target = exe.symLinkTarget();
+        if (QFileInfo(target).fileName() != QStringLiteral("waywallen"))
+            continue;
+        const QFileInfo client(QFileInfo(target).dir().filePath(QStringLiteral("waywallen-switch")));
+        if (client.isFile() && client.isExecutable())
+            return client.absoluteFilePath();
+    }
+    return {};
+}
+
+void AnimatedWallpaperController::run(const QStringList &arguments, Reply reply)
+{
+    const auto program = executable();
+    if (program.isEmpty()) {
+        fail(QStringLiteral("Waywallen is optional. Install and start its headless daemon to use animated wallpapers."));
+        return;
+    }
+    m_output.clear();
+    m_reply = std::move(reply);
+    auto environment = QProcessEnvironment::systemEnvironment();
+    // AppImage sibling libraries, if present, must remain usable without
+    // launching its GUI. Never invoke a shell or interpolate arguments.
+    const auto lib = QDir(QFileInfo(program).absolutePath()).absoluteFilePath(QStringLiteral("../lib"));
+    if (program.startsWith(QStringLiteral("/tmp/.mount_")) && QFileInfo(lib).isDir())
+        environment.insert(QStringLiteral("LD_LIBRARY_PATH"), lib + QLatin1Char(':') + environment.value(QStringLiteral("LD_LIBRARY_PATH")));
+    m_process.setProcessEnvironment(environment);
+    m_process.start(program, QStringList{QStringLiteral("--json"), QStringLiteral("--timeout"), QStringLiteral("5")} + arguments);
+    m_timer.start(6500);
+}
+
+void AnimatedWallpaperController::fail(const QString &message)
+{
+    m_error = message;
+    m_timer.stop();
+    m_reply = {};
+    m_busy = false;
+    emit changed();
+}
+
+void AnimatedWallpaperController::finish()
+{
+    m_timer.stop();
+    m_reply = {};
+    m_busy = false;
+    emit changed();
+}
+
+void AnimatedWallpaperController::refresh(const QString &search)
+{
+    if (m_busy || m_process.state() != QProcess::NotRunning)
+        return;
+    m_busy = true;
+    m_error.clear();
+    m_available = false;
+    m_displays.clear();
+    m_wallpapers.clear();
+    emit changed();
+    run({QStringLiteral("display"), QStringLiteral("list")}, [this, search](const QJsonObject &response) {
+        for (const auto &entry : response.value(QStringLiteral("displays")).toArray()) {
+            const auto item = entry.toObject();
+            if (item.value(QStringLiteral("selectable")).toBool()
+                && item.value(QStringLiteral("name")).toString().startsWith(QStringLiteral("Typhon-native-")))
+                m_displays.append(item.toVariantMap());
+        }
+        m_available = !m_displays.isEmpty();
+        if (!m_available) {
+            fail(QStringLiteral("No native Typhon wallpaper display is registered."));
+            return;
+        }
+        QStringList arguments{QStringLiteral("wallpaper"), QStringLiteral("list"), QStringLiteral("--page-size"), QStringLiteral("100")};
+        if (!search.trimmed().isEmpty())
+            arguments << QStringLiteral("--search") << search.trimmed().left(256);
+        run(arguments, [this](const QJsonObject &library) {
+            for (const auto &entry : library.value(QStringLiteral("wallpapers")).toArray()) {
+                const auto item = entry.toObject();
+                const auto type = item.value(QStringLiteral("type")).toString();
+                if (item.value(QStringLiteral("hidden")).toBool() || (type != QStringLiteral("scene") && type != QStringLiteral("video") && type != QStringLiteral("web")))
+                    continue;
+                auto map = item.toVariantMap();
+                map.insert(QStringLiteral("previewUrl"), previewUrlForSource(item.value(QStringLiteral("preview")).toString()));
+                m_wallpapers.append(map);
+            }
+            finish();
+        });
+    });
+}
+
+void AnimatedWallpaperController::apply(const QString &wallpaperId, const QString &displayId)
+{
+    if (m_busy || m_process.state() != QProcess::NotRunning)
+        return;
+    const auto containsId = [](const QVariantList &items, const QString &id) {
+        for (const auto &item : items)
+            if (item.toMap().value(QStringLiteral("id")).toString() == id)
+                return true;
+        return false;
+    };
+    if (!containsId(m_wallpapers, wallpaperId) || !containsId(m_displays, displayId)) {
+        fail(QStringLiteral("Select a wallpaper and a native display from the current library."));
+        return;
+    }
+    m_busy = true;
+    m_error.clear();
+    emit changed();
+    run({QStringLiteral("wallpaper"), QStringLiteral("apply"), wallpaperId, QStringLiteral("--display"), displayId}, [this](const QJsonObject &response) {
+        m_appliedName = response.value(QStringLiteral("name")).toString();
+        if (response.value(QStringLiteral("deferred")).toBool())
+            m_error = QStringLiteral("Wallpaper selected; resume the engine if playback is stopped.");
+        finish();
+    });
+}
+
+void AnimatedWallpaperController::stopAll()
+{
+    if (m_busy || !m_available || m_process.state() != QProcess::NotRunning)
+        return;
+    m_busy = true;
+    m_error.clear();
+    emit changed();
+    run({QStringLiteral("stop")}, [this](const QJsonObject &) {
+        m_appliedName.clear();
+        finish();
+    });
+}
+
+void AnimatedWallpaperController::resumeAll()
+{
+    if (m_busy || !m_available || m_process.state() != QProcess::NotRunning)
+        return;
+    m_busy = true;
+    m_error.clear();
+    emit changed();
+    run({QStringLiteral("start")}, [this](const QJsonObject &) { finish(); });
+}
 
 SettingsWallpaperController::SettingsWallpaperController(QString endpoint, QObject *parent)
     : QObject(parent)

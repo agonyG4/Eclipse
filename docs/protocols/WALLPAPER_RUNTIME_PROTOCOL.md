@@ -37,3 +37,23 @@ binary owns the running service, find its PID and inspect:
 pid="$(systemctl --user show --property MainPID --value astrea-shell.service)"
 readlink -f "/proc/$pid/exe"
 ```
+
+## Optional animated wallpaper control
+
+Settings > Wallpaper > Animated Wallpapers uses the supported
+`waywallen-switch --json` client asynchronously. Static Paper remains
+independent. Install the client on PATH, or set
+`ASTREA_WAYWALLEN_SWITCH` to its absolute executable path. For a running
+same-user AppImage daemon, Settings discovers the sibling client from its
+process executable. Start the engine without its external UI or layer shell:
+
+```bash
+waywallen --no-ui --no-display --no-tray
+```
+
+Refresh obtains native display IDs and up to 100 matching library entries.
+Apply targets an explicit native display; Stop all / Start all are deliberately
+global because the published CLI has no per-display stop. No renderer is
+linked to Settings, and opening the static wallpaper page does not spawn
+the daemon. Renderer-specific properties and FPS/resolution editing are
+not exposed by this initial integration.

@@ -7,9 +7,11 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QFileInfo>
+#include <QFile>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -20,6 +22,7 @@ class SettingsWallpaperControllerTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void animatedLibraryAndExplicitTarget();
     void usesNativeBoundedJsonControlRequest();
     void exposesFallbackAndConfiguredStateFromSnapshot();
     void rejectsIncompleteResponseAndSurfacesTypedFailure();
@@ -69,6 +72,45 @@ QByteArray response(const QJsonObject &state)
 }
 
 } // namespace
+
+void SettingsWallpaperControllerTest::animatedLibraryAndExplicitTarget()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto path = temp.filePath(QStringLiteral("waywallen-switch"));
+    QFile script(path);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(R"SH(#!/bin/sh
+shift 3
+case "$1 $2" in
+  "display list") printf '%s' '{"displays":[{"id":"1","name":"Typhon-native-1","selectable":true},{"id":"2","name":"External","selectable":true}]}' ;;
+  "wallpaper list") printf '%s' '{"wallpapers":[{"id":"56","name":"Scene","type":"scene"},{"id":"57","name":"Static","type":"image"},{"id":"58","name":"Hidden","type":"scene","hidden":true}]}' ;;
+  "wallpaper apply") [ "$3" = 56 ] && [ "$4" = --display ] && [ "$5" = 1 ] || exit 4; printf '%s' '{"name":"Scene","deferred":false}' ;;
+  *) exit 4 ;;
+esac
+)SH");
+    script.close();
+    QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    const auto old = qgetenv("ASTREA_WAYWALLEN_SWITCH");
+    const bool wasSet = qEnvironmentVariableIsSet("ASTREA_WAYWALLEN_SWITCH");
+    qputenv("ASTREA_WAYWALLEN_SWITCH", path.toUtf8());
+    const auto restore = qScopeGuard([&] {
+        if (wasSet) qputenv("ASTREA_WAYWALLEN_SWITCH", old);
+        else qunsetenv("ASTREA_WAYWALLEN_SWITCH");
+    });
+    AnimatedWallpaperController controller;
+    controller.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+    QVERIFY2(controller.available(), qPrintable(controller.error()));
+    QCOMPARE(controller.displays().size(), 1);
+    QCOMPARE(controller.wallpapers().size(), 1);
+    controller.apply(QStringLiteral("56"), QStringLiteral("2"));
+    QVERIFY(!controller.error().isEmpty());
+    controller.apply(QStringLiteral("56"), QStringLiteral("1"));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+    QCOMPARE(controller.appliedName(), QStringLiteral("Scene"));
+    QVERIFY(controller.error().isEmpty());
+}
 
 void SettingsWallpaperControllerTest::usesNativeBoundedJsonControlRequest()
 {

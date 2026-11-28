@@ -16,13 +16,16 @@ void TyphonShortcutProtocolContractTest::fixtureMatchesCommittedProtocol()
     const QByteArray xml = file.readAll();
 
     QCOMPARE(QCryptographicHash::hash(xml, QCryptographicHash::Sha256).toHex(),
-             QByteArrayLiteral("4c3999e91e088b3ef5cc57245e9fac544929a811b097f8964d05c0268265867e"));
+             QByteArrayLiteral("65cb7197adae5db6bf5939ec086f020b328e7dabb6fdecb630f2626d01f54c87"));
     QVERIFY(xml.contains("interface name=\"astrea_shortcuts_manager_v1\""));
     QVERIFY(xml.contains("interface name=\"astrea_shortcut_v1\""));
     QVERIFY(xml.contains("<event name=\"pressed\">"));
     QVERIFY(xml.contains("<event name=\"repeated\">"));
     QVERIFY(xml.contains("<event name=\"released\">"));
     QVERIFY(xml.contains("<event name=\"cancelled\">"));
+    QVERIFY(xml.contains("<request name=\"register_shortcut_if_available\" since=\"2\">"));
+    QVERIFY(xml.contains("<event name=\"registered\" since=\"2\">"));
+    QVERIFY(xml.contains("<event name=\"rejected\" since=\"2\">"));
 }
 
 QTEST_GUILESS_MAIN(TyphonShortcutProtocolContractTest)

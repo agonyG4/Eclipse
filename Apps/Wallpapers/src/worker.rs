@@ -78,6 +78,9 @@ struct State {
     paper: PaperClient,
     engine: EngineClient,
     engine_present: bool,
+    /// The daemon answers. While it is down the library still comes from
+    /// its catalog and applying an animated wallpaper starts it.
+    engine_running: bool,
     store: GroupStore,
     paper_items: Vec<Value>,
     engine_items: Vec<Value>,
@@ -104,6 +107,7 @@ impl State {
             paper: PaperClient::new(paper::default_endpoint()),
             engine: EngineClient::default(),
             engine_present: false,
+            engine_running: false,
             store: GroupStore::new(groups::default_path()),
             paper_items: Vec::new(),
             engine_items: Vec::new(),
@@ -214,7 +218,13 @@ impl State {
                 if !allowed.contains(&action.as_str()) {
                     return Err(String::from("Unknown engine action."));
                 }
-                self.engine.run(&[&action])?;
+                if action == "start" && !self.engine_running {
+                    engine::start_provider(&mut self.engine)?;
+                    self.refresh_engine(true);
+                    self.publish_library();
+                } else {
+                    self.engine.run(&[&action])?;
+                }
                 self.refresh_engine(false);
                 self.publish_state();
                 Ok(None)
@@ -381,7 +391,18 @@ impl State {
                 self.refresh_engine(false);
             }
             "engine" => {
+                if !self.engine_running {
+                    engine::start_provider(&mut self.engine)?;
+                    self.refresh_engine(true);
+                }
                 if self.displays.is_empty() {
+                    self.refresh_engine(false);
+                }
+                // The daemon registers the native display shortly after it
+                // starts; wait for it rather than failing the first apply.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while self.displays.is_empty() && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
                     self.refresh_engine(false);
                 }
                 let displays = self.target_displays();
@@ -455,8 +476,35 @@ impl State {
             self.engine_error.clear();
             return;
         }
+        match self.engine.run(&["status"]) {
+            Err(error) if error == engine::NOT_RUNNING || !self.engine_running && error.contains("not running") => {
+                self.engine_running = false;
+                self.status = Status { stopped: true, ..Status::default() };
+                self.displays.clear();
+                if library || self.engine_items.is_empty() {
+                    match engine::offline_library() {
+                        Ok(items) => {
+                            self.engine_items = items;
+                            self.engine_error.clear();
+                        }
+                        Err(error) => self.engine_error = error,
+                    }
+                } else {
+                    self.engine_error.clear();
+                }
+                return;
+            }
+            Err(error) => {
+                self.engine_running = false;
+                self.engine_error = error;
+                return;
+            }
+            Ok(response) => {
+                self.engine_running = true;
+                self.status = engine::parse_status(&response);
+            }
+        }
         let result = (|| -> Result<(), String> {
-            self.status = engine::parse_status(&self.engine.run(&["status"])?);
             self.displays = engine::parse_displays(&self.engine.run(&["display", "list"])?);
             if library {
                 let response = self.engine.run(&["wallpaper", "list", "--page-size", "1000"])?;
@@ -514,6 +562,7 @@ impl State {
             "paperError": self.paper_error,
             "engineInstalled": self.engine_present,
             "engineAvailable": self.engine_present && self.engine_error.is_empty(),
+            "engineRunning": self.engine_running,
             "engineError": self.engine_error,
             "paused": self.status.paused,
             "muted": self.status.muted,

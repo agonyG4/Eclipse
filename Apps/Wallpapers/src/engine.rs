@@ -11,6 +11,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const DEADLINE: Duration = Duration::from_millis(6500);
+/// Error text of a request made while the daemon is down.
+pub const NOT_RUNNING: &str = "The wallpaper engine is not running.";
+const START_DEADLINE: Duration = Duration::from_secs(20);
 const MAX_OUTPUT_BYTES: u64 = 8 * 1024 * 1024;
 pub const NATIVE_DISPLAY_PREFIX: &str = "Typhon-native-";
 const ANIMATED_TYPES: &[&str] = &["scene", "video", "web"];
@@ -22,16 +25,67 @@ fn data_home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
 }
 
+fn plugin_root() -> PathBuf {
+    data_home().join("astrea/plugins/org.astrea.wallpaper-engine")
+}
+
 /// The provider plugin is installed, its daemon socket exists, or a client
 /// was configured explicitly. Cheap: spawns nothing.
 pub fn provider_present() -> bool {
     std::env::var_os("ASTREA_WAYWALLEN_SWITCH").is_some()
-        || data_home().join("astrea/plugins/org.astrea.wallpaper-engine/manifest.json").is_file()
+        || plugin_root().join("manifest.json").is_file()
         || crate::paper::runtime_dir().is_some_and(|dir| dir.join("waywallen/display.sock").exists())
 }
 
 fn is_executable(path: &Path) -> bool {
     path.metadata().is_ok_and(|meta| meta.is_file() && meta.mode() & 0o111 != 0)
+}
+
+/// A file of the per-user plugin installation: a real executable owned by
+/// this user, never a symlink or a path taken from metadata.
+fn owned_executable(path: PathBuf) -> Option<PathBuf> {
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    let uid = unsafe { libc::getuid() };
+    (meta.is_file() && meta.mode() & 0o111 != 0 && meta.uid() == uid).then_some(path)
+}
+
+/// The plugin's lifecycle helper, which starts and stops its user service.
+fn managed_control() -> Option<PathBuf> {
+    owned_executable(plugin_root().join("bin/astrea-wallpaper-plugin"))
+}
+
+/// Starts the installed provider service and waits for the daemon to answer.
+pub fn start_provider(client: &mut EngineClient) -> Result<(), String> {
+    let helper = managed_control().ok_or_else(|| {
+        String::from("The animated wallpaper engine is stopped and cannot be started from here.")
+    })?;
+    let mut child = Command::new(helper)
+        .args(["--json", "start"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| String::from("Could not start the animated wallpaper engine."))?;
+    let started = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return Err(String::from("The animated wallpaper engine failed to start.")),
+            Ok(None) if started.elapsed() < START_DEADLINE => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(String::from("The animated wallpaper engine took too long to start."));
+            }
+        }
+    }
+    while started.elapsed() < START_DEADLINE {
+        if client.run(&["status"]).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Err(String::from("The animated wallpaper engine started but does not answer."))
 }
 
 #[derive(Default)]
@@ -54,6 +108,11 @@ impl EngineClient {
             return Some(client.clone());
         }
         self.cached = None;
+        // The client shipped inside the installed provider works whether or
+        // not its daemon runs, so a stopped engine still answers "stopped".
+        if let Some(client) = owned_executable(plugin_root().join("native/usr/bin/waywallen-switch")) {
+            return Some(client);
+        }
         if let Some(path) = std::env::var_os("PATH") {
             for dir in std::env::split_paths(&path) {
                 let candidate = dir.join("waywallen-switch");
@@ -143,7 +202,7 @@ impl EngineClient {
         if !status.success() {
             return Err(match status.code() {
                 Some(2) => String::from("The wallpaper engine rejected the command."),
-                Some(3) => String::from("The wallpaper engine is not running."),
+                Some(3) => String::from(NOT_RUNNING),
                 Some(4) => String::from("The wallpaper engine reported an error."),
                 Some(5) => String::from("The wallpaper engine did not answer in time."),
                 code => format!("The wallpaper engine request failed ({}).", code.unwrap_or(-1)),
@@ -226,6 +285,60 @@ pub fn parse_displays(response: &Map<String, Value>) -> Vec<Value> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The animated library as the engine last indexed it, read straight from
+/// its catalog (read-only), so it can be browsed while the engine is
+/// stopped. IDs are the ones `wallpaper apply` takes.
+pub fn offline_library() -> Result<Vec<Value>, String> {
+    let path = std::env::var_os("ASTREA_WAYWALLEN_DB")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| data_home().join("waywallen/waywallen-v2.db"));
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    read_catalog(&path).map_err(|_| String::from("Could not read the animated wallpaper library."))
+}
+
+fn read_catalog(path: &Path) -> rusqlite::Result<Vec<Value>> {
+    use rusqlite::{Connection, OpenFlags};
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    connection.busy_timeout(Duration::from_millis(500))?;
+    let mut statement = connection.prepare(
+        "SELECT item.id, item.type, item.display_name, item.preview_path, item.description,
+                item.external_id, item.web_url, item.width, item.height, library.path
+         FROM item JOIN library ON library.id = item.library_id
+         WHERE NOT item.hidden
+           AND (item.type IN ('scene', 'video', 'web')
+                OR (item.type = 'image' AND COALESCE(item.external_id, '') <> ''))
+         ORDER BY item.display_name COLLATE NOCASE
+         LIMIT 5000",
+    )?;
+    let rows = statement.query_map([], |row| {
+        let root: String = row.get(9)?;
+        let preview = row
+            .get::<_, Option<String>>(3)?
+            .filter(|relative| !relative.is_empty())
+            .map(|relative| if relative.starts_with('/') { relative } else { format!("{root}/{relative}") });
+        Ok(json!({
+            "id": row.get::<_, i64>(0)?,
+            "type": row.get::<_, String>(1)?,
+            "name": row.get::<_, String>(2)?,
+            "preview": preview,
+            "description": row.get::<_, Option<String>>(4)?,
+            "external_id": row.get::<_, Option<String>>(5)?,
+            "web_url": row.get::<_, Option<String>>(6)?,
+            "width": row.get::<_, Option<i64>>(7)?,
+            "height": row.get::<_, Option<i64>>(8)?,
+        }))
+    })?;
+    let wallpapers: Vec<Value> = rows.filter_map(Result::ok).collect();
+    let mut response = Map::new();
+    response.insert(String::from("wallpapers"), Value::Array(wallpapers));
+    Ok(project_library(&response))
 }
 
 /// Animated library entries (scene, video and web projects, plus Steam
@@ -408,5 +521,36 @@ mod tests {
         assert_eq!(find("audio")["value"], false);
         assert_eq!(find("audio")["overridden"], true);
         assert_eq!(find("waywallen.playback_speed")["value"], 50.0);
+    }
+
+    #[test]
+    fn offline_catalog_lists_animated_items_with_absolute_previews() {
+        let dir = std::env::temp_dir().join(format!("astrea-wallpapers-catalog-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("catalog.db");
+        let _ = std::fs::remove_file(&path);
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE library (id INTEGER PRIMARY KEY, plugin_id INTEGER, path TEXT, name TEXT);
+                 CREATE TABLE item (id INTEGER PRIMARY KEY, plugin_id INTEGER, library_id INTEGER, path TEXT,
+                     type TEXT, display_name TEXT, preview_path TEXT, description TEXT, external_id TEXT,
+                     width INTEGER, height INTEGER, web_url TEXT, hidden BOOLEAN NOT NULL DEFAULT FALSE);
+                 INSERT INTO library VALUES (1, 4, '/steam', 'Steam'), (2, 2, '/usr/share/wallpapers', 'wallpapers');
+                 INSERT INTO item VALUES
+                     (10, 4, 1, 'a/scene.json', 'scene', 'Beach', 'a/preview.gif', NULL, NULL, 1920, 1080, NULL, 0),
+                     (11, 4, 1, 'b/video.mp4', 'video', 'Hidden', NULL, NULL, NULL, NULL, NULL, NULL, 1),
+                     (12, 2, 2, 'Air/metadata.json', 'image', 'Air', NULL, NULL, NULL, NULL, NULL, NULL, 0),
+                     (13, 4, 1, 'c/img.png', 'image', 'Workshop', '/abs/p.jpg', NULL, '123', NULL, NULL, NULL, 0);",
+            )
+            .unwrap();
+        drop(connection);
+        let items = read_catalog(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let keys: Vec<_> = items.iter().map(|item| item["key"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(keys, ["engine:10", "engine:13"]);
+        assert!(items[0]["preview"].as_str().unwrap().ends_with("/steam/a/preview.gif"));
+        assert_eq!(items[0]["animatedPreview"], json!(true));
+        assert!(items[1]["preview"].as_str().unwrap().ends_with("/abs/p.jpg"));
     }
 }

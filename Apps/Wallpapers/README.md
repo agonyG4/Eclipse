@@ -37,6 +37,13 @@ wallpaper grid, tile and properties sheet are specific to this app.
 - Animated wallpapers (scene, video and web projects, plus Steam Workshop
   images) are applied to every `Typhon-native-*` display, or to the one that
   is selected. Choosing one restarts an engine that was stopped.
+- The animated library is the one Waywallen indexed (its Wallpaper Engine
+  workshop and project folders). While the daemon is not running, the app
+  reads that catalog directly and read-only from
+  `$XDG_DATA_HOME/waywallen/waywallen-v2.db` (override:
+  `ASTREA_WAYWALLEN_DB`). Choosing an animated wallpaper then starts the
+  installed provider service through the plugin's lifecycle helper, waits
+  for the native display and applies it.
 - A group can mix pictures and animated wallpapers. Rotation is either manual
   or timed (1 minute to 1 day), sequential or shuffled. A shuffled rotation
   shows every item once per pass and never repeats an item across passes.
@@ -48,8 +55,9 @@ wallpaper grid, tile and properties sheet are specific to this app.
 - Groups are stored in `$XDG_CONFIG_HOME/astrea/wallpapers/groups.json`
   (override: `ASTREA_WALLPAPER_GROUPS`). The Paper endpoint follows
   `ASTREA_SESSION_INSTANCE`, as in Settings (override: `ASTREA_PAPER_ENDPOINT`).
-  The engine client is taken from `ASTREA_WAYWALLEN_SWITCH`, then from `PATH`,
-  then from the sibling of a running same-user daemon.
+  The engine client is taken from `ASTREA_WAYWALLEN_SWITCH`, then from the
+  installed plugin, then from `PATH`, then from the sibling of a running
+  same-user daemon.
 
 ## Build and test
 

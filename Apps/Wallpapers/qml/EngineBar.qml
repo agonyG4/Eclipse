@@ -13,6 +13,7 @@ Shared.AppFormCard {
     property var engine: ({})
     readonly property bool installed: !!engine.engineInstalled
     readonly property bool available: !!engine.engineAvailable
+    readonly property bool running: !!engine.engineRunning
     readonly property var displays: engine.displays || []
     readonly property var fits: ["cover", "contain", "stretch", "center", "tile"]
     readonly property var fitLabels: ["Fill", "Fit", "Stretch", "Center", "Tile"]
@@ -30,6 +31,7 @@ Shared.AppFormCard {
             active: root.available && !!root.engine.playing && !root.engine.paused
             text: !root.installed ? "Engine not installed"
                 : !root.available ? "Engine offline"
+                : !root.running ? "Engine off"
                 : root.engine.stopped ? "Engine stopped"
                 : root.engine.paused ? "Paused"
                 : root.engine.playing ? "Playing" : "Idle"
@@ -41,6 +43,7 @@ Shared.AppFormCard {
             color: root.theme.textTertiary
             font.pixelSize: root.theme.fontSizeSmall
             text: root.installed && !root.available ? (root.engine.engineError || "")
+                : root.installed && !root.running ? "Starts when you choose an animated wallpaper."
                 : !root.installed ? "Install the Astrea Wallpaper Engine plugin for animated wallpapers." : ""
         }
 
@@ -65,7 +68,7 @@ Shared.AppFormCard {
 
         IconButton {
             theme: root.theme
-            visible: root.available
+            visible: root.available && root.running
             enabled: !root.engine.stopped
             iconText: root.engine.paused ? "" : ""
             tip: root.engine.paused ? "Resume" : "Pause"
@@ -73,7 +76,7 @@ Shared.AppFormCard {
         }
         IconButton {
             theme: root.theme
-            visible: root.available
+            visible: root.available && root.running
             iconText: root.engine.muted ? "" : ""
             tip: root.engine.muted ? "Unmute" : "Mute"
             onClicked: Wallpapers.engineAction(root.engine.muted ? "unmute" : "mute")

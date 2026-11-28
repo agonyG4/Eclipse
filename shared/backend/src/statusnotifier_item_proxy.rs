@@ -129,7 +129,7 @@ fn insert_pixmaps(values: &mut QMap<QMapPair_QString_QVariant>, prefix: &str, pi
     }
 }
 
-fn owned_value<'a, T>(value: &'a OwnedValue) -> Option<T>
+fn owned_value<T>(value: &OwnedValue) -> Option<T>
 where
     T: TryFrom<OwnedValue>,
 {
@@ -146,7 +146,7 @@ fn property_string(properties: &HashMap<String, OwnedValue>, key: &str) -> Strin
 }
 
 fn parse_pixmaps(value: Option<&OwnedValue>) -> Vec<Pixmap> {
-    let Some(value) = value.and_then(|value| owned_value::<Vec<OwnedValue>>(value)) else {
+    let Some(value) = value.and_then(owned_value::<Vec<OwnedValue>>) else {
         return Vec::new();
     };
     value

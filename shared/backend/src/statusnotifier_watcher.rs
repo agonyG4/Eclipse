@@ -365,7 +365,8 @@ fn matching_unregistration_keys(
     if registration.starts_with('/') {
         return addresses
             .iter()
-            .filter_map(|(key, address)| (address.object_path == registration).then(|| key.clone()))
+            .filter(|&(_key, address)| address.object_path == registration)
+            .map(|(key, _address)| key.clone())
             .collect();
     }
     normalize_registration(registration, "")
@@ -678,8 +679,8 @@ impl LocalWatcherState {
             .collect::<Vec<_>>();
         changes.extend(
             self.hosts
-                .iter()
-                .map(|(host, _)| LocalMutation::HostRegisteredChanged {
+                .keys()
+                .map(|host| LocalMutation::HostRegisteredChanged {
                     host: host.clone(),
                     registered: false,
                 }),
@@ -1344,7 +1345,7 @@ pub struct RustStatusNotifierWatcherBridgeRust {
     worker: Option<WatcherWorker>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct PublicSnapshot {
     mode: i32,
     watcher_name: String,
@@ -1352,19 +1353,6 @@ struct PublicSnapshot {
     host_service_name: String,
     host_registered: bool,
     last_error: String,
-}
-
-impl Default for PublicSnapshot {
-    fn default() -> Self {
-        Self {
-            mode: 0,
-            watcher_name: String::new(),
-            watcher_owner: String::new(),
-            host_service_name: String::new(),
-            host_registered: false,
-            last_error: String::new(),
-        }
-    }
 }
 
 enum WorkerEvent {
@@ -1612,26 +1600,25 @@ async fn run_watcher_worker_inner(
             unexport_local_interfaces(&connection).await;
             local_aliases_owned = false;
         }
-        if selected.is_none() && matches!(authority, Authority::None) && !local_aliases_owned {
-            if export_local_interfaces(&connection, &local_interface)
+        if selected.is_none()
+            && matches!(authority, Authority::None)
+            && !local_aliases_owned
+            && export_local_interfaces(&connection, &local_interface)
                 .await
                 .is_ok()
-            {
-                if request_local_aliases(&connection).await {
-                    local_aliases_owned = true;
-                    let mutations = local_state
-                        .lock()
-                        .map(|mut state| {
-                            state.register_verified_host(&host_service_name, &unique_name)
-                        })
-                        .unwrap_or_default();
-                    if let Ok(emitter) = SignalEmitter::new(&connection, "/StatusNotifierWatcher") {
-                        publish_local_mutations(&local_interface.events, &emitter, mutations).await;
-                    }
-                    continue;
+        {
+            if request_local_aliases(&connection).await {
+                local_aliases_owned = true;
+                let mutations = local_state
+                    .lock()
+                    .map(|mut state| state.register_verified_host(&host_service_name, &unique_name))
+                    .unwrap_or_default();
+                if let Ok(emitter) = SignalEmitter::new(&connection, "/StatusNotifierWatcher") {
+                    publish_local_mutations(&local_interface.events, &emitter, mutations).await;
                 }
-                unexport_local_interfaces(&connection).await;
+                continue;
             }
+            unexport_local_interfaces(&connection).await;
         }
         if let Some((name, owner, conflict)) = selected {
             snapshot.mode = 1;
@@ -1740,61 +1727,59 @@ async fn run_watcher_worker_inner(
                 name.as_str(),
             )
             .await
-            {
-                if let Ok(registrations) = proxy
+                && let Ok(registrations) = proxy
                     .get_property::<Vec<String>>("RegisteredStatusNotifierItems")
                     .await
-                {
-                    let mut current = BTreeMap::new();
-                    for registration in registrations {
-                        if let Ok(mut address) = normalize_registration(&registration, "") {
-                            if address.unique_owner.is_empty() {
-                                address.unique_owner = dbus
-                                    .get_name_owner(
-                                        address
-                                            .service
-                                            .as_str()
-                                            .try_into()
-                                            .expect("validated service"),
-                                    )
-                                    .await
-                                    .map(|owner| owner.to_string())
-                                    .unwrap_or_default();
-                            }
-                            if !address.unique_owner.is_empty() {
-                                current.insert(address.key(), address);
-                            }
+            {
+                let mut current = BTreeMap::new();
+                for registration in registrations {
+                    if let Ok(mut address) = normalize_registration(&registration, "") {
+                        if address.unique_owner.is_empty() {
+                            address.unique_owner = dbus
+                                .get_name_owner(
+                                    address
+                                        .service
+                                        .as_str()
+                                        .try_into()
+                                        .expect("validated service"),
+                                )
+                                .await
+                                .map(|owner| owner.to_string())
+                                .unwrap_or_default();
+                        }
+                        if !address.unique_owner.is_empty() {
+                            current.insert(address.key(), address);
                         }
                     }
-                    if dbus
-                        .get_name_owner(name.as_str().try_into().expect("selected watcher name"))
-                        .await
-                        .ok()
-                        .as_ref()
-                        .map(ToString::to_string)
-                        .as_deref()
-                        != Some(owner.as_str())
-                    {
-                        continue;
-                    }
-                    for key in addresses.keys().filter(|key| !current.contains_key(*key)) {
+                }
+                if dbus
+                    .get_name_owner(name.as_str().try_into().expect("selected watcher name"))
+                    .await
+                    .ok()
+                    .as_ref()
+                    .map(ToString::to_string)
+                    .as_deref()
+                    != Some(owner.as_str())
+                {
+                    continue;
+                }
+                for key in addresses.keys().filter(|key| !current.contains_key(*key)) {
+                    post_worker_event(
+                        &qt_thread,
+                        generation,
+                        WorkerEvent::ItemUnregistered(key.clone()),
+                    );
+                }
+                for (key, address) in &current {
+                    if addresses.get(key) != Some(address) {
                         post_worker_event(
                             &qt_thread,
                             generation,
-                            WorkerEvent::ItemUnregistered(key.clone()),
+                            WorkerEvent::ItemRegistered(address.clone()),
                         );
                     }
-                    for (key, address) in &current {
-                        if addresses.get(key) != Some(address) {
-                            post_worker_event(
-                                &qt_thread,
-                                generation,
-                                WorkerEvent::ItemRegistered(address.clone()),
-                            );
-                        }
-                    }
-                    addresses = current;
                 }
+                addresses = current;
             }
         } else {
             if matches!(authority, Authority::OwnedFreedesktop | Authority::OwnedKde) {
@@ -1898,9 +1883,8 @@ async fn run_watcher_worker_inner(
             BusEvent::OwnerVanished(owner) => {
                 let vanished_keys: Vec<_> = addresses
                     .iter()
-                    .filter_map(|(key, address)| {
-                        (address.unique_owner == owner).then(|| key.clone())
-                    })
+                    .filter(|&(_key, address)| address.unique_owner == owner)
+                    .map(|(key, _address)| key.clone())
                     .collect();
                 for key in vanished_keys {
                     if let Some(address) = addresses.remove(&key) {

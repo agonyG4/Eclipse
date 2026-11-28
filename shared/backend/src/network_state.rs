@@ -20,6 +20,7 @@ mod ffi {
         Cooldown,
     }
 
+    #[derive(Default)]
     struct ScanEffects {
         accepted: bool,
         send: bool,
@@ -112,19 +113,6 @@ mod ffi {
 use ffi::{ScanEffects, ScanPhase};
 const COOLDOWN_MS: i64 = 3000;
 const REQUEST_TIMEOUT_MS: i32 = 5000;
-
-impl Default for ScanEffects {
-    fn default() -> Self {
-        Self {
-            accepted: false,
-            send: false,
-            publish: false,
-            refresh_access_points: false,
-            retry: false,
-            timer_ms: 0,
-        }
-    }
-}
 
 struct ScanState {
     phase: ScanPhase,

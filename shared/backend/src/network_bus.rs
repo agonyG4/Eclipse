@@ -229,10 +229,9 @@ impl qobject::RustNetworkBus {
             .dns_permission
             .as_ref()
             .is_some_and(|(pending, _)| *pending == id)
+            && let Some((_, sender)) = state.dns_permission.take()
         {
-            if let Some((_, sender)) = state.dns_permission.take() {
-                let _ = sender.try_send(allowed);
-            }
+            let _ = sender.try_send(allowed);
         }
     }
 

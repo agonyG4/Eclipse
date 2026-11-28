@@ -188,11 +188,10 @@ async fn monitor_connection(
             }
             message = events.next().fuse() => {
                 let message = message.ok_or(zbus::Error::Failure("NetworkManager signal stream closed".into()))??;
-                if let Some(current) = &owner {
-                    if let Some(event) = parse_event(&message, current) {
+                if let Some(current) = &owner
+                    && let Some(event) = parse_event(&message, current) {
                         post_event(thread, generation, current.clone(), event);
                     }
-                }
             }
         }
     }

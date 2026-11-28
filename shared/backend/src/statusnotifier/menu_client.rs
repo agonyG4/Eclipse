@@ -351,6 +351,21 @@ impl DBusMenuClient {
     }
 }
 
+fn decode_property(value: &OwnedValue) -> Option<MenuValue> {
+    if let Ok(value) = String::try_from(value.try_clone().ok()?) {
+        return Some(MenuValue::Text(value));
+    }
+    if let Ok(value) = bool::try_from(value.try_clone().ok()?) {
+        return Some(MenuValue::Boolean(value));
+    }
+    if let Ok(value) = i32::try_from(value.try_clone().ok()?) {
+        return Some(MenuValue::Integer(value));
+    }
+    Vec::<u8>::try_from(value.try_clone().ok()?)
+        .ok()
+        .map(MenuValue::Bytes)
+}
+
 #[cfg(test)]
 mod cancellation_tests {
     #[test]
@@ -380,19 +395,4 @@ mod cancellation_tests {
             assert_eq!(two.await, Err(async_channel::RecvError));
         });
     }
-}
-
-fn decode_property(value: &OwnedValue) -> Option<MenuValue> {
-    if let Ok(value) = String::try_from(value.try_clone().ok()?) {
-        return Some(MenuValue::Text(value));
-    }
-    if let Ok(value) = bool::try_from(value.try_clone().ok()?) {
-        return Some(MenuValue::Boolean(value));
-    }
-    if let Ok(value) = i32::try_from(value.try_clone().ok()?) {
-        return Some(MenuValue::Integer(value));
-    }
-    Vec::<u8>::try_from(value.try_clone().ok()?)
-        .ok()
-        .map(MenuValue::Bytes)
 }

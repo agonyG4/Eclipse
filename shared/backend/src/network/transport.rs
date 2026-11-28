@@ -24,7 +24,7 @@ pub(super) async fn get_properties(
     let reply = conn
         .call_method(Some(owner), path, Some(PROPERTIES), "GetAll", &(interface,))
         .await?;
-    Ok(reply.body().deserialize()?)
+    reply.body().deserialize()
 }
 
 pub(super) async fn execute(

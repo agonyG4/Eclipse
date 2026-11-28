@@ -401,98 +401,6 @@ fn post_worker_finished(
     });
 }
 
-#[cfg(test)]
-mod lifecycle_tests {
-    use super::*;
-
-    #[test]
-    fn stop_cancels_a_pending_request_and_connection_failure_can_retry() {
-        smol::block_on(async {
-            let (cancel_sender, cancel_receiver) = async_channel::bounded(1);
-            let (started_sender, started_receiver) = async_channel::bounded(1);
-            let pending_request = async move {
-                started_sender
-                    .send(())
-                    .await
-                    .expect("test receiver is alive");
-                futures::future::pending::<()>().await;
-            };
-            let worker = smol::spawn(cancel_on_stop(pending_request, cancel_receiver));
-            started_receiver
-                .recv()
-                .await
-                .expect("pending D-Bus request has started");
-            cancel_sender.close();
-            assert_eq!(worker.await, None);
-
-            let (command_sender, _command_receiver) = async_channel::unbounded();
-            let (cancel_sender, _cancel_receiver) = async_channel::bounded(1);
-            let mut state = RustDBusMenuControllerRust {
-                run_generation: 3,
-                state: 2,
-                loading: true,
-                commands: Some(command_sender),
-                cancel_sender: Some(cancel_sender),
-                pending_presentations: HashSet::from([0]),
-                ..Default::default()
-            };
-            finish_worker(&mut state, 3, Some("session bus unavailable".to_owned()));
-            assert!(state.commands.is_none());
-            assert!(!state.loading);
-            assert_eq!(state.state, 5);
-            assert!(state.pending_presentations.is_empty());
-            assert!(
-                state.commands.is_none(),
-                "the next request starts a fresh worker"
-            );
-        });
-    }
-
-    #[test]
-    fn submenu_empty_layout_does_not_override_root_state_or_finish_pending_root() {
-        let mut state = RustDBusMenuControllerRust {
-            state: 2,
-            root_state: 3,
-            loading: true,
-            pending_presentations: HashSet::from([0, 10]),
-            ..Default::default()
-        };
-
-        // The empty submenu response completes only its own request.
-        complete_presentation(&mut state, 10, None);
-        assert!(state.loading);
-        assert_eq!(state.state, 2);
-        assert_eq!(state.root_state, 3);
-
-        // Even if the root returns empty, another in-flight request keeps Loading.
-        state.pending_presentations.insert(10);
-        complete_presentation(&mut state, 0, Some(4));
-        assert!(state.loading);
-        assert_eq!(state.state, 2);
-        assert_eq!(state.root_state, 4);
-
-        complete_presentation(&mut state, 10, None);
-        assert!(!state.loading);
-        assert_eq!(state.state, 4);
-        assert_eq!(state.root_state, 4);
-    }
-
-    #[test]
-    fn about_to_show_false_keeps_an_empty_root_empty() {
-        let mut state = RustDBusMenuControllerRust {
-            state: 2,
-            root_state: 4,
-            loading: true,
-            pending_presentations: HashSet::from([0]),
-            ..Default::default()
-        };
-        complete_presentation(&mut state, 0, None);
-        assert!(!state.loading);
-        assert_eq!(state.state, 4);
-        assert_eq!(state.root_state, 4);
-    }
-}
-
 fn post_event(
     qt_thread: &cxx_qt::CxxQtThread<qobject::RustDBusMenuController>,
     generation: u64,
@@ -687,4 +595,96 @@ fn hex(bytes: &[u8]) -> String {
         out.push(DIGITS[(byte & 0x0f) as usize] as char);
     }
     out
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+
+    #[test]
+    fn stop_cancels_a_pending_request_and_connection_failure_can_retry() {
+        smol::block_on(async {
+            let (cancel_sender, cancel_receiver) = async_channel::bounded(1);
+            let (started_sender, started_receiver) = async_channel::bounded(1);
+            let pending_request = async move {
+                started_sender
+                    .send(())
+                    .await
+                    .expect("test receiver is alive");
+                futures::future::pending::<()>().await;
+            };
+            let worker = smol::spawn(cancel_on_stop(pending_request, cancel_receiver));
+            started_receiver
+                .recv()
+                .await
+                .expect("pending D-Bus request has started");
+            cancel_sender.close();
+            assert_eq!(worker.await, None);
+
+            let (command_sender, _command_receiver) = async_channel::unbounded();
+            let (cancel_sender, _cancel_receiver) = async_channel::bounded(1);
+            let mut state = RustDBusMenuControllerRust {
+                run_generation: 3,
+                state: 2,
+                loading: true,
+                commands: Some(command_sender),
+                cancel_sender: Some(cancel_sender),
+                pending_presentations: HashSet::from([0]),
+                ..Default::default()
+            };
+            finish_worker(&mut state, 3, Some("session bus unavailable".to_owned()));
+            assert!(state.commands.is_none());
+            assert!(!state.loading);
+            assert_eq!(state.state, 5);
+            assert!(state.pending_presentations.is_empty());
+            assert!(
+                state.commands.is_none(),
+                "the next request starts a fresh worker"
+            );
+        });
+    }
+
+    #[test]
+    fn submenu_empty_layout_does_not_override_root_state_or_finish_pending_root() {
+        let mut state = RustDBusMenuControllerRust {
+            state: 2,
+            root_state: 3,
+            loading: true,
+            pending_presentations: HashSet::from([0, 10]),
+            ..Default::default()
+        };
+
+        // The empty submenu response completes only its own request.
+        complete_presentation(&mut state, 10, None);
+        assert!(state.loading);
+        assert_eq!(state.state, 2);
+        assert_eq!(state.root_state, 3);
+
+        // Even if the root returns empty, another in-flight request keeps Loading.
+        state.pending_presentations.insert(10);
+        complete_presentation(&mut state, 0, Some(4));
+        assert!(state.loading);
+        assert_eq!(state.state, 2);
+        assert_eq!(state.root_state, 4);
+
+        complete_presentation(&mut state, 10, None);
+        assert!(!state.loading);
+        assert_eq!(state.state, 4);
+        assert_eq!(state.root_state, 4);
+    }
+
+    #[test]
+    fn about_to_show_false_keeps_an_empty_root_empty() {
+        let mut state = RustDBusMenuControllerRust {
+            state: 2,
+            root_state: 4,
+            loading: true,
+            pending_presentations: HashSet::from([0]),
+            ..Default::default()
+        };
+        complete_presentation(&mut state, 0, None);
+        assert!(!state.loading);
+        assert_eq!(state.state, 4);
+        assert_eq!(state.root_state, 4);
+    }
 }

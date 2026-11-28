@@ -646,10 +646,10 @@ fn json_property_update(value: QJsonValue) -> Option<(i32, Vec<(String, super::m
         .to_object_or(&QJsonObject::default());
     let mut output = Vec::new();
     for key in properties.keys().iter() {
-        let typed = properties.value(&key).to_object_or(&QJsonObject::default());
+        let typed = properties.value(key).to_object_or(&QJsonObject::default());
         let keys = typed.keys();
         let kind = keys.iter().next()?;
-        let value = typed.value(&kind);
+        let value = typed.value(kind);
         let decoded = match String::from(kind).as_str() {
             "text" => {
                 super::menu::MenuValue::Text(String::from(&value.to_string_or(&QString::default())))

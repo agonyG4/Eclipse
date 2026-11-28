@@ -31,6 +31,7 @@ mod ffi {
         type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
     }
     // Effects are requests for the Qt adapter, not mutations of Qt objects.
+    #[derive(Default)]
     struct PropertyEffects {
         publish: bool,
         track_paths: bool,
@@ -292,30 +293,6 @@ fn normalized_path(path: QString) -> QString {
 fn named(key: &QString, names: &[&str]) -> bool {
     let key = String::from(key);
     names.contains(&key.as_str())
-}
-
-impl Default for PropertyEffects {
-    fn default() -> Self {
-        Self {
-            publish: false,
-            track_paths: false,
-            reconcile_wifi: false,
-            refresh_devices: false,
-            refresh_primary: false,
-            refresh_profile: false,
-            refresh_aps: false,
-            refresh_wired: false,
-            refresh_ipv4: false,
-            refresh_ipv6: false,
-            invalidate_wired: false,
-            invalidate_ipv4: false,
-            invalidate_ipv6: false,
-            invalidate_profile: false,
-            last_scan_changed: false,
-            last_scan: 0,
-            active_ap: QString::default(),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -839,28 +816,25 @@ impl State {
             device_path,
             wifi_networks: Vec::with_capacity(self.aps.len()),
         };
-        if connected {
-            if let Some(device) = device {
-                result.interface_name = value(&device.properties, "Interface");
-                result.hardware_address = value(&device.properties, "HwAddress");
-                result.mtu = value(&device.properties, "Mtu");
-                if kind == WIRED {
-                    result.carrier =
-                        value::<u32>(&device.properties, "InterfaceFlags") & 0x10002 != 0;
-                    if device.wired_present {
-                        result.speed = value(&device.wired, "Speed");
-                    }
+        if connected && let Some(device) = device {
+            result.interface_name = value(&device.properties, "Interface");
+            result.hardware_address = value(&device.properties, "HwAddress");
+            result.mtu = value(&device.properties, "Mtu");
+            if kind == WIRED {
+                result.carrier = value::<u32>(&device.properties, "InterfaceFlags") & 0x10002 != 0;
+                if device.wired_present {
+                    result.speed = value(&device.wired, "Speed");
                 }
-                if self.ipv4.path == value::<QString>(&self.primary, "Ip4Config") {
-                    result.ipv4_addresses = value(&self.ipv4.properties, "AddressData");
-                    result.ipv4_gateway = value(&self.ipv4.properties, "Gateway");
-                    result.ipv4_dns = value(&self.ipv4.properties, "NameserverData");
-                }
-                if self.ipv6.path == value::<QString>(&self.primary, "Ip6Config") {
-                    result.ipv6_addresses = value(&self.ipv6.properties, "AddressData");
-                    result.ipv6_gateway = value(&self.ipv6.properties, "Gateway");
-                    result.ipv6_dns = value(&self.ipv6.properties, "NameserverData");
-                }
+            }
+            if self.ipv4.path == value::<QString>(&self.primary, "Ip4Config") {
+                result.ipv4_addresses = value(&self.ipv4.properties, "AddressData");
+                result.ipv4_gateway = value(&self.ipv4.properties, "Gateway");
+                result.ipv4_dns = value(&self.ipv4.properties, "NameserverData");
+            }
+            if self.ipv6.path == value::<QString>(&self.primary, "Ip6Config") {
+                result.ipv6_addresses = value(&self.ipv6.properties, "AddressData");
+                result.ipv6_gateway = value(&self.ipv6.properties, "Gateway");
+                result.ipv6_dns = value(&self.ipv6.properties, "NameserverData");
             }
         }
         if self.profile.available && self.profile_path == result.profile_path {

@@ -37,7 +37,10 @@ signals:
     void changed();
 private:
     using Reply = std::function<void(const QJsonObject &)>;
-    static QString executable();
+    QString executable();
+    QString m_cachedExecutable;
+    QString m_cachedDaemonProcExe;
+    QString m_cachedDaemonTarget;
     void run(const QStringList &arguments, Reply reply);
     void fail(const QString &message);
     void finish();
@@ -81,7 +84,7 @@ class SettingsWallpaperController final : public QObject
 public:
     explicit SettingsWallpaperController(QString endpoint = {}, QObject *parent = nullptr);
 
-    AnimatedWallpaperController *animatedEngine() { return &m_animatedEngine; }
+    AnimatedWallpaperController *animatedEngine();
     QString endpoint() const { return m_endpoint; }
     QString configuredSource() const { return m_configuredSource; }
     QString configuredId() const { return m_configuredId; }
@@ -137,7 +140,8 @@ private:
     void setBusy(bool busy, const QString &action = {});
     static bool isSupportedFit(const QString &fit);
 
-    AnimatedWallpaperController m_animatedEngine{this};
+    QPointer<AnimatedWallpaperController> m_animatedEngine;
+    bool m_animatedEngineResolved = false;
     QString m_endpoint;
     QString m_configuredSource;
     QString m_configuredId;

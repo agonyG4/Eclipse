@@ -22,6 +22,7 @@ class SettingsWallpaperControllerTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void animatedControllerCreatedOnlyOnDemand();
     void animatedLibraryAndExplicitTarget();
     void usesNativeBoundedJsonControlRequest();
     void exposesFallbackAndConfiguredStateFromSnapshot();
@@ -72,6 +73,25 @@ QByteArray response(const QJsonObject &state)
 }
 
 } // namespace
+
+void SettingsWallpaperControllerTest::animatedControllerCreatedOnlyOnDemand()
+{
+    const auto previous = qgetenv("ASTREA_WAYWALLEN_SWITCH");
+    const bool wasSet = qEnvironmentVariableIsSet("ASTREA_WAYWALLEN_SWITCH");
+    qputenv("ASTREA_WAYWALLEN_SWITCH", "/nonexistent/test-switch");
+    const auto restore = qScopeGuard([&] {
+        if (wasSet) qputenv("ASTREA_WAYWALLEN_SWITCH", previous);
+        else qunsetenv("ASTREA_WAYWALLEN_SWITCH");
+    });
+    SettingsWallpaperController controller;
+    QVERIFY(controller.findChildren<AnimatedWallpaperController *>().isEmpty());
+    auto *engine = controller.animatedEngine();
+    QVERIFY(engine);
+    QCOMPARE(controller.animatedEngine(), engine);
+    QCOMPARE(controller.findChildren<AnimatedWallpaperController *>().size(), 1);
+    QVERIFY(!engine->busy());
+    QVERIFY(engine->wallpapers().isEmpty());
+}
 
 void SettingsWallpaperControllerTest::animatedLibraryAndExplicitTarget()
 {

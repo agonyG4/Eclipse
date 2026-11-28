@@ -137,6 +137,10 @@ AnimatedWallpaperController::AnimatedWallpaperController(QObject *parent)
             return;
         m_timer.stop();
         m_output += m_process.readAllStandardOutput();
+        if (m_output.size() > 4 * 1024 * 1024) {
+            fail(QStringLiteral("Animated wallpaper response is too large."));
+            return;
+        }
         const auto document = QJsonDocument::fromJson(m_output);
         if (status != QProcess::NormalExit || code != 0 || !document.isObject()) {
             fail(QStringLiteral("Waywallen request failed (%1). Check that the daemon is running.").arg(code));
@@ -154,6 +158,16 @@ QString AnimatedWallpaperController::executable()
         const QFileInfo file(configured);
         return file.isAbsolute() && file.isExecutable() && file.isFile() ? file.absoluteFilePath() : QString();
     }
+    // Revalidate the cached mount against the same daemon process. A
+    // restarted AppImage has a different mount; rediscover only on demand.
+    if (!m_cachedExecutable.isEmpty()
+        && QFileInfo(m_cachedDaemonProcExe).symLinkTarget() == m_cachedDaemonTarget
+        && QFileInfo(QFileInfo(m_cachedDaemonProcExe).dir().absolutePath()).ownerId() == getuid()
+        && QFileInfo(m_cachedExecutable).isExecutable())
+        return m_cachedExecutable;
+    m_cachedExecutable.clear();
+    m_cachedDaemonProcExe.clear();
+    m_cachedDaemonTarget.clear();
     const auto installed = QStandardPaths::findExecutable(QStringLiteral("waywallen-switch"));
     if (!installed.isEmpty())
         return installed;
@@ -173,8 +187,12 @@ QString AnimatedWallpaperController::executable()
         if (QFileInfo(target).fileName() != QStringLiteral("waywallen"))
             continue;
         const QFileInfo client(QFileInfo(target).dir().filePath(QStringLiteral("waywallen-switch")));
-        if (client.isFile() && client.isExecutable())
-            return client.absoluteFilePath();
+        if (client.isFile() && client.isExecutable()) {
+            m_cachedDaemonProcExe = exe.absoluteFilePath();
+            m_cachedDaemonTarget = target;
+            m_cachedExecutable = client.absoluteFilePath();
+            return m_cachedExecutable;
+        }
     }
     return {};
 }
@@ -192,8 +210,10 @@ void AnimatedWallpaperController::run(const QStringList &arguments, Reply reply)
     // AppImage sibling libraries, if present, must remain usable without
     // launching its GUI. Never invoke a shell or interpolate arguments.
     const auto lib = QDir(QFileInfo(program).absolutePath()).absoluteFilePath(QStringLiteral("../lib"));
-    if (program.startsWith(QStringLiteral("/tmp/.mount_")) && QFileInfo(lib).isDir())
-        environment.insert(QStringLiteral("LD_LIBRARY_PATH"), lib + QLatin1Char(':') + environment.value(QStringLiteral("LD_LIBRARY_PATH")));
+    if (program.startsWith(QStringLiteral("/tmp/.mount_")) && QFileInfo(lib).isDir()) {
+        const auto previous = environment.value(QStringLiteral("LD_LIBRARY_PATH"));
+        environment.insert(QStringLiteral("LD_LIBRARY_PATH"), previous.isEmpty() ? lib : lib + QLatin1Char(':') + previous);
+    }
     m_process.setProcessEnvironment(environment);
     m_process.start(program, QStringList{QStringLiteral("--json"), QStringLiteral("--timeout"), QStringLiteral("5")} + arguments);
     m_timer.start(6500);
@@ -315,6 +335,24 @@ SettingsWallpaperController::SettingsWallpaperController(QString endpoint, QObje
                     QStringLiteral("paper-timeout"),
                     QStringLiteral("Paper wallpaper request timed out"));
     });
+}
+
+AnimatedWallpaperController *SettingsWallpaperController::animatedEngine()
+{
+    // The page is the only consumer. Do not allocate a process, timer or
+    // catalog when Settings starts, or when the optional plugin is absent.
+    if (!m_animatedEngineResolved) {
+        m_animatedEngineResolved = true;
+        const auto manifest = QStandardPaths::locate(
+            QStandardPaths::GenericDataLocation,
+            QStringLiteral("astrea/plugins/org.astrea.wallpaper-engine/manifest.json"));
+        const auto runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+        const bool running = !runtime.isEmpty()
+            && QFileInfo::exists(QDir(runtime).filePath(QStringLiteral("waywallen/display.sock")));
+        if (!manifest.isEmpty() || running || !qEnvironmentVariableIsEmpty("ASTREA_WAYWALLEN_SWITCH"))
+            m_animatedEngine = new AnimatedWallpaperController(this);
+    }
+    return m_animatedEngine.data();
 }
 
 QString SettingsWallpaperController::defaultEndpoint()

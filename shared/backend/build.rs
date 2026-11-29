@@ -5,6 +5,8 @@ fn main() {
         .crate_include_root(Some("include".to_owned()))
         .files([
             "src/bluetooth/bridge.rs",
+            "src/file_index.rs",
+            "src/session_actions.rs",
             "src/network_state.rs",
             "src/network_dns.rs",
             "src/network_bus.rs",

@@ -24,6 +24,19 @@ target_link_libraries(display-control-service-test PRIVATE
 astrea_shared_enable_sanitizers(display-control-service-test)
 add_test(NAME display-control-service-test COMMAND display-control-service-test)
 
+add_executable(session-file-services-test
+    system/tests/SessionFileServicesTest.cpp
+)
+target_include_directories(session-file-services-test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+target_link_libraries(session-file-services-test PRIVATE
+    astrea-shared-system
+    Qt6::Test
+)
+astrea_shared_enable_sanitizers(session-file-services-test)
+add_test(NAME session-file-services-test COMMAND session-file-services-test)
+
 add_executable(network-dns-test
     system/tests/NetworkDnsTest.cpp
 )

@@ -29,6 +29,10 @@ add_library(astrea-shared-system-qt STATIC
     system/bluetooth/RustBluetoothBackend.hpp
     system/display/DisplayControlService.cpp
     system/display/DisplayControlService.hpp
+    system/files/FileIndexService.cpp
+    system/files/FileIndexService.hpp
+    system/session/SessionActions.cpp
+    system/session/SessionActions.hpp
     system/ui/TopbarPreferences.cpp
 )
 add_dependencies(astrea-shared-system-qt astrea_system_backend_cxxqt_headers)
@@ -38,6 +42,8 @@ target_include_directories(astrea-shared-system-qt PUBLIC
 )
 target_include_directories(astrea-shared-system-qt PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/system"
+    "${CMAKE_CURRENT_SOURCE_DIR}/system/files"
+    "${CMAKE_CURRENT_SOURCE_DIR}/system/session"
     "${CMAKE_CURRENT_SOURCE_DIR}/system/ui"
     "${CMAKE_CURRENT_BINARY_DIR}/cxxqt/crates/astrea_system_backend/include"
 )
@@ -61,6 +67,8 @@ qt_add_qml_module(astrea-shared-system-qt
     OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/Astrea/System"
     SOURCES
         system/SystemServiceState.hpp
+        system/files/FileIndexService.hpp
+        system/session/SessionActions.hpp
         system/ui/TopbarPreferences.hpp
 )
 

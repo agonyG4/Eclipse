@@ -2,11 +2,11 @@
 
 #include "apps/DesktopEntryCatalog.hpp"
 #include "launch/ApplicationLauncher.hpp"
+#include "system/files/FileIndexService.hpp"
+#include "system/session/SessionActions.hpp"
 
 #include <QCollator>
 #include <QDBusConnection>
-#include <QDirIterator>
-#include <QMimeDatabase>
 #include <QDBusMessage>
 #include <QDir>
 #include <QFile>
@@ -154,6 +154,8 @@ StartMenuController::StartMenuController(DesktopEntryCatalog *catalog,
         connect(m_launcher, &ApplicationLauncher::launchFailed, this,
                 [this](const QString &, const QString &error) { emit launchFailed(error); });
     }
+    connect(Astrea::System::FileIndexService::instance(), &Astrea::System::FileIndexService::indexChanged,
+            this, &StartMenuController::fileIndexChanged);
     rebuildApps();
 }
 
@@ -408,104 +410,19 @@ void StartMenuController::showInFiles(const QString &desktopFileName)
         QProcess::startDetached(QStringLiteral("xdg-open"), {QFileInfo(target).absolutePath()});
 }
 
-StartMenuController::~StartMenuController()
+int StartMenuController::fileIndexRevision() const
 {
-    if (m_indexThread) {
-        m_indexThread->requestInterruption();
-        m_indexThread->wait();
-    }
+    return Astrea::System::FileIndexService::instance()->revision();
 }
 
 void StartMenuController::refreshFileIndex()
 {
-    if (m_indexThread
-        || (m_indexedAt.isValid() && m_indexedAt.secsTo(QDateTime::currentDateTime()) < 60))
-        return;
-    auto result = std::make_shared<QVector<IndexedFile>>();
-    m_indexThread = QThread::create([result] {
-        // The user folders, a few levels deep: enough to find documents,
-        // downloads and media by name without crawling the whole home.
-        constexpr int kMaximumFiles = 40000;
-        constexpr int kMaximumDepth = 4;
-        QStringList roots;
-        for (const auto location : {QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation,
-                                    QStandardPaths::DownloadLocation, QStandardPaths::PicturesLocation,
-                                    QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation}) {
-            const QString path = QStandardPaths::writableLocation(location);
-            if (!path.isEmpty() && path != QDir::homePath() && !roots.contains(path))
-                roots.append(path);
-        }
-        QThread *self = QThread::currentThread();
-        for (const QString &rootPath : roots) {
-            const int rootDepth = rootPath.count(QLatin1Char('/'));
-            QDirIterator it(rootPath, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot,
-                            QDirIterator::Subdirectories);
-            while (it.hasNext() && result->size() < kMaximumFiles) {
-                if (self->isInterruptionRequested())
-                    return;
-                const QString path = it.next();
-                if (path.count(QLatin1Char('/')) - rootDepth > kMaximumDepth
-                    || path.contains(QStringLiteral("/.")) || path.contains(QStringLiteral("/node_modules/")))
-                    continue;
-                const QString name = it.fileName();
-                result->append({name, name.toCaseFolded(), path});
-            }
-        }
-    });
-    // If the controller is destroyed during indexing, its destructor waits
-    // for the thread and QObject ownership reclaims it even without a
-    // queued finished callback.
-    m_indexThread->setParent(this);
-    connect(m_indexThread, &QThread::finished, this, [this, result] {
-        m_indexThread->deleteLater();
-        m_indexThread = nullptr;
-        m_files = std::move(*result);
-        m_indexedAt = QDateTime::currentDateTime();
-        ++m_fileIndexRevision;
-        emit fileIndexChanged();
-    });
-    m_indexThread->start(QThread::LowPriority);
+    Astrea::System::FileIndexService::instance()->refresh();
 }
 
 QVariantList StartMenuController::searchFiles(const QString &query, int limit) const
 {
-    QVariantList result;
-    const QString needle = query.trimmed().toCaseFolded();
-    if (needle.size() < 2 || limit <= 0)
-        return result;
-    QList<QPair<int, const IndexedFile *>> scored;
-    for (const IndexedFile &file : m_files) {
-        const int at = file.folded.indexOf(needle);
-        if (at < 0)
-            continue;
-        // Prefix matches first, then word starts, then the rest; shorter
-        // names (closer to the query) before longer ones.
-        const bool wordStart = at > 0 && !file.folded.at(at - 1).isLetterOrNumber();
-        scored.append({(at == 0 ? 0 : wordStart ? 1 : 2) * 1000 + qMin(999, int(file.name.size())), &file});
-    }
-    std::stable_sort(scored.begin(), scored.end(),
-                     [](const auto &a, const auto &b) { return a.first < b.first; });
-    static const QMimeDatabase mimes;
-    const QString home = QDir::homePath();
-    for (const auto &entry : scored) {
-        if (result.size() >= limit)
-            break;
-        const IndexedFile &file = *entry.second;
-        const QFileInfo info(file.path);
-        if (!info.exists())
-            continue;
-        QString folder = info.absolutePath();
-        if (folder.startsWith(home))
-            folder.replace(0, home.size(), QStringLiteral("~"));
-        const QMimeType mime = info.isDir() ? mimes.mimeTypeForName(QStringLiteral("inode/directory"))
-                                            : mimes.mimeTypeForFile(info, QMimeDatabase::MatchExtension);
-        result.append(QVariantMap{{QStringLiteral("name"), file.name},
-                                  {QStringLiteral("path"), file.path},
-                                  {QStringLiteral("folder"), folder},
-                                  {QStringLiteral("icon"), mime.iconName()},
-                                  {QStringLiteral("fallbackIcon"), mime.genericIconName()}});
-    }
-    return result;
+    return Astrea::System::FileIndexService::instance()->search(query, limit);
 }
 
 void StartMenuController::openFile(const QString &path)
@@ -513,7 +430,7 @@ void StartMenuController::openFile(const QString &path)
     if (path.isEmpty() || !QFileInfo::exists(path))
         return;
     close();
-    QProcess::startDetached(QStringLiteral("xdg-open"), {path});
+    Astrea::System::FileIndexService::instance()->open(path);
 }
 
 QVariantList StartMenuController::launchpadApps() const
@@ -866,31 +783,8 @@ void StartMenuController::clearRecent()
 
 void StartMenuController::power(const QString &action)
 {
-    QString program;
-    QStringList arguments;
-    if (action == QStringLiteral("lock")) {
-        program = QStringLiteral("loginctl");
-        arguments = {QStringLiteral("lock-session")};
-    } else if (action == QStringLiteral("sleep")) {
-        program = QStringLiteral("systemctl");
-        arguments = {QStringLiteral("suspend")};
-    } else if (action == QStringLiteral("restart")) {
-        program = QStringLiteral("systemctl");
-        arguments = {QStringLiteral("reboot")};
-    } else if (action == QStringLiteral("shutdown")) {
-        program = QStringLiteral("systemctl");
-        arguments = {QStringLiteral("poweroff")};
-    } else if (action == QStringLiteral("logout")) {
-        const QString session = qEnvironmentVariable("XDG_SESSION_ID");
-        if (session.isEmpty())
-            return;
-        program = QStringLiteral("loginctl");
-        arguments = {QStringLiteral("terminate-session"), session};
-    } else {
-        return;
-    }
-    close();
-    QProcess::startDetached(program, arguments);
+    if (Astrea::System::SessionActions::instance()->perform(action))
+        close();
 }
 
 void StartMenuController::openSettings()

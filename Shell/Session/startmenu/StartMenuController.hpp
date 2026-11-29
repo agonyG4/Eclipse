@@ -3,7 +3,6 @@
 #include <QDateTime>
 #include <QHash>
 #include <QObject>
-#include <QThread>
 #include <QVector>
 #include <QString>
 #include <QStringList>
@@ -18,7 +17,10 @@ class ApplicationLauncher;
 // The Start menu: one surface, four looks (the Dock config's startMenuStyle).
 // The controller owns what every look shares: the visible app catalog, a
 // search over it, the user's Start pins and recently opened apps (kept in
-// $XDG_STATE_HOME/AstreaOS/startmenu.json), launching and the power actions.
+// $XDG_STATE_HOME/AstreaOS/startmenu.json) and launching. File search and the
+// power actions are Eclipse system services (Astrea::System::FileIndexService,
+// Astrea::System::SessionActions); the controller forwards to them and closes
+// the menu.
 class StartMenuController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool open READ isOpen NOTIFY openChanged)
@@ -30,7 +32,7 @@ class StartMenuController final : public QObject {
     Q_PROPERTY(QVariantList recent READ recent NOTIFY recentChanged)
     // Apps the user hid from the Start menu (restorable from the menu).
     Q_PROPERTY(QVariantList hiddenApps READ hiddenApps NOTIFY hiddenChanged)
-    // Bumps when the background file index is rebuilt (search results change).
+    // FileIndexService::revision: bumps when the file index is rebuilt.
     Q_PROPERTY(int fileIndexRevision READ fileIndexRevision NOTIFY fileIndexChanged)
     Q_PROPERTY(QStringList footerShortcuts READ footerShortcuts NOTIFY footerShortcutsChanged)
     Q_PROPERTY(QString userName READ userName CONSTANT)
@@ -39,13 +41,12 @@ class StartMenuController final : public QObject {
 public:
     explicit StartMenuController(DesktopEntryCatalog *catalog, ApplicationLauncher *launcher,
                                  QObject *parent = nullptr);
-    ~StartMenuController() override;
 
     bool isOpen() const { return m_open; }
     bool surfaceVisible() const { return m_surfaceVisible; }
     QVariantList apps() const;
     QVariantList hiddenApps() const;
-    int fileIndexRevision() const { return m_fileIndexRevision; }
+    int fileIndexRevision() const;
     QVariantList launchpadApps() const;
     QVariantList pinned() const;
     QVariantList recent() const;
@@ -89,12 +90,12 @@ public:
     // Reveals the app in the file manager: the AppImage/executable it runs
     // when that is a file, otherwise its .desktop file.
     Q_INVOKABLE void showInFiles(const QString &desktopFileName);
-    // Files in the user folders whose name matches: [{name, path, folder, icon}].
+    // FileIndexService::search: [{name, path, folder, icon, fallbackIcon, isDir}].
     Q_INVOKABLE QVariantList searchFiles(const QString &query, int limit = 6) const;
     Q_INVOKABLE void openFile(const QString &path);
-    // Rebuilds the file index in the background (on open, at most once a minute).
+    // FileIndexService::refresh (on open; the service rebuilds at most once a minute).
     Q_INVOKABLE void refreshFileIndex();
-    // "lock", "sleep", "restart", "shutdown" or "logout".
+    // SessionActions::perform: "lock", "sleep", "restart", "shutdown" or "logout".
     Q_INVOKABLE void power(const QString &action);
     Q_INVOKABLE void openSettings();
     // "home", "documents", "downloads", "pictures", "music" or "videos".
@@ -148,15 +149,6 @@ private:
     Folder *folder(const QString &id);
     QStringList launchpadOrderIds() const;
     bool commitLaunchpad(QStringList order, QList<Folder> folders);
-    struct IndexedFile {
-        QString name;
-        QString folded;
-        QString path;
-    };
-    QVector<IndexedFile> m_files;
-    int m_fileIndexRevision = 0;
-    QThread *m_indexThread = nullptr;
-    QDateTime m_indexedAt;
     QStringList m_footerShortcuts;
     QList<RecentEntry> m_recent;
     QTimer m_closeTimer;

@@ -24,6 +24,7 @@ class ThemeController final : public QObject {
     Q_PROPERTY(QString visualTheme READ visualTheme NOTIFY visualThemeChanged)
     Q_PROPERTY(int themeComponentsRevision READ themeComponentsRevision NOTIFY themeComponentsRevisionChanged)
     Q_PROPERTY(QVariantMap styleTokens READ styleTokens NOTIFY visualThemeChanged)
+    Q_PROPERTY(QVariantMap backdropMaterial READ backdropMaterial NOTIFY backdropMaterialChanged)
     Q_PROPERTY(QVariantMap typography READ typography NOTIFY visualThemeChanged)
     Q_PROPERTY(double textScale READ textScale NOTIFY visualThemeChanged)
     Q_PROPERTY(QString typographyError READ typographyError NOTIFY typographyErrorChanged)
@@ -57,6 +58,7 @@ public:
     int themeComponentsRevision() const { return m_themeComponentsRevision; }
     Q_INVOKABLE QUrl themedComponent(const QString &name) const;
     QVariantMap styleTokens() const { return m_styleTokens; }
+    QVariantMap backdropMaterial() const { return m_backdropMaterial; }
     QVariantMap typography() const { return m_styleTokens.value(QStringLiteral("typographyRoles")).toMap(); }
     double textScale() const { return m_styleTokens.value(QStringLiteral("textScale"), 1.0).toDouble(); }
     QString typographyError() const { return m_typographyError; }
@@ -97,6 +99,7 @@ signals:
     void navigationIconWeightChanged();
     void navigationIconOverridesChanged();
     void visualThemeChanged();
+    void backdropMaterialChanged();
     void fontPreferencesChanged();
     void typographyErrorChanged();
     void systemFontConfigStatusChanged();
@@ -118,6 +121,7 @@ private:
     Qt::ColorScheme platformColorScheme() const;
     void scheduleReload();
     void updateWatchPaths();
+    void reloadBackdropMaterial();
     void reloadNavigationIcons();
     QString typographyPath() const;
     void reloadTypography();
@@ -140,6 +144,7 @@ private:
     QString m_visualTheme = QStringLiteral("astrea");
     QString m_requestedVisualTheme = QStringLiteral("astrea");
     QVariantMap m_styleTokens;
+    QVariantMap m_backdropMaterial;
     QVariantMap m_fontPreferences;
     QVariantMap m_legacyFontPreferences;
     QString m_typographyError;

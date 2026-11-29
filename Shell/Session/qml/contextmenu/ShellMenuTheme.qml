@@ -49,7 +49,7 @@ QtObject {
     readonly property int contextMenuIconSlotWidth: 18
     readonly property int contextMenuRowSpacing: 8
     readonly property int contextMenuCardPadding: 5
-    readonly property int contextMenuBorderWidth: 1
+    readonly property int contextMenuBorderWidth: material.borderWidth
     readonly property int contextMenuEdgeMargin: 8
     readonly property real contextMenuRadius: material.tokens.value("contextMenuRadius", 10)
 }

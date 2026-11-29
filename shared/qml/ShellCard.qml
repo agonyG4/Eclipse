@@ -16,5 +16,5 @@ Rectangle {
     radius: cardRadius
     color: material.background
     border.color: material.border
-    border.width: 1
+    border.width: material.borderWidth
 }

@@ -7,11 +7,11 @@ Item {
     property Item backdrop: null
     property size backdropSize: Qt.size(1, 1)
     property point sampleOrigin: Qt.point(0, 0)
-    property real radius: height / 2
-    property real blurRadius: 18
+    property real radius: Math.min(material.pillRadius, height / 2)
+    readonly property real blurRadius: material.blurSigma * Math.sqrt(6)
     property ShellMaterialTheme material: ownMaterial
     property bool blurEnabled: true
-    readonly property bool hasBlur: blurEnabled && !!backdrop
+    readonly property bool hasBlur: blurEnabled && !!backdrop && blurRadius > 0
         && backdropSize.width > 0 && backdropSize.height > 0
         && GraphicsInfo.api !== GraphicsInfo.Software
 
@@ -31,21 +31,16 @@ Item {
             property vector2d blurStep: Qt.vector2d(
                 root.blurRadius / root.backdropSize.width,
                 root.blurRadius / root.backdropSize.height)
+            property real saturation: root.material.blurSaturation
+            property real noiseAmount: root.material.blurNoise
             fragmentShader: "qrc:/shaders/frosted_surface.frag.qsb"
         }
     }
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        // Keep the same hue and hairline as shell menus. Cap the opaque
-        // default shell wash so the internal backdrop remains visible.
-        color: {
-            const c = root.material.background
-            return root.hasBlur
-                ? Qt.rgba(c.r, c.g, c.b, Math.min(0.36, Math.max(0.16, c.a)))
-                : root.material.background
-        }
-        border.width: 1
+        color: root.material.background
+        border.width: root.material.borderWidth
         border.color: root.material.border
     }
 }

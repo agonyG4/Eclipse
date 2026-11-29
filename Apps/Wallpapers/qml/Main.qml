@@ -181,19 +181,24 @@ ApplicationWindow {
             visible: window.visible
             z: 10
 
+            Shared.ShellMaterialTheme { id: titleMaterial }
+            // Sigma is in logical pixels here; quarter-res is a technical cap, not a style token.
+            readonly property int blurPadding: Math.ceil(titleMaterial.blurSigma * Math.sqrt(6))
+            readonly property int sampleScale: Math.max(1, Math.min(4, Math.floor(titleMaterial.blurSigma / 2)))
             readonly property var home: pagesLoader.item ? pagesLoader.item.homePage : null
             readonly property bool frostActive: !!home && window.visible
-                && window.visibility !== Window.Minimized && home.backdropScroll + height + 24 <= home.backdropItem.height
+                && window.visibility !== Window.Minimized && titleMaterial.blurSigma > 0
+                && home.backdropScroll + height <= home.backdropItem.height
                 && GraphicsInfo.api !== GraphicsInfo.Software
-            readonly property size frostSize: Qt.size(width, height + 24)
+            readonly property size frostSize: Qt.size(width, home ? Math.max(height, Math.min(height + blurPadding, home.backdropItem.height - home.backdropScroll)) : height)
             ShaderEffectSource {
                 id: titleBackdrop
                 visible: false
                 sourceItem: titlebar.frostActive ? titlebar.home.backdropItem : null
                 sourceRect: Qt.rect(0, titlebar.home ? titlebar.home.backdropScroll : 0,
                                     titlebar.frostSize.width, titlebar.frostSize.height)
-                textureSize: Qt.size(Math.max(1, Math.ceil(titlebar.frostSize.width / 4)),
-                                     Math.max(1, Math.ceil(titlebar.frostSize.height / 4)))
+                textureSize: Qt.size(Math.max(1, Math.ceil(titlebar.frostSize.width / titlebar.sampleScale)),
+                                     Math.max(1, Math.ceil(titlebar.frostSize.height / titlebar.sampleScale)))
                 live: titlebar.frostActive
                 hideSource: false
                 smooth: true
@@ -225,6 +230,7 @@ ApplicationWindow {
                 Shared.AppFrostedSurface {
                     anchors.fill: parent
                     z: -1
+                    material: titleMaterial
                     backdrop: titlebar.frostActive ? titleBackdrop : null
                     backdropSize: titlebar.frostSize
                     sampleOrigin: Qt.point(parent.x, parent.y)
@@ -244,6 +250,7 @@ ApplicationWindow {
                     Shared.AppFrostedSurface {
                         anchors.fill: parent
                         z: -1
+                        material: titleMaterial
                         backdrop: titlebar.frostActive ? titleBackdrop : null
                         backdropSize: titlebar.frostSize
                         sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)
@@ -267,9 +274,10 @@ ApplicationWindow {
                     Layout.preferredHeight: 38
                     Layout.preferredWidth: navRow.implicitWidth + 6
                     color: "transparent"
-                    radius: 19
+                    radius: Math.min(titleMaterial.pillRadius, height / 2)
                     Shared.AppFrostedSurface {
                         anchors.fill: parent
+                        material: titleMaterial
                         backdrop: titlebar.frostActive ? titleBackdrop : null
                         backdropSize: titlebar.frostSize
                         sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)

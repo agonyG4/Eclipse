@@ -1,4 +1,5 @@
 #include "theme/ThemeController.hpp"
+#include "theme/BackdropMaterial.hpp"
 #include "theme/Typography.hpp"
 #include "theme/SystemFontConfig.hpp"
 #include "theme/ThemePackCatalog.hpp"
@@ -30,6 +31,12 @@
 #include <utility>
 
 namespace {
+
+QString backdropMaterialPath()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
+        .filePath(QStringLiteral("AstreaOS/typhon/material.json"));
+}
 
 // Resolve generic names through Qt's platform font matcher (Fontconfig on Linux),
 // rather than treating the application's default font as a named family.
@@ -253,6 +260,7 @@ void ThemeController::reload()
     }
     reloadTypography();
     reloadNavigationIcons();
+    reloadBackdropMaterial();
     // Font/config watcher events must update bindings without recreating themed
     // panels (and losing keyboard focus). Only changed component sources do that.
     QCryptographicHash hash(QCryptographicHash::Sha256);
@@ -600,12 +608,32 @@ void ThemeController::reloadNavigationIcons()
     }
 }
 
+void ThemeController::reloadBackdropMaterial()
+{
+    QFile file(backdropMaterialPath());
+    QJsonObject configuration;
+    if (file.open(QIODevice::ReadOnly) && file.size() <= 65536)
+        configuration = QJsonDocument::fromJson(file.readAll()).object();
+    const auto next = Astrea::BackdropMaterial::resolve(configuration);
+    if (m_backdropMaterial == next) return;
+    m_backdropMaterial = next;
+    emit backdropMaterialChanged();
+}
+
 void ThemeController::updateWatchPaths()
 {
     for (const QString &path : m_watcher.files())
         m_watcher.removePath(path);
     for (const QString &path : m_watcher.directories())
         m_watcher.removePath(path);
+
+    const QFileInfo materialInfo(backdropMaterialPath());
+    if (materialInfo.isFile())
+        m_watcher.addPath(materialInfo.absoluteFilePath());
+    QDir materialDirectory = materialInfo.absoluteDir();
+    while (!materialDirectory.exists() && materialDirectory.cdUp()) {}
+    if (materialDirectory.exists())
+        m_watcher.addPath(materialDirectory.absolutePath());
 
     const QFileInfo fileInfo(m_configPath);
     if (fileInfo.exists() && fileInfo.isFile())

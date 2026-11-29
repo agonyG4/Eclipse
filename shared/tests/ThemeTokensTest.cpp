@@ -1,4 +1,5 @@
 #include "theme/ThemeController.hpp"
+#include "theme/BackdropMaterial.hpp"
 #include "theme/ThemePackCatalog.hpp"
 
 #include <QFile>
@@ -58,6 +59,7 @@ QString configPath(const QString &name)
 class ThemeTokensTest final : public QObject {
     Q_OBJECT
 private slots:
+    void backdropMaterialFollowsTyphonCurve();
     void catalogValidatesAndFlattensAllowedTokens();
     void catalogKeepsValidPartialValuesAndRejectsUnknownOrInvalidValues();
     void controllerReloadsManifestReplacementAndRecovery();
@@ -105,6 +107,32 @@ public:
     int destructions = 0;
     Q_INVOKABLE void noteDestroyed() { ++destructions; }
 };
+
+void ThemeTokensTest::backdropMaterialFollowsTyphonCurve()
+{
+    using Astrea::BackdropMaterial::resolve;
+    const auto defaults = resolve();
+    QCOMPARE(defaults.value("blurPasses").toInt(), 3);
+    QVERIFY(qAbs(defaults.value("saturation").toDouble() - .86) < 1e-9);
+    auto material = resolve(QJsonObject{{"version",1},{"position",0.0},
+        {"overrides", QJsonObject{{"blur",0.0},{"saturation",1.0},{"blurPasses",2}}}});
+    QVERIFY(qAbs(material.value("blurSigma").toDouble() - 4.26) < 1e-9);
+    QCOMPARE(material.value("saturation").toDouble(), 1.0);
+    material = resolve(QJsonObject{{"version",1},{"position",1.0},
+        {"overrides", QJsonObject{{"blurPasses",3},{"noise",0.0}}}});
+    QVERIFY(qAbs(material.value("blurSigma").toDouble() - 22.72) < 1e-9);
+    QCOMPARE(material.value("noise").toDouble(), 0.0);
+
+    const auto path = QDir(qEnvironmentVariable("XDG_CONFIG_HOME")).filePath("AstreaOS/typhon/material.json");
+    QVERIFY(writeJson(path, QJsonObject{{"version",1},{"position",0.0},
+        {"overrides", QJsonObject{{"blur",0.0},{"blurPasses",2}}}}));
+    ThemeController controller(configPath("backdrop-theme.json"));
+    QVERIFY(qAbs(controller.backdropMaterial().value("blurSigma").toDouble() - 4.26) < 1e-9);
+    QVERIFY(replaceJson(path, QJsonObject{{"version",1},{"position",1.0},
+        {"overrides", QJsonObject{{"blurPasses",3}}}}));
+    QTRY_VERIFY_WITH_TIMEOUT(qAbs(controller.backdropMaterial().value("blurSigma").toDouble() - 22.72) < 1e-9, 3000);
+    QVERIFY(QFile::remove(path));
+}
 
 void ThemeTokensTest::catalogValidatesAndFlattensAllowedTokens()
 {

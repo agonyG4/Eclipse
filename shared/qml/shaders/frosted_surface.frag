@@ -8,6 +8,8 @@ layout(std140, binding = 0) uniform buf {
     float cornerRadius;
     vec4 sampleRect;
     vec2 blurStep;
+    float saturation;
+    float noiseAmount;
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -24,6 +26,9 @@ void main() {
     p += (texture(source, uv + vec2(d.x,0)) + texture(source, uv - vec2(d.x,0))
         + texture(source, uv + vec2(0,d.y)) + texture(source, uv - vec2(0,d.y))) * .5;
     p /= 18.0;
+    p.rgb = mix(vec3(dot(p.rgb, vec3(.2126,.7152,.0722))), p.rgb, saturation);
+    float grain = fract(sin(dot(qt_TexCoord0, vec2(12.9898,78.233))) * 43758.5453) - .5;
+    p.rgb = clamp(p.rgb + grain * noiseAmount, vec3(0.0), vec3(p.a));
     float r = clamp(cornerRadius, 0.0, min(extent.x,extent.y)*.5);
     vec2 q = abs((qt_TexCoord0 - .5)*extent) - (extent*.5-r);
     float sd = length(max(q,vec2(0))) + min(max(q.x,q.y),0.0)-r;

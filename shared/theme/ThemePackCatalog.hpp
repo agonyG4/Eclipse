@@ -289,7 +289,8 @@ inline QVariantMap styleTokens(const QString &id)
     copyNumbers(metricValues, {QStringLiteral("editMenuBarBorderWidth"),
                               QStringLiteral("editMenuBarHighlightWidth"),
                               QStringLiteral("editMenuBarSidebarBorderWidth"),
-                              QStringLiteral("barContextMenuBorderWidth")}, 0, 16, true);
+                              QStringLiteral("barContextMenuBorderWidth"),
+                              QStringLiteral("contextMenuBorderWidth")}, 0, 16, true);
 
     const QJsonObject flags = style.value(QStringLiteral("flags")).toObject();
     for (const QString &key : {QStringLiteral("editMenuBarTranslucent"),

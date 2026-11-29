@@ -276,7 +276,6 @@ ApplicationWindow {
                             visible: window.view === "settings"
                             theme: window.theme
                             settings: window.engineSettings
-                            engineRunning: !!window.engineState.engineRunning
                             engineInstalled: !!window.engineState.engineInstalled
                         }
 

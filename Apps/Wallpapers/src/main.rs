@@ -4,6 +4,7 @@
 //! icons and the live theme through its C ABI.
 
 mod bridge;
+mod control;
 mod engine;
 mod groups;
 mod instance;

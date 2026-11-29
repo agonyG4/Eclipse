@@ -32,6 +32,10 @@ fn main() {
         println!("cargo:rerun-if-changed={file}");
     }
 
+    // Waywallen's control protocol, for live settings changes.
+    prost_build::compile_protos(&["proto/waywallen/control.proto"], &["proto/waywallen"])
+        .expect("compile the Waywallen control protocol (needs protoc)");
+
     CxxQtBuilder::new_qml_module(QmlModule::new("Astrea.Wallpapers").qml_files(QML_FILES))
         .qt_module("Quick")
         .files(["src/bridge.rs"])

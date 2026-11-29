@@ -26,7 +26,8 @@ wallpaper grid, tile and properties sheet are specific to this app.
 | `src/worker.rs` | Worker thread that owns all state, blocking IPC and the rotation timer |
 | `src/paper.rs` | Client of the Shell's Paper socket (`wallpaper <action> <json>`) |
 | `src/engine.rs` | Client of the optional engine through `waywallen-switch --json` |
-| `src/settings.rs` | Engine settings in Waywallen's `config.toml` and app preferences |
+| `src/settings.rs` | Engine settings schema (global and per renderer), `config.toml` edits, app preferences |
+| `src/control.rs` | Client of the engine's control WebSocket, for live settings |
 | `src/groups.rs` | Groups and rotation policy, saved atomically |
 | `src/instance.rs` | Per-user socket. A second launch shows the existing window |
 
@@ -51,18 +52,24 @@ wallpaper grid, tile and properties sheet are specific to this app.
   of the plugin keeps running behind a static wallpaper. At launch, a daemon
   that is running with nothing to play is shut down too. Pause keeps it
   running so playback can resume.
-- The Settings tab (also the sliders button on the engine bar) sets the frame-rate
-  limit of every renderer, wallpaper audio and volume, and what the engine
-  does while an app is fullscreen, maximized or focused, or on battery
-  (keep playing, pause or stop). These live in Waywallen's own
-  `config.toml` (override: `ASTREA_WAYWALLEN_CONFIG`). The daemon rewrites
-  that file itself, so the app edits it only while the daemon is stopped
-  and restarts a running engine around the save.
+- The Settings tab (also the sliders button on the engine bar) shows the
+  Waywallen engine's own settings, as its UI does: what to do when a window
+  is open, focused, maximized or fullscreen, the session is locked or
+  inactive, GameMode runs or on battery (with the display scope), resume
+  delay, ignored apps, blur while paused, transitions, audio, mouse
+  forwarding, and one section per installed renderer built from the
+  settings schema its Waywallen plugin declares (`plugin.toml`). A running
+  engine takes changes live through its control WebSocket (`SettingsGet`,
+  then `SettingsSet` with only the edited fields changed); the protocol is
+  vendored from Waywallen v0.6.3 in `proto/waywallen` (MIT). A stopped
+  engine only has its `config.toml` (override: `ASTREA_WAYWALLEN_CONFIG`),
+  which is then edited directly.
 - After an animated wallpaper is applied, its rendered frame becomes the
   static desktop picture, as Wallpaper Engine does on Windows, so the lock
   screen, overview and a stopped engine match it. The frame comes from
   Typhon (`astreactl wallframe snapshot`), without windows, and is imported
-  into Paper. The picture made for the previous wallpaper is removed, and
+  into Paper. Paper names pictures by the SHA-256 of their bytes, so the app knows
+  the new picture's ID before importing it. Every older frame picture is removed, and
   these pictures are not listed under Pictures. It can be turned off in
   Settings; app preferences are kept in `settings.json` next to the
   groups file.

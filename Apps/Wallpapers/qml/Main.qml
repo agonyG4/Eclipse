@@ -182,26 +182,22 @@ ApplicationWindow {
             z: 10
 
             Shared.ShellMaterialTheme { id: titleMaterial }
-            // Sigma is in logical pixels here; quarter-res is a technical cap, not a style token.
-            readonly property int blurPadding: Math.ceil(titleMaterial.blurSigma * Math.sqrt(6))
-            readonly property int sampleScale: Math.max(1, Math.min(4, Math.floor(titleMaterial.blurSigma / 2)))
+            // Typhon exposes sigma in output pixels; QML geometry is logical.
+            readonly property real blurSigma: titleMaterial.blurSigma / Math.max(1, Screen.devicePixelRatio)
+            readonly property int blurPadding: Math.ceil(3 * blurSigma)
             readonly property var home: pagesLoader.item ? pagesLoader.item.homePage : null
             readonly property bool frostActive: !!home && window.visible
                 && window.visibility !== Window.Minimized && titleMaterial.blurSigma > 0
                 && home.backdropScroll + height <= home.backdropItem.height
                 && GraphicsInfo.api !== GraphicsInfo.Software
             readonly property size frostSize: Qt.size(width, home ? Math.max(height, Math.min(height + blurPadding, home.backdropItem.height - home.backdropScroll)) : height)
-            ShaderEffectSource {
+            Shared.AppBackdropBlur {
                 id: titleBackdrop
-                visible: false
                 sourceItem: titlebar.frostActive ? titlebar.home.backdropItem : null
                 sourceRect: Qt.rect(0, titlebar.home ? titlebar.home.backdropScroll : 0,
                                     titlebar.frostSize.width, titlebar.frostSize.height)
-                textureSize: Qt.size(Math.max(1, Math.ceil(titlebar.frostSize.width / titlebar.sampleScale)),
-                                     Math.max(1, Math.ceil(titlebar.frostSize.height / titlebar.sampleScale)))
+                sigma: titlebar.blurSigma
                 live: titlebar.frostActive
-                hideSource: false
-                smooth: true
             }
 
             // Only the unobstructed regions drag the window. Controls are
@@ -231,7 +227,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     z: -1
                     material: titleMaterial
-                    backdrop: titlebar.frostActive ? titleBackdrop : null
+                    backdrop: titleBackdrop.texture
                     backdropSize: titlebar.frostSize
                     sampleOrigin: Qt.point(parent.x, parent.y)
                 }
@@ -251,7 +247,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         z: -1
                         material: titleMaterial
-                        backdrop: titlebar.frostActive ? titleBackdrop : null
+                        backdrop: titleBackdrop.texture
                         backdropSize: titlebar.frostSize
                         sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)
                     }
@@ -278,7 +274,7 @@ ApplicationWindow {
                     Shared.AppFrostedSurface {
                         anchors.fill: parent
                         material: titleMaterial
-                        backdrop: titlebar.frostActive ? titleBackdrop : null
+                        backdrop: titleBackdrop.texture
                         backdropSize: titlebar.frostSize
                         sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)
                         radius: parent.radius

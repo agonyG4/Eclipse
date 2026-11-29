@@ -262,46 +262,29 @@ ApplicationWindow {
                         easing: Shared.Motion.curve("curves.standard")
                     }
                 }
-                readonly property real searchWidth: 36 + expandedWidth * progress
-                // First close the gap, then grow the common capsule.
-                readonly property real capsuleGap: 8 * Math.max(0, 1 - progress * 4)
-                readonly property real joined: Math.max(0, Math.min(1, (progress - 0.17) / 0.12))
-                readonly property real capsuleRadius: Math.min(titleMaterial.pillRadius, height / 2)
+                function ramp(start, end) {
+                    const t = Math.max(0, Math.min(1, (progress - start) / (end - start)))
+                    return t * t * (3 - 2 * t)
+                }
+                // The gap closes before the field expands. A short overlap
+                // gives the SDF union a neck; the final outline relaxes flat.
+                readonly property real searchWidth: 36 + expandedWidth * ramp(0.12, 1)
+                readonly property real capsuleGap: 8 - 20 * ramp(0, 0.45)
+                readonly property real fusion: ramp(0.30, 0.72)
+                readonly property real neck: height * 0.55 * ramp(0, 0.35) * (1 - fusion)
 
-                Shared.AppFrostedSurface {
+                Shared.AppGlassContainer {
                     objectName: "wallpapersJoinedSearchSurface"
                     anchors.fill: parent
-                    visible: opacity > 0
-                    opacity: titleNavigation.joined
-                    radius: titleNavigation.capsuleRadius
+                    firstRect: Qt.rect(0, 0, titleNavigation.searchWidth, height)
+                    secondRect: Qt.rect(titleNavigation.searchWidth + titleNavigation.capsuleGap,
+                                        0, titleNavigation.navigationWidth, height)
+                    blendRadius: titleNavigation.neck
+                    fusion: titleNavigation.fusion
                     material: titleMaterial
                     backdrop: titleBackdrop.texture
                     backdropSize: titlebar.frostSize
                     sampleOrigin: Qt.point(titleNavigation.x, titleNavigation.y)
-                }
-                Shared.AppFrostedSurface {
-                    x: 0
-                    width: titleNavigation.searchWidth
-                    height: parent.height
-                    visible: opacity > 0
-                    opacity: 1 - titleNavigation.joined
-                    radius: titleNavigation.capsuleRadius
-                    material: titleMaterial
-                    backdrop: titleBackdrop.texture
-                    backdropSize: titlebar.frostSize
-                    sampleOrigin: Qt.point(titleNavigation.x + x, titleNavigation.y)
-                }
-                Shared.AppFrostedSurface {
-                    x: titleNavigation.searchWidth + titleNavigation.capsuleGap
-                    width: titleNavigation.navigationWidth
-                    height: parent.height
-                    visible: opacity > 0
-                    opacity: 1 - titleNavigation.joined
-                    radius: titleNavigation.capsuleRadius
-                    material: titleMaterial
-                    backdrop: titleBackdrop.texture
-                    backdropSize: titlebar.frostSize
-                    sampleOrigin: Qt.point(titleNavigation.x + x, titleNavigation.y)
                 }
                 IconButton {
                     id: searchToggle
@@ -318,7 +301,7 @@ ApplicationWindow {
                 }
                 Item {
                     x: 36
-                    width: Math.max(0, titleNavigation.searchWidth - x)
+                    width: Math.max(0, titleNavigation.searchWidth + Math.min(0, titleNavigation.capsuleGap) - x - 4)
                     height: parent.height
                     clip: true
                     visible: window.searchOpen || titleNavigation.progress > 0
@@ -327,7 +310,7 @@ ApplicationWindow {
                         id: searchField
                         objectName: "wallpapersSearch"
                         anchors.verticalCenter: parent.verticalCenter
-                        width: titleNavigation.expandedWidth
+                        width: Math.max(0, titleNavigation.expandedWidth - 16)
                         height: 34
                         enabled: window.searchOpen
                         embedded: true

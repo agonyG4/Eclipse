@@ -20,6 +20,7 @@ TestCase {
     function init() {
         preview.visible = true
         preview.animate = false
+        preview.source = Qt.resolvedUrl("fixtures/preview.gif")
         tryCompare(preview, "ready", true)
     }
 
@@ -42,6 +43,23 @@ TestCase {
         tryCompare(preview, "movieReady", false)
         tryCompare(preview, "ready", false)
         verify(!preview.animationRequested)
+    }
+
+    function test_movie_preserves_source_aspect() {
+        const cases = [["square", 1], ["wide", 2], ["tall", 0.5]]
+        for (const entry of cases) {
+            preview.animate = false
+            preview.source = Qt.resolvedUrl("fixtures/" + entry[0] + ".gif")
+            tryCompare(preview, "ready", true)
+            const stillRatio = preview.displayImage.paintedWidth / preview.displayImage.paintedHeight
+            verify(Math.abs(stillRatio - entry[1]) < 0.02)
+            preview.animate = true
+            tryCompare(preview, "movieReady", true)
+            const movieRatio = preview.displayImage.paintedWidth / preview.displayImage.paintedHeight
+            verify(Math.abs(movieRatio - stillRatio) < 0.02, entry[0] + " stretched")
+            verify(preview.movieDecodeSize.width <= preview.maximumPixelWidth)
+            verify(preview.movieDecodeSize.height <= preview.maximumPixelWidth)
+        }
     }
 
     function test_decode_size_bounded() {

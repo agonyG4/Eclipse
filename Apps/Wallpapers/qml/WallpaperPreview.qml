@@ -18,6 +18,16 @@ Item {
     readonly property int pixelWidth: Math.max(32, Math.min(maximumPixelWidth,
         Math.ceil(previewLogicalWidth * Screen.devicePixelRatio / 32) * 32))
     readonly property size decodeSize: Qt.size(pixelWidth, Math.max(1, Math.ceil(pixelWidth * 9 / 16)))
+    // AnimatedImage forwards sourceSize to QMovie as an exact scaled size,
+    // unlike Image, which preserves the aspect ratio when decoding. Derive
+    // the movie size from the decoded still, not the 16:9 tile dimensions.
+    readonly property size movieDecodeSize: {
+        const w = still.implicitWidth
+        const h = still.implicitHeight
+        if (still.status !== Image.Ready || w <= 0 || h <= 0) return Qt.size(0, 0)
+        const scale = Math.min(1, maximumPixelWidth / Math.max(w, h))
+        return Qt.size(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)))
+    }
     readonly property bool movieReady: !!movie.item && movie.item.status === AnimatedImage.Ready
     readonly property var displayImage: movieReady ? movie.item : still
     readonly property bool ready: !!displayImage && displayImage.status === Image.Ready
@@ -59,10 +69,10 @@ Item {
     Loader {
         id: movie
         anchors.fill: parent
-        active: root.animationRequested && root.activePreview
+        active: root.animationRequested && root.activePreview && still.status === Image.Ready
         sourceComponent: AnimatedImage {
             source: root.source
-            sourceSize: root.decodeSize
+            sourceSize: root.movieDecodeSize
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false

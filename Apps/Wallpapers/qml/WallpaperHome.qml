@@ -36,8 +36,65 @@ Item {
         featuredKey = featured[(index + delta + featured.length) % featured.length].key
         previewPlaying = false
     }
+    property url previousPoster: ""
+    property url lastPoster: ""
+    property bool transitionInitialized: false
+    property bool transitioning: false
+    property real transitionOpacity: 0
+
+    function transitionToHero() {
+        const next = hero ? hero.preview || "" : ""
+        if (!transitionInitialized) return
+        fadePrevious.stop()
+        transitionTimeout.stop()
+        if (transitionInitialized && lastPoster.toString() !== ""
+                && lastPoster.toString() !== next.toString()
+                && theme.animationSlow > 0 && visible) {
+            previousPoster = lastPoster
+            transitionOpacity = 1
+            transitioning = true
+            transitionTimeout.restart()
+            transitionCheck.restart()
+        } else {
+            transitioning = false
+            previousPoster = ""
+        }
+        lastPoster = next
+        transitionInitialized = true
+    }
+
+    function maybeFade() {
+        if (transitioning && !fadePrevious.running && (incomingPoster.ready || !incomingPoster.visible)
+                && outgoingPoster.item && outgoingPoster.item.ready)
+            fadePrevious.start()
+    }
+    Timer { id: transitionCheck; interval: 0; onTriggered: root.maybeFade() }
+    Timer {
+        id: transitionTimeout
+        interval: 750
+        onTriggered: if (root.transitioning && !fadePrevious.running) fadePrevious.start()
+    }
+    NumberAnimation {
+        id: fadePrevious
+        target: root
+        property: "transitionOpacity"
+        from: 1
+        to: 0
+        duration: root.theme.animationSlow
+        easing: Shared.Motion.curve("curves.standard")
+        onFinished: {
+            transitionTimeout.stop()
+            root.transitioning = false
+            root.previousPoster = ""
+        }
+    }
+    Component.onCompleted: {
+        lastPoster = hero ? hero.preview || "" : ""
+        transitionInitialized = true
+    }
+
     readonly property string heroKey: hero ? hero.key : ""
-    onHeroKeyChanged: previewPlaying = false
+    onHeroKeyChanged: { previewPlaying = false; transitionToHero() }
 
     Flickable {
         id: flick
@@ -61,13 +118,31 @@ Item {
                     color: root.theme.cardBg
                 }
                 WallpaperPreview {
+                    id: incomingPoster
                     anchors.fill: parent
+                    onReadyChanged: transitionCheck.restart()
+                    onVisibleChanged: transitionCheck.restart()
                     source: root.hero ? root.hero.preview || "" : ""
                     animated: !!root.hero && !!root.hero.animatedPreview
                     animate: root.previewPlaying
                     radius: 0
                     previewLogicalWidth: 1024
                     maximumPixelWidth: 1536
+                }
+                Loader {
+                    id: outgoingPoster
+                    anchors.fill: parent
+                    active: root.transitioning
+                    onLoaded: transitionCheck.restart()
+                    opacity: root.transitionOpacity
+                    sourceComponent: WallpaperPreview {
+                        source: root.previousPoster
+                        radius: 0
+                        previewLogicalWidth: 1024
+                        maximumPixelWidth: 1536
+                        animate: false
+                        onReadyChanged: transitionCheck.restart()
+                    }
                 }
                 // Cheap gradients, no shader layer or offscreen blur.
                 Rectangle {
@@ -184,28 +259,18 @@ Item {
                     mutedForegroundColor: "white"
                     onClicked: root.choose(1)
                 }
-                Row {
+                Shared.AppDots {
+                    objectName: "wallpaperFeaturedDots"
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 18 }
-                    spacing: 7
-                    Repeater {
-                        model: root.featured
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: 22
-                            height: 22
-                            color: "transparent"
-                            Accessible.role: Accessible.Button
-                            Accessible.name: modelData.name || qsTr("Wallpaper")
-                            Accessible.onPressAction: { root.featuredKey = modelData.key; root.previewPlaying = false }
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: root.hero && root.hero.key === modelData.key ? 18 : 6
-                                height: 6
-                                radius: 3
-                                color: root.hero && root.hero.key === modelData.key ? root.theme.textPrimary : root.theme.textTertiary
-                            }
-                            TapHandler { onTapped: { root.featuredKey = modelData.key; root.previewPlaying = false } }
-                        }
+                    theme: root.theme
+                    count: root.featured.length
+                    labels: root.featured.map(item => item.name || qsTr("Wallpaper"))
+                    currentIndex: root.featured.findIndex(item => item.key === root.heroKey)
+                    onActivated: index => {
+                        const item = root.featured[index]
+                        if (!item) return
+                        root.featuredKey = item.key
+                        root.previewPlaying = false
                     }
                 }
             }

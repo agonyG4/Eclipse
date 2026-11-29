@@ -199,6 +199,8 @@ qt_add_qml_module(astrea-shared-core
         qml/ShellCard.qml
         qml/AppFrostedSurface.qml
         qml/AppVividContainer.qml
+        qml/AppDot.qml
+        qml/AppDots.qml
         qml/AppBackdropBlur.qml
         qml/ShellSearchField.qml
         qml/ShellActionGlyph.qml

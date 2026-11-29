@@ -501,7 +501,7 @@ Item {
     /*
      * The running indicator intentionally stays outside the icon transform.
      */
-    Rectangle {
+    Shared.AppDot {
         id: runningIndicator
         objectName: "runningIndicator"
         function iconEdgePoint() {
@@ -540,16 +540,8 @@ Item {
             : systemPalette.highlight
         // Fades and grows in when an app starts, stretches when it becomes
         // active, and shrinks away when it quits, instead of toggling.
-        readonly property bool shown: root.runtimeKnown && root.running
-            && DockController.indicatorStyle !== "none"
-        visible: opacity > 0
-        opacity: shown ? 1 : 0
-        scale: shown ? 1 : 0.2
-        readonly property int indicatorDuration: root.dockPanel ? root.dockPanel.animationDuration(220) : 220
-        Behavior on opacity { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outCubic") } }
-        Behavior on scale { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outBack") } }
-        Behavior on width { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outCubic") } }
-        Behavior on height { NumberAnimation { duration: runningIndicator.indicatorDuration; easing: Shared.Motion.curve("curves.outCubic") } }
+        shown: root.runtimeKnown && root.running && DockController.indicatorStyle !== "none"
+        indicatorDuration: root.dockPanel ? root.dockPanel.animationDuration(220) : Shared.Motion.adjust(220)
     }
 
     DockUnreadBadge {

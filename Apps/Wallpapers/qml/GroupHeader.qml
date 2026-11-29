@@ -13,7 +13,7 @@ Shared.AppFormCard {
     signal rename()
     signal remove()
 
-    readonly property bool rotating: !!group && group.rotating
+    readonly property bool rotating: !!group && !!group.rotating
     readonly property var intervals: [
         { text: "Manually", minutes: 0 },
         { text: "Every minute", minutes: 1 },
@@ -105,7 +105,7 @@ Shared.AppFormCard {
         Shared.AppToggle {
             theme: root.theme
             accessibleName: "Shuffle"
-            checked: !!root.group && root.group.shuffle
+            checked: !!root.group && !!root.group.shuffle
             onToggled: value => Wallpapers.setGroupShuffle(root.group.id, value)
         }
 

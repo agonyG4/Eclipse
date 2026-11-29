@@ -17,6 +17,8 @@ Item {
 
     StableModel { id: stableItems }
 
+    Timer { id: syncTimer; interval: 0; onTriggered: root.syncItems() }
+
     function syncItems() {
         const reset = !initialized || appliedScope !== scope
         appliedScope = scope
@@ -43,9 +45,9 @@ Item {
             }
         }
     }
-    onItemsChanged: Qt.callLater(syncItems)
-    onScopeChanged: Qt.callLater(syncItems)
-    Component.onCompleted: Qt.callLater(syncItems)
+    onItemsChanged: syncTimer.restart()
+    onScopeChanged: syncTimer.restart()
+    Component.onCompleted: syncTimer.restart()
     signal activated(var item)
     signal contextRequested(var item, real x, real y)
     signal propertiesRequested(var item)

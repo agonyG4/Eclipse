@@ -45,7 +45,9 @@ Item {
         if (!movieSpec && !hoverDelay.running && still.status === Image.Ready)
             hoverDelay.start()
     }
-    function scheduleAnimation() { Qt.callLater(updateAnimation) }
+    function scheduleAnimation() { reconcileTimer.restart() }
+    // Object-owned timer is cancelled automatically when a page or tile is destroyed.
+    Timer { id: reconcileTimer; interval: 0; onTriggered: root.updateAnimation() }
     onActivePreviewChanged: scheduleAnimation()
     onAnimateChanged: scheduleAnimation()
     onAnimatedChanged: scheduleAnimation()

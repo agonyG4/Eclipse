@@ -16,7 +16,35 @@ ApplicationWindow {
     readonly property var groupState: parse(Wallpapers.groupsJson, ({ groups: [] }))
     readonly property var groups: groupState.groups || []
     // "all", "pictures", "animated" or "group:<id>"
-    property string view: "all"
+    property string view: "home"
+    property string libraryView: "all"
+    property string previousView: "home"
+    property string sortOrder: "library"
+    property bool searchOpen: false
+    readonly property bool libraryPage: ["all", "pictures", "animated", "scene", "video", "web"].includes(view) || view.startsWith("group:")
+    readonly property var allItems: library.pictures.concat(library.animated)
+    readonly property var recentItems: {
+        const keys = [...currentKeys, ...(engineState.recentKeys || [])]
+        return [...new Set(keys)].map(key => libraryItem(key)).filter(item => !!item).slice(0, 8)
+    }
+    function navigate(destination) {
+        if (view === destination) return
+        if (libraryPage && !currentGroup) libraryView = view
+        view = destination
+        inspectorOpen = false
+        search = ""
+        searchOpen = false
+    }
+    function showLibrary() { navigate(libraryView) }
+    function showSearch() {
+        if (!libraryPage) showLibrary()
+        searchOpen = true
+        Qt.callLater(() => searchField.focusField(true))
+    }
+    function toggleSettings() {
+        if (view === "settings") navigate(previousView)
+        else { previousView = view; navigate("settings") }
+    }
     property string search: ""
     readonly property string groupId: view.startsWith("group:") ? view.slice(6) : ""
     readonly property var currentGroup: groups.find(g => g.id === groupId) || null
@@ -29,14 +57,14 @@ ApplicationWindow {
 
     function applyItem(item) {
         if (!item || item.missing) return
-        select(item)
+        selectedKey = item.key
         if (pendingKey === item.key) return
         if (pendingKey === "" && currentKeys.indexOf(item.key) >= 0) return
         pendingKey = item.key
         applyRequest = applyRequest >= 2147483646 ? 1 : applyRequest + 1
         Wallpapers.apply(item.key, applyRequest)
     }
-    property bool inspectorOpen: true
+    property bool inspectorOpen: false
     readonly property var inspected: selectedKey !== "" ? libraryItem(selectedKey)
         : (library.pictures.concat(library.animated).find(i => i.current) || null)
 
@@ -67,15 +95,20 @@ ApplicationWindow {
             items = library.pictures
         } else if (view === "animated") {
             items = library.animated
+        } else if (["scene", "video", "web"].includes(view)) {
+            items = library.animated.filter(i => i.type === view)
         } else {
-            items = library.pictures.concat(library.animated)
+            items = allItems
         }
         const query = search.trim().toLowerCase()
-        if (query === "")
-            return items
-        return items.filter(i => (i.name || "").toLowerCase().includes(query)
-            || (i.type || "").toLowerCase().includes(query)
-            || (i.tags || []).some(t => String(t).toLowerCase().includes(query)))
+        if (query !== "")
+            items = items.filter(i => (i.name || "").toLowerCase().includes(query)
+                || (i.type || "").toLowerCase().includes(query)
+                || (i.tags || []).some(t => String(t).toLowerCase().includes(query)))
+        if (!currentGroup && sortOrder !== "library")
+            items = items.slice().sort((a,b) => (sortOrder === "name" ? 1 : -1)
+                * String(a.name || "").localeCompare(String(b.name || "")))
+        return items
     }
 
     title: "Wallpapers"
@@ -123,7 +156,8 @@ ApplicationWindow {
         onTriggered: if (!window.visible && !window.groupState.rotationTimed) Qt.quit()
     }
 
-    Shortcut { sequences: [StandardKey.Find]; onActivated: searchField.focusField(true) }
+    Shortcut { sequences: [StandardKey.Find, "Ctrl+K"]; onActivated: window.showSearch() }
+    Shortcut { sequence: "Escape"; enabled: window.inspectorOpen; onActivated: window.inspectorOpen = false }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: Wallpapers.refresh() }
     Shortcut { sequences: [StandardKey.Close, StandardKey.Quit]; onActivated: window.close() }
 
@@ -139,21 +173,18 @@ ApplicationWindow {
         anchors.fill: parent
         theme: window.theme
 
-        RowLayout {
+        Item {
             id: titlebar
-            anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: 18; rightMargin: 16 }
-            height: 44
+            objectName: "wallpapersTitlebar"
+            anchors { top: parent.top; left: parent.left; right: parent.right }
+            height: 54
             visible: window.visible
-            spacing: 12
+            z: 10
+
+            // Only the unobstructed regions drag the window. Controls are
+            // siblings above this surface, never children of its handler.
             Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Shared.TitleText {
-                    anchors.centerIn: parent
-                    text: qsTr("Wallpapers")
-                    color: window.theme.textSecondary
-                    font.pixelSize: window.theme.fontSizeNormal
-                }
+                anchors.fill: parent
                 DragHandler {
                     target: null
                     acceptedButtons: Qt.LeftButton
@@ -164,44 +195,93 @@ ApplicationWindow {
                     onDoubleTapped: windowControls.toggleMaximized()
                 }
             }
+            IconButton {
+                anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+                objectName: "wallpapersSettingsButton"
+                theme: window.theme
+                iconText: ""
+                tip: qsTr("Settings")
+                flat: window.view !== "settings"
+                controlWidth: 36
+                onClicked: window.toggleSettings()
+            }
+            RowLayout {
+                anchors.centerIn: parent
+                spacing: 8
+                IconButton {
+                    theme: window.theme
+                    iconText: ""
+                    tip: qsTr("Search wallpapers (Ctrl+K)")
+                    visible: !window.searchOpen
+                    onClicked: window.showSearch()
+                }
+                Shared.AppSearchField {
+                    id: searchField
+                    objectName: "wallpapersSearch"
+                    Layout.preferredWidth: 220
+                    visible: window.searchOpen
+                    theme: window.theme
+                    controlHeight: 34
+                    placeholderText: qsTr("Search wallpapers")
+                    text: window.search
+                    onTextEdited: value => window.search = value
+                    onCleared: window.search = ""
+                    onEscapePressed: { window.search = ""; window.searchOpen = false }
+                }
+                Rectangle {
+                    Layout.preferredHeight: 38
+                    Layout.preferredWidth: navRow.implicitWidth + 6
+                    color: window.theme.cardBg
+                    border.width: 1
+                    border.color: window.theme.cardBorder
+                    radius: 19
+                    Row {
+                        id: navRow
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Repeater {
+                            model: [
+                                {key:"home",label:qsTr("Home")},
+                                {key:"library",label:qsTr("Library")},
+                                {key:"collections",label:qsTr("Collections")}
+                            ]
+                            delegate: Shared.AppButton {
+                                required property var modelData
+                                theme: window.theme
+                                text: modelData.label
+                                readonly property bool chosen: modelData.key === "library"
+                                    ? window.libraryPage && !window.groupId
+                                    : modelData.key === "collections" ? window.view === "collections" || !!window.groupId
+                                    : window.view === modelData.key
+                                flat: !chosen
+                                radius: 15
+                                controlHeight: 32
+                                height: 32
+                                onClicked: modelData.key === "library" ? window.showLibrary() : window.navigate(modelData.key)
+                            }
+                        }
+                    }
+                }
+            }
             Shared.AppWindowControls {
                 id: windowControls
+                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
                 theme: window.theme
                 targetWindow: window
             }
         }
 
-        // The whole UI is torn down while hidden so a background rotation
-        // holds no textures.
         Loader {
-            anchors { fill: parent; topMargin: titlebar.height }
+            anchors.fill: parent
             active: window.visible
-            sourceComponent: RowLayout {
-                spacing: 0
-
-                Sidebar {
-                    Layout.preferredWidth: 236
-                    Layout.fillHeight: true
-                    theme: window.theme
-                    view: window.view
-                    groups: window.groups
-                    pictureCount: window.library.pictures.length
-                    animatedCount: window.library.animated.length
-                    engineInstalled: !!window.engineState.engineInstalled
-                    onSelect: id => { window.view = id; window.search = "" }
-                    onNewGroup: nameDialog.ask("New Group", "", name => {
-                        window.view = "group:" + Wallpapers.createGroup(name, "")
-                    })
-                }
-
+            sourceComponent: Item {
                 Item {
                     id: contentPane
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    anchors.fill: parent
 
                     function openMenu(item, x, y) {
                         const entries = [{ text: "Set as Wallpaper", glyph: "check", action: "apply" }]
-                        if (item.source === "engine")
+                        if (!item.missing)
                             entries.push({ text: "Properties…", glyph: "settings", action: "properties" })
                         entries.push({ text: "" })
                         for (const group of window.groups) {
@@ -234,7 +314,7 @@ ApplicationWindow {
                         else if (action.startsWith("add:"))
                             Wallpapers.addToGroup(action.slice(4), item.key)
                         else if (action === "newgroup")
-                            nameDialog.ask("New Group", "", name => { window.view = "group:" + Wallpapers.createGroup(name, item.key) })
+                            nameDialog.ask("New Group", "", name => { window.navigate("group:" + Wallpapers.createGroup(name, item.key)) })
                         else if (action === "earlier")
                             Wallpapers.moveInGroup(window.groupId, item.groupIndex, item.groupIndex - 1)
                         else if (action === "later")
@@ -245,56 +325,108 @@ ApplicationWindow {
                             Wallpapers.removeStatic(item.id)
                     }
 
+                    Loader {
+                        anchors.fill: parent
+                        active: window.view === "home"
+                        visible: active
+                        sourceComponent: WallpaperHome {
+                            theme: window.theme
+                            items: window.allItems
+                            recent: window.recentItems
+                            currentKeys: window.currentKeys
+                            pendingKey: window.pendingKey
+                            onBrowse: window.showLibrary()
+                            onCustomize: item => window.select(item)
+                            onApply: item => window.applyItem(item)
+                            onContextRequested: (item,x,y) => contentPane.openMenu(item,x,y)
+                        }
+                    }
+
+                    Loader {
+                        anchors { fill: parent; topMargin: titlebar.height + 14; leftMargin: 24; rightMargin: 24; bottomMargin: 18 }
+                        active: window.view === "collections"
+                        visible: active
+                        sourceComponent: WallpaperCollections {
+                            theme: window.theme
+                            groups: window.groups
+                            onOpenGroup: id => window.navigate("group:" + id)
+                            onCreateGroup: nameDialog.ask(qsTr("New Group"), "", name =>
+                                window.navigate("group:" + Wallpapers.createGroup(name, "")))
+                        }
+                    }
+
                     ColumnLayout {
-                        anchors { fill: parent; margins: 20; topMargin: 18 }
-                        spacing: 14
+                        anchors { fill: parent; margins: 24; topMargin: titlebar.height + 14; bottomMargin: 18 }
+                        spacing: 12
+                        visible: window.libraryPage || window.view === "settings"
 
                         Shared.AppPageHeader {
                             Layout.bottomMargin: 0
-                            visible: window.view !== "settings"
+                            visible: window.libraryPage
                             theme: window.theme
-                            title: window.currentGroup ? window.currentGroup.name
-                                : window.view === "settings" ? "Settings"
-                                : window.view === "pictures" ? "Pictures"
-                                : window.view === "animated" ? "Animated" : "All Wallpapers"
-                            subtitle: {
-                                if (window.view === "settings")
-                                    return "Animated wallpapers"
-                                const count = window.currentGroup ? window.currentGroup.items.length : window.visibleItems().length
-                                return count + (count === 1 ? " wallpaper" : " wallpapers")
-                            }
-
+                            title: window.currentGroup ? window.currentGroup.name : qsTr("Library")
+                            subtitle: window.visibleItems().length + qsTr(" wallpapers")
                             RowLayout {
-                                spacing: 10
-
-                                Shared.AppSearchField {
-                                    id: searchField
-                                    visible: window.view !== "settings"
-                                    Layout.preferredWidth: 240
-                                    controlHeight: 34
+                                spacing: 8
+                                Shared.AppButton {
+                                    visible: !!window.groupId
                                     theme: window.theme
-                                    placeholderText: "Search"
-                                    text: window.search
-                                    onTextEdited: value => window.search = value
-                                    onCleared: window.search = ""
+                                    text: qsTr("Collections")
+                                    iconText: ""
+                                    onClicked: window.navigate("collections")
                                 }
-
                                 Shared.AppButton {
                                     theme: window.theme
-                                    visible: !window.currentGroup && window.view !== "animated" && window.view !== "settings"
+                                    visible: !window.groupId
                                     iconText: ""
-                                    text: "Add Pictures"
+                                    text: qsTr("Add Pictures")
                                     onClicked: importDialog.open()
                                 }
-
                                 IconButton {
                                     theme: window.theme
                                     iconText: ""
-                                    tip: "Refresh"
+                                    tip: qsTr("Refresh")
                                     enabled: !Wallpapers.busy
                                     onClicked: Wallpapers.refresh()
                                 }
+                            }
+                        }
 
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: window.libraryPage && !window.groupId
+                            spacing: 8
+                            Repeater {
+                                model: [
+                                    {key:"all",label:qsTr("All wallpapers")},
+                                    {key:"pictures",label:qsTr("Pictures")},
+                                    {key:"animated",label:qsTr("Animated")},
+                                    {key:"scene",label:qsTr("Scenes")},
+                                    {key:"video",label:qsTr("Videos")},
+                                    {key:"web",label:qsTr("Web")}
+                                ]
+                                delegate: Shared.AppButton {
+                                    required property var modelData
+                                    theme: window.theme
+                                    text: modelData.label
+                                    flat: window.view !== modelData.key
+                                    controlHeight: 32
+                                    onClicked: {
+                                        // Filtering doesn't clear an active search.
+                                        window.view = modelData.key
+                                        window.libraryView = modelData.key
+                                    }
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                            Shared.AppSelect {
+                                theme: window.theme
+                                Layout.preferredWidth: 150
+                                readonly property var orders: ["library","name","reverse"]
+                                options: [qsTr("Library order"),qsTr("Name A–Z"),qsTr("Name Z–A")]
+                                selectedIndex: orders.indexOf(window.sortOrder)
+                                label: options[selectedIndex] || ""
+                                onSelected: index => { if(index >= 0 && index < orders.length) window.sortOrder = orders[index] }
                             }
                         }
 
@@ -304,23 +436,23 @@ ApplicationWindow {
                             theme: window.theme
                             group: window.currentGroup
                             nextSwitchMs: window.groupState.nextSwitchMs || 0
-                            onRename: nameDialog.ask("Rename Group", window.currentGroup.name,
+                            onRename: nameDialog.ask(qsTr("Rename Group"), window.currentGroup.name,
                                 name => Wallpapers.renameGroup(window.groupId, name))
                             onRemove: {
                                 Wallpapers.deleteGroup(window.groupId)
-                                window.view = "all"
+                                window.navigate("collections")
                             }
                         }
 
                         EngineBar {
                             Layout.fillWidth: true
-                            visible: !window.currentGroup && window.view === "animated" && window.engineState.engineInstalled
+                            visible: !window.groupId && ["animated","scene","video","web"].includes(window.view) && window.engineState.engineInstalled
                             theme: window.theme
                             engine: window.engineState
                             settingsShown: false
                             onSettingsRequested: {
-                                window.view = "settings"
-                                window.search = ""
+                                window.previousView = window.view
+                                window.navigate("settings")
                                 settingsPage.selectCategory("provider")
                             }
                         }
@@ -338,24 +470,17 @@ ApplicationWindow {
                         WallpaperGrid {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            visible: window.view !== "settings"
+                            visible: window.libraryPage
                             theme: window.theme
                             items: visible ? window.visibleItems() : []
-                            scope: window.view + "\u0000" + window.search.trim().toLowerCase()
-                            emptyText: window.currentGroup
-                                ? "This group is empty. Right-click any wallpaper and choose “Add to “" + window.currentGroup.name + "””."
-                                : window.search !== "" ? "No wallpapers match “" + window.search + "”."
-                                : window.view === "animated"
-                                    ? (window.engineState.engineInstalled
-                                        ? (window.engineState.engineError || "The engine library is empty. Add Wallpaper Engine projects to Waywallen.")
-                                        : "Animated wallpapers need the Astrea Wallpaper Engine plugin (Waywallen).")
-                                : (window.engineState.paperError || "No wallpapers yet.")
-                            // As in Wallpaper Engine, a click applies the
-                            // wallpaper and shows it in the side panel.
-                            selectedKey: window.selectedKey
+                            scope: window.view + "\u0000" + window.search.trim().toLowerCase() + "\u0000" + window.sortOrder
+                            emptyText: window.groupId ? qsTr("This collection is empty. Add wallpapers from your library.")
+                                : window.search !== "" ? qsTr("No matching wallpapers.")
+                                : qsTr("No wallpapers in this view.")
+                            selectedKey: window.inspectorOpen ? window.selectedKey : ""
                             pendingKey: window.pendingKey
                             currentKeys: window.currentKeys
-                            onActivated: item => window.applyItem(item)
+                            onActivated: item => window.select(item)
                             onContextRequested: (item, x, y) => contentPane.openMenu(item, x, y)
                             onPropertiesRequested: item => window.select(item)
                         }
@@ -415,18 +540,19 @@ ApplicationWindow {
                     }
                 }
 
-                PropertiesPanel {
-                    Layout.preferredWidth: 330
-                    Layout.fillHeight: true
-                    Layout.topMargin: 18
-                    Layout.bottomMargin: 18
-                    Layout.rightMargin: 18
-                    visible: window.view !== "settings" && window.inspectorOpen && !!window.inspected
-                    theme: window.theme
-                    target: window.inspected
-                    applying: !!window.inspected && window.pendingKey === window.inspected.key
-                    onApplyRequested: item => window.applyItem(item)
-                    onCloseRequested: window.inspectorOpen = false
+                Loader {
+                    id: inspector
+                    anchors { top: parent.top; topMargin: titlebar.height + 12; right: parent.right; rightMargin: 16; bottom: parent.bottom; bottomMargin: 16 }
+                    width: 350
+                    active: window.inspectorOpen && !!window.inspected && window.view !== "settings"
+                    z: 5
+                    sourceComponent: PropertiesPanel {
+                        theme: window.theme
+                        target: window.inspected
+                        applying: !!window.inspected && window.pendingKey === window.inspected.key
+                        onApplyRequested: item => window.applyItem(item)
+                        onCloseRequested: window.inspectorOpen = false
+                    }
                 }
             }
         }

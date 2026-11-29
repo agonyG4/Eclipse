@@ -590,6 +590,14 @@ impl State {
             }
             _ => return Err(String::from("Invalid wallpaper.")),
         }
+        if self.app_settings.recent_keys.first().is_none_or(|recent| recent != key) {
+            self.app_settings.recent_keys.retain(|recent| recent != key);
+            self.app_settings.recent_keys.insert(0, key.to_owned());
+            self.app_settings.recent_keys.truncate(32);
+            if let Err(error) = settings::save_app(&self.app_settings) {
+                (self.emit)(Event::Error(error));
+            }
+        }
         self.publish_library();
         self.publish_state();
         Ok(())
@@ -751,6 +759,7 @@ impl State {
             "selectedDisplay": self.selected_display,
             "fit": self.fit,
             "currentKeys": self.current_keys(),
+            "recentKeys": self.app_settings.recent_keys,
         });
         (self.emit)(Event::State(state.to_string()));
     }

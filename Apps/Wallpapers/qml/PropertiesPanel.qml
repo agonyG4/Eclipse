@@ -36,6 +36,9 @@ Rectangle {
     property string renderedPanelId: ""
     StableModel { id: stableRows }
 
+    Timer { id: rowSyncTimer; interval: 0; onTriggered: root.syncRows() }
+    Timer { id: propertyRequestTimer; interval: 0; onTriggered: root.requestProperties() }
+
     function syncRows() {
         if (renderedPanelId !== panelId) {
             renderedPanelId = panelId
@@ -47,10 +50,10 @@ Rectangle {
         if (!loaded) return
         stableRows.synchronize(presentationRows(rows), item => item.key)
     }
-    onRowsChanged: Qt.callLater(syncRows)
-    onPanelIdChanged: Qt.callLater(syncRows)
-    onShowUnsupportedChanged: Qt.callLater(syncRows)
-    Component.onCompleted: Qt.callLater(syncRows)
+    onRowsChanged: rowSyncTimer.restart()
+    onPanelIdChanged: rowSyncTimer.restart()
+    onShowUnsupportedChanged: rowSyncTimer.restart()
+    Component.onCompleted: rowSyncTimer.restart()
 
     function presentationRows(items) {
         const general = [], authored = [], unsupported = []
@@ -88,17 +91,17 @@ Rectangle {
     }
     onTargetChanged: {
         if (!target || target.source !== "engine") requestedId = ""
-        Qt.callLater(requestProperties)
+        propertyRequestTimer.restart()
     }
-    onVisibleChanged: Qt.callLater(requestProperties)
+    onVisibleChanged: propertyRequestTimer.restart()
     onEngineRunningChanged: {
         requestedId = ""
-        Qt.callLater(requestProperties)
+        propertyRequestTimer.restart()
     }
     Connections {
         target: Wallpapers
         function onBusyChanged() {
-            if (!Wallpapers.busy) Qt.callLater(root.requestProperties)
+            if (!Wallpapers.busy) propertyRequestTimer.restart()
         }
     }
 
@@ -219,9 +222,25 @@ Rectangle {
     }
 
     radius: 14
-    color: root.theme.isLight ? Qt.rgba(0, 0, 0, 0.035) : Qt.rgba(1, 1, 1, 0.035)
+    // The SDK card color is a translucent wash, not a standalone opaque color.
+    readonly property color surfaceBase: root.theme.isLight ? "#f6f7fa" : "#1c1c1e"
+    color: {
+        const wash = root.theme.cardBg
+        const base = root.surfaceBase
+        const a = wash.a
+        return Qt.rgba(base.r * (1-a) + wash.r * a, base.g * (1-a) + wash.g * a,
+                       base.b * (1-a) + wash.b * a, 1)
+    }
     border.width: 1
     border.color: root.theme.hairline
+
+    // Prevent empty areas of the floating inspector from clicking through.
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
+        onWheel: wheel => wheel.accepted = true
+    }
 
     Item {
         id: sheet
@@ -241,10 +260,11 @@ Rectangle {
                     anchors.fill: parent
                     source: root.target ? (root.target.preview || "") : ""
                     animated: !!root.target && !!root.target.animatedPreview
-                    animate: root.visible
+                    animate: previewHover.hovered
                     radius: parent.radius
                     previewLogicalWidth: 384
                     maximumPixelWidth: 1024
+                    HoverHandler { id: previewHover }
                 }
 
             }

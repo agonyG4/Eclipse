@@ -960,11 +960,12 @@ pub struct AppSettings {
     pub picture_fit: Option<String>,
     pub(crate) wallpaper_colors: std::collections::BTreeMap<String, WallpaperColor>,
     pub(crate) active_color: WallpaperColor,
+    pub(crate) recent_keys: Vec<String>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { frame_as_picture: true, frame_picture_id: String::new(), engine_wallpaper: String::new(), picture_fit: None, wallpaper_colors: Default::default(), active_color: WallpaperColor::default() }
+        Self { frame_as_picture: true, frame_picture_id: String::new(), engine_wallpaper: String::new(), picture_fit: None, wallpaper_colors: Default::default(), active_color: WallpaperColor::default(), recent_keys: Vec::new() }
     }
 }
 
@@ -987,6 +988,9 @@ pub fn load_app() -> AppSettings {
                 let color: WallpaperColor = serde_json::from_value(value.clone()).ok()?;
                 (color.valid() && color != WallpaperColor::default()).then(|| (key.clone(),color))
             }).collect(),
+        recent_keys: value["recentKeys"].as_array().into_iter().flatten().filter_map(Value::as_str)
+            .filter(|key| key.len() <= 512 && (key.starts_with("paper:") || key.starts_with("engine:")))
+            .take(32).map(str::to_owned).collect(),
         active_color: serde_json::from_value::<WallpaperColor>(value["activeColor"].clone()).ok()
             .filter(|color| color.valid()).unwrap_or_default(),
     }
@@ -1000,6 +1004,7 @@ pub fn save_app(settings: &AppSettings) -> Result<(), String> {
         "pictureFit": settings.picture_fit,
         "wallpaperColors": settings.wallpaper_colors,
         "activeColor": settings.active_color,
+        "recentKeys": settings.recent_keys,
     });
     write_atomic(&app_settings_path(), value.to_string().as_bytes())
 }

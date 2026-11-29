@@ -3,7 +3,8 @@ use std::path::PathBuf;
 
 const QML_FILES: &[&str] = &[
     "qml/Main.qml",
-    "qml/Sidebar.qml",
+    "qml/WallpaperHome.qml",
+    "qml/WallpaperCollections.qml",
     "qml/WallpaperGrid.qml",
     "qml/StableModel.qml",
     "qml/ColorAdjustment.qml",

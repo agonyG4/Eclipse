@@ -84,6 +84,8 @@ ApplicationWindow {
     height: Math.min(760, Screen.desktopAvailableHeight - 32)
     minimumWidth: 1000
     minimumHeight: 560
+    // Release Qt resources after the visible-only loader is destroyed.
+    onVisibleChanged: if (!visible) Qt.callLater(() => { if (!window.visible) window.releaseResources() })
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
     font.family: theme.fontFamily
@@ -338,7 +340,7 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             visible: window.view !== "settings"
                             theme: window.theme
-                            items: window.visibleItems()
+                            items: visible ? window.visibleItems() : []
                             scope: window.view + "\u0000" + window.search.trim().toLowerCase()
                             emptyText: window.currentGroup
                                 ? "This group is empty. Right-click any wallpaper and choose “Add to “" + window.currentGroup.name + "””."

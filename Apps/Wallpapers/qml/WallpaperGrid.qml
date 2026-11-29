@@ -62,7 +62,9 @@ Item {
         cellHeight: Math.round((root.cellWidth - 14) * 9 / 16) + 52
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-        cacheBuffer: 400
+        // Keep at most one extra row on either side of the viewport.
+        cacheBuffer: cellHeight
+        reuseItems: false
 
         delegate: WallpaperTile {
             required property string payload

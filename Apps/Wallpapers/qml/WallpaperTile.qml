@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Astrea.Shared as Shared
 
 Item {
@@ -34,51 +33,23 @@ Item {
         scale: mouse.pressed ? 0.98 : root.hovered ? 1.015 : 1
         Behavior on scale { NumberAnimation { duration: root.theme.animationFast; easing.type: Easing.OutCubic } }
 
-        Item {
+        WallpaperPreview {
             id: thumb
             anchors { fill: parent; margins: root.current || root.selected ? 2 : 1 }
-            layer.enabled: true
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: maskShape
-            }
-
-            Image {
-                anchors.fill: parent
-                visible: !animated.visible
-                source: root.item.preview || ""
-                sourceSize: Qt.size(480, 270)
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                cache: true
-                smooth: true
-            }
-            // Animated previews play only while hovered, so a full grid
-            // does not decode dozens of GIFs at once.
-            AnimatedImage {
-                id: animated
-                anchors.fill: parent
-                visible: !!root.item.animatedPreview && root.hovered && status === AnimatedImage.Ready
-                source: root.item.animatedPreview && root.hovered ? root.item.preview : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                playing: visible
-            }
-            Text {
-                anchors.centerIn: parent
-                visible: !root.item.preview
-                text: root.item.source === "engine" ? "" : ""
-                font.family: root.theme.iconFontFamily
-                font.pixelSize: 30
-                color: root.theme.textTertiary
-            }
-        }
-        Rectangle {
-            id: maskShape
-            anchors.fill: thumb
+            source: root.item.preview || ""
+            animated: !!root.item.animatedPreview
+            animate: root.hovered
+            previewLogicalWidth: frame.width
             radius: frame.radius - 1
-            visible: false
-            layer.enabled: true
+            maximumPixelWidth: 768
+        }
+        Text {
+            anchors.centerIn: thumb
+            visible: !thumb.ready
+            text: root.item.source === "engine" ? "" : ""
+            font.family: root.theme.iconFontFamily
+            font.pixelSize: 30
+            color: root.theme.textTertiary
         }
 
         Rectangle {
@@ -135,7 +106,7 @@ Item {
         }
 
         Rectangle {
-            visible: root.hovered && root.item.source === "engine" && !root.item.missing
+            visible: root.hovered && !root.item.missing
             anchors { right: parent.right; bottom: parent.bottom; margins: 8 }
             width: 28
             height: 28

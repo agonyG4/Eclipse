@@ -237,23 +237,15 @@ Rectangle {
                 radius: 10
                 clip: true
                 color: root.theme.isLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.05)
-                Image {
+                WallpaperPreview {
                     anchors.fill: parent
-                    visible: !preview.visible
                     source: root.target ? (root.target.preview || "") : ""
-                    sourceSize: Qt.size(640, 360)
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
+                    animated: !!root.target && !!root.target.animatedPreview
+                    animate: root.visible
+                    radius: parent.radius
+                    maximumPixelWidth: 1024
                 }
-                AnimatedImage {
-                    id: preview
-                    anchors.fill: parent
-                    visible: !!root.target && !!root.target.animatedPreview && status === AnimatedImage.Ready
-                    source: root.target && root.target.animatedPreview ? root.target.preview : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    playing: root.visible
-                }
+
             }
 
             RowLayout {

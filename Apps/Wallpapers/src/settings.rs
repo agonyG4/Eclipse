@@ -451,6 +451,28 @@ fn renderer_sections(dirs: &[PathBuf]) -> Vec<(i32, Section)> {
     sections
 }
 
+fn render_node_choices() -> Vec<(String, String)> {
+    use std::os::unix::fs::FileTypeExt;
+    let mut choices = vec![(String::new(), String::from("Automatic"))];
+    if let Ok(entries) = std::fs::read_dir("/dev/dri") {
+        let mut nodes: Vec<_> = entries.flatten().filter(|entry| {
+            entry.file_name().to_str().is_some_and(|name| name.strip_prefix("renderD")
+                .is_some_and(|minor| !minor.is_empty() && minor.bytes().all(|b| b.is_ascii_digit())))
+                && entry.metadata().is_ok_and(|meta| meta.file_type().is_char_device())
+        }).collect();
+        nodes.sort_by_key(|entry| entry.file_name());
+        for entry in nodes {
+            let name = entry.file_name();
+            let device = Path::new("/sys/class/drm").join(&name).join("device");
+            let vendor = std::fs::read_to_string(device.join("vendor")).unwrap_or_default();
+            let vendor = match vendor.trim() { "0x10de" => "NVIDIA", "0x1002" => "AMD", "0x8086" => "Intel", _ => "GPU" };
+            let path = entry.path().to_string_lossy().into_owned();
+            choices.push((path, format!("{vendor} · {}", name.to_string_lossy())));
+        }
+    }
+    choices
+}
+
 fn renderer_field(renderer: &str, key: &str, spec: &Item) -> Option<(i64, Field)> {
     if !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return None;
@@ -492,7 +514,9 @@ fn renderer_field(renderer: &str, key: &str, spec: &Item) -> Option<(i64, Field)
         field = field.when(&format!("plugin/{renderer}/resolution"), &[json!("-1")]);
     }
     if key == "render_node" {
-        field = field.sub("Empty uses the default GPU");
+        field.kind = Kind::Choice { choices: render_node_choices(), numeric: false };
+        field.label = "Render device".into();
+        field = field.sub("Automatic selects the default GPU");
     }
     Some((integer("order").unwrap_or(1000), field))
 }

@@ -28,7 +28,7 @@ const FRAME_CAPTURE_DELAY: Duration = Duration::from_millis(2500);
 
 pub enum Command {
     Refresh,
-    Apply(String),
+    Apply { key: String, request: i32 },
     Import(Vec<String>),
     RemoveStatic(String),
     SetFit(String),
@@ -62,6 +62,7 @@ pub enum Event {
     Error(String),
     Notice(String),
     Busy(bool),
+    ApplyFinished { request: i32, success: bool },
     Show,
 }
 
@@ -207,7 +208,14 @@ impl State {
             return;
         }
         (self.emit)(Event::Busy(true));
+        let apply_request = match &command {
+            Command::Apply { request, .. } => Some(*request),
+            _ => None,
+        };
         let result = self.dispatch(command);
+        if let Some(request) = apply_request {
+            (self.emit)(Event::ApplyFinished { request, success: result.is_ok() });
+        }
         match result {
             Ok(Some(notice)) => (self.emit)(Event::Notice(notice)),
             Ok(None) => {}
@@ -227,7 +235,7 @@ impl State {
                 self.publish_state();
                 Ok(None)
             }
-            Command::Apply(key) => {
+            Command::Apply { key, .. } => {
                 self.apply_key(&key)?;
                 Ok(None)
             }
@@ -268,7 +276,7 @@ impl State {
                 if action == "stop" {
                     self.shut_down_engine()?;
                 } else if action == "start" && !self.engine_running {
-                    engine::start_provider(&mut self.engine)?;
+                    engine::start_provider(&mut self.engine, false)?;
                     self.refresh_engine(true);
                     self.publish_library();
                 } else {
@@ -279,6 +287,11 @@ impl State {
                 Ok(None)
             }
             Command::LoadProperties(id) => {
+                // A stale inspector request must never target a Paper item
+                // or start the provider after a switch to a static wallpaper.
+                if !self.engine_running || !self.engine_items.iter().any(|item| item["id"].as_str() == Some(id.as_str())) {
+                    return Ok(None);
+                }
                 self.properties_id = id.clone();
                 self.properties_model = Value::Null;
                 let response = self.engine.run(&["property", "list", &id])?;
@@ -298,7 +311,7 @@ impl State {
                 self.reload_properties(&id)
             }
             Command::ResetProperties(id) => {
-                if self.properties_id != id { return Ok(None); }
+                if !self.engine_running || self.properties_id != id { return Ok(None); }
                 let keys: Vec<String> = self.properties_model["items"].as_array().into_iter().flatten()
                     .filter(|item| item["supported"] == true && item["overridden"] == true)
                     .filter_map(|item| item["key"].as_str().map(str::to_owned)).collect();
@@ -371,7 +384,7 @@ impl State {
     }
 
     fn editable_property(&self, id: &str, key: &str) -> Option<&Value> {
-        if self.properties_id != id { return None; }
+        if !self.engine_running || self.properties_id != id { return None; }
         self.properties_model["items"].as_array()?.iter()
             .find(|item| item["key"] == key && item["supported"] == true)
     }
@@ -465,8 +478,11 @@ impl State {
     }
 
     fn shut_down_engine(&mut self) -> Result<(), String> {
-        engine::shut_down(&mut self.engine)?;
         self.pending_frame = None;
+        engine::shut_down(&mut self.engine)?;
+        self.properties_id.clear();
+        self.properties_model = Value::Null;
+        (self.emit)(Event::Properties(json!({ "items": [] }).to_string()));
         self.refresh_engine(false);
         Ok(())
     }
@@ -483,6 +499,8 @@ impl State {
 
     fn apply_key(&mut self, key: &str) -> Result<(), String> {
         let (source, id) = key.split_once(':').ok_or_else(|| String::from("Invalid wallpaper."))?;
+        // New intent supersedes any capture scheduled by the previous selection.
+        self.pending_frame = None;
         match source {
             "paper" => {
                 self.paper.select(id, &self.fit)?;
@@ -492,8 +510,12 @@ impl State {
                 if self.engine_present && self.engine_running {
                     self.shut_down_engine()?;
                 }
+                // Paper acknowledged the requested picture, and animated
+                // playback has stopped. Publish before reading the library.
+                self.paper_current = id.to_owned();
+                self.publish_state();
+                self.publish_library();
                 self.refresh_paper();
-                self.refresh_engine(false);
             }
             "engine" => {
                 // A captured fallback always uses cover; do not let that
@@ -503,7 +525,7 @@ impl State {
                     settings::save_app(&self.app_settings)?;
                 }
                 if !self.engine_running {
-                    engine::start_provider(&mut self.engine)?;
+                    engine::start_provider(&mut self.engine, true)?;
                     self.refresh_engine(true);
                 }
                 if self.displays.is_empty() {
@@ -526,17 +548,23 @@ impl State {
                 for display in &displays {
                     arguments.extend(["--display", display.as_str()]);
                 }
-                self.engine.run(&arguments)?;
+                // Resume before applying: start may restore the previously
+                // stored wallpaper, so the explicit apply must be last.
                 if self.status.stopped {
                     self.engine.run(&["start"])?;
                 }
-                self.refresh_engine(false);
-                // The daemon may report playback lazily; keep the choice visible.
-                if self.status.playing.is_empty() && !self.status.stopped {
-                    self.status.playing = displays.into_iter().map(|d| (d, id.to_owned())).collect();
-                }
-                if self.app_settings.engine_wallpaper != id {
-                    self.app_settings.engine_wallpaper = id.to_owned();
+                self.engine.run(&arguments)?;
+                // The apply response confirms the new assignment. Do not
+                // wait for additional status/display queries or disk writes
+                // before notifying the UI. Older daemons omit playing IDs.
+                self.status.stopped = false;
+                self.status.playing.retain(|(display, _)| !displays.contains(display));
+                self.status.playing.extend(displays.into_iter().map(|d| (d, id.to_owned())));
+                let changed = self.app_settings.engine_wallpaper != id;
+                self.app_settings.engine_wallpaper = id.to_owned();
+                self.publish_state();
+                self.publish_library();
+                if changed {
                     settings::save_app(&self.app_settings)?;
                 }
                 self.pending_frame = self

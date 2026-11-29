@@ -9,6 +9,9 @@ Item {
     property var items: []
     property string emptyText: ""
     property string scope: ""
+    property string selectedKey: ""
+    property string pendingKey: ""
+    property var currentKeys: []
     property string appliedScope: ""
     property bool initialized: false
 
@@ -68,6 +71,9 @@ Item {
             height: grid.cellHeight - 14
             theme: root.theme
             item: dataItem
+            selected: root.selectedKey === dataItem.key
+            applying: root.pendingKey === dataItem.key && root.currentKeys.indexOf(dataItem.key) < 0
+            current: root.currentKeys.indexOf(dataItem.key) >= 0
             onActivated: root.activated(dataItem)
             onContextRequested: (x, y) => root.contextRequested(dataItem, x, y)
             onPropertiesRequested: root.propertiesRequested(dataItem)

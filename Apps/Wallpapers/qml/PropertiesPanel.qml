@@ -18,6 +18,8 @@ Rectangle {
     }
     readonly property bool animated: !!target && target.source === "engine"
     readonly property bool loaded: animated && engineRunning && String(model.wallpaperId) === String(target.id)
+    property bool applying: false
+    signal applyRequested(var item)
     signal closeRequested()
 
     property string requestedId: ""
@@ -76,19 +78,25 @@ Rectangle {
     }
 
     function requestProperties() {
-        if (!animated || !target || target.missing || !visible || !engineRunning) return
+        if (!target || target.source !== "engine" || target.missing || !visible || !engineRunning || Wallpapers.busy) return
         if (requestedId === String(target.id)) return
         requestedId = String(target.id)
         Wallpapers.loadProperties(requestedId)
     }
     onTargetChanged: {
-        if (!target || !animated) requestedId = ""
-        requestProperties()
+        if (!target || target.source !== "engine") requestedId = ""
+        Qt.callLater(requestProperties)
     }
-    onVisibleChanged: requestProperties()
+    onVisibleChanged: Qt.callLater(requestProperties)
     onEngineRunningChanged: {
         requestedId = ""
-        requestProperties()
+        Qt.callLater(requestProperties)
+    }
+    Connections {
+        target: Wallpapers
+        function onBusyChanged() {
+            if (!Wallpapers.busy) Qt.callLater(root.requestProperties)
+        }
     }
 
     // Interpret the supported condition grammar without executing author code.
@@ -294,9 +302,10 @@ Rectangle {
                 primary: true
                 Layout.fillWidth: true
                 visible: !!root.target && !root.target.current && !root.target.missing
-                text: "Set as Wallpaper"
+                enabled: !root.applying
+                text: root.applying ? qsTr("Applying…") : qsTr("Set as Wallpaper")
                 iconText: ""
-                onClicked: Wallpapers.apply(root.target.key)
+                onClicked: root.applyRequested(root.target)
             }
 
             RowLayout {

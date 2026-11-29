@@ -23,6 +23,19 @@ ApplicationWindow {
     // The wallpaper shown in the side panel: the one last clicked, or the
     // one on the desktop.
     property string selectedKey: ""
+    property string pendingKey: ""
+    property int applyRequest: 0
+    readonly property var currentKeys: engineState.currentKeys || []
+
+    function applyItem(item) {
+        if (!item || item.missing) return
+        select(item)
+        if (pendingKey === item.key) return
+        if (pendingKey === "" && currentKeys.indexOf(item.key) >= 0) return
+        pendingKey = item.key
+        applyRequest = applyRequest >= 2147483646 ? 1 : applyRequest + 1
+        Wallpapers.apply(item.key, applyRequest)
+    }
     property bool inspectorOpen: true
     readonly property var inspected: selectedKey !== "" ? libraryItem(selectedKey)
         : (library.pictures.concat(library.animated).find(i => i.current) || null)
@@ -90,6 +103,10 @@ ApplicationWindow {
 
     Connections {
         target: Wallpapers
+        function onApplyFinished(request, success) {
+            if (request === window.applyRequest)
+                window.pendingKey = ""
+        }
         function onShowRequested() {
             window.show()
             window.raise()
@@ -209,7 +226,7 @@ ApplicationWindow {
 
                     function runMenuAction(action, item) {
                         if (action === "apply")
-                            Wallpapers.apply(item.key)
+                            window.applyItem(item)
                         else if (action === "properties")
                             window.select(item)
                         else if (action.startsWith("add:"))
@@ -333,11 +350,10 @@ ApplicationWindow {
                                 : (window.engineState.paperError || "No wallpapers yet.")
                             // As in Wallpaper Engine, a click applies the
                             // wallpaper and shows it in the side panel.
-                            onActivated: item => {
-                                window.select(item)
-                                if (!item.current)
-                                    Wallpapers.apply(item.key)
-                            }
+                            selectedKey: window.selectedKey
+                            pendingKey: window.pendingKey
+                            currentKeys: window.currentKeys
+                            onActivated: item => window.applyItem(item)
                             onContextRequested: (item, x, y) => contentPane.openMenu(item, x, y)
                             onPropertiesRequested: item => window.select(item)
                         }
@@ -406,6 +422,8 @@ ApplicationWindow {
                     visible: window.view !== "settings" && window.inspectorOpen && !!window.inspected
                     theme: window.theme
                     target: window.inspected
+                    applying: !!window.inspected && window.pendingKey === window.inspected.key
+                    onApplyRequested: item => window.applyItem(item)
                     onCloseRequested: window.inspectorOpen = false
                 }
             }

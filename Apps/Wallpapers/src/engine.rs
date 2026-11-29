@@ -99,8 +99,8 @@ pub fn shut_down(client: &mut EngineClient) -> Result<(), String> {
 }
 
 /// Starts the installed provider service and waits for the daemon to answer.
-pub fn start_provider(client: &mut EngineClient) -> Result<(), String> {
-    run_helper("start")?;
+pub fn start_provider(client: &mut EngineClient, explicit_apply: bool) -> Result<(), String> {
+    run_helper(if explicit_apply { "start-for-apply" } else { "start" })?;
     let started = Instant::now();
     while started.elapsed() < START_DEADLINE {
         if client.run(&["status"]).is_ok() {
@@ -226,7 +226,10 @@ impl EngineClient {
             return Err(match status.code() {
                 Some(2) => String::from("The wallpaper engine rejected the command."),
                 Some(3) => String::from(NOT_RUNNING),
-                Some(4) => String::from("The wallpaper engine reported an error."),
+                Some(4) => serde_json::from_slice::<Value>(&output).ok()
+                    .and_then(|reply| ["message", "error"].iter().find_map(|key| reply[*key].as_str().filter(|text| !text.is_empty()).map(str::to_owned)))
+                    .map(|message| message.chars().take(300).collect())
+                    .unwrap_or_else(|| String::from("The wallpaper engine reported an error.")),
                 Some(5) => String::from("The wallpaper engine did not answer in time."),
                 code => format!("The wallpaper engine request failed ({}).", code.unwrap_or(-1)),
             });

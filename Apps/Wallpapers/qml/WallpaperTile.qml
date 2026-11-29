@@ -7,7 +7,12 @@ Item {
 
     property var theme
     property var item: ({})
-    readonly property bool current: !!item.current
+    property bool current: !!item.current
+    property bool selected: false
+    property bool applying: false
+    Accessible.role: Accessible.Button
+    Accessible.name: item.name || ""
+    Accessible.description: applying ? qsTr("Applying wallpaper") : current ? qsTr("Active wallpaper") : selected ? qsTr("Selected wallpaper") : ""
     readonly property bool hovered: mouse.containsMouse
     signal activated()
     signal contextRequested(real x, real y)
@@ -24,14 +29,14 @@ Item {
         height: Math.round(width * 9 / 16)
         radius: 10
         color: root.theme.isLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.05)
-        border.width: root.current ? 2 : 1
-        border.color: root.current ? root.theme.accent : root.theme.hairline
+        border.width: root.current || root.selected ? 2 : 1
+        border.color: root.current || root.selected ? root.theme.accent : root.theme.hairline
         scale: mouse.pressed ? 0.98 : root.hovered ? 1.015 : 1
         Behavior on scale { NumberAnimation { duration: root.theme.animationFast; easing.type: Easing.OutCubic } }
 
         Item {
             id: thumb
-            anchors { fill: parent; margins: root.current ? 2 : 1 }
+            anchors { fill: parent; margins: root.current || root.selected ? 2 : 1 }
             layer.enabled: true
             layer.effect: MultiEffect {
                 maskEnabled: true
@@ -96,8 +101,24 @@ Item {
         Shared.ShellCheckBadge {
             anchors { right: parent.right; top: parent.top; margins: 8 }
             theme: root.theme
-            visible: root.current || !!root.item.playingInGroup
+            visible: !root.applying && (root.current || !!root.item.playingInGroup)
             checked: true
+        }
+
+        Rectangle {
+            anchors { right: parent.right; top: parent.top; margins: 8 }
+            visible: root.applying
+            height: 24
+            width: pendingText.implicitWidth + 16
+            radius: 12
+            color: Qt.rgba(0, 0, 0, 0.75)
+            Text {
+                id: pendingText
+                anchors.centerIn: parent
+                text: qsTr("Applying…")
+                color: "white"
+                font.pixelSize: root.theme.fontSizeTiny
+            }
         }
 
         Rectangle {

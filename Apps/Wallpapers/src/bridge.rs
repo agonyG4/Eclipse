@@ -54,6 +54,9 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "busyChanged"]
         fn busy_changed(self: Pin<&mut Wallpapers>);
+        #[qsignal]
+        #[cxx_name = "applyFinished"]
+        fn apply_finished(self: Pin<&mut Wallpapers>, request: i32, success: bool);
         /// Another launch asked this instance to show its window.
         #[qsignal]
         #[cxx_name = "showRequested"]
@@ -63,7 +66,7 @@ pub mod qobject {
         fn refresh(self: &Wallpapers);
         /// Applies a library item by key ("paper:<id>" or "engine:<id>").
         #[qinvokable]
-        fn apply(self: &Wallpapers, key: &QString);
+        fn apply(self: &Wallpapers, key: &QString, request: i32);
         /// Adds image files (JSON array of paths or file URLs) to Paper.
         #[qinvokable]
         #[cxx_name = "importFiles"]
@@ -186,8 +189,8 @@ impl qobject::Wallpapers {
     fn refresh(&self) {
         self.send(Command::Refresh);
     }
-    fn apply(&self, key: &QString) {
-        self.send(Command::Apply(text(key)));
+    fn apply(&self, key: &QString, request: i32) {
+        self.send(Command::Apply { key: text(key), request });
     }
     fn import_files(&self, paths_json: &QString) {
         let paths: Vec<String> = serde_json::from_str(&text(paths_json)).unwrap_or_default();
@@ -314,6 +317,7 @@ impl qobject::Wallpapers {
                     self.busy_changed();
                 }
             }
+            Event::ApplyFinished { request, success } => self.apply_finished(request, success),
             Event::Show => self.show_requested(),
         }
     }

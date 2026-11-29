@@ -26,6 +26,7 @@ wallpaper grid, tile and properties sheet are specific to this app.
 | `src/worker.rs` | Worker thread that owns all state, blocking IPC and the rotation timer |
 | `src/paper.rs` | Client of the Shell's Paper socket (`wallpaper <action> <json>`) |
 | `src/engine.rs` | Client of the optional engine through `waywallen-switch --json` |
+| `src/settings.rs` | Engine settings in Waywallen's `config.toml` and app preferences |
 | `src/groups.rs` | Groups and rotation policy, saved atomically |
 | `src/instance.rs` | Per-user socket. A second launch shows the existing window |
 
@@ -44,6 +45,21 @@ wallpaper grid, tile and properties sheet are specific to this app.
   `ASTREA_WAYWALLEN_DB`). Choosing an animated wallpaper then starts the
   installed provider service through the plugin's lifecycle helper, waits
   for the native display and applies it.
+- Engine Settings (the sliders button on the engine bar) sets the frame-rate
+  limit of every renderer, wallpaper audio and volume, and what the engine
+  does while an app is fullscreen, maximized or focused, or on battery
+  (keep playing, pause or stop). These live in Waywallen's own
+  `config.toml` (override: `ASTREA_WAYWALLEN_CONFIG`). The daemon rewrites
+  that file itself, so the app edits it only while the daemon is stopped
+  and restarts a running engine around the save.
+- After an animated wallpaper is applied, its rendered frame becomes the
+  static desktop picture, as Wallpaper Engine does on Windows, so the lock
+  screen, overview and a stopped engine match it. The frame comes from
+  Typhon (`astreactl wallframe snapshot`), without windows, and is imported
+  into Paper. The picture made for the previous wallpaper is removed, and
+  these pictures are not listed under Pictures. It can be turned off in
+  Engine Settings; app preferences are kept in `settings.json` next to the
+  groups file.
 - A group can mix pictures and animated wallpapers. Rotation is either manual
   or timed (1 minute to 1 day), sequential or shuffled. A shuffled rotation
   shows every item once per pass and never repeats an item across passes.

@@ -23,7 +23,9 @@ Item {
     property color textSecondary: sel.theme.textSecondary
     property color cardBg: sel.theme.cardBg
     property color cardBorder: sel.theme.cardBorder
-    property color popupBg: sel.theme.popupBg
+    // Drawn inside the window, where nothing blurs what is behind it:
+    // opaque, so the rows underneath do not show through the list.
+    property color popupBg: Qt.rgba(sel.theme.popupBg.r, sel.theme.popupBg.g, sel.theme.popupBg.b, 1)
 
     implicitHeight: Math.max(36, Math.ceil(sel.theme.typography.role("label").pixelSize * sel.theme.typography.role("label").lineHeight) + 16)
 

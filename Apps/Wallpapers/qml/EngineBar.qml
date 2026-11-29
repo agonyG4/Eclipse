@@ -15,6 +15,7 @@ Shared.AppFormCard {
     readonly property bool available: !!engine.engineAvailable
     readonly property bool running: !!engine.engineRunning
     readonly property var displays: engine.displays || []
+    signal settingsRequested()
     readonly property var fits: ["cover", "contain", "stretch", "center", "tile"]
     readonly property var fitLabels: ["Fill", "Fit", "Stretch", "Center", "Tile"]
 
@@ -88,6 +89,14 @@ Shared.AppFormCard {
             iconText: root.engine.stopped ? "" : ""
             text: root.engine.stopped ? "Start" : "Stop"
             onClicked: Wallpapers.engineAction(root.engine.stopped ? "start" : "stop")
+        }
+
+        IconButton {
+            theme: root.theme
+            visible: root.installed
+            iconText: ""
+            tip: "Engine Settings"
+            onClicked: root.settingsRequested()
         }
 
         Rectangle { width: 1; height: 22; color: root.theme.hairline }

@@ -12,6 +12,7 @@ ApplicationWindow {
     readonly property var theme: Shared.AppThemeDefault
     readonly property var library: parse(Wallpapers.libraryJson, ({ pictures: [], animated: [] }))
     readonly property var engineState: parse(Wallpapers.stateJson, ({}))
+    readonly property var engineSettings: parse(Wallpapers.settingsJson, ({}))
     readonly property var groupState: parse(Wallpapers.groupsJson, ({ groups: [] }))
     readonly property var groups: groupState.groups || []
     // "all", "pictures", "animated" or "group:<id>"
@@ -261,6 +262,7 @@ ApplicationWindow {
                             visible: !window.currentGroup
                             theme: window.theme
                             engine: window.engineState
+                            onSettingsRequested: engineSettingsDialog.edit()
                         }
 
                         WallpaperGrid {
@@ -339,6 +341,12 @@ ApplicationWindow {
                     NameDialog {
                         id: nameDialog
                         theme: window.theme
+                    }
+
+                    EngineSettingsDialog {
+                        id: engineSettingsDialog
+                        theme: window.theme
+                        settings: window.engineSettings
                     }
                 }
             }

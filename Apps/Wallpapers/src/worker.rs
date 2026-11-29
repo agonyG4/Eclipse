@@ -6,13 +6,17 @@
 use crate::engine::{self, EngineClient, Status};
 use crate::groups::{self, GroupItem, GroupStore};
 use crate::paper::{self, PaperClient};
+use crate::settings::{self, AppSettings, EngineSettings};
 use serde_json::{Value, json};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PAPER_RETRY: Duration = Duration::from_secs(2);
+/// Time a freshly applied animated wallpaper gets to load before its
+/// frame is captured for the desktop picture.
+const FRAME_CAPTURE_DELAY: Duration = Duration::from_millis(2500);
 
 pub enum Command {
     Refresh,
@@ -36,6 +40,7 @@ pub enum Command {
     StartGroup(String),
     StopRotation,
     Step(i64),
+    SaveSettings(String),
     Show,
 }
 
@@ -44,6 +49,7 @@ pub enum Event {
     State(String),
     Groups(String),
     Properties(String),
+    Settings(String),
     Error(String),
     Notice(String),
     Busy(bool),
@@ -92,6 +98,10 @@ struct State {
     paper_current: String,
     fit: String,
     properties_id: String,
+    app_settings: AppSettings,
+    engine_settings: EngineSettings,
+    /// An animated wallpaper whose frame becomes the desktop picture.
+    pending_frame: Option<(Instant, String)>,
 }
 
 fn random_below(bound: usize) -> usize {
@@ -119,6 +129,9 @@ impl State {
             paper_current: String::new(),
             fit: String::from("cover"),
             properties_id: String::new(),
+            app_settings: settings::load_app(),
+            engine_settings: settings::load_engine(),
+            pending_frame: None,
         }
     }
 
@@ -127,6 +140,7 @@ impl State {
             (self.emit)(Event::Error(error));
         }
         self.publish_groups();
+        self.publish_settings();
         self.handle(Command::Refresh);
         loop {
             let mut timeout = self
@@ -138,11 +152,20 @@ impl State {
             if !self.paper_error.is_empty() {
                 timeout = timeout.min(PAPER_RETRY);
             }
+            if let Some((due, _)) = &self.pending_frame {
+                timeout = timeout.min(due.saturating_duration_since(Instant::now()));
+            }
             match receiver.recv_timeout(timeout) {
                 Ok(command) => self.handle(command),
                 Err(RecvTimeoutError::Timeout) => {
                     if self.store.ms_until_next(groups::now_ms()) == Some(0) {
                         self.rotate(1, true);
+                    }
+                    if self.pending_frame.as_ref().is_some_and(|(due, _)| *due <= Instant::now()) {
+                        let (_, id) = self.pending_frame.take().unwrap();
+                        if let Err(error) = self.frame_as_picture(&id) {
+                            (self.emit)(Event::Error(error));
+                        }
                     }
                     if !self.paper_error.is_empty() {
                         self.refresh_paper();
@@ -174,7 +197,10 @@ impl State {
 
     fn dispatch(&mut self, command: Command) -> Result<Option<String>, String> {
         match command {
+            Command::SaveSettings(json) => self.save_settings(&json),
             Command::Refresh => {
+                self.engine_settings = settings::load_engine();
+                self.publish_settings();
                 self.refresh_paper();
                 self.refresh_engine(true);
                 self.publish_library();
@@ -424,6 +450,10 @@ impl State {
                 if self.status.playing.is_empty() && !self.status.stopped {
                     self.status.playing = displays.into_iter().map(|d| (d, id.to_owned())).collect();
                 }
+                self.pending_frame = self
+                    .app_settings
+                    .frame_as_picture
+                    .then(|| (Instant::now() + FRAME_CAPTURE_DELAY, id.to_owned()));
             }
             _ => return Err(String::from("Invalid wallpaper.")),
         }
@@ -457,7 +487,13 @@ impl State {
     fn refresh_paper(&mut self) {
         match self.paper.list() {
             Ok(response) => {
-                let (items, current, fit) = paper::project_library(&response);
+                let (mut items, current, fit) = paper::project_library(&response);
+                // The picture made from an animated frame is an implementation
+                // detail of the animated wallpaper, not a library entry.
+                let frame = &self.app_settings.frame_picture_id;
+                if !frame.is_empty() {
+                    items.retain(|item| item["id"].as_str() != Some(frame.as_str()));
+                }
                 self.paper_items = items;
                 self.paper_current = current;
                 self.fit = fit;
@@ -574,6 +610,82 @@ impl State {
             "currentKeys": self.current_keys(),
         });
         (self.emit)(Event::State(state.to_string()));
+    }
+
+    fn publish_settings(&self) {
+        let value = json!({
+            "engine": self.engine_settings.to_json(),
+            "frameAsPicture": self.app_settings.frame_as_picture,
+            "frameRates": settings::FRAME_RATES,
+            "behaviorKeys": settings::BEHAVIOR_KEYS,
+            "actions": settings::ACTIONS,
+        });
+        (self.emit)(Event::Settings(value.to_string()));
+    }
+
+    fn save_settings(&mut self, json: &str) -> Result<Option<String>, String> {
+        let input: Value = serde_json::from_str(json).map_err(|_| String::from("Invalid settings."))?;
+        let engine_settings = EngineSettings::from_json(&input["engine"])?;
+        let frame_as_picture = input["frameAsPicture"].as_bool().unwrap_or(true);
+        if frame_as_picture != self.app_settings.frame_as_picture {
+            self.app_settings.frame_as_picture = frame_as_picture;
+            settings::save_app(&self.app_settings)?;
+        }
+        let mut notice = String::from("Settings saved.");
+        if engine_settings != self.engine_settings {
+            // The daemon owns config.toml while it runs and rewrites it on
+            // exit: edit it only in between, then bring the engine back.
+            let running = self.engine_running;
+            if running {
+                engine::stop_provider()?;
+                self.engine_running = false;
+            }
+            let saved = settings::save_engine(&engine_settings);
+            if running {
+                engine::start_provider(&mut self.engine)?;
+                notice = String::from("Settings saved. The engine was restarted to apply them.");
+            }
+            saved?;
+            self.engine_settings = engine_settings;
+            self.refresh_engine(false);
+            self.publish_state();
+        }
+        self.publish_settings();
+        Ok(Some(notice))
+    }
+
+    /// Makes the playing animated wallpaper's current frame the static
+    /// desktop picture, replacing the one made for the previous wallpaper.
+    fn frame_as_picture(&mut self, engine_id: &str) -> Result<(), String> {
+        if !self.engine_running || !self.status.playing.iter().any(|(_, id)| id == engine_id) {
+            return Ok(());
+        }
+        let directory = std::env::var_os("XDG_CACHE_HOME")
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"))
+            .join("astrea/wallpapers");
+        std::fs::create_dir_all(&directory).map_err(|_| String::from("Could not prepare the frame capture."))?;
+        let path = directory.join("frame.png");
+        engine::capture_frame(&path)?;
+        let result = self.paper.request(
+            "set",
+            json!({"source": path.to_string_lossy(), "fit": "cover", "kind": "image", "scope": "global"}),
+        );
+        let _ = std::fs::remove_file(&path);
+        result?;
+        let previous = std::mem::take(&mut self.app_settings.frame_picture_id);
+        self.refresh_paper();
+        let current = self.paper_current.clone();
+        if !previous.is_empty() && previous != current && paper::is_managed_user_id(&previous) {
+            let _ = self.paper.remove(&previous);
+        }
+        self.app_settings.frame_picture_id = current;
+        settings::save_app(&self.app_settings)?;
+        self.refresh_paper();
+        self.publish_library();
+        self.publish_state();
+        Ok(())
     }
 
     fn publish_groups(&self) {

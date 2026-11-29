@@ -54,13 +54,13 @@ fn managed_control() -> Option<PathBuf> {
     owned_executable(plugin_root().join("bin/astrea-wallpaper-plugin"))
 }
 
-/// Starts the installed provider service and waits for the daemon to answer.
-pub fn start_provider(client: &mut EngineClient) -> Result<(), String> {
+/// Runs the plugin's lifecycle helper and waits for it to finish.
+fn run_helper(action: &str) -> Result<(), String> {
     let helper = managed_control().ok_or_else(|| {
-        String::from("The animated wallpaper engine is stopped and cannot be started from here.")
+        String::from("The animated wallpaper engine is not installed as an Astrea plugin.")
     })?;
     let mut child = Command::new(helper)
-        .args(["--json", "start"])
+        .args(["--json", action])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -69,16 +69,27 @@ pub fn start_provider(client: &mut EngineClient) -> Result<(), String> {
     let started = Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => break,
-            Ok(Some(_)) => return Err(String::from("The animated wallpaper engine failed to start.")),
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(Some(_)) => return Err(format!("The animated wallpaper engine failed to {action}.")),
             Ok(None) if started.elapsed() < START_DEADLINE => std::thread::sleep(Duration::from_millis(50)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(String::from("The animated wallpaper engine took too long to start."));
+                return Err(format!("The animated wallpaper engine took too long to {action}."));
             }
         }
     }
+}
+
+/// Stops the provider service (the daemon saves its state on exit).
+pub fn stop_provider() -> Result<(), String> {
+    run_helper("stop")
+}
+
+/// Starts the installed provider service and waits for the daemon to answer.
+pub fn start_provider(client: &mut EngineClient) -> Result<(), String> {
+    run_helper("start")?;
+    let started = Instant::now();
     while started.elapsed() < START_DEADLINE {
         if client.run(&["status"]).is_ok() {
             return Ok(());
@@ -285,6 +296,33 @@ pub fn parse_displays(response: &Map<String, Value>) -> Vec<Value> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Asks Typhon to write the animated wallpaper's current frame to `path`
+/// as PNG and waits for the file. The frame comes from the compositor's
+/// copy of the engine output, so windows and the shell are not in it.
+pub fn capture_frame(path: &Path) -> Result<(), String> {
+    let failure = || String::from("Could not capture the animated wallpaper frame.");
+    let _ = std::fs::remove_file(path);
+    let output = Command::new("astreactl")
+        .args(["--json", "wallframe", "snapshot"])
+        .arg(path)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| failure())?;
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+    if !output.status.success() || reply["active"].as_bool() != Some(true) {
+        return Err(failure());
+    }
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(4) {
+        if path.is_file() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err(failure())
 }
 
 /// The animated library as the engine last indexed it, read straight from

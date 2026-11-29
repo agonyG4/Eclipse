@@ -8,6 +8,7 @@ mod engine;
 mod groups;
 mod instance;
 mod paper;
+mod settings;
 mod worker;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};

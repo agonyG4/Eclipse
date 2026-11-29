@@ -21,6 +21,7 @@ pub mod qobject {
         #[qproperty(QString, state_json, cxx_name = "stateJson", READ, NOTIFY = state_changed)]
         #[qproperty(QString, groups_json, cxx_name = "groupsJson", READ, NOTIFY = groups_changed)]
         #[qproperty(QString, properties_json, cxx_name = "propertiesJson", READ, NOTIFY = properties_changed)]
+        #[qproperty(QString, settings_json, cxx_name = "settingsJson", READ, NOTIFY = settings_changed)]
         #[qproperty(QString, last_error, cxx_name = "lastError", READ, NOTIFY = error_changed)]
         #[qproperty(QString, notice, READ, NOTIFY = notice_changed)]
         #[qproperty(bool, busy, READ, NOTIFY = busy_changed)]
@@ -41,6 +42,9 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "propertiesChanged"]
         fn properties_changed(self: Pin<&mut Wallpapers>);
+        #[qsignal]
+        #[cxx_name = "settingsChanged"]
+        fn settings_changed(self: Pin<&mut Wallpapers>);
         #[qsignal]
         #[cxx_name = "errorChanged"]
         fn error_changed(self: Pin<&mut Wallpapers>);
@@ -78,6 +82,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "engineAction"]
         fn engine_action(self: &Wallpapers, action: &QString);
+        /// Saves engine settings and app preferences (JSON, as in settingsJson).
+        #[qinvokable]
+        #[cxx_name = "saveSettings"]
+        fn save_settings(self: &Wallpapers, json: &QString);
         #[qinvokable]
         #[cxx_name = "loadProperties"]
         fn load_properties(self: &Wallpapers, id: &QString);
@@ -136,6 +144,7 @@ pub struct WallpapersRust {
     state_json: QString,
     groups_json: QString,
     properties_json: QString,
+    settings_json: QString,
     last_error: QString,
     notice: QString,
     busy: bool,
@@ -150,6 +159,7 @@ impl Default for WallpapersRust {
             state_json: QString::from("{}"),
             groups_json: QString::from(r#"{"groups":[]}"#),
             properties_json: QString::from(r#"{"items":[]}"#),
+            settings_json: QString::from("{}"),
             last_error: QString::default(),
             notice: QString::default(),
             busy: false,
@@ -193,6 +203,9 @@ impl qobject::Wallpapers {
     }
     fn engine_action(&self, action: &QString) {
         self.send(Command::Engine(text(action)));
+    }
+    fn save_settings(&self, json: &QString) {
+        self.send(Command::SaveSettings(text(json)));
     }
     fn load_properties(&self, id: &QString) {
         self.send(Command::LoadProperties(text(id)));
@@ -255,6 +268,7 @@ impl qobject::Wallpapers {
             Field::State => &mut rust.state_json,
             Field::Groups => &mut rust.groups_json,
             Field::Properties => &mut rust.properties_json,
+            Field::Settings => &mut rust.settings_json,
             Field::Error => &mut rust.last_error,
             Field::Notice => &mut rust.notice,
         };
@@ -267,6 +281,7 @@ impl qobject::Wallpapers {
             Field::State => self.state_changed(),
             Field::Groups => self.groups_changed(),
             Field::Properties => self.properties_changed(),
+            Field::Settings => self.settings_changed(),
             Field::Error => self.error_changed(),
             Field::Notice => self.notice_changed(),
         }
@@ -278,6 +293,7 @@ impl qobject::Wallpapers {
             Event::State(json) => self.set_text(Field::State, json),
             Event::Groups(json) => self.set_text(Field::Groups, json),
             Event::Properties(json) => self.set_text(Field::Properties, json),
+            Event::Settings(json) => self.set_text(Field::Settings, json),
             Event::Error(message) => {
                 self.as_mut().set_text(Field::Notice, String::new());
                 self.set_text(Field::Error, message);
@@ -303,6 +319,7 @@ enum Field {
     State,
     Groups,
     Properties,
+    Settings,
     Error,
     Notice,
 }

@@ -6,6 +6,8 @@ import Astrea.Shared as Shared
 Item {
     id: root
     property var theme
+    readonly property alias backdropItem: showcase
+    readonly property real backdropScroll: flick.contentY
     property var items: []
     property var recent: []
     property var currentKeys: []

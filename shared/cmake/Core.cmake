@@ -197,6 +197,7 @@ qt_add_qml_module(astrea-shared-core
         qml/ThemeComponentLoader.qml
         qml/ShellMaterialTheme.qml
         qml/ShellCard.qml
+        qml/AppFrostedSurface.qml
         qml/ShellSearchField.qml
         qml/ShellActionGlyph.qml
         qml/ShellAvatar.qml
@@ -277,5 +278,6 @@ qt_add_shaders(astrea-shared-core astrea_shared_core_shaders
     BASE qml/shaders
     FILES
         qml/shaders/rounded_icon.frag
+        qml/shaders/frosted_surface.frag
 )
 

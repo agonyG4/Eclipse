@@ -181,6 +181,24 @@ ApplicationWindow {
             visible: window.visible
             z: 10
 
+            readonly property var home: pagesLoader.item ? pagesLoader.item.homePage : null
+            readonly property bool frostActive: !!home && window.visible
+                && window.visibility !== Window.Minimized && home.backdropScroll + height + 24 <= home.backdropItem.height
+                && GraphicsInfo.api !== GraphicsInfo.Software
+            readonly property size frostSize: Qt.size(width, height + 24)
+            ShaderEffectSource {
+                id: titleBackdrop
+                visible: false
+                sourceItem: titlebar.frostActive ? titlebar.home.backdropItem : null
+                sourceRect: Qt.rect(0, titlebar.home ? titlebar.home.backdropScroll : 0,
+                                    titlebar.frostSize.width, titlebar.frostSize.height)
+                textureSize: Qt.size(Math.max(1, Math.ceil(titlebar.frostSize.width / 4)),
+                                     Math.max(1, Math.ceil(titlebar.frostSize.height / 4)))
+                live: titlebar.frostActive
+                hideSource: false
+                smooth: true
+            }
+
             // Only the unobstructed regions drag the window. Controls are
             // siblings above this surface, never children of its handler.
             Item {
@@ -203,9 +221,18 @@ ApplicationWindow {
                 tip: qsTr("Settings")
                 flat: window.view !== "settings"
                 controlWidth: 36
+                radius: height / 2
+                Shared.AppFrostedSurface {
+                    anchors.fill: parent
+                    z: -1
+                    backdrop: titlebar.frostActive ? titleBackdrop : null
+                    backdropSize: titlebar.frostSize
+                    sampleOrigin: Qt.point(parent.x, parent.y)
+                }
                 onClicked: window.toggleSettings()
             }
             RowLayout {
+                id: titleNavigation
                 anchors.centerIn: parent
                 spacing: 8
                 IconButton {
@@ -213,6 +240,14 @@ ApplicationWindow {
                     iconText: ""
                     tip: qsTr("Search wallpapers (Ctrl+K)")
                     visible: !window.searchOpen
+                    radius: height / 2
+                    Shared.AppFrostedSurface {
+                        anchors.fill: parent
+                        z: -1
+                        backdrop: titlebar.frostActive ? titleBackdrop : null
+                        backdropSize: titlebar.frostSize
+                        sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)
+                    }
                     onClicked: window.showSearch()
                 }
                 Shared.AppSearchField {
@@ -231,10 +266,15 @@ ApplicationWindow {
                 Rectangle {
                     Layout.preferredHeight: 38
                     Layout.preferredWidth: navRow.implicitWidth + 6
-                    color: window.theme.cardBg
-                    border.width: 1
-                    border.color: window.theme.cardBorder
+                    color: "transparent"
                     radius: 19
+                    Shared.AppFrostedSurface {
+                        anchors.fill: parent
+                        backdrop: titlebar.frostActive ? titleBackdrop : null
+                        backdropSize: titlebar.frostSize
+                        sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)
+                        radius: parent.radius
+                    }
                     Row {
                         id: navRow
                         anchors.centerIn: parent
@@ -272,9 +312,11 @@ ApplicationWindow {
         }
 
         Loader {
+            id: pagesLoader
             anchors.fill: parent
             active: window.visible
             sourceComponent: Item {
+                readonly property alias homePage: homeLoader.item
                 Item {
                     id: contentPane
                     anchors.fill: parent
@@ -326,6 +368,7 @@ ApplicationWindow {
                     }
 
                     Loader {
+                        id: homeLoader
                         anchors.fill: parent
                         active: window.view === "home"
                         visible: active

@@ -6,6 +6,7 @@ const QML_FILES: &[&str] = &[
     "qml/Sidebar.qml",
     "qml/WallpaperGrid.qml",
     "qml/StableModel.qml",
+    "qml/ColorAdjustment.qml",
     "qml/WallpaperTile.qml",
     "qml/GroupHeader.qml",
     "qml/EngineBar.qml",

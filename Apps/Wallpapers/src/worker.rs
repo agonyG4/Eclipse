@@ -50,6 +50,7 @@ pub enum Command {
     StopRotation,
     Step(i64),
     SaveSettings(String),
+    Color { key: String, json: String, persist: bool },
     Show,
 }
 
@@ -114,6 +115,7 @@ struct State {
     app_settings: AppSettings,
     /// An animated wallpaper whose frame becomes the desktop picture.
     pending_frame: Option<(Instant, String)>,
+    applied_color: settings::WallpaperColor,
 }
 
 fn random_below(bound: usize) -> usize {
@@ -147,6 +149,7 @@ impl State {
             parallax_cache: None,
             app_settings,
             pending_frame: None,
+            applied_color: settings::WallpaperColor::default(),
         }
     }
 
@@ -157,6 +160,10 @@ impl State {
         self.publish_groups();
         self.publish_settings();
         self.handle(Command::Refresh);
+        if let Some(key) = self.current_keys().first().cloned() {
+            // Restore the selected wallpaper's adjustment when opening the app.
+            if let Err(error) = self.activate_color(&key) { (self.emit)(Event::Error(error)); }
+        }
         // A daemon left running with nothing to play is pure overhead.
         if self.engine_running && (self.status.stopped || (!self.engine_playing() && self.app_settings.engine_wallpaper.is_empty())) {
             match self.shut_down_engine() {
@@ -207,6 +214,12 @@ impl State {
             (self.emit)(Event::Show);
             return;
         }
+        // Preview updates are bounded by the UI's coalescing timer and do
+        // not change global busy state or rebuild the provider/library model.
+        if let Command::Color { key, json, persist } = command {
+            if let Err(error) = self.edit_color(&key, &json, persist) { (self.emit)(Event::Error(error)); }
+            return;
+        }
         (self.emit)(Event::Busy(true));
         let apply_request = match &command {
             Command::Apply { request, .. } => Some(*request),
@@ -227,6 +240,7 @@ impl State {
     fn dispatch(&mut self, command: Command) -> Result<Option<String>, String> {
         match command {
             Command::SaveSettings(json) => self.save_settings(&json),
+            Command::Color { .. } => unreachable!("handled as a lightweight update"),
             Command::Refresh => {
                 self.publish_settings();
                 self.refresh_paper();
@@ -513,6 +527,7 @@ impl State {
                 // Paper acknowledged the requested picture, and animated
                 // playback has stopped. Publish before reading the library.
                 self.paper_current = id.to_owned();
+                if let Err(error) = self.activate_color(key) { (self.emit)(Event::Error(error)); }
                 self.publish_state();
                 self.publish_library();
                 self.refresh_paper();
@@ -562,6 +577,7 @@ impl State {
                 self.status.playing.extend(displays.into_iter().map(|d| (d, id.to_owned())));
                 let changed = self.app_settings.engine_wallpaper != id;
                 self.app_settings.engine_wallpaper = id.to_owned();
+                if let Err(error) = self.activate_color(key) { (self.emit)(Event::Error(error)); }
                 self.publish_state();
                 self.publish_library();
                 if changed {
@@ -739,9 +755,45 @@ impl State {
         (self.emit)(Event::State(state.to_string()));
     }
 
+    fn activate_color(&mut self, key: &str) -> Result<(), String> {
+        let color = self.app_settings.wallpaper_colors.get(key).copied().unwrap_or_default();
+        // Always clear a previous persisted non-neutral adjustment, including
+        // after an app restart; never call old compositors for neutral-only use.
+        if color != self.applied_color || color != self.app_settings.active_color {
+            engine::set_wallpaper_color(color)?;
+            self.applied_color = color;
+        }
+        if self.app_settings.active_color != color {
+            self.app_settings.active_color = color;
+            settings::save_app(&self.app_settings)?;
+        }
+        Ok(())
+    }
+
+    fn edit_color(&mut self, key: &str, input: &str, persist: bool) -> Result<(), String> {
+        if self.find_item(key).is_none() { return Ok(()); }
+        let color = serde_json::from_str::<settings::WallpaperColor>(input)
+            .ok().filter(|value| value.valid()).ok_or_else(|| String::from("Invalid wallpaper color adjustment."))?;
+        if self.current_keys().iter().any(|active| active == key) {
+            if color != self.applied_color {
+                engine::set_wallpaper_color(color)?;
+                self.applied_color = color;
+            }
+            if persist { self.app_settings.active_color = color; }
+        }
+        if persist {
+            if color == settings::WallpaperColor::default() { self.app_settings.wallpaper_colors.remove(key); }
+            else { self.app_settings.wallpaper_colors.insert(key.to_owned(), color); }
+            settings::save_app(&self.app_settings)?;
+            self.publish_settings();
+        }
+        Ok(())
+    }
+
     fn publish_settings(&self) {
         let mut value = if engine::provider_present() { settings::describe_engine() } else { json!({}) };
         value["frameAsPicture"] = json!(self.app_settings.frame_as_picture);
+        value["wallpaperColors"] = json!(self.app_settings.wallpaper_colors);
         (self.emit)(Event::Settings(value.to_string()));
     }
 
@@ -819,8 +871,19 @@ impl State {
         );
         let _ = std::fs::remove_file(&path);
         result?;
-        self.app_settings.frame_picture_id = id.clone();
+        let previous = std::mem::replace(&mut self.app_settings.frame_picture_id, id.clone());
+        if previous != id && !previous.is_empty() {
+            self.app_settings.wallpaper_colors.remove(&format!("paper:{previous}"));
+        }
+        let color = self.app_settings.wallpaper_colors.get(&format!("engine:{engine_id}")).copied().unwrap_or_default();
+        let frame_key = format!("paper:{id}");
+        if color == settings::WallpaperColor::default() {
+            self.app_settings.wallpaper_colors.remove(&frame_key);
+        } else {
+            self.app_settings.wallpaper_colors.insert(frame_key, color);
+        }
         settings::save_app(&self.app_settings)?;
+        self.publish_settings();
         // Every other frame picture is stale, including any left by an
         // interrupted earlier capture.
         if let Ok(response) = self.paper.list() {

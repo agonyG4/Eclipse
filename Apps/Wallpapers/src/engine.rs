@@ -313,6 +313,16 @@ pub fn parse_displays(response: &Map<String, Value>) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+/// Native desktop-picture adjustment, independent of Waywallen.
+pub(crate) fn set_wallpaper_color(color: crate::settings::WallpaperColor) -> Result<(), String> {
+    let args = serde_json::to_string(&color).map_err(|e| e.to_string())?;
+    let output = Command::new("astreactl").args(["--json", "wallframe", "color", &args])
+        .stdin(Stdio::null()).stderr(Stdio::null()).output()
+        .map_err(|_| String::from("Could not reach Typhon's wallpaper color controls."))?;
+    if !output.status.success() { return Err(String::from("Wallpaper color adjustment requires the updated Typhon compositor.")); }
+    Ok(())
+}
+
 /// Asks Typhon to write the animated wallpaper's current frame to `path`
 /// as PNG and waits for the file. The frame comes from the compositor's
 /// copy of the engine output, so windows and the shell are not in it.

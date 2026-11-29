@@ -26,6 +26,9 @@ Rectangle {
     readonly property bool engineRunning: {
         try { return JSON.parse(Wallpapers.stateJson).engineRunning === true } catch (error) { return false }
     }
+    readonly property var colorSettings: {
+        try { return JSON.parse(Wallpapers.settingsJson).wallpaperColors || ({}) } catch (error) { return ({}) }
+    }
     readonly property var rows: loaded ? visibleRows(model.items || []) : []
     readonly property int modifiedCount: loaded ? (model.items || []).filter(item => item.modified).length : 0
     readonly property string panelId: target ? String(target.key) : ""
@@ -348,7 +351,7 @@ Rectangle {
                 color: root.theme.textTertiary
                 font.pixelSize: root.theme.fontSizeSmall
             }
-            Item { Layout.fillHeight: true; visible: !root.loaded }
+
 
             ScrollView {
                 id: propertiesScroll
@@ -356,13 +359,20 @@ Rectangle {
                 Layout.fillHeight: true
                 contentWidth: availableWidth
                 clip: true
-                visible: root.loaded
+                visible: !!root.target
 
                 ColumnLayout {
                     width: propertiesScroll.availableWidth
                     spacing: root.theme.spacingSmall
+                    ColorAdjustment {
+                        Layout.fillWidth: true
+                        theme: root.theme
+                        wallpaperKey: root.panelId
+                        activeWallpaper: !!root.target && !!root.target.current
+                        saved: root.colorSettings
+                    }
                     Repeater {
-                        model: stableRows
+                        model: root.loaded ? stableRows : 0
                         delegate: ColumnLayout {
                             id: row
                             required property string payload

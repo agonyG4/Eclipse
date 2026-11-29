@@ -926,6 +926,25 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
+/// Native wallpaper-only color controls. Percentages are integer wire
+/// values so the compositor can atomically publish an entire adjustment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WallpaperColor {
+    pub brightness:i16, pub contrast:i16, pub saturation:i16,
+    pub hue:i16, pub gamma:i16, pub temperature:i16,
+}
+impl Default for WallpaperColor {
+    fn default() -> Self { Self {brightness:100,contrast:100,saturation:100,hue:0,gamma:100,temperature:0} }
+}
+impl WallpaperColor {
+    pub(crate) fn valid(self) -> bool {
+        (0..=200).contains(&self.brightness) && (0..=200).contains(&self.contrast)
+            && (0..=200).contains(&self.saturation) && (-180..=180).contains(&self.hue)
+            && (25..=300).contains(&self.gamma) && (-100..=100).contains(&self.temperature)
+    }
+}
+
 /// Preferences of this app, next to the groups file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppSettings {
@@ -939,11 +958,13 @@ pub struct AppSettings {
     /// report what it plays, so this is how the app knows.
     pub engine_wallpaper: String,
     pub picture_fit: Option<String>,
+    pub(crate) wallpaper_colors: std::collections::BTreeMap<String, WallpaperColor>,
+    pub(crate) active_color: WallpaperColor,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { frame_as_picture: true, frame_picture_id: String::new(), engine_wallpaper: String::new(), picture_fit: None }
+        Self { frame_as_picture: true, frame_picture_id: String::new(), engine_wallpaper: String::new(), picture_fit: None, wallpaper_colors: Default::default(), active_color: WallpaperColor::default() }
     }
 }
 
@@ -961,6 +982,13 @@ pub fn load_app() -> AppSettings {
         frame_picture_id: value["framePictureId"].as_str().unwrap_or_default().to_owned(),
         engine_wallpaper: value["engineWallpaper"].as_str().unwrap_or_default().to_owned(),
         picture_fit: value["pictureFit"].as_str().filter(|fit| crate::paper::FITS.contains(fit)).map(str::to_owned),
+        wallpaper_colors: value["wallpaperColors"].as_object().into_iter().flat_map(|m| m.iter())
+            .filter_map(|(key,value)| {
+                let color: WallpaperColor = serde_json::from_value(value.clone()).ok()?;
+                (color.valid() && color != WallpaperColor::default()).then(|| (key.clone(),color))
+            }).collect(),
+        active_color: serde_json::from_value::<WallpaperColor>(value["activeColor"].clone()).ok()
+            .filter(|color| color.valid()).unwrap_or_default(),
     }
 }
 
@@ -970,6 +998,8 @@ pub fn save_app(settings: &AppSettings) -> Result<(), String> {
         "framePictureId": settings.frame_picture_id,
         "engineWallpaper": settings.engine_wallpaper,
         "pictureFit": settings.picture_fit,
+        "wallpaperColors": settings.wallpaper_colors,
+        "activeColor": settings.active_color,
     });
     write_atomic(&app_settings_path(), value.to_string().as_bytes())
 }

@@ -90,6 +90,9 @@ pub mod qobject {
         #[cxx_name = "saveSettings"]
         fn save_settings(self: &Wallpapers, json: &QString);
         #[qinvokable]
+        #[cxx_name = "setWallpaperColor"]
+        fn set_wallpaper_color(self: &Wallpapers, key: &QString, json: &QString, persist: bool);
+        #[qinvokable]
         #[cxx_name = "loadProperties"]
         fn load_properties(self: &Wallpapers, id: &QString);
         #[qinvokable]
@@ -209,6 +212,9 @@ impl qobject::Wallpapers {
     }
     fn engine_action(&self, action: &QString) {
         self.send(Command::Engine(text(action)));
+    }
+    fn set_wallpaper_color(&self, key: &QString, json: &QString, persist: bool) {
+        self.send(Command::Color { key: text(key), json: text(json), persist });
     }
     fn save_settings(&self, json: &QString) {
         self.send(Command::SaveSettings(text(json)));

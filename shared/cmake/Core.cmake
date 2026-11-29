@@ -222,6 +222,7 @@ qt_add_qml_module(astrea-shared-core
         qml/AppNavItem.qml
         qml/AppSidebarFrame.qml
         qml/AppWindowFrame.qml
+        qml/AppWindowControls.qml
         qml/AppSelect.qml
         qml/AppSearchableSelect.qml
         qml/AppToggle.qml
@@ -244,6 +245,26 @@ qt_add_qml_module(astrea-shared-core
         qml/AppDialog.qml
         qml/AppActionMenu.qml
         qml/ShellActionMenuCard.qml
+)
+
+qt_add_resources(astrea-shared-core astrea_window_controls
+    PREFIX "/astrea/window-controls" BASE assets/window-controls
+    FILES
+        assets/window-controls/MacTahoe-Dark/theme.json
+        assets/window-controls/MacTahoe-Dark/assets/close-active.svg
+        assets/window-controls/MacTahoe-Dark/assets/close-hover-active.svg
+        assets/window-controls/MacTahoe-Dark/assets/close-hover-inactive.svg
+        assets/window-controls/MacTahoe-Dark/assets/close-inactive.svg
+        assets/window-controls/MacTahoe-Dark/assets/maximize-active.svg
+        assets/window-controls/MacTahoe-Dark/assets/maximize-hover-active.svg
+        assets/window-controls/MacTahoe-Dark/assets/maximize-hover-inactive.svg
+        assets/window-controls/MacTahoe-Dark/assets/maximize-inactive.svg
+        assets/window-controls/MacTahoe-Dark/assets/minimize-active.svg
+        assets/window-controls/MacTahoe-Dark/assets/minimize-hover-active.svg
+        assets/window-controls/MacTahoe-Dark/assets/minimize-hover-inactive.svg
+        assets/window-controls/MacTahoe-Dark/assets/minimize-inactive.svg
+        assets/window-controls/MacTahoe-Dark/assets/restore-active.svg
+        assets/window-controls/MacTahoe-Dark/assets/restore-hover-active.svg
 )
 
 qt_add_resources(astrea-shared-core astrea_motion_defaults

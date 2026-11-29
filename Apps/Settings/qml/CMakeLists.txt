@@ -83,21 +83,6 @@ set(ASTREA_SETTINGS_QML_RELATIVE_FILES
 )
 
 set(ASTREA_SETTINGS_ASSET_RELATIVE_FILES
-    window-controls/MacTahoe-Dark/theme.json
-    window-controls/MacTahoe-Dark/assets/close-active.svg
-    window-controls/MacTahoe-Dark/assets/close-hover-active.svg
-    window-controls/MacTahoe-Dark/assets/close-hover-inactive.svg
-    window-controls/MacTahoe-Dark/assets/close-inactive.svg
-    window-controls/MacTahoe-Dark/assets/maximize-active.svg
-    window-controls/MacTahoe-Dark/assets/maximize-hover-active.svg
-    window-controls/MacTahoe-Dark/assets/maximize-hover-inactive.svg
-    window-controls/MacTahoe-Dark/assets/maximize-inactive.svg
-    window-controls/MacTahoe-Dark/assets/minimize-active.svg
-    window-controls/MacTahoe-Dark/assets/minimize-hover-active.svg
-    window-controls/MacTahoe-Dark/assets/minimize-hover-inactive.svg
-    window-controls/MacTahoe-Dark/assets/minimize-inactive.svg
-    window-controls/MacTahoe-Dark/assets/restore-active.svg
-    window-controls/MacTahoe-Dark/assets/restore-hover-active.svg
     i18n/en_US.json
     i18n/pt_BR.json
     fonts/tabler-icons-300.ttf

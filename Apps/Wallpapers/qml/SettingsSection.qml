@@ -83,6 +83,7 @@ ColumnLayout {
                         modelValueEnabled: true
                         modelValue: row.field.type === "int" ? Number(row.current) : 0
                         showEndpointGlyphs: false
+                        showValueTooltip: false
                         showValueLabel: true
                         valueText: row.field.mixed && !pressed ? qsTr("Mixed") : Math.round(value) + (row.field.unit ? " " + row.field.unit : "")
                         onValueEdited: value => {

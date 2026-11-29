@@ -1,10 +1,11 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Astrea.Shared as Shared
 import Astrea.Wallpapers
 
 ColumnLayout {
-    id: root
+    id: colorPanel
     property var theme
     property string wallpaperKey: ""
     property bool activeWallpaper: false
@@ -12,6 +13,11 @@ ColumnLayout {
     property var draft: defaults()
     property string draftKey: ""
     property bool expanded: false
+    property string editingField: ""
+    property string pendingRequest: ""
+    property int requestSerial: 0
+    property string requestPrefix: Date.now().toString(36) + ":" + Math.random().toString(36).slice(2)
+    readonly property var persisted: Object.assign(defaults(), saved[wallpaperKey] || {})
     readonly property var fields: [
         {key:"brightness",label:qsTr("Brightness"),min:0,max:200,initial:100,unit:"%"},
         {key:"contrast",label:qsTr("Contrast"),min:0,max:200,initial:100,unit:"%"},
@@ -25,104 +31,137 @@ ColumnLayout {
     function defaults() { return {brightness:100,contrast:100,saturation:100,hue:0,gamma:100,temperature:0} }
     function synchronize() {
         if (draftKey !== wallpaperKey) {
-            if (preview.running) preview.stop()
+            preview.stop()
+            editingField = ""
+            pendingRequest = ""
             draftKey = wallpaperKey
         }
-        if (!preview.running)
-            draft = Object.assign(defaults(), saved[wallpaperKey] || {})
+        // A settings publication is not necessarily the response to our edit.
+        // Keep the local draft until the matching commit has completed.
+        if (editingField === "" && pendingRequest === "")
+            draft = persisted
     }
     onWallpaperKeyChanged: synchronize()
-    onSavedChanged: synchronize()
+    onPersistedChanged: synchronize()
     Component.onCompleted: synchronize()
     function update(field, next, commit) {
-        if (!wallpaperKey || wallpaperKey !== draftKey || Wallpapers.busy) return
+        if (!wallpaperKey || wallpaperKey !== draftKey) return
         const value = Object.assign({}, draft)
         value[field] = Math.round(next)
         draft = value
-        if (commit) {
-            preview.stop()
-            Wallpapers.setWallpaperColor(wallpaperKey, JSON.stringify(draft), true)
-        } else if (activeWallpaper && !preview.running) preview.start()
+        if (commit) commitDraft()
+        else if (activeWallpaper && !preview.running) preview.start()
+    }
+    function commitDraft() {
+        preview.stop()
+        if (!wallpaperKey || wallpaperKey !== draftKey) return
+        pendingRequest = requestPrefix + ":" + (++requestSerial)
+        Wallpapers.setWallpaperColor(wallpaperKey, JSON.stringify(draft), true, pendingRequest)
+    }
+    Connections {
+        target: Wallpapers
+        function onColorFinished(key, request, success) {
+            if (key !== colorPanel.wallpaperKey || request !== colorPanel.pendingRequest) return
+            colorPanel.pendingRequest = ""
+            // The backend publishes the saved state before acknowledging.
+            // On failure restore the last confirmed settings, not a stale drag.
+            colorPanel.synchronize()
+        }
     }
     Timer {
         id: preview
         interval: 100
         repeat: false
-        onTriggered: if (root.wallpaperKey === root.draftKey && root.activeWallpaper)
-            Wallpapers.setWallpaperColor(root.wallpaperKey, JSON.stringify(root.draft), false)
+        onTriggered: if (colorPanel.wallpaperKey === colorPanel.draftKey && colorPanel.activeWallpaper)
+            Wallpapers.setWallpaperColor(colorPanel.wallpaperKey, JSON.stringify(colorPanel.draft), false, "")
     }
     RowLayout {
         Layout.fillWidth: true
         Shared.AppButton {
             Layout.fillWidth: true
-            theme: root.theme
+            theme: colorPanel.theme
             flat: true
             text: qsTr("Color adjustment")
-            iconText: root.expanded ? "" : ""
-            onClicked: root.expanded = !root.expanded
+            iconText: colorPanel.expanded ? "" : ""
+            onClicked: colorPanel.expanded = !colorPanel.expanded
         }
         IconButton {
-            theme: root.theme
+            theme: colorPanel.theme
             iconText: ""
             tip: qsTr("Restore original colors")
-            visible: root.modified
+            visible: colorPanel.modified
             enabled: !Wallpapers.busy
             onClicked: {
                 preview.stop()
-                root.draft = root.defaults()
-                Wallpapers.setWallpaperColor(root.wallpaperKey, JSON.stringify(root.draft), true)
+                colorPanel.draft = colorPanel.defaults()
+                colorPanel.commitDraft()
             }
         }
     }
     Loader {
         Layout.fillWidth: true
-        active: root.expanded
+        active: colorPanel.expanded
         visible: active
         sourceComponent: ColumnLayout {
-            spacing: root.theme.spacingSmall
+            spacing: colorPanel.theme.spacingSmall
             Repeater {
-                model: root.fields
+                model: colorPanel.fields
                 delegate: ColumnLayout {
+                    id: colorField
                     required property var modelData
                     Layout.fillWidth: true
-                    spacing: root.theme.spacingMicro
+                    spacing: colorPanel.theme.spacingMicro
                     Shared.LabelText {
                         text: modelData.label
-                        color: root.theme.textPrimary
+                        color: colorPanel.theme.textPrimary
                     }
                     Shared.AppSlider {
+                        objectName: "wallpaperColorSlider_" + modelData.key
                         Layout.fillWidth: true
-                        theme: root.theme
+                        theme: colorPanel.theme
                         from: modelData.min
                         to: modelData.max
                         stepSize: 1
                         modelValueEnabled: true
-                        modelValue: root && root.draft && modelData ? (root.draft[modelData.key] ?? modelData.initial) : 100
-                        enabled: !Wallpapers.busy
+                        modelValue: Number(colorPanel.draft[colorField.modelData.key] ?? colorField.modelData.initial)
+                        enabled: colorPanel.wallpaperKey !== ""
                         detentEnabled: true
                         detentValue: modelData.initial
                         showEndpointGlyphs: false
                         showValueLabel: true
+                        showValueTooltip: false
                         valueLabelWidth: 62
                         valueText: modelData.key === "gamma" ? (displayedValue / 100).toFixed(2)
                             : String(Math.round(displayedValue)) + modelData.unit
                         property bool edited: false
                         onValueEdited: next => {
-                            if (pressed) edited = true
-                            root.update(modelData.key, next, !pressed)
+                            if (pressed) {
+                                edited = true
+                                colorPanel.editingField = modelData.key
+                            }
+                            colorPanel.update(modelData.key, next, !pressed)
                         }
-                        onPressedChanged: if (!pressed && edited) {
-                            edited = false
-                            root.update(modelData.key, displayedValue, true)
+                        onPressedChanged: {
+                            if (pressed) {
+                                edited = false
+                                colorPanel.editingField = modelData.key
+                            } else if (colorPanel.editingField === modelData.key) {
+                                // AppSlider may resync its native value on release.
+                                // The draft already contains the last user edit.
+                                if (edited) colorPanel.commitDraft()
+                                edited = false
+                                colorPanel.editingField = ""
+                                colorPanel.synchronize()
+                            }
                         }
                     }
                 }
             }
             Shared.BodyText {
                 Layout.fillWidth: true
-                color: root.theme.textTertiary
+                color: colorPanel.theme.textTertiary
                 wrapMode: Text.WordWrap
-                text: root.activeWallpaper ? qsTr("Applies to the wallpaper only, not to windows.")
+                text: colorPanel.activeWallpaper ? qsTr("Applies to the wallpaper only, not to windows.")
                     : qsTr("Saved for when this wallpaper is applied.")
             }
         }

@@ -50,7 +50,7 @@ pub enum Command {
     StopRotation,
     Step(i64),
     SaveSettings(String),
-    Color { key: String, json: String, persist: bool },
+    Color { key: String, json: String, persist: bool, request: String },
     Show,
 }
 
@@ -64,6 +64,7 @@ pub enum Event {
     Notice(String),
     Busy(bool),
     ApplyFinished { request: i32, success: bool },
+    ColorFinished { key: String, request: String, success: bool },
     Show,
 }
 
@@ -216,8 +217,11 @@ impl State {
         }
         // Preview updates are bounded by the UI's coalescing timer and do
         // not change global busy state or rebuild the provider/library model.
-        if let Command::Color { key, json, persist } = command {
-            if let Err(error) = self.edit_color(&key, &json, persist) { (self.emit)(Event::Error(error)); }
+        if let Command::Color { key, json, persist, request } = command {
+            let result = self.edit_color(&key, &json, persist);
+            let success = result.is_ok();
+            if let Err(error) = result { (self.emit)(Event::Error(error)); }
+            if persist { (self.emit)(Event::ColorFinished { key, request, success }); }
             return;
         }
         (self.emit)(Event::Busy(true));
@@ -780,20 +784,21 @@ impl State {
     }
 
     fn edit_color(&mut self, key: &str, input: &str, persist: bool) -> Result<(), String> {
-        if self.find_item(key).is_none() { return Ok(()); }
+        if self.find_item(key).is_none() { return Err("Wallpaper is no longer in the library.".into()); }
         let color = serde_json::from_str::<settings::WallpaperColor>(input)
             .ok().filter(|value| value.valid()).ok_or_else(|| String::from("Invalid wallpaper color adjustment."))?;
-        if self.current_keys().iter().any(|active| active == key) {
-            if color != self.applied_color {
-                engine::set_wallpaper_color(color)?;
-                self.applied_color = color;
-            }
-            if persist { self.app_settings.active_color = color; }
+        let active = self.current_keys().iter().any(|active| active == key);
+        if active && color != self.applied_color {
+            engine::set_wallpaper_color(color)?;
+            self.applied_color = color;
         }
         if persist {
-            if color == settings::WallpaperColor::default() { self.app_settings.wallpaper_colors.remove(key); }
-            else { self.app_settings.wallpaper_colors.insert(key.to_owned(), color); }
-            settings::save_app(&self.app_settings)?;
+            let mut next = self.app_settings.clone();
+            if active { next.active_color = color; }
+            if color == settings::WallpaperColor::default() { next.wallpaper_colors.remove(key); }
+            else { next.wallpaper_colors.insert(key.to_owned(), color); }
+            settings::save_app(&next)?;
+            self.app_settings = next;
             self.publish_settings();
         }
         Ok(())

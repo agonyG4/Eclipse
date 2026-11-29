@@ -57,6 +57,9 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "applyFinished"]
         fn apply_finished(self: Pin<&mut Wallpapers>, request: i32, success: bool);
+        #[qsignal]
+        #[cxx_name = "colorFinished"]
+        fn color_finished(self: Pin<&mut Wallpapers>, key: QString, request: QString, success: bool);
         /// Another launch asked this instance to show its window.
         #[qsignal]
         #[cxx_name = "showRequested"]
@@ -91,7 +94,7 @@ pub mod qobject {
         fn save_settings(self: &Wallpapers, json: &QString);
         #[qinvokable]
         #[cxx_name = "setWallpaperColor"]
-        fn set_wallpaper_color(self: &Wallpapers, key: &QString, json: &QString, persist: bool);
+        fn set_wallpaper_color(self: &Wallpapers, key: &QString, json: &QString, persist: bool, request: &QString);
         #[qinvokable]
         #[cxx_name = "loadProperties"]
         fn load_properties(self: &Wallpapers, id: &QString);
@@ -213,8 +216,8 @@ impl qobject::Wallpapers {
     fn engine_action(&self, action: &QString) {
         self.send(Command::Engine(text(action)));
     }
-    fn set_wallpaper_color(&self, key: &QString, json: &QString, persist: bool) {
-        self.send(Command::Color { key: text(key), json: text(json), persist });
+    fn set_wallpaper_color(&self, key: &QString, json: &QString, persist: bool, request: &QString) {
+        self.send(Command::Color { key: text(key), json: text(json), persist, request: text(request) });
     }
     fn save_settings(&self, json: &QString) {
         self.send(Command::SaveSettings(text(json)));
@@ -324,6 +327,7 @@ impl qobject::Wallpapers {
                 }
             }
             Event::ApplyFinished { request, success } => self.apply_finished(request, success),
+            Event::ColorFinished { key, request, success } => self.color_finished(QString::from(&key), QString::from(&request), success),
             Event::Show => self.show_requested(),
         }
     }

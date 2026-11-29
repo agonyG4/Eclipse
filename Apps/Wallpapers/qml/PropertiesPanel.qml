@@ -502,6 +502,7 @@ Rectangle {
                                         && Number(row.entry.default) > from && Number(row.entry.default) < to
                                     detentValue: Number(row.entry.default ?? from)
                                     showEndpointGlyphs: false
+                                    showValueTooltip: false
                                     showValueLabel: true
                                     valueLabelWidth: 64
                                     valueText: Number(displayedValue).toFixed(row.entry.precision || 0) + (row.entry.suffix || "")
@@ -664,6 +665,7 @@ Rectangle {
                     Layout.fillWidth: true
                     theme: root.theme
                     showEndpointGlyphs: false
+                    showValueTooltip: false
                     value: picker[modelData[1]]
                     onMoved: picker[modelData[1]] = value
                 }

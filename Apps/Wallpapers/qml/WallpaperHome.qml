@@ -32,8 +32,8 @@ Item {
     property bool nativeFallback: false
     readonly property bool catalogVisible: !nativeCurrent || (nativeFallback && !nativePresented)
     readonly property bool heroReady: nativeCurrent
-        ? nativePresented || (nativeFallback && incomingPoster.ready)
-        : incomingPoster.ready
+        ? nativeSessionKey === heroKey && (nativePresented || (nativeFallback && incomingPoster.readyForSource))
+        : incomingPoster.readyForSource
 
     function syncPreview() {
         if (nativeSessionKey !== previewKey) {
@@ -89,49 +89,107 @@ Item {
     signal apply(var item)
     signal contextRequested(var item, real x, real y)
 
+    // Capture only on a selection change, never on animated frame updates.
+    // Keep the actual outgoing frame (including a native preview), not its GIF
+    // poster. Retain one grab result until the incoming source is ready.
+    property string queuedHeroKey: ""
+    property bool capturing: false
+    property bool transitioning: false
+    property var frozenFrame: null
+    property real transitionOpacity: 0
+    property int captureGeneration: 0
+
     function choose(delta) {
         if (!featured.length) return
-        const index = featured.findIndex(item => hero && item.key === hero.key)
-        featuredKey = featured[(index + delta + featured.length) % featured.length].key
-        previewPlaying = true
+        const index = featured.findIndex(item => item.key === (queuedHeroKey || heroKey))
+        requestHero(featured[(index + delta + featured.length) % featured.length].key)
     }
-    property url previousPoster: ""
-    property url lastPoster: ""
-    property bool transitionInitialized: false
-    property bool transitioning: false
-    property real transitionOpacity: 0
 
-    function transitionToHero() {
-        const next = hero ? hero.preview || "" : ""
-        if (!transitionInitialized) return
-        fadePrevious.stop()
-        transitionTimeout.stop()
-        if (transitionInitialized && lastPoster.toString() !== ""
-                && lastPoster.toString() !== next.toString()
-                && theme.animationSlow > 0 && visible) {
-            previousPoster = lastPoster
-            transitionOpacity = 1
-            transitioning = true
+    function requestHero(key) {
+        if (!featured.some(item => item.key === key)) return
+        queuedHeroKey = key
+        // While waiting for a slow incoming decoder, reuse the retained frame
+        // rather than queueing behind a stalled transition or grabbing again.
+        if (transitioning && !fadePrevious.running) {
+            if (key === heroKey) queuedHeroKey = ""
+            else commitSelection(true)
+        } else if (!capturing && !transitioning) startSelection()
+    }
+
+    function startSelection() {
+        if (!queuedHeroKey || queuedHeroKey === heroKey) {
+            queuedHeroKey = ""
+            return
+        }
+        if (!heroReady || !heroVisible || theme.animationSlow <= 0) {
+            commitSelection(false)
+            return
+        }
+        capturing = true
+        const generation = ++captureGeneration
+        // The old source stays on screen until its frame has been captured.
+        const scale = Math.min(1, 1536 / Math.max(1, heroVisual.width))
+        const size = Qt.size(Math.max(1, Math.round(heroVisual.width * scale)),
+                             Math.max(1, Math.round(heroVisual.height * scale)))
+        captureTimeout.restart()
+        if (!heroVisual.grabToImage(result => {
+            if (!capturing || generation !== captureGeneration) return
+            if (!result || !result.url) { commitSelection(false); return }
+            frozenFrame = result
+            if (capturing && frozenImage.status === Image.Ready) commitSelection(true)
+        }, size)) commitSelection(false)
+    }
+
+    function commitSelection(withFrame) {
+        captureTimeout.stop()
+        capturing = false
+        ++captureGeneration
+        const next = queuedHeroKey
+        queuedHeroKey = ""
+        if (!next || next === heroKey || !featured.some(item => item.key === next)) {
+            frozenFrame = null
+            return
+        }
+        transitioning = withFrame
+        transitionOpacity = withFrame ? 1 : 0
+        if (!withFrame) frozenFrame = null
+        featuredKey = next
+        previewPlaying = true
+        if (withFrame) {
             transitionTimeout.restart()
             transitionCheck.restart()
-        } else {
-            transitioning = false
-            previousPoster = ""
         }
-        lastPoster = next
-        transitionInitialized = true
     }
 
     function maybeFade() {
-        if (transitioning && !fadePrevious.running && heroReady
-                && outgoingPoster.item && outgoingPoster.item.ready)
-            fadePrevious.start()
+        if (!transitioning || fadePrevious.running || !heroReady) return
+        // If the incoming catalog item is a GIF, wait for its own first
+        // animated frame, not the still or the outgoing movie's ready flag.
+        if (!nativeCurrent && hero && hero.animatedPreview && previewPlaying
+                && !incomingPoster.movieReadyForSource) return
+        fadePrevious.start()
     }
+
+    function finishTransition() {
+        transitionTimeout.stop()
+        transitioning = false
+        frozenFrame = null
+        if (queuedHeroKey) selectionTimer.restart()
+    }
+
+    Timer { id: selectionTimer; interval: 0; onTriggered: root.startSelection() }
     Timer { id: transitionCheck; interval: 0; onTriggered: root.maybeFade() }
+    Timer { id: captureTimeout; interval: 600; onTriggered: root.commitSelection(false) }
     Timer {
         id: transitionTimeout
-        interval: root.nativeCurrent ? 2500 : 750
-        onTriggered: if (root.transitioning && !fadePrevious.running) fadePrevious.start()
+        interval: root.nativeCurrent ? 2500 : 1000
+        onTriggered: {
+            if (!root.transitioning || fadePrevious.running) return
+            // A broken animation may still have a valid poster. If there is
+            // no incoming image at all, keep the outgoing frame until ready.
+            if (root.heroReady) fadePrevious.start()
+            // No polling: readiness signals or a new selection will resume it.
+        }
     }
     NumberAnimation {
         id: fadePrevious
@@ -141,20 +199,12 @@ Item {
         to: 0
         duration: root.theme.animationSlow
         easing: Shared.Motion.curve("curves.standard")
-        onFinished: {
-            transitionTimeout.stop()
-            root.transitioning = false
-            root.previousPoster = ""
-        }
+        onFinished: root.finishTransition()
     }
-    Component.onCompleted: {
-        previewRequest.restart()
-        lastPoster = hero ? hero.preview || "" : ""
-        transitionInitialized = true
-    }
+    Component.onCompleted: previewRequest.restart()
 
     readonly property string heroKey: hero ? hero.key : ""
-    onHeroKeyChanged: { previewPlaying = true; transitionToHero(); previewRequest.restart() }
+    onHeroKeyChanged: { previewPlaying = true; previewRequest.restart(); transitionCheck.restart() }
 
     Flickable {
         id: flick
@@ -173,59 +223,63 @@ Item {
                 id: showcase
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(320, Math.min(465, flick.height * 0.61))
-                Rectangle {
+                Item {
+                    id: heroVisual
                     anchors.fill: parent
-                    color: root.theme.cardBg
-                }
-                WallpaperPreview {
-                    id: incomingPoster
-                    anchors.fill: parent
-                    onReadyChanged: transitionCheck.restart()
-                    objectName: "heroCatalogPreview"
-                    visible: root.catalogVisible
-                    source: root.hero ? root.hero.preview || "" : ""
-                    animated: !!root.hero && !!root.hero.animatedPreview
-                    animate: root.previewPlaying && root.heroVisible && !root.nativeCurrent
-                    radius: 0
-                    previewLogicalWidth: 1024
-                    maximumPixelWidth: 1536
-                }
-                Image {
-                    id: nativeImage
-                    anchors.fill: parent
-                    objectName: "heroNativePreview"
-                    source: ""
-                    visible: root.nativeCurrent && root.nativePresented && root.nativeSessionKey === root.heroKey
-                    onStatusChanged: {
-                        if (status === Image.Ready && root.nativeSessionKey === root.heroKey
-                                && root.hasNativePreview && source.toString() !== "") {
-                            root.nativePresented = true
-                            nativeDeadline.stop()
-                        }
-                        // Coalesce arriving frames, not a series of canceled decodes.
-                        if (status !== Image.Loading) nativeDecode.restart()
+                    Rectangle {
+                        anchors.fill: parent
+                        color: root.theme.cardBg
                     }
-                    asynchronous: true
-                    cache: false
-                    retainWhileLoading: true
-                    fillMode: Image.PreserveAspectCrop
-                    sourceSize: Qt.size(1920,1080)
-                    smooth: true
-                }
-                Loader {
-                    id: outgoingPoster
-                    anchors.fill: parent
-                    active: root.transitioning
-                    onLoaded: transitionCheck.restart()
-                    opacity: root.transitionOpacity
-                    sourceComponent: WallpaperPreview {
-                        source: root.previousPoster
+                    WallpaperPreview {
+                        id: incomingPoster
+                        anchors.fill: parent
+                        onReadyForSourceChanged: transitionCheck.restart()
+                        onMovieReadyForSourceChanged: transitionCheck.restart()
+                        objectName: "heroCatalogPreview"
+                        visible: root.catalogVisible
+                        source: root.hero ? root.hero.preview || "" : ""
+                        animated: !!root.hero && !!root.hero.animatedPreview
+                        animate: root.previewPlaying && root.heroVisible && !root.nativeCurrent
                         radius: 0
                         previewLogicalWidth: 1024
                         maximumPixelWidth: 1536
-                        animate: false
-                        onReadyChanged: transitionCheck.restart()
                     }
+                    Image {
+                        id: nativeImage
+                        anchors.fill: parent
+                        objectName: "heroNativePreview"
+                        source: ""
+                        visible: root.nativeCurrent && root.nativePresented && root.nativeSessionKey === root.heroKey
+                        onStatusChanged: {
+                            if (status === Image.Ready && root.nativeSessionKey === root.heroKey
+                                    && root.hasNativePreview && source.toString() !== "") {
+                                root.nativePresented = true
+                                nativeDeadline.stop()
+                            }
+                            // Coalesce arriving frames, not a series of canceled decodes.
+                            if (status !== Image.Loading) nativeDecode.restart()
+                        }
+                        asynchronous: true
+                        cache: false
+                        retainWhileLoading: true
+                        fillMode: Image.PreserveAspectCrop
+                        sourceSize: Qt.size(1920,1080)
+                        smooth: true
+                    }
+                }
+                Image {
+                    id: frozenImage
+                    objectName: "heroFrozenFrame"
+                    anchors.fill: parent
+                    source: root.frozenFrame ? root.frozenFrame.url : ""
+                    asynchronous: false
+                    cache: false
+                    smooth: true
+                    fillMode: Image.Stretch
+                    visible: root.transitioning
+                    opacity: root.transitionOpacity
+                    onStatusChanged: if (status === Image.Ready && root.capturing)
+                        root.commitSelection(true)
                 }
                 // Cheap gradients, no shader layer or offscreen blur.
                 Rectangle {
@@ -352,8 +406,7 @@ Item {
                     onActivated: index => {
                         const item = root.featured[index]
                         if (!item) return
-                        root.featuredKey = item.key
-                        root.previewPlaying = true
+                        root.requestHero(item.key)
                     }
                 }
             }

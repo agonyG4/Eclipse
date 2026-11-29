@@ -26,6 +26,13 @@ Item {
     readonly property bool movieReady: !!movie.item && movie.item.status === AnimatedImage.Ready
     readonly property var displayImage: movieReady ? movie.item : still
     readonly property bool ready: !!displayImage && displayImage.status === Image.Ready
+    // A ready decoder can still belong to the preceding source while its
+    // deferred reconciliation is pending. Never admit it for a crossfade.
+    readonly property bool movieReadyForSource: movieReady && !!movieSpec
+        && movieSpec.url === source.toString()
+    readonly property bool readyForSource: ready && (movieReady
+        ? movieReadyForSource : still.source.toString() === source.toString())
+
     readonly property bool animationRequested: movieSpec !== null
     property var movieSpec: null
 

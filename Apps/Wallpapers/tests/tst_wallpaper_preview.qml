@@ -37,6 +37,16 @@ TestCase {
         verify(preview.ready)
     }
 
+    function test_ready_decoder_belongs_to_current_source() {
+        preview.animate = true
+        tryCompare(preview, "movieReadyForSource", true)
+        preview.source = Qt.resolvedUrl("fixtures/wide.gif")
+        verify(!preview.movieReadyForSource)
+        tryCompare(preview, "movieReadyForSource", true)
+        verify(preview.readyForSource)
+        compare(preview.movieSpec.url, preview.source.toString())
+    }
+
     function test_hidden_preview_releases_images() {
         preview.animate = true
         tryCompare(preview, "movieReady", true)

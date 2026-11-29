@@ -174,6 +174,19 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: Wallpapers.refresh() }
     Shortcut { sequences: [StandardKey.Close, StandardKey.Quit]; onActivated: window.close() }
 
+    function droppedPictures(urls) {
+        const result = []
+        const seen = new Set()
+        for (const url of urls || []) {
+            const path = url.toString()
+            if (!/^file:\/\/\//i.test(path) || !/\.(png|jpe?g|webp|avif|jxl|bmp)$/i.test(path) || seen.has(path)) continue
+            seen.add(path)
+            result.push(path)
+            if (result.length === 200) break
+        }
+        return result
+    }
+
     FileDialog {
         id: importDialog
         title: "Add Pictures"
@@ -185,6 +198,75 @@ ApplicationWindow {
     Shared.AppWindowFrame {
         anchors.fill: parent
         theme: window.theme
+
+        DropArea {
+            id: wallpaperDrop
+            objectName: "wallpaperDropArea"
+            anchors.fill: parent
+            z: 30
+            enabled: window.visible
+            property int pictureCount: 0
+            onEntered: drag => {
+                pictureCount = drag.hasUrls && (drag.supportedActions & Qt.CopyAction)
+                    ? window.droppedPictures(drag.urls).length : 0
+                drag.accepted = pictureCount > 0
+                if (drag.accepted) drag.action = Qt.CopyAction
+            }
+            onExited: pictureCount = 0
+            onDropped: drop => {
+                const paths = drop.hasUrls && (drop.supportedActions & Qt.CopyAction)
+                    ? window.droppedPictures(drop.urls) : []
+                pictureCount = 0
+                if (!paths.length) { drop.accepted = false; return }
+                drop.accept(Qt.CopyAction)
+                window.navigate("pictures")
+                window.search = ""
+                window.searchOpen = false
+                window.inspectorOpen = false
+                Wallpapers.importFiles(JSON.stringify(paths))
+            }
+            Loader {
+                anchors.fill: parent
+                active: wallpaperDrop.containsDrag && wallpaperDrop.pictureCount > 0
+                sourceComponent: Rectangle {
+                    color: Qt.rgba(0, 0, 0, 0.42)
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: window.theme.spacingMedium
+                        radius: window.theme.cardRadius
+                        color: Qt.rgba(window.theme.accent.r, window.theme.accent.g, window.theme.accent.b, 0.09)
+                        border.color: window.theme.accent
+                        border.width: 2
+                    }
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: window.theme.spacingMedium
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: ""
+                            font.family: window.theme.iconFontFamily
+                            font.pixelSize: 36
+                            color: "white"
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Drop to add wallpapers")
+                            font.family: window.theme.fontFamily
+                            font.pixelSize: window.theme.fontSizeHeader
+                            font.weight: Font.DemiBold
+                            color: "white"
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("%n picture(s) · Add to library", "", wallpaperDrop.pictureCount)
+                            font.family: window.theme.fontFamily
+                            font.pixelSize: window.theme.fontSizeNormal
+                            color: "#eeeeee"
+                        }
+                    }
+                }
+            }
+        }
 
         Item {
             id: titlebar

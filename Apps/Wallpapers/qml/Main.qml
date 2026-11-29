@@ -273,7 +273,7 @@ ApplicationWindow {
                 readonly property real fusion: ramp(0.30, 0.72)
                 readonly property real neck: height * 0.55 * ramp(0, 0.35) * (1 - fusion)
 
-                Shared.AppGlassContainer {
+                Shared.AppVividContainer {
                     objectName: "wallpapersJoinedSearchSurface"
                     anchors.fill: parent
                     firstRect: Qt.rect(0, 0, titleNavigation.searchWidth, height)

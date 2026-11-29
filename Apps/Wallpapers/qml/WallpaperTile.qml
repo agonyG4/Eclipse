@@ -39,7 +39,7 @@ Item {
             source: root.item.preview || ""
             animated: !!root.item.animatedPreview
             animate: root.hovered
-            previewLogicalWidth: frame.width
+            previewLogicalWidth: 320
             radius: frame.radius - 1
             maximumPixelWidth: 768
         }

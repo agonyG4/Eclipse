@@ -20,12 +20,13 @@ TestCase {
     function init() {
         preview.visible = true
         preview.animate = false
+        tryCompare(preview, "movieReady", false)
         preview.source = Qt.resolvedUrl("fixtures/preview.gif")
         tryCompare(preview, "ready", true)
     }
 
     function test_animation_lifetime() {
-        verify(!preview.animationRequested)
+        tryCompare(preview, "animationRequested", false)
         verify(!preview.movieReady)
         preview.animate = true
         tryCompare(preview, "movieReady", true)
@@ -49,8 +50,10 @@ TestCase {
         const cases = [["square", 1], ["wide", 2], ["tall", 0.5]]
         for (const entry of cases) {
             preview.animate = false
+            tryCompare(preview, "movieReady", false)
             preview.source = Qt.resolvedUrl("fixtures/" + entry[0] + ".gif")
             tryCompare(preview, "ready", true)
+            tryVerify(() => Math.abs(preview.displayImage.paintedWidth / preview.displayImage.paintedHeight - entry[1]) < 0.02)
             const stillRatio = preview.displayImage.paintedWidth / preview.displayImage.paintedHeight
             verify(Math.abs(stillRatio - entry[1]) < 0.02)
             preview.animate = true
@@ -60,6 +63,38 @@ TestCase {
             verify(preview.movieDecodeSize.width <= preview.maximumPixelWidth)
             verify(preview.movieDecodeSize.height <= preview.maximumPixelWidth)
         }
+    }
+
+    function test_resize_keeps_same_poster_and_movie() {
+        preview.source = Qt.resolvedUrl("fixtures/square.gif")
+        tryCompare(preview, "ready", true)
+        const poster = preview.displayImage
+        const size = preview.decodeSize
+        let changes = 0
+        const changed = () => ++changes
+        poster.statusChanged.connect(changed)
+        preview.animate = true
+        tryCompare(preview, "movieReady", true)
+        const movie = preview.displayImage
+        const movieSize = movie.sourceSize
+        const spec = preview.movieSpec
+        for (let i = 0; i < 150; ++i) {
+            preview.width = 180 + (i * 37) % 320
+            preview.height = Math.round(preview.width * 9 / 16)
+            wait(5)
+            compare(preview.decodeSize, size)
+            compare(preview.displayImage, movie)
+            compare(movie.sourceSize, movieSize)
+            compare(preview.movieSpec, spec)
+            verify(preview.movieReady)
+        }
+        compare(changes, 0)
+        poster.statusChanged.disconnect(changed)
+        preview.animate = false
+        tryCompare(preview, "movieReady", false)
+        compare(preview.displayImage, poster)
+        preview.width = 240
+        preview.height = 135
     }
 
     function test_decode_size_bounded() {

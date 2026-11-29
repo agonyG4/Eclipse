@@ -243,6 +243,7 @@ Rectangle {
                     animated: !!root.target && !!root.target.animatedPreview
                     animate: root.visible
                     radius: parent.radius
+                    previewLogicalWidth: 384
                     maximumPixelWidth: 1024
                 }
 

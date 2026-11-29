@@ -9,51 +9,64 @@ Item {
     property bool animate: false
     property real radius: 9
     property int maximumPixelWidth: 1024
-    property int previewLogicalWidth: Math.ceil(width)
+    // Fixed decode class per presentation role, independent of live geometry.
+    property int previewLogicalWidth: 320
     readonly property bool activePreview: visible && !!Window.window
         && Window.window.visibility !== Window.Minimized
     readonly property bool shadersAvailable: GraphicsInfo.api !== GraphicsInfo.Software
-    // Bucket requested sizes to avoid decoding on every one-pixel resize.
-    // Resolution follows the output DPR, including fractional scaling.
+    // The decode class only changes with DPR or an explicit quality change.
+    // Resizing a tile only changes the shader geometry.
     readonly property int pixelWidth: Math.max(32, Math.min(maximumPixelWidth,
         Math.ceil(previewLogicalWidth * Screen.devicePixelRatio / 32) * 32))
     readonly property size decodeSize: Qt.size(pixelWidth, Math.max(1, Math.ceil(pixelWidth * 9 / 16)))
     // AnimatedImage forwards sourceSize to QMovie as an exact scaled size,
     // unlike Image, which preserves the aspect ratio when decoding. Derive
     // the movie size from the decoded still, not the 16:9 tile dimensions.
-    readonly property size movieDecodeSize: {
-        const w = still.implicitWidth
-        const h = still.implicitHeight
-        if (still.status !== Image.Ready || w <= 0 || h <= 0) return Qt.size(0, 0)
-        const scale = Math.min(1, maximumPixelWidth / Math.max(w, h))
-        return Qt.size(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)))
-    }
+    readonly property size movieDecodeSize: movieSpec ? movieSpec.size : Qt.size(0, 0)
     readonly property bool movieReady: !!movie.item && movie.item.status === AnimatedImage.Ready
     readonly property var displayImage: movieReady ? movie.item : still
     readonly property bool ready: !!displayImage && displayImage.status === Image.Ready
-    property bool animationRequested: false
+    readonly property bool animationRequested: movieSpec !== null
+    property var movieSpec: null
+
+    function wantsMovie() {
+        return activePreview && animated && animate && source.toString() !== ""
+    }
+    // Reconcile outside image/QMovie signal delivery. Changing a movie's
+    // sourceSize or destroying it from its own callbacks can reenter Qt.
     function updateAnimation() {
-        if (!activePreview || !animated || !animate || !source.toString()) {
+        if (!wantsMovie()) {
             hoverDelay.stop()
-            animationRequested = false
-        } else if (!animationRequested && !hoverDelay.running) {
-            hoverDelay.start()
+            movieSpec = null
+            return
         }
+        if (movieSpec && movieSpec.url !== source.toString())
+            movieSpec = null
+        if (!movieSpec && !hoverDelay.running && still.status === Image.Ready)
+            hoverDelay.start()
     }
-    onActivePreviewChanged: updateAnimation()
-    onAnimateChanged: updateAnimation()
-    onAnimatedChanged: updateAnimation()
+    function scheduleAnimation() { Qt.callLater(updateAnimation) }
+    onActivePreviewChanged: scheduleAnimation()
+    onAnimateChanged: scheduleAnimation()
+    onAnimatedChanged: scheduleAnimation()
     onSourceChanged: {
-        animationRequested = false
         hoverDelay.stop()
-        updateAnimation()
+        scheduleAnimation()
     }
-    Component.onCompleted: updateAnimation()
+    Component.onCompleted: scheduleAnimation()
 
     Timer {
         id: hoverDelay
         interval: 150
-        onTriggered: root.animationRequested = root.activePreview && root.animated && root.animate
+        onTriggered: {
+            if (!root.wantsMovie() || root.movieSpec || still.status !== Image.Ready) return
+            const w = still.implicitWidth, h = still.implicitHeight
+            if (w <= 0 || h <= 0) return
+            const scale = Math.min(1, root.maximumPixelWidth / Math.max(w, h))
+            root.movieSpec = {url: root.source.toString(),
+                              size: Qt.size(Math.max(1, Math.round(w * scale)),
+                                            Math.max(1, Math.round(h * scale)))}
+        }
     }
     Image {
         id: still
@@ -62,22 +75,32 @@ Item {
         sourceSize: root.decodeSize
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
-        cache: false
+        // Qt can reuse a poster when the GridView recycles a row. There is
+        // only one stable size per role; never cache GIF frames.
+        cache: true
+        retainWhileLoading: true
         smooth: true
         visible: !root.shadersAvailable && !root.movieReady
+        onStatusChanged: root.scheduleAnimation()
     }
     Loader {
         id: movie
         anchors.fill: parent
-        active: root.animationRequested && root.activePreview && still.status === Image.Ready
+        active: root.movieSpec !== null
         sourceComponent: AnimatedImage {
-            source: root.source
-            sourceSize: root.movieDecodeSize
+            // Set the immutable decoder size before opening the movie. Do not
+            // bind either property to a changing image, frame or geometry.
+            Component.onCompleted: {
+                const spec = root.movieSpec
+                if (!spec) return
+                sourceSize = spec.size
+                source = spec.url
+            }
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
             smooth: true
-            playing: root.activePreview
+            playing: root.wantsMovie()
             visible: !root.shadersAvailable && status === AnimatedImage.Ready
         }
     }

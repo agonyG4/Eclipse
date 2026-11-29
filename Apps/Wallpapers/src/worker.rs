@@ -123,6 +123,8 @@ fn random_below(bound: usize) -> usize {
 
 impl State {
     fn new(emit: Box<dyn Fn(Event) + Send>) -> Self {
+        let app_settings = settings::load_app();
+        let fit = app_settings.picture_fit.clone().unwrap_or_else(|| "cover".into());
         Self {
             emit,
             paper: PaperClient::new(paper::default_endpoint()),
@@ -138,11 +140,11 @@ impl State {
             engine_error: String::new(),
             paper_error: String::new(),
             paper_current: String::new(),
-            fit: String::from("cover"),
+            fit,
             properties_id: String::new(),
             properties_model: Value::Null,
             parallax_cache: None,
-            app_settings: settings::load_app(),
+            app_settings,
             pending_frame: None,
         }
     }
@@ -244,11 +246,12 @@ impl State {
                 if !paper::FITS.contains(&fit.as_str()) {
                     return Err(String::from("Unsupported fit."));
                 }
-                self.fit = fit;
                 if !self.paper_current.is_empty() && !self.engine_playing() {
-                    let current = self.paper_current.clone();
-                    self.paper.select(&current, &self.fit)?;
+                    self.paper.select(&self.paper_current, &fit)?;
                 }
+                self.fit = fit;
+                self.app_settings.picture_fit = Some(self.fit.clone());
+                settings::save_app(&self.app_settings)?;
                 self.publish_state();
                 Ok(None)
             }
@@ -493,6 +496,12 @@ impl State {
                 self.refresh_engine(false);
             }
             "engine" => {
+                // A captured fallback always uses cover; do not let that
+                // overwrite the independent static picture preference.
+                if self.app_settings.picture_fit.is_none() {
+                    self.app_settings.picture_fit = Some(self.fit.clone());
+                    settings::save_app(&self.app_settings)?;
+                }
                 if !self.engine_running {
                     engine::start_provider(&mut self.engine)?;
                     self.refresh_engine(true);
@@ -577,7 +586,7 @@ impl State {
                 });
                 self.paper_items = items;
                 self.paper_current = current;
-                self.fit = fit;
+                self.fit = self.app_settings.picture_fit.clone().unwrap_or(fit);
                 self.paper_error.clear();
             }
             Err(error) => self.paper_error = error,
@@ -587,6 +596,7 @@ impl State {
     fn refresh_engine(&mut self, library: bool) {
         self.engine_present = engine::provider_present();
         if !self.engine_present {
+            self.engine_running = false;
             self.engine_items.clear();
             self.displays.clear();
             self.status = Status::default();
@@ -702,7 +712,7 @@ impl State {
     }
 
     fn publish_settings(&self) {
-        let mut value = settings::describe_engine();
+        let mut value = if engine::provider_present() { settings::describe_engine() } else { json!({}) };
         value["frameAsPicture"] = json!(self.app_settings.frame_as_picture);
         (self.emit)(Event::Settings(value.to_string()));
     }
@@ -717,8 +727,17 @@ impl State {
         {
             self.app_settings.frame_as_picture = frame_as_picture;
             settings::save_app(&self.app_settings)?;
+            if !frame_as_picture {
+                self.pending_frame = None;
+            } else if self.engine_playing() && !self.app_settings.engine_wallpaper.is_empty() {
+                self.pending_frame = Some((Instant::now() + FRAME_CAPTURE_DELAY, self.app_settings.engine_wallpaper.clone()));
+            }
         }
-        let changes = settings::expand_engine_changes(input["changes"].as_object().unwrap_or(&Default::default()));
+        let requested = input["changes"].as_object();
+        if requested.is_some_and(|changes| !changes.is_empty()) && !engine::provider_present() {
+            return Err("The animated wallpaper provider is not installed.".into());
+        }
+        let changes = requested.map(settings::expand_engine_changes).unwrap_or_default();
         if !changes.is_empty() {
             settings::check_engine_changes(&changes)?;
             if self.engine_running {

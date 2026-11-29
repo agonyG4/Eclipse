@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Astrea.Shared as Shared
+import Astrea.Wallpapers
 
 // One titled card of engine settings. Each control applies its value at
 // once through `edited`; the page shows it until the engine reports back.
@@ -44,11 +45,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 theme: root.theme
                 label: field.label
-                sublabel: field.sublabel || ""
+                sublabel: (field.sublabel || "") + (field.mixed ? "\n" + qsTr("Renderers currently use different values.") : "")
                 isLast: index === root.visibleFields.length - 1
 
                 RowLayout {
                     spacing: 10
+                    enabled: !Wallpapers.busy
 
                     Shared.AppSelect {
                         visible: row.field.type === "choice"
@@ -58,7 +60,7 @@ ColumnLayout {
                         options: choices.map(c => c.label)
                         selectedIndex: Math.max(0, choices.findIndex(c => c.value === row.current))
                         label: options[selectedIndex] ?? ""
-                        onSelected: index => root.edited(row.field, choices[index].value)
+                        onSelected: index => { if (index >= 0 && index < choices.length) root.edited(row.field, choices[index].value) }
                     }
                     Shared.AppToggle {
                         visible: row.field.type === "bool"
@@ -82,14 +84,17 @@ ColumnLayout {
                         modelValue: row.field.type === "int" ? Number(row.current) : 0
                         showEndpointGlyphs: false
                         showValueLabel: true
-                        valueText: Math.round(value) + (row.field.unit ? " " + row.field.unit : "")
-                        onValueEdited: value => dragged = Math.round(value)
+                        valueText: row.field.mixed && !pressed ? qsTr("Mixed") : Math.round(value) + (row.field.unit ? " " + row.field.unit : "")
+                        onValueEdited: value => {
+                            if (pressed) dragged = Math.round(value)
+                            else root.edited(row.field, Math.round(value))
+                        }
                         onPressedChanged: {
                             if (pressed || dragged === null)
                                 return
                             const value = dragged
                             dragged = null
-                            if (value !== Number(row.current))
+                            if (row.field.mixed || value !== Number(row.current))
                                 root.edited(row.field, value)
                         }
                     }

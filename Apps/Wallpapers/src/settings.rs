@@ -1,5 +1,6 @@
-//! Waywallen's own settings (the ones its UI exposes) and this app's
-//! preferences.
+//! Provider-specific settings and independent Wallpapers preferences.
+//! Common animated controls are adapted to the currently supported provider;
+//! native picture preferences never depend on the provider configuration.
 //!
 //! Engine settings live in the daemon's `config.toml`. Global fields are
 //! described here; renderer fields come from the `[renderers.*.settings]`
@@ -437,7 +438,9 @@ fn renderer_sections(dirs: &[PathBuf]) -> Vec<(i32, Section)> {
                     rank,
                     Section {
                         title: renderer_title(name, renderer),
-                        note: String::new(),
+                        note: document.get("plugin").and_then(|p| p.get("name"))
+                            .and_then(Item::as_str).map(|name| format!("Provider: {name}"))
+                            .unwrap_or_default(),
                         fields: fields.into_iter().map(|(_, field)| field).collect(),
                     },
                 ));
@@ -548,10 +551,13 @@ fn layout(all: &[Section]) -> (Vec<Section>, Vec<Section>) {
         note: note.to_owned(),
         fields: fields.into_iter().flatten().collect(),
     };
-    let mut quality = vec![Some(
-        Field::new(&["quality", "fps"], "Frame rate", int(1, 240, 1, "fps"), json!(30))
-            .sub("Lower frame rates use less power"),
-    )];
+    let mut quality = Vec::new();
+    if synthetic_targets(all, FPS_ID).is_some_and(|targets| !targets.is_empty()) {
+        quality.push(Some(
+            Field::new(&["quality", "fps"], "Frame rate", int(1, 240, 1, "fps"), json!(30))
+                .sub("Applies to all supported renderers. Lower frame rates use less power."),
+        ));
+    }
     if find(all, SCENE_MSAA_ID).is_some() {
         quality.push(Some(Field::new(
             &["quality", "msaa"],
@@ -684,6 +690,12 @@ fn describe_page(all: &[Section], page: &[Section], document: &DocumentMut) -> V
                         if let Some(target) = target {
                             let stored = target.read(document);
                             json["value"] = field.normalize(&stored).unwrap_or_else(|_| field.default.clone());
+                            if field.id() == FPS_ID {
+                                let mixed = synthetic_targets(all, FPS_ID).into_iter().flatten()
+                                    .filter_map(|id| find(all, &id))
+                                    .any(|other| other.read(document) != stored);
+                                json["mixed"] = json!(mixed);
+                            }
                         }
                         json
                     })
@@ -697,14 +709,35 @@ fn describe_page(all: &[Section], page: &[Section], document: &DocumentMut) -> V
 fn describe_layout(all: &[Section], text: &str) -> Value {
     let document = text.parse::<DocumentMut>().unwrap_or_default();
     let (simple, advanced) = layout(all);
+    let mut common = simple;
+    let mut provider = Vec::new();
+    // Anti-aliasing is a scene renderer feature, not a general animated policy.
+    for section in &mut common {
+        section.fields.retain(|field| {
+            if field.id() == MSAA_ID {
+                // Exposed by the scene renderer's declared MSAA setting below.
+                false
+            } else { true }
+        });
+    }
+    let mut common_advanced = Vec::new();
+    for section in advanced {
+        if section.fields.iter().any(|f| f.path.first().is_some_and(|p| p == "plugin"))
+            || section.title == "System" {
+            provider.push(section);
+        } else {
+            common_advanced.push(section);
+        }
+    }
     json!({
-        "simple": describe_page(all, &simple, &document),
-        "advanced": describe_page(all, &advanced, &document),
+        "animated": describe_page(all, &common, &document),
+        "animatedAdvanced": describe_page(all, &common_advanced, &document),
+        "provider": describe_page(all, &provider, &document),
     })
 }
 
-/// The engine settings page: `{simple, advanced}`, each a list of sections
-/// of fields with their current values.
+/// Provider adapter: common animated policies and provider-specific controls.
+/// The general Wallpapers page is independent of this schema.
 pub fn describe_engine() -> Value {
     let text = std::fs::read_to_string(engine_config_path()).unwrap_or_default();
     describe_layout(&sections(), &text)
@@ -881,11 +914,12 @@ pub struct AppSettings {
     /// The animated wallpaper this app last applied. The daemon does not
     /// report what it plays, so this is how the app knows.
     pub engine_wallpaper: String,
+    pub picture_fit: Option<String>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { frame_as_picture: true, frame_picture_id: String::new(), engine_wallpaper: String::new() }
+        Self { frame_as_picture: true, frame_picture_id: String::new(), engine_wallpaper: String::new(), picture_fit: None }
     }
 }
 
@@ -902,6 +936,7 @@ pub fn load_app() -> AppSettings {
         frame_as_picture: value["frameAsPicture"].as_bool().unwrap_or(true),
         frame_picture_id: value["framePictureId"].as_str().unwrap_or_default().to_owned(),
         engine_wallpaper: value["engineWallpaper"].as_str().unwrap_or_default().to_owned(),
+        picture_fit: value["pictureFit"].as_str().filter(|fit| crate::paper::FITS.contains(fit)).map(str::to_owned),
     }
 }
 
@@ -910,6 +945,7 @@ pub fn save_app(settings: &AppSettings) -> Result<(), String> {
         "frameAsPicture": settings.frame_as_picture,
         "framePictureId": settings.frame_picture_id,
         "engineWallpaper": settings.engine_wallpaper,
+        "pictureFit": settings.picture_fit,
     });
     write_atomic(&app_settings_path(), value.to_string().as_bytes())
 }
@@ -963,13 +999,12 @@ msaa = { type = "u32", default = 1, min = 1, max = 16, label = { msgid = "MSAA" 
 "#;
 
     fn fixture() -> Vec<Section> {
-        let dir = std::env::temp_dir().join(format!("astrea-wallpapers-plugins-{}", std::process::id()));
-        let plugin = dir.join("org.example.scene");
+        let dir = tempfile::tempdir().unwrap();
+        let plugin = dir.path().join("org.example.scene");
         std::fs::create_dir_all(&plugin).unwrap();
         std::fs::write(plugin.join("plugin.toml"), PLUGIN).unwrap();
         let mut all = global_sections();
-        all.extend(renderer_sections(&[dir.clone()]).into_iter().map(|(_, s)| s));
-        let _ = std::fs::remove_dir_all(&dir);
+        all.extend(renderer_sections(&[dir.path().to_path_buf()]).into_iter().map(|(_, s)| s));
         all
     }
 
@@ -992,7 +1027,7 @@ msaa = { type = "u32", default = 1, min = 1, max = 16, label = { msgid = "MSAA" 
     fn describes_global_and_renderer_settings() {
         let all = fixture();
         let layout = describe_layout(&all, CONFIG);
-        let page = json!(layout["simple"].as_array().unwrap().iter().chain(layout["advanced"].as_array().unwrap()).collect::<Vec<_>>());
+        let page = json!(layout["animated"].as_array().unwrap().iter().chain(layout["animatedAdvanced"].as_array().unwrap()).chain(layout["provider"].as_array().unwrap()).collect::<Vec<_>>());
         assert_eq!(field(&page, "global/auto_replay/maximized")["value"], "stop");
         assert_eq!(field(&page, "global/auto_replay/maximized_scope")["value"], "all_displays");
         assert_eq!(field(&page, "global/auto_replay/focused")["value"], "none");
@@ -1006,8 +1041,8 @@ msaa = { type = "u32", default = 1, min = 1, max = 16, label = { msgid = "MSAA" 
         // The simple page: one frame rate read from the renderers, actions
         // without their scope.
         assert_eq!(field(&page, "quality/fps")["value"], 30);
-        assert_eq!(field(&page, "quality/msaa")["value"], "1");
-        assert!(field(&layout["simple"], "global/auto_replay/maximized").get("pair").is_none());
+        assert_eq!(field(&layout["provider"], "plugin/wescene-renderer/msaa")["value"], 1);
+        assert!(field(&layout["animated"], "global/auto_replay/maximized").get("pair").is_none());
         let ids: Vec<String> = page
             .as_array()
             .unwrap()
@@ -1017,6 +1052,21 @@ msaa = { type = "u32", default = 1, min = 1, max = 16, label = { msgid = "MSAA" 
             .collect();
         let unique: std::collections::HashSet<_> = ids.iter().collect();
         assert_eq!(unique.len(), ids.len(), "a setting appears twice");
+    }
+
+    #[test]
+    fn page_categories_separate_provider_specific_controls() {
+        let all = fixture();
+        let page = describe_layout(&all, CONFIG);
+        for section in page["animated"].as_array().unwrap().iter()
+            .chain(page["animatedAdvanced"].as_array().unwrap()) {
+            for field in section["fields"].as_array().unwrap() {
+                assert!(!field["id"].as_str().unwrap().starts_with("plugin/"));
+            }
+        }
+        assert_eq!(field(&page["provider"], "plugin/wescene-renderer/fps")["value"], 30);
+        let no_renderers = describe_layout(&global_sections(), "");
+        assert!(!no_renderers["animated"].as_array().unwrap().iter().flat_map(|s| s["fields"].as_array().unwrap()).any(|f| f["id"] == FPS_ID));
     }
 
     #[test]
@@ -1063,7 +1113,7 @@ msaa = { type = "u32", default = 1, min = 1, max = 16, label = { msgid = "MSAA" 
         assert!(written.contains("[display.Typhon-native-1]\nlast_wallpaper = \"31\""));
         assert!(written.contains("resume_delay_ms = 250"));
         let layout = describe_layout(&sections, &written);
-        let page = json!(layout["simple"].as_array().unwrap().iter().chain(layout["advanced"].as_array().unwrap()).collect::<Vec<_>>());
+        let page = json!(layout["animated"].as_array().unwrap().iter().chain(layout["animatedAdvanced"].as_array().unwrap()).chain(layout["provider"].as_array().unwrap()).collect::<Vec<_>>());
         assert_eq!(field(&page, "global/auto_replay/window_exclusions/application_ids")["value"], "steam, org.kde.kate");
         assert_eq!(field(&page, "global/transition/angle")["value"], "90");
     }

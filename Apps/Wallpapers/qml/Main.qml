@@ -232,6 +232,7 @@ ApplicationWindow {
 
                         Shared.AppPageHeader {
                             Layout.bottomMargin: 0
+                            visible: window.view !== "settings"
                             theme: window.theme
                             title: window.currentGroup ? window.currentGroup.name
                                 : window.view === "settings" ? "Settings"
@@ -294,20 +295,25 @@ ApplicationWindow {
 
                         EngineBar {
                             Layout.fillWidth: true
-                            visible: !window.currentGroup
+                            visible: !window.currentGroup && window.view === "animated" && window.engineState.engineInstalled
                             theme: window.theme
                             engine: window.engineState
-                            settingsShown: window.view === "settings"
-                            onSettingsRequested: { window.view = "settings"; window.search = "" }
+                            settingsShown: false
+                            onSettingsRequested: {
+                                window.view = "settings"
+                                window.search = ""
+                                settingsPage.selectCategory("provider")
+                            }
                         }
 
                         EngineSettingsPage {
+                            id: settingsPage
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             visible: window.view === "settings"
                             theme: window.theme
                             settings: window.engineSettings
-                            engineInstalled: !!window.engineState.engineInstalled
+                            engine: window.engineState
                         }
 
                         WallpaperGrid {

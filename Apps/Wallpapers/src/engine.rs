@@ -467,6 +467,32 @@ fn wire_value(value: &Value) -> String {
     value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string())
 }
 
+fn effective_equal(kind: &str, left: &Value, right: &Value) -> bool {
+    fn boolean(v: &Value) -> Option<bool> {
+        match wire_value(v).as_str() { "true" | "1" => Some(true), "false" | "0" => Some(false), _ => None }
+    }
+    fn scalar(v: &Value) -> Option<f64> {
+        v.as_f64().or_else(|| v.as_str()?.parse().ok()).filter(|n| n.is_finite())
+    }
+    fn color(v: &Value) -> Option<Vec<f64>> {
+        let mut parts: Vec<f64> = if let Some(values) = v.as_array() {
+            values.iter().map(scalar).collect::<Option<_>>()?
+        } else {
+            v.as_str()?.split_whitespace().map(|p| p.parse().ok()).collect::<Option<_>>()?
+        };
+        if parts.len() == 3 { parts.push(1.0); }
+        if parts.len() != 4 || !parts.iter().all(|n| n.is_finite()) { return None; }
+        Some(parts)
+    }
+    if left == right { return true; }
+    match kind {
+        "bool" => boolean(left).zip(boolean(right)).is_some_and(|(a,b)| a == b),
+        "slider" => scalar(left).zip(scalar(right)).is_some_and(|(a,b)| (a-b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)),
+        "color" => color(left).zip(color(right)).is_some_and(|(a,b)| a.iter().zip(b).all(|(x,y)| (x-y).abs() <= 0.00005)),
+        _ => wire_value(left) == wire_value(right),
+    }
+}
+
 pub(crate) fn validate_property_edit(item: &Value, value: &str) -> bool {
     if item["supported"] != true || value.len() > 65536 || value.contains('\0') { return false; }
     match item["type"].as_str().unwrap_or("") {
@@ -505,7 +531,13 @@ pub fn parse_properties(wallpaper_id: &str, response: &Map<String, Value>) -> Va
             let kind = spec["type"].as_str().filter(|v| !v.is_empty()).unwrap_or("text");
             let supported = matches!(kind, "bool" | "slider" | "color" | "textinput" | "file" | "directory")
                 || (kind == "combo" && spec["options"].as_array().is_some_and(|v| !v.is_empty()));
-            let text = strip_markup(spec["text"].as_str().unwrap_or(key));
+            let mut text = strip_markup(spec["text"].as_str().unwrap_or(key));
+            // Built-ins follow the app language; arbitrary author labels are preserved.
+            if key == "waywallen.scheme_color" { text = "Color scheme".into(); }
+            if key == "weather" && text == "Time" && spec["options"].as_array().is_some_and(|options|
+                options.iter().any(|o| o["label"].as_str().is_some_and(|l| l.eq_ignore_ascii_case("night")))) {
+                text = "Time of day".into();
+            }
             if matches!(kind, "text" | "label") && text.is_empty() { return None; }
             let value = overrides.get(key).cloned().unwrap_or_else(|| spec["value"].clone());
             let value = match (kind, &value) {
@@ -544,6 +576,7 @@ pub fn parse_properties(wallpaper_id: &str, response: &Map<String, Value>) -> Va
                     "value": value,
                     "default": spec["value"],
                     "overridden": supported && overrides.contains_key(key),
+                    "modified": supported && overrides.contains_key(key) && !effective_equal(kind, &value, &spec["value"]),
                     "supported": supported,
                     "condition": spec["condition"],
                     "min": min,
@@ -623,6 +656,25 @@ mod tests {
         assert_eq!(find("audio")["value"], false);
         assert_eq!(find("audio")["overridden"], true);
         assert_eq!(find("waywallen.playback_speed")["value"], 50.0);
+    }
+
+    #[test]
+    fn reset_only_when_effective_value_differs_from_default() {
+        assert!(effective_equal("slider", &json!("100"), &json!(100)));
+        assert!(effective_equal("bool", &json!("1"), &json!(true)));
+        assert!(effective_equal("color", &json!("1.0000 0.5 0.0 1"), &json!([1.0, 0.5, 0.0])));
+        assert!(!effective_equal("slider", &json!("110"), &json!(100)));
+        assert!(!effective_equal("combo", &json!("1"), &json!("0")));
+        let schema = json!({"speed":{"type":"slider","value":100,"min":10,"max":400},
+            "parallax":{"type":"bool","value":true}});
+        let response = json!({"schema_json":schema.to_string(),"overrides_json":json!({"speed":"100","parallax":"false"}).to_string()});
+        let model = parse_properties("56", response.as_object().unwrap());
+        let items = model["items"].as_array().unwrap();
+        let speed = items.iter().find(|item| item["key"] == "speed").unwrap();
+        let parallax = items.iter().find(|item| item["key"] == "parallax").unwrap();
+        assert_eq!(speed["overridden"], true);
+        assert_eq!(speed["modified"], false);
+        assert_eq!(parallax["modified"], true);
     }
 
     #[test]

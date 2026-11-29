@@ -17,7 +17,7 @@ Rectangle {
         try { return JSON.parse(Wallpapers.propertiesJson) } catch (error) { return ({ items: [] }) }
     }
     readonly property bool animated: !!target && target.source === "engine"
-    readonly property bool loaded: animated && model.wallpaperId === target.id
+    readonly property bool loaded: animated && engineRunning && String(model.wallpaperId) === String(target.id)
     signal closeRequested()
 
     property string requestedId: ""
@@ -25,6 +25,55 @@ Rectangle {
         try { return JSON.parse(Wallpapers.stateJson).engineRunning === true } catch (error) { return false }
     }
     readonly property var rows: loaded ? visibleRows(model.items || []) : []
+    readonly property int modifiedCount: loaded ? (model.items || []).filter(item => item.modified).length : 0
+    readonly property string panelId: target ? String(target.key) : ""
+    property bool showUnsupported: false
+    property string renderedPanelId: ""
+    StableModel { id: stableRows }
+
+    function syncRows() {
+        if (renderedPanelId !== panelId) {
+            renderedPanelId = panelId
+            showUnsupported = false
+            stableRows.clear()
+            if (propertiesScroll.contentItem)
+                propertiesScroll.contentItem.contentY = 0
+        }
+        if (!loaded) return
+        stableRows.synchronize(presentationRows(rows), item => item.key)
+    }
+    onRowsChanged: Qt.callLater(syncRows)
+    onPanelIdChanged: Qt.callLater(syncRows)
+    onShowUnsupportedChanged: Qt.callLater(syncRows)
+    Component.onCompleted: Qt.callLater(syncRows)
+
+    function presentationRows(items) {
+        const general = [], authored = [], unsupported = []
+        let group = null
+        for (const item of items) {
+            if (item.type === "group") { group = item; continue }
+            if (!item.supported && ["text", "label"].indexOf(item.type) < 0) {
+                unsupported.push(item)
+                continue
+            }
+            if (item.key.startsWith("waywallen.")) {
+                general.push(item)
+                continue
+            }
+            if (group && (authored.length === 0 || authored[authored.length - 1].sectionKey !== group.key)) {
+                authored.push(Object.assign({}, group, {sectionKey: group.key}))
+            }
+            authored.push(Object.assign({}, item, {sectionKey: group ? group.key : ""}))
+        }
+        const result = []
+        if (general.length) result.push({key:"@general",type:"group",text:qsTr("GENERAL")}, ...general)
+        if (authored.length) result.push({key:"@scene",type:"group",text:qsTr("WALLPAPER OPTIONS")}, ...authored)
+        if (unsupported.length) {
+            result.push({key:"@unsupported",type:"unsupportedHeader",text:qsTr("Unavailable options") + " (" + unsupported.length + ")"})
+            if (showUnsupported) result.push(...unsupported)
+        }
+        return result
+    }
 
     function requestProperties() {
         if (!animated || !target || target.missing || !visible || !engineRunning) return
@@ -139,7 +188,7 @@ Rectangle {
     }
 
     function send(item, value) {
-        if (!loaded || !target || !item || !item.supported || !visible || item.wallpaperId !== String(target.id)) return
+        if (!loaded || !target || !item || !item.supported || !visible || Wallpapers.busy || item.wallpaperId !== String(target.id)) return
         const wire = String(value)
         if (wire !== String(item.value))
             Wallpapers.setWallpaperProperty(String(target.id), item.key, wire)
@@ -219,10 +268,10 @@ Rectangle {
                         font.pixelSize: root.theme.fontSizeSmall
                     }
                 }
-                Shared.AppButton {
+                IconButton {
                     theme: root.theme
-                    flat: true
                     iconText: ""
+                    tip: qsTr("Close inspector")
                     minWidth: 30
                     onClicked: root.closeRequested()
                 }
@@ -232,6 +281,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: !!root.target && !!root.target.description
                 text: root.target ? (root.target.description || "") : ""
+                textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 maximumLineCount: 4
                 elide: Text.ElideRight
@@ -249,10 +299,28 @@ Rectangle {
                 onClicked: Wallpapers.apply(root.target.key)
             }
 
-            Shared.AppSectionHeader {
+            RowLayout {
+                Layout.fillWidth: true
                 visible: root.animated
-                theme: root.theme
-                text: "PROPERTIES"
+                spacing: root.theme.spacingSmall
+                Shared.AppSectionHeader {
+                    Layout.fillWidth: true
+                    theme: root.theme
+                    text: qsTr("PROPERTIES")
+                }
+                IconButton {
+                    theme: root.theme
+                    iconText: ""
+                    tip: qsTr("Restore all wallpaper defaults")
+                    controlWidth: 30
+                    controlHeight: 28
+                    enabled: root.loaded && root.modifiedCount > 0 && !Wallpapers.busy
+                    visible: root.modifiedCount > 0
+                    onClicked: {
+                        resetDialog.wallpaperId = String(root.target.id)
+                        resetDialog.open()
+                    }
+                }
             }
             Text {
                 Layout.fillWidth: true
@@ -265,7 +333,8 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 visible: root.animated && !root.loaded
-                text: root.target && root.target.current ? "Loading…" : "Set it as the wallpaper to adjust its properties."
+                text: root.engineRunning ? qsTr("Loading properties…")
+                    : qsTr("Apply this wallpaper to start its engine.")
                 wrapMode: Text.WordWrap
                 color: root.theme.textTertiary
                 font.pixelSize: root.theme.fontSizeSmall
@@ -282,69 +351,105 @@ Rectangle {
 
                 ColumnLayout {
                     width: propertiesScroll.availableWidth
-                    spacing: 12
+                    spacing: root.theme.spacingSmall
                     Repeater {
-                        model: root.rows
+                        model: stableRows
                         delegate: ColumnLayout {
                             id: row
-                            required property var modelData
-                            readonly property var entry: modelData
+                            required property string payload
+                            readonly property var entry: JSON.parse(payload)
+                            readonly property bool heading: entry.type === "group" || entry.type === "unsupportedHeader"
                             Layout.fillWidth: true
-                            spacing: 6
+                            Layout.minimumWidth: 0
+                            spacing: root.theme.spacingMicro
 
-                            Shared.AppSectionHeader {
+                            Loader {
                                 Layout.fillWidth: true
-                                visible: row.entry.type === "group"
-                                theme: root.theme
-                                text: row.entry.text
+                                Layout.topMargin: root.theme.spacingSmall
+                                active: row.entry.type === "group"
+                                visible: active
+                                sourceComponent: Shared.AppSectionHeader {
+                                    theme: root.theme
+                                    text: row.entry.text
+                                }
                             }
+                            Loader {
+                                Layout.fillWidth: true
+                                active: row.entry.type === "unsupportedHeader"
+                                visible: active
+                                sourceComponent: Shared.AppButton {
+                                    theme: root.theme
+                                    flat: true
+                                    text: row.entry.text
+                                    iconText: root.showUnsupported ? "⌃" : "⌄"
+                                    onClicked: root.showUnsupported = !root.showUnsupported
+                                }
+                            }
+                            // Reserve the reset slot before the trailing control,
+                            // so modified values never move the toggle or color.
                             RowLayout {
                                 Layout.fillWidth: true
-                                visible: row.entry.type !== "group"
-                                Text {
+                                Layout.minimumHeight: 32
+                                visible: !row.heading
+                                spacing: root.theme.spacingSmall
+                                Shared.LabelText {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     text: row.entry.text
                                     textFormat: Text.PlainText
-                                    wrapMode: Text.Wrap
-                                    color: root.theme.textPrimary
-                                    font.pixelSize: root.theme.fontSizeNormal
+                                    wrapMode: Text.WordWrap
+                                    color: row.entry.supported ? root.theme.textPrimary : root.theme.textSecondary
+                                }
+                                Item {
+                                    Layout.preferredWidth: 30
+                                    Layout.preferredHeight: 30
+                                    visible: row.entry.supported === true
+                                    IconButton {
+                                        anchors.centerIn: parent
+                                        theme: root.theme
+                                        iconText: ""
+                                        tip: qsTr("Restore default: ") + row.entry.text
+                                        controlWidth: 30
+                                        controlHeight: 28
+                                        minWidth: 30
+                                        visible: row.entry.modified === true
+                                        enabled: !Wallpapers.busy
+                                        onClicked: if (root.loaded && root.target && row.entry.wallpaperId === String(root.target.id))
+                                            Wallpapers.resetWallpaperProperty(String(root.target.id), row.entry.key)
+                                    }
                                 }
                                 Loader {
+                                    Layout.preferredWidth: 48
                                     active: row.entry.type === "bool" && row.entry.supported
                                     visible: active
                                     sourceComponent: Shared.AppToggle {
                                         theme: root.theme
+                                        accessibleName: row.entry.text
+                                        enabled: !Wallpapers.busy
                                         checked: row.entry.value === true
                                         onToggled: value => root.send(row.entry, value ? "true" : "false")
                                     }
                                 }
                                 Loader {
+                                    Layout.preferredWidth: 48
                                     active: row.entry.type === "color" && row.entry.supported
                                     visible: active
-                                    sourceComponent: Rectangle {
-                                        implicitWidth: 26
-                                        implicitHeight: 26
-                                        radius: 13
-                                        color: root.toColor(row.entry.value)
-                                        border.width: 1
-                                        border.color: root.theme.cardBorder
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: picker.openFor(row.entry)
+                                    sourceComponent: Shared.AppButton {
+                                        theme: root.theme
+                                        controlWidth: 48
+                                        controlHeight: 32
+                                        enabled: !Wallpapers.busy
+                                        Accessible.name: row.entry.text
+                                        onClicked: picker.openFor(row.entry)
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 30
+                                            height: 20
+                                            radius: 5
+                                            color: root.toColor(row.entry.value)
+                                            border.width: 1
+                                            border.color: root.theme.cardBorder
                                         }
-                                    }
-                                }
-                                Text {
-                                    visible: row.entry.overridden === true
-                                    text: "Reset"
-                                    color: root.theme.accent
-                                    font.pixelSize: root.theme.fontSizeSmall
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: if (root.loaded && root.target && row.entry.supported && row.entry.wallpaperId === String(root.target.id))
-                                            Wallpapers.resetWallpaperProperty(String(root.target.id), row.entry.key)
                                     }
                                 }
                             }
@@ -358,19 +463,26 @@ Rectangle {
                                     from: Number(row.entry.min)
                                     to: Number(row.entry.max)
                                     stepSize: Number(row.entry.step)
-                                    value: Number(row.entry.value ?? 0)
+                                    enabled: !Wallpapers.busy
+                                    modelValueEnabled: true
+                                    modelValue: Number(row.entry.value ?? 0)
+                                    detentEnabled: row.entry.default !== null && isFinite(Number(row.entry.default))
+                                        && Number(row.entry.default) > from && Number(row.entry.default) < to
+                                    detentValue: Number(row.entry.default ?? from)
                                     showEndpointGlyphs: false
                                     showValueLabel: true
-                                    valueText: Number(value).toFixed(row.entry.precision || 0) + (row.entry.suffix || "")
-                                    property bool edited: false
+                                    valueLabelWidth: 64
+                                    valueText: Number(displayedValue).toFixed(row.entry.precision || 0) + (row.entry.suffix || "")
+                                    property var pendingValue: null
                                     onValueEdited: function(next) {
-                                        if (pressed) edited = true
+                                        if (pressed) pendingValue = next
                                         else root.send(row.entry, next)
                                     }
                                     onPressedChanged: {
-                                        if (!pressed && edited) {
-                                            edited = false
-                                            root.send(row.entry, value)
+                                        if (!pressed && pendingValue !== null) {
+                                            const next = pendingValue
+                                            pendingValue = null
+                                            root.send(row.entry, next)
                                         }
                                     }
                                 }
@@ -382,6 +494,7 @@ Rectangle {
                                 sourceComponent: Shared.AppSelect {
                                     readonly property var choices: row.entry.options || []
                                     theme: root.theme
+                                    enabled: !Wallpapers.busy
                                     options: choices.map(o => String(o.label ?? o.value))
                                     selectedIndex: choices.findIndex(o => String(o.value) === String(row.entry.value))
                                     label: selectedIndex >= 0 ? options[selectedIndex] : String(row.entry.value ?? "")
@@ -398,6 +511,7 @@ Rectangle {
                                 sourceComponent: Shared.AppTextField {
                                     theme: root.theme
                                     text: String(row.entry.value ?? "")
+                                    enabled: !Wallpapers.busy
                                     onEditingFinished: if (activeFocus || text !== String(row.entry.value ?? ""))
                                         root.send(row.entry, text)
                                 }
@@ -415,7 +529,8 @@ Rectangle {
                                     }
                                     Shared.AppButton {
                                         theme: root.theme
-                                        text: "Browse"
+                                        text: qsTr("Browse")
+                                        enabled: !Wallpapers.busy
                                         onClicked: {
                                             attachment.entry = row.entry
                                             attachment.wallpaperId = String(root.target.id)
@@ -430,8 +545,8 @@ Rectangle {
                             }
                             Text {
                                 Layout.fillWidth: true
-                                visible: !row.entry.supported && ["group", "text", "label"].indexOf(row.entry.type) < 0
-                                text: "Unsupported property type: " + row.entry.type
+                                visible: !row.heading && !row.entry.supported && ["text", "label"].indexOf(row.entry.type) < 0
+                                text: qsTr("Not supported by this renderer") + " · " + row.entry.type
                                 color: root.theme.textTertiary
                                 wrapMode: Text.Wrap
                                 font.pixelSize: root.theme.fontSizeSmall
@@ -441,6 +556,17 @@ Rectangle {
                 }
             }
         }
+    }
+
+    Shared.AppDialog {
+        id: resetDialog
+        theme: root.theme
+        property string wallpaperId: ""
+        title: qsTr("Restore defaults?")
+        acceptText: qsTr("Restore")
+        onAccepted: if (root.loaded && root.target && String(root.target.id) === wallpaperId && !Wallpapers.busy)
+            Wallpapers.resetWallpaperProperties(wallpaperId)
+        message: qsTr("All editable properties of this wallpaper will return to their original values.")
     }
 
     FileDialog {

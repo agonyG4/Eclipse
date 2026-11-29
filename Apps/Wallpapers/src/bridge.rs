@@ -95,6 +95,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "resetWallpaperProperty"]
         fn reset_property(self: &Wallpapers, id: &QString, key: &QString);
+        #[qinvokable]
+        #[cxx_name = "resetWallpaperProperties"]
+        fn reset_properties(self: &Wallpapers, id: &QString);
         /// Creates a group, optionally seeded with one item; returns its ID.
         #[qinvokable]
         #[cxx_name = "createGroup"]
@@ -215,6 +218,9 @@ impl qobject::Wallpapers {
     }
     fn reset_property(&self, id: &QString, key: &QString) {
         self.send(Command::ResetProperty { id: text(id), key: text(key) });
+    }
+    fn reset_properties(&self, id: &QString) {
+        self.send(Command::ResetProperties(text(id)));
     }
     fn create_group(&self, name: &QString, first_item: &QString) -> QString {
         let id = new_group_id();

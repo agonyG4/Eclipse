@@ -120,10 +120,42 @@ ApplicationWindow {
         anchors.fill: parent
         theme: window.theme
 
+        RowLayout {
+            id: titlebar
+            anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: 18; rightMargin: 16 }
+            height: 44
+            visible: window.visible
+            spacing: 12
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Shared.TitleText {
+                    anchors.centerIn: parent
+                    text: qsTr("Wallpapers")
+                    color: window.theme.textSecondary
+                    font.pixelSize: window.theme.fontSizeNormal
+                }
+                DragHandler {
+                    target: null
+                    acceptedButtons: Qt.LeftButton
+                    onActiveChanged: if (active) window.startSystemMove()
+                }
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton
+                    onDoubleTapped: windowControls.toggleMaximized()
+                }
+            }
+            Shared.AppWindowControls {
+                id: windowControls
+                theme: window.theme
+                targetWindow: window
+            }
+        }
+
         // The whole UI is torn down while hidden so a background rotation
         // holds no textures.
         Loader {
-            anchors.fill: parent
+            anchors { fill: parent; topMargin: titlebar.height }
             active: window.visible
             sourceComponent: RowLayout {
                 spacing: 0
@@ -194,12 +226,6 @@ ApplicationWindow {
                             Wallpapers.removeStatic(item.id)
                     }
 
-                    MouseArea {
-                        anchors { top: parent.top; left: parent.left; right: parent.right }
-                        height: 16
-                        onPressed: window.startSystemMove()
-                    }
-
                     ColumnLayout {
                         anchors { fill: parent; margins: 20; topMargin: 18 }
                         spacing: 14
@@ -249,12 +275,6 @@ ApplicationWindow {
                                     onClicked: Wallpapers.refresh()
                                 }
 
-                                IconButton {
-                                    theme: window.theme
-                                    iconText: ""
-                                    tip: "Close"
-                                    onClicked: window.close()
-                                }
                             }
                         }
 
@@ -296,6 +316,7 @@ ApplicationWindow {
                             visible: window.view !== "settings"
                             theme: window.theme
                             items: window.visibleItems()
+                            scope: window.view + "\u0000" + window.search.trim().toLowerCase()
                             emptyText: window.currentGroup
                                 ? "This group is empty. Right-click any wallpaper and choose “Add to “" + window.currentGroup.name + "””."
                                 : window.search !== "" ? "No wallpapers match “" + window.search + "”."

@@ -37,6 +37,7 @@ pub enum Command {
     LoadProperties(String),
     SetProperty { id: String, key: String, value: String },
     ResetProperty { id: String, key: String },
+    ResetProperties(String),
     CreateGroup { id: String, name: String, first_item: String },
     RenameGroup { id: String, name: String },
     DeleteGroup(String),
@@ -292,6 +293,21 @@ impl State {
                 if self.editable_property(&id, &key).is_none() { return Ok(None); }
                 self.engine.run(&["property", "reset", "--", &id, &key])?;
                 self.reload_properties(&id)
+            }
+            Command::ResetProperties(id) => {
+                if self.properties_id != id { return Ok(None); }
+                let keys: Vec<String> = self.properties_model["items"].as_array().into_iter().flatten()
+                    .filter(|item| item["supported"] == true && item["overridden"] == true)
+                    .filter_map(|item| item["key"].as_str().map(str::to_owned)).collect();
+                if keys.is_empty() { return Ok(None); }
+                let mut connection = crate::control::Connection::open()?;
+                // No atomic batch operation in this protocol. Refresh even
+                // after partial failure, so the displayed state is authoritative.
+                let result = keys.iter().try_for_each(|key| connection.reset_wallpaper_property(&id, key));
+                drop(connection);
+                let reload = self.reload_properties(&id);
+                result?;
+                reload
             }
             Command::CreateGroup { id, name, first_item } => {
                 if !self.store.create_group(&id, &name) {

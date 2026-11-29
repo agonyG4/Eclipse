@@ -8,6 +8,41 @@ Item {
     property var theme
     property var items: []
     property string emptyText: ""
+    property string scope: ""
+    property string appliedScope: ""
+    property bool initialized: false
+
+    StableModel { id: stableItems }
+
+    function syncItems() {
+        const reset = !initialized || appliedScope !== scope
+        appliedScope = scope
+        initialized = true
+        const oldY = Math.max(0, grid.contentY - grid.originY)
+        const oldIndex = Math.floor(oldY / grid.cellHeight) * columns
+        const anchor = oldIndex < stableItems.count ? stableItems.get(oldIndex).itemKey : ""
+        const remainder = oldY % grid.cellHeight
+        const structural = stableItems.synchronize(items, item => item.key)
+        if (reset) {
+            grid.positionViewAtBeginning()
+        } else if (structural) {
+            grid.forceLayout()
+            let index = -1
+            for (let i = 0; i < stableItems.count; ++i) {
+                if (stableItems.get(i).itemKey === anchor) { index = i; break }
+            }
+            if (index >= 0) {
+                grid.positionViewAtIndex(index, GridView.Beginning)
+                grid.contentY = Math.min(grid.contentY + remainder,
+                    grid.originY + Math.max(0, grid.contentHeight - grid.height))
+            } else {
+                grid.contentY = grid.originY + Math.max(0, Math.min(oldY, grid.contentHeight - grid.height))
+            }
+        }
+    }
+    onItemsChanged: Qt.callLater(syncItems)
+    onScopeChanged: Qt.callLater(syncItems)
+    Component.onCompleted: Qt.callLater(syncItems)
     signal activated(var item)
     signal contextRequested(var item, real x, real y)
     signal propertiesRequested(var item)
@@ -19,7 +54,7 @@ Item {
         id: grid
         anchors.fill: parent
         clip: true
-        model: root.items
+        model: stableItems
         cellWidth: root.cellWidth
         cellHeight: Math.round((root.cellWidth - 14) * 9 / 16) + 52
         boundsBehavior: Flickable.StopAtBounds
@@ -27,14 +62,15 @@ Item {
         cacheBuffer: 400
 
         delegate: WallpaperTile {
-            required property var modelData
+            required property string payload
+            readonly property var dataItem: JSON.parse(payload)
             width: grid.cellWidth - 14
             height: grid.cellHeight - 14
             theme: root.theme
-            item: modelData
-            onActivated: root.activated(modelData)
-            onContextRequested: (x, y) => root.contextRequested(modelData, x, y)
-            onPropertiesRequested: root.propertiesRequested(modelData)
+            item: dataItem
+            onActivated: root.activated(dataItem)
+            onContextRequested: (x, y) => root.contextRequested(dataItem, x, y)
+            onPropertiesRequested: root.propertiesRequested(dataItem)
         }
     }
 

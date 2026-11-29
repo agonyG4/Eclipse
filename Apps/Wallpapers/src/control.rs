@@ -90,6 +90,18 @@ impl Connection {
         Err(failure())
     }
 
+    pub fn reset_wallpaper_property(&mut self, id: &str, key: &str) -> Result<(), String> {
+        let request = pb::WallpaperPropertySetRequest {
+            wallpaper_id: id.to_owned(),
+            key: key.to_owned(),
+            operation: Some(pb::wallpaper_property_set_request::Operation::Reset(true)),
+        };
+        match self.call(pb::request::Payload::WallpaperPropertySet(request))? {
+            pb::response::Payload::WallpaperPropertySet(_) => Ok(()),
+            _ => Err("The wallpaper engine returned unexpected data.".into()),
+        }
+    }
+
     pub fn settings(&mut self) -> Result<pb::SettingsGetResponse, String> {
         match self.call(pb::request::Payload::SettingsGet(pb::SettingsGetRequest {}))? {
             pb::response::Payload::SettingsGet(settings) => Ok(settings),

@@ -10,7 +10,7 @@ Item {
     property real radius: Math.min(material.pillRadius, height / 2)
     property ShellMaterialTheme material: ownMaterial
     property bool blurEnabled: true
-    readonly property bool hasBlur: blurEnabled && !!backdrop
+    readonly property bool hasBlur: blurEnabled && material.backdropBlurEnabled && !!backdrop
         && backdropSize.width > 0 && backdropSize.height > 0
         && GraphicsInfo.api !== GraphicsInfo.Software
 

@@ -122,6 +122,7 @@ private:
     void scheduleReload();
     void updateWatchPaths();
     void reloadBackdropMaterial();
+    void updateBackdropWatchPaths();
     void reloadNavigationIcons();
     QString typographyPath() const;
     void reloadTypography();
@@ -131,6 +132,8 @@ private:
     ColorSchemeProvider m_colorSchemeProvider;
     QFileSystemWatcher m_watcher;
     QTimer m_reloadTimer;
+    QFileSystemWatcher m_backdropWatcher;
+    QTimer m_backdropReloadTimer;
     int m_themeMode = 0;
     QString m_themePreference = QStringLiteral("auto");
     int m_shellStyle = 1;

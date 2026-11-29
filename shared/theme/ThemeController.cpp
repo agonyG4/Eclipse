@@ -32,10 +32,18 @@
 
 namespace {
 
-QString backdropMaterialPath()
+QString backdropConfigPath(const QString &name)
 {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation))
-        .filePath(QStringLiteral("AstreaOS/typhon/material.json"));
+        .filePath(QStringLiteral("AstreaOS/typhon/") + name);
+}
+
+QJsonObject readBackdropConfig(const QString &name)
+{
+    QFile file(backdropConfigPath(name));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 65536)
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
 }
 
 // Resolve generic names through Qt's platform font matcher (Fontconfig on Linux),
@@ -93,6 +101,16 @@ ThemeController::ThemeController(const QString &configPath, QObject *parent,
                        : QFileInfo(configPath).absoluteFilePath())
     , m_colorSchemeProvider(std::move(colorSchemeProvider))
 {
+    // Settings persists accepted material changes atomically. Watch both
+    // files and their parent independently of typography and theme packages.
+    m_backdropReloadTimer.setSingleShot(true);
+    m_backdropReloadTimer.setInterval(32);
+    connect(&m_backdropReloadTimer, &QTimer::timeout, this, &ThemeController::reloadBackdropMaterial);
+    const auto scheduleBackdropReload = [this](const QString &) {
+        if (!m_backdropReloadTimer.isActive()) m_backdropReloadTimer.start();
+    };
+    connect(&m_backdropWatcher, &QFileSystemWatcher::fileChanged, this, scheduleBackdropReload);
+    connect(&m_backdropWatcher, &QFileSystemWatcher::directoryChanged, this, scheduleBackdropReload);
     m_reloadTimer.setSingleShot(true);
     m_reloadTimer.setInterval(100);
     connect(&m_reloadTimer, &QTimer::timeout, this, &ThemeController::reload);
@@ -610,14 +628,32 @@ void ThemeController::reloadNavigationIcons()
 
 void ThemeController::reloadBackdropMaterial()
 {
-    QFile file(backdropMaterialPath());
-    QJsonObject configuration;
-    if (file.open(QIODevice::ReadOnly) && file.size() <= 65536)
-        configuration = QJsonDocument::fromJson(file.readAll()).object();
-    const auto next = Astrea::BackdropMaterial::resolve(configuration);
+    // Re-arm even when the values did not change (atomic replacement).
+    updateBackdropWatchPaths();
+    auto next = Astrea::BackdropMaterial::resolve(readBackdropConfig(QStringLiteral("material.json")));
+    const auto policy = readBackdropConfig(QStringLiteral("blur.json"));
+    next.insert(QStringLiteral("enabled"), policy.value(QStringLiteral("enabled")).toBool(true));
     if (m_backdropMaterial == next) return;
     m_backdropMaterial = next;
     emit backdropMaterialChanged();
+}
+
+void ThemeController::updateBackdropWatchPaths()
+{
+    QStringList wanted;
+    for (const auto &name : {QStringLiteral("material.json"), QStringLiteral("blur.json")}) {
+        const QFileInfo info(backdropConfigPath(name));
+        if (info.isFile()) wanted.append(info.absoluteFilePath());
+        QDir directory = info.absoluteDir();
+        while (!directory.exists() && directory.cdUp()) {}
+        if (directory.exists() && !wanted.contains(directory.absolutePath()))
+            wanted.append(directory.absolutePath());
+    }
+    const auto watched = m_backdropWatcher.files() + m_backdropWatcher.directories();
+    for (const auto &path : watched)
+        if (!wanted.contains(path)) m_backdropWatcher.removePath(path);
+    for (const auto &path : wanted)
+        if (!watched.contains(path)) m_backdropWatcher.addPath(path);
 }
 
 void ThemeController::updateWatchPaths()
@@ -626,14 +662,6 @@ void ThemeController::updateWatchPaths()
         m_watcher.removePath(path);
     for (const QString &path : m_watcher.directories())
         m_watcher.removePath(path);
-
-    const QFileInfo materialInfo(backdropMaterialPath());
-    if (materialInfo.isFile())
-        m_watcher.addPath(materialInfo.absoluteFilePath());
-    QDir materialDirectory = materialInfo.absoluteDir();
-    while (!materialDirectory.exists() && materialDirectory.cdUp()) {}
-    if (materialDirectory.exists())
-        m_watcher.addPath(materialDirectory.absolutePath());
 
     const QFileInfo fileInfo(m_configPath);
     if (fileInfo.exists() && fileInfo.isFile())

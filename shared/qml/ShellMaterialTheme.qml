@@ -14,7 +14,9 @@ QtObject {
     readonly property bool isDefault: !!state && state.shellStyle === 1
     readonly property bool isFrosted: !!state && state.shellStyle === 2
     readonly property var backdropMaterial: state && state.backdropMaterial ? state.backdropMaterial : ({})
-    readonly property real blurSigma: backdropMaterial.blurSigma ?? 0
+    readonly property bool backdropBlurEnabled: isFrosted && (backdropMaterial.enabled ?? true)
+    readonly property int blurPasses: backdropMaterial.blurPasses ?? 3
+    readonly property real blurSigma: backdropBlurEnabled ? (backdropMaterial.blurSigma ?? 0) : 0
     readonly property real blurSaturation: backdropMaterial.saturation ?? 1
     readonly property real blurNoise: backdropMaterial.noise ?? 0
     readonly property real borderWidth: tokens.value("contextMenuBorderWidth", 1)

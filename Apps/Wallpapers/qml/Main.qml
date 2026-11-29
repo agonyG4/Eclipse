@@ -187,7 +187,7 @@ ApplicationWindow {
             readonly property int blurPadding: Math.ceil(3 * blurSigma)
             readonly property var home: pagesLoader.item ? pagesLoader.item.homePage : null
             readonly property bool frostActive: !!home && window.visible
-                && window.visibility !== Window.Minimized && titleMaterial.blurSigma > 0
+                && window.visibility !== Window.Minimized && titleMaterial.backdropBlurEnabled && titleMaterial.blurSigma > 0
                 && home.backdropScroll + height <= home.backdropItem.height
                 && GraphicsInfo.api !== GraphicsInfo.Software
             readonly property size frostSize: Qt.size(width, home ? Math.max(height, Math.min(height + blurPadding, home.backdropItem.height - home.backdropScroll)) : height)
@@ -196,7 +196,7 @@ ApplicationWindow {
                 sourceItem: titlebar.frostActive ? titlebar.home.backdropItem : null
                 sourceRect: Qt.rect(0, titlebar.home ? titlebar.home.backdropScroll : 0,
                                     titlebar.frostSize.width, titlebar.frostSize.height)
-                sigma: titlebar.blurSigma
+                material: titleMaterial
                 live: titlebar.frostActive
             }
 

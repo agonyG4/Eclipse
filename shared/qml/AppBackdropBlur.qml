@@ -7,7 +7,10 @@ Item {
     id: root
     property Item sourceItem: null
     property rect sourceRect: Qt.rect(0, 0, 0, 0)
-    property real sigma: 0 // logical pixels
+    property ShellMaterialTheme material: ownMaterial
+    ShellMaterialTheme { id: ownMaterial }
+    // Standalone callers inherit the global material without wiring each knob.
+    property real sigma: material.blurSigma / pixelRatio // logical pixels
     property bool live: true
     readonly property bool active: !!sourceItem && sigma > 0
         && sourceRect.width > 0 && sourceRect.height > 0

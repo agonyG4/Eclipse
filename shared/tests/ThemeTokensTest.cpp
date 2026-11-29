@@ -131,6 +131,33 @@ void ThemeTokensTest::backdropMaterialFollowsTyphonCurve()
     QVERIFY(replaceJson(path, QJsonObject{{"version",1},{"position",1.0},
         {"overrides", QJsonObject{{"blurPasses",3}}}}));
     QTRY_VERIFY_WITH_TIMEOUT(qAbs(controller.backdropMaterial().value("blurSigma").toDouble() - 22.72) < 1e-9, 3000);
+    const auto policyPath = QDir(qEnvironmentVariable("XDG_CONFIG_HOME")).filePath("AstreaOS/typhon/blur.json");
+    QVERIFY(writeJson(policyPath, QJsonObject{{"version",1},{"enabled",true}}));
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(ASTREA_QML_IMPORT_PATH));
+    engine.rootContext()->setContextProperty("ThemeController", &controller);
+    QQmlComponent component(&engine);
+    component.setData("import Astrea.Shared; ShellMaterialTheme {}", QUrl());
+    std::unique_ptr<QObject> materialObject(component.create());
+    QVERIFY2(materialObject, qPrintable(component.errorString()));
+    controller.setShellStyle(2);
+    QTRY_VERIFY(materialObject->property("backdropBlurEnabled").toBool());
+    QTRY_VERIFY(qAbs(materialObject->property("blurSigma").toDouble() - 22.72) < 1e-9);
+    QVERIFY(replaceJson(path, QJsonObject{{"version",1},{"position",1.0},
+        {"overrides", QJsonObject{{"blurPasses",4},{"blur",0.5},{"saturation",0.25},{"noise",0.17}}}}));
+    QTRY_COMPARE(materialObject->property("blurPasses").toInt(), 4);
+    QTRY_COMPARE(materialObject->property("blurSaturation").toDouble(), 0.25);
+    QTRY_COMPARE(materialObject->property("blurNoise").toDouble(), 0.17);
+    QVERIFY(replaceJson(policyPath, QJsonObject{{"version",1},{"enabled",false}}));
+    QTRY_VERIFY(!materialObject->property("backdropBlurEnabled").toBool());
+    QCOMPARE(materialObject->property("blurSigma").toDouble(), 0.0);
+    QVERIFY(replaceJson(policyPath, QJsonObject{{"version",1},{"enabled",true}}));
+    QTRY_VERIFY(materialObject->property("backdropBlurEnabled").toBool());
+    controller.setShellStyle(1);
+    QVERIFY(!materialObject->property("backdropBlurEnabled").toBool());
+    controller.setShellStyle(2);
+    QVERIFY(materialObject->property("backdropBlurEnabled").toBool());
+    QVERIFY(QFile::remove(policyPath));
     QVERIFY(QFile::remove(path));
 }
 

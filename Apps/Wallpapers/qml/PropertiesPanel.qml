@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import Astrea.Shared as Shared
 import Astrea.Wallpapers
 
@@ -19,26 +20,142 @@ Rectangle {
     readonly property bool loaded: animated && model.wallpaperId === target.id
     signal closeRequested()
 
-    onTargetChanged: if (animated && !target.missing) Wallpapers.loadProperties(target.id)
-    Connections {
-        target: Wallpapers
-        // Properties come from the engine, which starts with the first
-        // animated wallpaper applied.
-        function onStateJsonChanged() {
-            if (root.animated && !root.loaded && !root.target.missing)
-                Wallpapers.loadProperties(root.target.id)
-        }
+    property string requestedId: ""
+    readonly property bool engineRunning: {
+        try { return JSON.parse(Wallpapers.stateJson).engineRunning === true } catch (error) { return false }
+    }
+    readonly property var rows: loaded ? visibleRows(model.items || []) : []
+
+    function requestProperties() {
+        if (!animated || !target || target.missing || !visible || !engineRunning) return
+        if (requestedId === String(target.id)) return
+        requestedId = String(target.id)
+        Wallpapers.loadProperties(requestedId)
+    }
+    onTargetChanged: {
+        if (!target || !animated) requestedId = ""
+        requestProperties()
+    }
+    onVisibleChanged: requestProperties()
+    onEngineRunningChanged: {
+        requestedId = ""
+        requestProperties()
     }
 
-    // "r g b" in 0..1 (Wallpaper Engine) <-> QML color
+    // Interpret the supported condition grammar without executing author code.
+    // Unknown syntax/properties remain visible rather than hiding a control.
+    function conditionMatches(expression, values) {
+        if (typeof expression !== "string" || !expression.trim()) return true
+        if (expression.length > 4096) return true
+        const tokens = expression.match(/(?:[A-Za-z_$][\w$]*\s*\.\s*value\b|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|===|!==|==|!=|<=|>=|&&|\|\||\.includes\b|[!<>()\[\],]|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|true\b|false\b|null\b|\s+|.)/g) || []
+        const parts = tokens.filter(t => t.trim())
+        let at = 0
+        if (parts.length > 512) return true
+        let valid = true
+        function take(t) { if (parts[at] !== t) return false; ++at; return true }
+        function atom() {
+            if (take("!")) { const v = atom(); return v === undefined ? v : !v }
+            if (take("(")) { const v = orExpr(); if (!take(")")) valid = false; return v }
+            if (take("[")) {
+                const list = []
+                if (!take("]")) {
+                    do { list.push(atom()) } while (take(","))
+                    if (!take("]")) valid = false
+                }
+                if (!take(".includes") || !take("(")) { valid = false; return undefined }
+                const value = atom()
+                if (!take(")")) valid = false
+                return value === undefined || list.some(v => v === undefined) ? undefined : list.some(v => v === value || String(v) === String(value))
+            }
+            const t = parts[at++]
+            if (t === undefined) { valid = false; return undefined }
+            const name = /^([A-Za-z_$][\w$]*)\s*\.\s*value$/.exec(t)
+            if (name) return values[name[1]]
+            if (t === "true") return true
+            if (t === "false") return false
+            if (t === "null") return null
+            if (/^["']/.test(t)) return t.slice(1, -1).replace(/\\(["'\\])/g, "$1")
+            if (/^[+-]?(?:\d|\.\d)/.test(t)) return Number(t)
+            valid = false
+            return undefined
+        }
+        function compare() {
+            const left = atom(), op = parts[at]
+            if (["==", "!=", "===", "!==", "<", "<=", ">", ">="].indexOf(op) < 0) return left
+            ++at
+            const right = atom()
+            if (left === undefined || right === undefined) return undefined
+            switch (op) {
+            case "==": return left == right
+            case "!=": return left != right
+            case "===": return left === right
+            case "!==": return left !== right
+            case "<": return left < right
+            case "<=": return left <= right
+            case ">": return left > right
+            case ">=": return left >= right
+            }
+        }
+        function andExpr() {
+            let v = compare()
+            while (take("&&")) {
+                const right = compare()
+                v = (v !== undefined && !v) || (right !== undefined && !right) ? false
+                    : v === undefined || right === undefined ? undefined : true
+            }
+            return v
+        }
+        function orExpr() {
+            let v = andExpr()
+            while (take("||")) {
+                const right = andExpr()
+                v = (v !== undefined && !!v) || (right !== undefined && !!right) ? true
+                    : v === undefined || right === undefined ? undefined : false
+            }
+            return v
+        }
+        const result = orExpr()
+        return !valid || at !== parts.length || result === undefined || !!result
+    }
+
+    function visibleRows(items) {
+        const values = Object.create(null)
+        for (const item of items) values[item.key] = item.value
+        const rows = []
+        let group = null
+        let groupShown = false
+        for (const item of items) {
+            if (item.type === "group") {
+                group = item
+                groupShown = false
+                continue
+            }
+            if (!conditionMatches(item.condition, values) ||
+                    (group && !conditionMatches(group.condition, values))) continue
+            if (group && !groupShown) { rows.push(group); groupShown = true }
+            rows.push(item)
+        }
+        return rows
+    }
+
+    function send(item, value) {
+        if (!loaded || !target || !item || !item.supported || !visible || item.wallpaperId !== String(target.id)) return
+        const wire = String(value)
+        if (wire !== String(item.value))
+            Wallpapers.setWallpaperProperty(String(target.id), item.key, wire)
+    }
+
+    // Preserve the optional alpha component used by some projects.
     function toColor(value) {
         const parts = String(value).trim().split(/\s+/).map(Number)
         if (parts.length >= 3 && parts.every(n => !isNaN(n)))
-            return Qt.rgba(parts[0], parts[1], parts[2], 1)
+            return Qt.rgba(parts[0], parts[1], parts[2], parts.length >= 4 ? parts[3] : 1)
         return String(value).startsWith("#") ? value : "#808080"
     }
-    function fromColor(color) {
-        return [color.r, color.g, color.b].map(n => n.toFixed(3)).join(" ")
+    function fromColor(color, hasAlpha) {
+        const parts = [color.r, color.g, color.b]
+        if (hasAlpha) parts.push(color.a)
+        return parts.map(n => n.toFixed(4)).join(" ")
     }
 
     radius: 14
@@ -139,7 +256,7 @@ Rectangle {
             }
             Text {
                 Layout.fillWidth: true
-                visible: root.loaded && root.model.items.length === 0
+                visible: root.loaded && root.rows.length === 0
                 text: "This wallpaper has no adjustable properties."
                 wrapMode: Text.WordWrap
                 color: root.theme.textTertiary
@@ -156,6 +273,7 @@ Rectangle {
             Item { Layout.fillHeight: true; visible: !root.loaded }
 
             ScrollView {
+                id: propertiesScroll
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 contentWidth: availableWidth
@@ -163,92 +281,160 @@ Rectangle {
                 visible: root.loaded
 
                 ColumnLayout {
-                    width: parent.width
-                    spacing: 14
-
+                    width: propertiesScroll.availableWidth
+                    spacing: 12
                     Repeater {
-                        model: root.loaded ? root.model.items : []
+                        model: root.rows
                         delegate: ColumnLayout {
                             id: row
                             required property var modelData
+                            readonly property var entry: modelData
                             Layout.fillWidth: true
                             spacing: 6
 
+                            Shared.AppSectionHeader {
+                                Layout.fillWidth: true
+                                visible: row.entry.type === "group"
+                                theme: root.theme
+                                text: row.entry.text
+                            }
                             RowLayout {
                                 Layout.fillWidth: true
+                                visible: row.entry.type !== "group"
                                 Text {
                                     Layout.fillWidth: true
-                                    text: row.modelData.text
-                                    elide: Text.ElideRight
+                                    text: row.entry.text
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
                                     color: root.theme.textPrimary
                                     font.pixelSize: root.theme.fontSizeNormal
                                 }
-                                Shared.AppToggle {
-                                    visible: row.modelData.type === "bool"
-                                    theme: root.theme
-                                    checked: row.modelData.value === true
-                                    onToggled: value => Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, value ? "true" : "false")
+                                Loader {
+                                    active: row.entry.type === "bool" && row.entry.supported
+                                    visible: active
+                                    sourceComponent: Shared.AppToggle {
+                                        theme: root.theme
+                                        checked: row.entry.value === true
+                                        onToggled: value => root.send(row.entry, value ? "true" : "false")
+                                    }
                                 }
-                                Rectangle {
-                                    visible: row.modelData.type === "color"
-                                    width: 26
-                                    height: 26
-                                    radius: 13
-                                    color: root.toColor(row.modelData.value)
-                                    border.width: 1
-                                    border.color: root.theme.cardBorder
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: picker.openFor(row.modelData)
+                                Loader {
+                                    active: row.entry.type === "color" && row.entry.supported
+                                    visible: active
+                                    sourceComponent: Rectangle {
+                                        implicitWidth: 26
+                                        implicitHeight: 26
+                                        radius: 13
+                                        color: root.toColor(row.entry.value)
+                                        border.width: 1
+                                        border.color: root.theme.cardBorder
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: picker.openFor(row.entry)
+                                        }
                                     }
                                 }
                                 Text {
-                                    visible: row.modelData.overridden
+                                    visible: row.entry.overridden === true
                                     text: "Reset"
                                     color: root.theme.accent
                                     font.pixelSize: root.theme.fontSizeSmall
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: Wallpapers.resetWallpaperProperty(root.target.id, row.modelData.key)
+                                        onClicked: if (root.loaded && root.target && row.entry.supported && row.entry.wallpaperId === String(root.target.id))
+                                            Wallpapers.resetWallpaperProperty(String(root.target.id), row.entry.key)
                                     }
                                 }
                             }
-
-                            Shared.AppSlider {
+                            Loader {
                                 Layout.fillWidth: true
-                                visible: row.modelData.type === "slider"
-                                theme: root.theme
-                                from: Number(row.modelData.min ?? 0)
-                                to: Number(row.modelData.max ?? 100)
-                                stepSize: Number(row.modelData.step ?? 0)
-                                value: Number(row.modelData.value ?? 0)
-                                showEndpointGlyphs: false
-                                showValueLabel: true
-                                valueText: (stepSize >= 1 || stepSize === 0 && to - from > 20
-                                    ? Math.round(value) : value.toFixed(2)) + (row.modelData.suffix || "")
-                                // The engine applies a property per call, so
-                                // only the released value is sent.
-                                onPressedChanged: if (!pressed) Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(value))
+                                active: row.entry.type === "slider" && row.entry.supported
+                                visible: active
+                                sourceComponent: Shared.AppSlider {
+                                    id: slider
+                                    theme: root.theme
+                                    from: Number(row.entry.min)
+                                    to: Number(row.entry.max)
+                                    stepSize: Number(row.entry.step)
+                                    value: Number(row.entry.value ?? 0)
+                                    showEndpointGlyphs: false
+                                    showValueLabel: true
+                                    valueText: Number(value).toFixed(row.entry.precision || 0) + (row.entry.suffix || "")
+                                    property bool edited: false
+                                    onValueEdited: function(next) {
+                                        if (pressed) edited = true
+                                        else root.send(row.entry, next)
+                                    }
+                                    onPressedChanged: {
+                                        if (!pressed && edited) {
+                                            edited = false
+                                            root.send(row.entry, value)
+                                        }
+                                    }
+                                }
                             }
-                            Shared.AppSelect {
-                                readonly property var choices: Array.isArray(row.modelData.options) ? row.modelData.options : []
+                            Loader {
                                 Layout.fillWidth: true
-                                visible: row.modelData.type === "combo" && choices.length > 0
-                                theme: root.theme
-                                options: choices.map(o => String(o.label ?? o.value))
-                                selectedIndex: Math.max(0, choices.findIndex(o => String(o.value) === String(row.modelData.value)))
-                                label: options[selectedIndex] ?? ""
-                                onSelected: index => Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, String(choices[index].value))
+                                active: row.entry.type === "combo" && row.entry.supported
+                                visible: active
+                                sourceComponent: Shared.AppSelect {
+                                    readonly property var choices: row.entry.options || []
+                                    theme: root.theme
+                                    options: choices.map(o => String(o.label ?? o.value))
+                                    selectedIndex: choices.findIndex(o => String(o.value) === String(row.entry.value))
+                                    label: selectedIndex >= 0 ? options[selectedIndex] : String(row.entry.value ?? "")
+                                    onSelected: index => {
+                                        if (index >= 0 && index < choices.length)
+                                            root.send(row.entry, choices[index].value)
+                                    }
+                                }
                             }
-
-                            Shared.AppTextField {
+                            Loader {
                                 Layout.fillWidth: true
-                                theme: root.theme
-                                visible: ["bool", "slider", "color", "combo"].indexOf(row.modelData.type) < 0
-                                text: row.modelData.value === null || row.modelData.value === undefined ? "" : String(row.modelData.value)
-                                onEditingFinished: Wallpapers.setWallpaperProperty(root.target.id, row.modelData.key, text)
+                                active: row.entry.type === "textinput" && row.entry.supported
+                                visible: active
+                                sourceComponent: Shared.AppTextField {
+                                    theme: root.theme
+                                    text: String(row.entry.value ?? "")
+                                    onEditingFinished: if (activeFocus || text !== String(row.entry.value ?? ""))
+                                        root.send(row.entry, text)
+                                }
+                            }
+                            Loader {
+                                Layout.fillWidth: true
+                                active: ["file", "directory"].indexOf(row.entry.type) >= 0 && row.entry.supported
+                                visible: active
+                                sourceComponent: RowLayout {
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: String(row.entry.value || "Not selected")
+                                        elide: Text.ElideMiddle
+                                        color: root.theme.textSecondary
+                                    }
+                                    Shared.AppButton {
+                                        theme: root.theme
+                                        text: "Browse"
+                                        onClicked: {
+                                            attachment.entry = row.entry
+                                            attachment.wallpaperId = String(root.target.id)
+                                            if (row.entry.type === "file") {
+                                                attachment.nameFilters = row.entry.fileType === "image" ? ["Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)", "All files (*)"] : ["All files (*)"]
+                                                attachment.open()
+                                            }
+                                            else folder.open()
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !row.entry.supported && ["group", "text", "label"].indexOf(row.entry.type) < 0
+                                text: "Unsupported property type: " + row.entry.type
+                                color: root.theme.textTertiary
+                                wrapMode: Text.Wrap
+                                font.pixelSize: root.theme.fontSizeSmall
                             }
                         }
                     }
@@ -257,17 +443,36 @@ Rectangle {
         }
     }
 
+    FileDialog {
+        id: attachment
+        property var entry: null
+        property string wallpaperId: ""
+        onAccepted: if (root.target && String(root.target.id) === wallpaperId)
+            root.send(entry, decodeURIComponent(String(selectedFile).replace(/^file:\/\//, "")))
+    }
+    FolderDialog {
+        id: folder
+        onAccepted: if (root.target && String(root.target.id) === attachment.wallpaperId)
+            root.send(attachment.entry, decodeURIComponent(String(selectedFolder).replace(/^file:\/\//, "")))
+    }
+
     // Compact HSV picker for color properties.
     Shared.AppDialog {
         id: picker
         property var entry: null
+        property string wallpaperId: ""
+        property bool hasAlpha: false
+        property real alpha: 1
         property real hue: 0
         property real saturation: 0
         property real lightness: 0.5
-        readonly property color current: Qt.hsla(hue, saturation, lightness, 1)
+        readonly property color current: Qt.hsla(hue, saturation, lightness, alpha)
         function openFor(item) {
             entry = item
+            wallpaperId = String(root.target.id)
+            hasAlpha = String(item.value).trim().split(/\s+/).length === 4
             const color = root.toColor(item.value)
+            alpha = color.a
             hue = Math.max(0, color.hslHue)
             saturation = color.hslSaturation
             lightness = color.hslLightness
@@ -276,7 +481,7 @@ Rectangle {
         }
         theme: root.theme
         acceptText: "Apply"
-        onAccepted: Wallpapers.setWallpaperProperty(root.target.id, picker.entry.key, root.fromColor(picker.current))
+        onAccepted: if (root.target && String(root.target.id) === wallpaperId) root.send(entry, root.fromColor(current, hasAlpha))
 
         Rectangle {
             Layout.fillWidth: true
@@ -287,7 +492,7 @@ Rectangle {
             border.color: root.theme.cardBorder
         }
         Repeater {
-            model: [["Hue", "hue"], ["Saturation", "saturation"], ["Lightness", "lightness"]]
+            model: [["Hue", "hue"], ["Saturation", "saturation"], ["Lightness", "lightness"]].concat(picker.hasAlpha ? [["Opacity", "alpha"]] : [])
             delegate: RowLayout {
                 required property var modelData
                 Layout.fillWidth: true

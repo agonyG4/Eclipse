@@ -6,6 +6,7 @@
 mod bridge;
 mod control;
 mod engine;
+mod scene_metadata;
 mod groups;
 mod instance;
 mod paper;

@@ -359,7 +359,7 @@ fn read_catalog(path: &Path) -> rusqlite::Result<Vec<Value>> {
     connection.busy_timeout(Duration::from_millis(500))?;
     let mut statement = connection.prepare(
         "SELECT item.id, item.type, item.display_name, item.preview_path, item.description,
-                item.external_id, item.web_url, item.width, item.height, library.path
+                item.external_id, item.web_url, item.width, item.height, library.path, item.path
          FROM item JOIN library ON library.id = item.library_id
          WHERE NOT item.hidden
            AND (item.type IN ('scene', 'video', 'web')
@@ -373,7 +373,10 @@ fn read_catalog(path: &Path) -> rusqlite::Result<Vec<Value>> {
             .get::<_, Option<String>>(3)?
             .filter(|relative| !relative.is_empty())
             .map(|relative| if relative.starts_with('/') { relative } else { format!("{root}/{relative}") });
+        let resource: String = row.get(10)?;
+        let resource = if resource.starts_with('/') { resource } else { format!("{root}/{resource}") };
         Ok(json!({
+            "resource": resource,
             "id": row.get::<_, i64>(0)?,
             "type": row.get::<_, String>(1)?,
             "name": row.get::<_, String>(2)?,
@@ -417,6 +420,7 @@ pub fn project_library(response: &Map<String, Value>) -> Vec<Value> {
                         "preview": preview,
                         "animatedPreview": preview.to_lowercase().ends_with(".gif"),
                         "type": kind,
+                        "resource": entry["resource"],
                         "description": entry["description"].as_str().unwrap_or_default(),
                         "tags": entry["tags"].clone(),
                         "workshopUrl": entry["web_url"].as_str().unwrap_or_default(),
@@ -435,7 +439,7 @@ fn strip_markup(text: &str) -> String {
     let mut rest = text;
     // Drop <style>/<script> blocks entirely, then any remaining tag.
     loop {
-        let lower = rest.to_lowercase();
+        let lower = rest.to_ascii_lowercase();
         let block = ["<style", "<script"].iter().filter_map(|tag| lower.find(tag).map(|i| (i, *tag))).min();
         let Some((start, tag)) = block else { break };
         result.push_str(&rest[..start]);
@@ -459,6 +463,29 @@ fn strip_markup(text: &str) -> String {
     plain.lines().map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
+fn wire_value(value: &Value) -> String {
+    value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string())
+}
+
+pub(crate) fn validate_property_edit(item: &Value, value: &str) -> bool {
+    if item["supported"] != true || value.len() > 65536 || value.contains('\0') { return false; }
+    match item["type"].as_str().unwrap_or("") {
+        "bool" => matches!(value, "true" | "false"),
+        "slider" => value.parse::<f64>().is_ok_and(|v| v.is_finite()
+            && v >= item["min"].as_f64().unwrap_or(0.0)
+            && v <= item["max"].as_f64().unwrap_or(1.0)),
+        "combo" => item["options"].as_array().is_some_and(|options| options.iter().any(|o| wire_value(&o["value"]) == value)),
+        "color" => {
+            let values = value.split_whitespace().map(str::parse::<f64>).collect::<Result<Vec<_>, _>>();
+            values.is_ok_and(|v| (3..=4).contains(&v.len()) && v.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n)))
+        }
+        "file" => value.is_empty() || Path::new(value).is_file(),
+        "directory" => value.is_empty() || Path::new(value).is_dir(),
+        "textinput" => true,
+        _ => false,
+    }
+}
+
 /// User-editable properties of a wallpaper, as a stable list for QML.
 pub fn parse_properties(wallpaper_id: &str, response: &Map<String, Value>) -> Value {
     let schema: Map<String, Value> = response
@@ -471,41 +498,66 @@ pub fn parse_properties(wallpaper_id: &str, response: &Map<String, Value>) -> Va
         .and_then(Value::as_str)
         .and_then(|text| serde_json::from_str(text).ok())
         .unwrap_or_default();
-    let mut items: Vec<(i64, String, Value)> = schema
+    let mut items: Vec<(f64, String, Value)> = schema
         .iter()
         .filter_map(|(key, spec)| {
-            let kind = spec["type"].as_str().unwrap_or("text");
-            if kind == "group" || kind == "label" {
-                return None;
-            }
+            if !spec.is_object() { return None; }
+            let kind = spec["type"].as_str().filter(|v| !v.is_empty()).unwrap_or("text");
+            let supported = matches!(kind, "bool" | "slider" | "color" | "textinput" | "file" | "directory")
+                || (kind == "combo" && spec["options"].as_array().is_some_and(|v| !v.is_empty()));
             let text = strip_markup(spec["text"].as_str().unwrap_or(key));
+            if matches!(kind, "text" | "label") && text.is_empty() { return None; }
             let value = overrides.get(key).cloned().unwrap_or_else(|| spec["value"].clone());
             let value = match (kind, &value) {
-                ("bool", Value::String(text)) => Value::Bool(text == "true" || text == "1"),
-                ("slider", Value::String(text)) => text.parse::<f64>().map_or(spec["value"].clone(), |n| json!(n)),
+                ("bool", Value::String(text)) => match text.as_str() {
+                    "true" | "1" => Value::Bool(true),
+                    "false" | "0" => Value::Bool(false),
+                    _ => spec["value"].clone(),
+                },
+                ("bool", Value::Number(n)) => Value::Bool(n.as_i64() == Some(1)),
+                ("slider", Value::String(text)) => text.parse::<f64>().ok().filter(|n| n.is_finite()).map_or(spec["value"].clone(), |n| json!(n)),
+                ("combo", _) => spec["options"].as_array().and_then(|options| options.iter().find(|o| wire_value(&o["value"]) == wire_value(&value))).map_or(value, |o| o["value"].clone()),
                 _ => value,
             };
-            let order = spec["order"].as_i64().unwrap_or(i64::MAX);
+            let order = if key.starts_with("waywallen.") { -100.0 + spec["order"].as_f64().unwrap_or(0.0) } else { spec["order"].as_f64().or_else(|| spec["index"].as_f64()).unwrap_or(f64::MAX) };
+            let value = if kind == "color" {
+                value.as_array().and_then(|parts| parts.iter().map(|p| p.as_f64().map(|n| n.to_string())).collect::<Option<Vec<_>>>())
+                    .map(|parts| json!(parts.join(" "))).unwrap_or(value)
+            } else { value };
+            let min = spec["min"].as_f64().unwrap_or(0.0);
+            let max = spec["max"].as_f64().unwrap_or(1.0).max(min);
+            let precision = if spec["fraction"].as_bool() == Some(false) { 0 }
+                else { spec["precision"].as_u64().unwrap_or_else(|| {
+                    let step = spec["step"].as_f64().unwrap_or(0.0);
+                    if step > 0.0 { format!("{step:.10}").trim_end_matches('0').trim_end_matches('.').split_once('.').map_or(0, |(_, d)| d.len() as u64) }
+                    else if max <= 10.0 || spec["fraction"].as_bool() == Some(true) { 3 } else { 0 }
+                }).min(15) };
+            let step = spec["step"].as_f64().filter(|v| *v > 0.0).unwrap_or(if precision == 0 { 1.0 } else { 0.0 });
             Some((
                 order,
                 key.clone(),
                 json!({
                     "key": key,
+                    "wallpaperId": wallpaper_id,
                     "text": if text.is_empty() { key.clone() } else { text },
                     "type": kind,
                     "value": value,
                     "default": spec["value"],
-                    "overridden": overrides.contains_key(key),
-                    "min": spec["min"],
-                    "max": spec["max"],
-                    "step": spec["step"],
+                    "overridden": supported && overrides.contains_key(key),
+                    "supported": supported,
+                    "condition": spec["condition"],
+                    "min": min,
+                    "max": max,
+                    "step": step,
+                    "precision": precision,
                     "suffix": spec["suffix"],
                     "options": spec["options"],
+                    "fileType": spec["fileType"],
                 }),
             ))
         })
         .collect();
-    items.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    items.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     json!({
         "wallpaperId": wallpaper_id,
         "items": items.into_iter().map(|(_, _, item)| item).collect::<Vec<_>>(),
@@ -571,6 +623,35 @@ mod tests {
         assert_eq!(find("audio")["value"], false);
         assert_eq!(find("audio")["overridden"], true);
         assert_eq!(find("waywallen.playback_speed")["value"], 50.0);
+    }
+
+    #[test]
+    fn night_combo_groups_precision_and_readonly_controls() {
+        let schema = json!({
+            "night": {"type":"group","text":"Night","order":100},
+            "weather": {"type":"combo","text":"Time","order":100.01,"value":"0","options":[{"label":"SunSet","value":"0"},{"label":"Night","value":"1"}]},
+            "brightness":{"type":"slider","value":0.5,"min":0,"max":1,"precision":4,"step":0.001,"order":100.02,"condition":"weather.value == 1"},
+            "description":{"type":"text","text":"Information","value":false,"order":101},
+            "shortcut":{"type":"usershortcut","value":"","order":102},
+            "file":{"type":"file","value":"","fileType":"image","order":103}
+        });
+        let response = json!({"schema_json":schema.to_string(),"overrides_json":json!({"weather":"1"}).to_string()});
+        let parsed = parse_properties("56", response.as_object().unwrap());
+        let items = parsed["items"].as_array().unwrap();
+        let find = |key: &str| items.iter().find(|item| item["key"] == key).unwrap();
+        assert_eq!(items[0]["key"], "night");
+        assert_eq!(items[1]["key"], "weather");
+        assert_eq!(find("weather")["options"][1]["label"], "Night");
+        assert_eq!(find("weather")["value"], "1");
+        assert!(validate_property_edit(find("weather"), "0"));
+        assert!(!validate_property_edit(find("weather"), "2"));
+        assert_eq!(find("brightness")["precision"], 4);
+        assert_eq!(find("brightness")["condition"], "weather.value == 1");
+        assert!(!validate_property_edit(find("brightness"), "NaN"));
+        assert!(!validate_property_edit(find("brightness"), "2"));
+        assert!(!validate_property_edit(find("description"), "false"));
+        assert!(!validate_property_edit(find("shortcut"), "Ctrl+S"));
+        assert_eq!(find("file")["fileType"], "image");
     }
 
     #[test]

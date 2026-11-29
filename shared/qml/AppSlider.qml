@@ -82,7 +82,8 @@ QQC2.Slider {
         if (!root.modelValueEnabled || root.pressed || root.keyboardEditPending)
             return
 
-        if (Math.abs(root.value - root.modelValue) <= 0.000001)
+        const difference = root.value - root.modelValue
+        if (difference >= -0.000001 && difference <= 0.000001)
             return
 
         root.value = root.modelValue

@@ -106,6 +106,9 @@ struct State {
     paper_current: String,
     fit: String,
     properties_id: String,
+    properties_model: Value,
+    // One selected scene, keyed by file identity; never scan it on every slider update.
+    parallax_cache: Option<(std::path::PathBuf, u64, std::time::SystemTime, Option<bool>)>,
     app_settings: AppSettings,
     /// An animated wallpaper whose frame becomes the desktop picture.
     pending_frame: Option<(Instant, String)>,
@@ -136,6 +139,8 @@ impl State {
             paper_current: String::new(),
             fit: String::from("cover"),
             properties_id: String::new(),
+            properties_model: Value::Null,
+            parallax_cache: None,
             app_settings: settings::load_app(),
             pending_frame: None,
         }
@@ -149,7 +154,7 @@ impl State {
         self.publish_settings();
         self.handle(Command::Refresh);
         // A daemon left running with nothing to play is pure overhead.
-        if self.engine_running && (self.status.stopped || !self.engine_playing()) {
+        if self.engine_running && (self.status.stopped || (!self.engine_playing() && self.app_settings.engine_wallpaper.is_empty())) {
             match self.shut_down_engine() {
                 Ok(()) => self.publish_state(),
                 Err(error) => (self.emit)(Event::Error(error)),
@@ -270,17 +275,22 @@ impl State {
                 Ok(None)
             }
             Command::LoadProperties(id) => {
-                let response = self.engine.run(&["property", "list", &id])?;
                 self.properties_id = id.clone();
-                (self.emit)(Event::Properties(engine::parse_properties(&id, &response).to_string()));
+                self.properties_model = Value::Null;
+                let response = self.engine.run(&["property", "list", &id])?;
+                self.publish_properties(&id, &response);
                 Ok(None)
             }
             Command::SetProperty { id, key, value } => {
-                self.engine.run(&["property", "set", &id, &key, &value])?;
+                let Some(item) = self.editable_property(&id, &key) else { return Ok(None); };
+                if !engine::validate_property_edit(item, &value) { return Err("Invalid wallpaper property value.".into()); }
+                // -- prevents values beginning with a hyphen being interpreted as CLI options.
+                self.engine.run(&["property", "set", "--", &id, &key, &value])?;
                 self.reload_properties(&id)
             }
             Command::ResetProperty { id, key } => {
-                self.engine.run(&["property", "reset", &id, &key])?;
+                if self.editable_property(&id, &key).is_none() { return Ok(None); }
+                self.engine.run(&["property", "reset", "--", &id, &key])?;
                 self.reload_properties(&id)
             }
             Command::CreateGroup { id, name, first_item } => {
@@ -341,10 +351,38 @@ impl State {
         }
     }
 
+    fn editable_property(&self, id: &str, key: &str) -> Option<&Value> {
+        if self.properties_id != id { return None; }
+        self.properties_model["items"].as_array()?.iter()
+            .find(|item| item["key"] == key && item["supported"] == true)
+    }
+
+    fn publish_properties(&mut self, id: &str, response: &serde_json::Map<String, Value>) {
+        let mut model = engine::parse_properties(id, response);
+        let resource = self.engine_items.iter().find(|item| item["id"].as_str() == Some(id))
+            .and_then(|item| item["resource"].as_str()).map(std::path::PathBuf::from);
+        if model["items"].as_array().is_some_and(|items| items.iter().any(|i| i["key"] == "waywallen.mouse_parallax"))
+            && let Some(resource) = resource
+            && let Ok(meta) = resource.metadata()
+            && let Ok(modified) = meta.modified()
+        {
+            let valid = self.parallax_cache.as_ref().is_some_and(|(p, size, time, _)| p == &resource && *size == meta.len() && *time == modified);
+            if !valid {
+                let result = crate::scene_metadata::supports_parallax(&resource);
+                self.parallax_cache = Some((resource, meta.len(), modified, result));
+            }
+            if self.parallax_cache.as_ref().is_some_and(|(_,_,_,result)| *result == Some(false))
+                && let Some(items) = model["items"].as_array_mut()
+            { items.retain(|item| item["key"] != "waywallen.mouse_parallax"); }
+        }
+        (self.emit)(Event::Properties(model.to_string()));
+        self.properties_model = model;
+    }
+
     fn reload_properties(&mut self, id: &str) -> Result<Option<String>, String> {
         let response = self.engine.run(&["property", "list", id])?;
         if self.properties_id == id {
-            (self.emit)(Event::Properties(engine::parse_properties(id, &response).to_string()));
+            self.publish_properties(id, &response);
         }
         Ok(None)
     }

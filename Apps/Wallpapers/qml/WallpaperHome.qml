@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
+import Astrea.Wallpapers
 import Astrea.Shared as Shared
 
 Item {
@@ -13,10 +15,67 @@ Item {
     property var currentKeys: []
     property string pendingKey: ""
     property string featuredKey: ""
-    property bool previewPlaying: false
+    property bool previewPlaying: true
+    readonly property var nativePreview: {
+        try { return JSON.parse(Wallpapers.previewJson || "{}") } catch (_) { return ({}) }
+    }
+    readonly property bool nativeCurrent: current && !!hero && hero.source === "engine"
+    readonly property bool homeVisible: visible && !!Window.window && Window.window.visibility !== Window.Minimized
+    readonly property bool heroVisible: homeVisible && flick.contentY < showcase.height - 40
+    readonly property string previewKey: nativeCurrent && heroVisible ? heroKey : ""
+    readonly property bool wantsLive: previewKey !== "" && previewPlaying
+    readonly property bool hasNativePreview: nativeCurrent && nativePreview.key === heroKey && !!nativePreview.url
+    // A decoded native frame remains the displayed source while subsequent
+    // asynchronous decodes are pending. Loading is not a source change.
+    property string nativeSessionKey: ""
+    property bool nativePresented: false
+    property bool nativeFallback: false
+    readonly property bool catalogVisible: !nativeCurrent || (nativeFallback && !nativePresented)
+    readonly property bool heroReady: nativeCurrent
+        ? nativePresented || (nativeFallback && incomingPoster.ready)
+        : incomingPoster.ready
+
+    function syncPreview() {
+        if (nativeSessionKey !== previewKey) {
+            nativeSessionKey = previewKey
+            nativePresented = false
+            nativeFallback = false
+            nativeDeadline.stop()
+            nativeImage.source = ""
+        }
+        Wallpapers.setHomePreview(previewKey, wantsLive)
+        if (wantsLive && !nativePresented && !nativeFallback && !nativeDeadline.running)
+            nativeDeadline.start()
+        if (!wantsLive) {
+            nativeDeadline.stop()
+            if (previewKey !== "" && !nativePresented) nativeFallback = true
+        }
+        nativeDecode.restart()
+    }
+    function decodeLatestNative() {
+        if (!hasNativePreview || nativeSessionKey !== heroKey || !heroVisible) return
+        if (nativeImage.status === Image.Loading) return
+        const next = nativePreview.url
+        if (nativeImage.source.toString() !== next) nativeImage.source = next
+    }
+    Timer { id: previewRequest; interval: 0; onTriggered: root.syncPreview() }
+    Timer { id: nativeDecode; interval: 0; onTriggered: root.decodeLatestNative() }
+    Timer {
+        id: nativeDeadline
+        interval: 2000
+        onTriggered: if (!root.nativePresented) {
+            root.nativeFallback = true
+            transitionCheck.restart()
+        }
+    }
+    onPreviewKeyChanged: previewRequest.restart()
+    onWantsLiveChanged: previewRequest.restart()
+    onNativePreviewChanged: nativeDecode.restart()
+    onHeroReadyChanged: transitionCheck.restart()
+    Component.onDestruction: Wallpapers.setHomePreview("", false)
     readonly property var featured: {
         const seen = new Set()
-        return recent.concat(items).filter(item => {
+        return items.filter(item => currentKeys.includes(item.key)).concat(recent, items).filter(item => {
             if (seen.has(item.key) || !item.preview) return false
             seen.add(item.key)
             return true
@@ -34,7 +93,7 @@ Item {
         if (!featured.length) return
         const index = featured.findIndex(item => hero && item.key === hero.key)
         featuredKey = featured[(index + delta + featured.length) % featured.length].key
-        previewPlaying = false
+        previewPlaying = true
     }
     property url previousPoster: ""
     property url lastPoster: ""
@@ -64,14 +123,14 @@ Item {
     }
 
     function maybeFade() {
-        if (transitioning && !fadePrevious.running && (incomingPoster.ready || !incomingPoster.visible)
+        if (transitioning && !fadePrevious.running && heroReady
                 && outgoingPoster.item && outgoingPoster.item.ready)
             fadePrevious.start()
     }
     Timer { id: transitionCheck; interval: 0; onTriggered: root.maybeFade() }
     Timer {
         id: transitionTimeout
-        interval: 750
+        interval: root.nativeCurrent ? 2500 : 750
         onTriggered: if (root.transitioning && !fadePrevious.running) fadePrevious.start()
     }
     NumberAnimation {
@@ -89,12 +148,13 @@ Item {
         }
     }
     Component.onCompleted: {
+        previewRequest.restart()
         lastPoster = hero ? hero.preview || "" : ""
         transitionInitialized = true
     }
 
     readonly property string heroKey: hero ? hero.key : ""
-    onHeroKeyChanged: { previewPlaying = false; transitionToHero() }
+    onHeroKeyChanged: { previewPlaying = true; transitionToHero(); previewRequest.restart() }
 
     Flickable {
         id: flick
@@ -121,13 +181,36 @@ Item {
                     id: incomingPoster
                     anchors.fill: parent
                     onReadyChanged: transitionCheck.restart()
-                    onVisibleChanged: transitionCheck.restart()
+                    objectName: "heroCatalogPreview"
+                    visible: root.catalogVisible
                     source: root.hero ? root.hero.preview || "" : ""
                     animated: !!root.hero && !!root.hero.animatedPreview
-                    animate: root.previewPlaying
+                    animate: root.previewPlaying && root.heroVisible && !root.nativeCurrent
                     radius: 0
                     previewLogicalWidth: 1024
                     maximumPixelWidth: 1536
+                }
+                Image {
+                    id: nativeImage
+                    anchors.fill: parent
+                    objectName: "heroNativePreview"
+                    source: ""
+                    visible: root.nativeCurrent && root.nativePresented && root.nativeSessionKey === root.heroKey
+                    onStatusChanged: {
+                        if (status === Image.Ready && root.nativeSessionKey === root.heroKey
+                                && root.hasNativePreview && source.toString() !== "") {
+                            root.nativePresented = true
+                            nativeDeadline.stop()
+                        }
+                        // Coalesce arriving frames, not a series of canceled decodes.
+                        if (status !== Image.Loading) nativeDecode.restart()
+                    }
+                    asynchronous: true
+                    cache: false
+                    retainWhileLoading: true
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize: Qt.size(1920,1080)
+                    smooth: true
                 }
                 Loader {
                     id: outgoingPoster
@@ -230,7 +313,7 @@ Item {
                             onClicked: if (root.hero) root.customize(root.hero)
                         }
                         Shared.AppButton {
-                            visible: !!root.hero && !!root.hero.animatedPreview
+                            visible: !!root.hero && (root.nativeCurrent || !!root.hero.animatedPreview)
                             theme: root.theme
                             radius: 18
                             iconText: root.previewPlaying ? "" : ""
@@ -270,7 +353,7 @@ Item {
                         const item = root.featured[index]
                         if (!item) return
                         root.featuredKey = item.key
-                        root.previewPlaying = false
+                        root.previewPlaying = true
                     }
                 }
             }

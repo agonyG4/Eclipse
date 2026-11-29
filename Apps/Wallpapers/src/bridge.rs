@@ -19,6 +19,7 @@ pub mod qobject {
         #[qml_singleton]
         #[qproperty(QString, library_json, cxx_name = "libraryJson", READ, NOTIFY = library_changed)]
         #[qproperty(QString, state_json, cxx_name = "stateJson", READ, NOTIFY = state_changed)]
+        #[qproperty(QString, preview_json, cxx_name = "previewJson", READ, NOTIFY = preview_changed)]
         #[qproperty(QString, groups_json, cxx_name = "groupsJson", READ, NOTIFY = groups_changed)]
         #[qproperty(QString, properties_json, cxx_name = "propertiesJson", READ, NOTIFY = properties_changed)]
         #[qproperty(QString, settings_json, cxx_name = "settingsJson", READ, NOTIFY = settings_changed)]
@@ -36,6 +37,9 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "stateChanged"]
         fn state_changed(self: Pin<&mut Wallpapers>);
+        #[qsignal]
+        #[cxx_name = "previewChanged"]
+        fn preview_changed(self: Pin<&mut Wallpapers>);
         #[qsignal]
         #[cxx_name = "groupsChanged"]
         fn groups_changed(self: Pin<&mut Wallpapers>);
@@ -67,6 +71,9 @@ pub mod qobject {
 
         #[qinvokable]
         fn refresh(self: &Wallpapers);
+        #[qinvokable]
+        #[cxx_name = "setHomePreview"]
+        fn set_home_preview(self: &Wallpapers, key: &QString, play: bool);
         /// Applies a library item by key ("paper:<id>" or "engine:<id>").
         #[qinvokable]
         fn apply(self: &Wallpapers, key: &QString, request: i32);
@@ -154,6 +161,7 @@ pub mod qobject {
 pub struct WallpapersRust {
     library_json: QString,
     state_json: QString,
+    preview_json: QString,
     groups_json: QString,
     properties_json: QString,
     settings_json: QString,
@@ -169,6 +177,7 @@ impl Default for WallpapersRust {
         Self {
             library_json: QString::from(r#"{"pictures":[],"animated":[]}"#),
             state_json: QString::from("{}"),
+            preview_json: QString::from("{}"),
             groups_json: QString::from(r#"{"groups":[]}"#),
             properties_json: QString::from(r#"{"items":[]}"#),
             settings_json: QString::from("{}"),
@@ -192,6 +201,9 @@ impl qobject::Wallpapers {
         }
     }
 
+    fn set_home_preview(&self, key: &QString, play: bool) {
+        self.send(Command::HomePreview { key: text(key), play });
+    }
     fn refresh(&self) {
         self.send(Command::Refresh);
     }
@@ -284,6 +296,7 @@ impl qobject::Wallpapers {
         let slot = match field {
             Field::Library => &mut rust.library_json,
             Field::State => &mut rust.state_json,
+            Field::Preview => &mut rust.preview_json,
             Field::Groups => &mut rust.groups_json,
             Field::Properties => &mut rust.properties_json,
             Field::Settings => &mut rust.settings_json,
@@ -297,6 +310,7 @@ impl qobject::Wallpapers {
         match field {
             Field::Library => self.library_changed(),
             Field::State => self.state_changed(),
+            Field::Preview => self.preview_changed(),
             Field::Groups => self.groups_changed(),
             Field::Properties => self.properties_changed(),
             Field::Settings => self.settings_changed(),
@@ -309,6 +323,7 @@ impl qobject::Wallpapers {
         match event {
             Event::Library(json) => self.set_text(Field::Library, json),
             Event::State(json) => self.set_text(Field::State, json),
+            Event::Preview(json) => self.set_text(Field::Preview, json),
             Event::Groups(json) => self.set_text(Field::Groups, json),
             Event::Properties(json) => self.set_text(Field::Properties, json),
             Event::Settings(json) => self.set_text(Field::Settings, json),
@@ -337,6 +352,7 @@ impl qobject::Wallpapers {
 enum Field {
     Library,
     State,
+    Preview,
     Groups,
     Properties,
     Settings,

@@ -51,12 +51,14 @@ pub enum Command {
     Step(i64),
     SaveSettings(String),
     Color { key: String, json: String, persist: bool, request: String },
+    HomePreview { key: String, play: bool },
     Show,
 }
 
 pub enum Event {
     Library(String),
     State(String),
+    Preview(String),
     Groups(String),
     Properties(String),
     Settings(String),
@@ -91,6 +93,15 @@ impl Worker {
     }
 }
 
+struct HomePreview {
+    key: String,
+    path: std::path::PathBuf,
+    live: bool,
+    renew: Instant,
+    modified: Option<std::time::SystemTime>,
+    revision: u64,
+}
+
 struct State {
     emit: Box<dyn Fn(Event) + Send>,
     paper: PaperClient,
@@ -117,6 +128,7 @@ struct State {
     /// An animated wallpaper whose frame becomes the desktop picture.
     pending_frame: Option<(Instant, String)>,
     applied_color: settings::WallpaperColor,
+    home_preview: Option<HomePreview>,
 }
 
 fn random_below(bound: usize) -> usize {
@@ -151,6 +163,7 @@ impl State {
             app_settings,
             pending_frame: None,
             applied_color: settings::WallpaperColor::default(),
+            home_preview: None,
         }
     }
 
@@ -185,6 +198,9 @@ impl State {
             if let Some((due, _)) = &self.pending_frame {
                 timeout = timeout.min(due.saturating_duration_since(Instant::now()));
             }
+            if self.home_preview.as_ref().is_some_and(|p| p.live) {
+                timeout = timeout.min(Duration::from_millis(80));
+            }
             match receiver.recv_timeout(timeout) {
                 Ok(command) => self.handle(command),
                 Err(RecvTimeoutError::Timeout) => {
@@ -207,12 +223,18 @@ impl State {
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+            self.poll_home_preview();
         }
+        self.clear_home_preview();
     }
 
     fn handle(&mut self, command: Command) {
         if matches!(command, Command::Show) {
             (self.emit)(Event::Show);
+            return;
+        }
+        if let Command::HomePreview { key, play } = command {
+            self.set_home_preview(&key, play);
             return;
         }
         // Preview updates are bounded by the UI's coalescing timer and do
@@ -244,7 +266,7 @@ impl State {
     fn dispatch(&mut self, command: Command) -> Result<Option<String>, String> {
         match command {
             Command::SaveSettings(json) => self.save_settings(&json),
-            Command::Color { .. } => unreachable!("handled as a lightweight update"),
+            Command::Color { .. } | Command::HomePreview { .. } => unreachable!("handled as a lightweight update"),
             Command::Refresh => {
                 self.publish_settings();
                 self.refresh_paper();
@@ -491,6 +513,60 @@ impl State {
         self.publish_groups();
     }
 
+    fn clear_home_preview(&mut self) {
+        if let Some(preview) = self.home_preview.take() {
+            if preview.live { engine::live_preview(&preview.path, true); }
+            let _ = std::fs::remove_file(preview.path);
+            (self.emit)(Event::Preview("{}".into()));
+        }
+    }
+
+    fn set_home_preview(&mut self, key: &str, play: bool) {
+        if key.is_empty() || !key.starts_with("engine:") || !self.current_keys().iter().any(|k| k == key) {
+            self.clear_home_preview();
+            return;
+        }
+        if let Some(preview) = self.home_preview.as_mut().filter(|p| p.key == key) {
+            if !play {
+                if preview.live { engine::live_preview(&preview.path, true); preview.live = false; }
+                return;
+            }
+            if preview.live { return; }
+        }
+        self.clear_home_preview();
+        if !play { return; }
+        let Some(directory) = paper::runtime_dir() else { return; };
+        let nonce = groups::now_ms();
+        let mut path = directory.join(format!("astrea-wallpaper-preview-{}-{nonce}.bmp", std::process::id()));
+        let live = engine::live_preview(&path, false);
+        if !live {
+            // Older compositors still provide a high-resolution one-shot poster.
+            path.set_extension("png");
+            if engine::capture_frame(&path).is_err() { return; }
+        }
+        self.home_preview = Some(HomePreview { key: key.to_owned(), path, live,
+            renew: Instant::now() + Duration::from_secs(2), modified: None, revision: 0 });
+        self.poll_home_preview();
+    }
+
+    fn poll_home_preview(&mut self) {
+        if self.home_preview.as_ref().is_some_and(|p| !self.current_keys().contains(&p.key)) {
+            self.clear_home_preview();
+            return;
+        }
+        let Some(preview) = self.home_preview.as_mut() else { return; };
+        if preview.live && Instant::now() >= preview.renew {
+            preview.live = engine::live_preview(&preview.path, false);
+            preview.renew = Instant::now() + Duration::from_secs(2);
+        }
+        let Ok(modified) = std::fs::metadata(&preview.path).and_then(|m| m.modified()) else { return; };
+        if preview.modified == Some(modified) { return; }
+        preview.modified = Some(modified);
+        preview.revision += 1;
+        let url = format!("{}?frame={}", paper::file_url(&preview.path.to_string_lossy()),preview.revision);
+        (self.emit)(Event::Preview(json!({"key":preview.key,"url":url,"live":preview.live}).to_string()));
+    }
+
     fn engine_playing(&self) -> bool {
         !self.status.stopped && !self.status.playing.is_empty()
     }
@@ -519,6 +595,7 @@ impl State {
         let (source, id) = key.split_once(':').ok_or_else(|| String::from("Invalid wallpaper."))?;
         // New intent supersedes any capture scheduled by the previous selection.
         self.pending_frame = None;
+        self.clear_home_preview();
         match source {
             "paper" => {
                 self.paper.select(id, &self.fit)?;

@@ -326,6 +326,14 @@ pub(crate) fn set_wallpaper_color(color: crate::settings::WallpaperColor) -> Res
 /// Asks Typhon to write the animated wallpaper's current frame to `path`
 /// as PNG and waits for the file. The frame comes from the compositor's
 /// copy of the engine output, so windows and the shell are not in it.
+pub(crate) fn live_preview(path: &Path, stop: bool) -> bool {
+    let action = if stop { "preview-stop" } else { "preview" };
+    let Ok(output) = Command::new("astreactl").args(["--json","wallframe",action])
+        .arg(path).stdin(Stdio::null()).stderr(Stdio::null()).output() else { return false };
+    output.status.success() && serde_json::from_slice::<Value>(&output.stdout).ok()
+        .is_some_and(|value| value["active"] == true)
+}
+
 pub fn capture_frame(path: &Path) -> Result<(), String> {
     let failure = || String::from("Could not capture the animated wallpaper frame.");
     let _ = std::fs::remove_file(path);

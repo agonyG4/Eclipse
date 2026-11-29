@@ -427,8 +427,10 @@ ApplicationWindow {
                         visible: active
                         sourceComponent: WallpaperHome {
                             theme: window.theme
-                            items: window.allItems
-                            recent: window.recentItems
+                            // Refresh publishes the library before the initial state.
+                            // Do not choose a provisional hero from the wrong wallpaper.
+                            items: Array.isArray(window.engineState.currentKeys) ? window.allItems : []
+                            recent: Array.isArray(window.engineState.currentKeys) ? window.recentItems : []
                             currentKeys: window.currentKeys
                             pendingKey: window.pendingKey
                             onBrowse: window.showLibrary()

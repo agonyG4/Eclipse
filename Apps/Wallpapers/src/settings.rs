@@ -241,6 +241,7 @@ fn int(min: i64, max: i64, step: i64, unit: &str) -> Kind {
     Kind::Int { min, max, step, unit: unit.to_owned() }
 }
 
+#[derive(Clone)]
 struct Section {
     title: String,
     note: String,
@@ -509,23 +510,6 @@ fn find<'a>(sections: &'a [Section], id: &str) -> Option<&'a Field> {
     })
 }
 
-fn describe(sections: &[Section], text: &str) -> Value {
-    let document = text.parse::<DocumentMut>().unwrap_or_default();
-    Value::Array(
-        sections
-            .iter()
-            .filter(|section| !section.fields.is_empty())
-            .map(|section| {
-                json!({
-                    "title": section.title,
-                    "note": section.note,
-                    "fields": section.fields.iter().map(|f| f.to_json(&document)).collect::<Vec<_>>(),
-                })
-            })
-            .collect(),
-    )
-}
-
 /// `config.toml` with `changes` ({field id: value}) written in; everything
 /// else in the file is kept as it is.
 fn apply_changes(sections: &[Section], text: &str, changes: &Map<String, Value>) -> Result<String, String> {
@@ -540,10 +524,215 @@ fn apply_changes(sections: &[Section], text: &str, changes: &Map<String, Value>)
     Ok(document.to_string())
 }
 
-/// The engine settings page: sections of fields with their current values.
+/// One frame rate for every renderer, as Wallpaper Engine has.
+const FPS_ID: &str = "quality/fps";
+/// Anti-aliasing of scene wallpapers.
+const MSAA_ID: &str = "quality/msaa";
+const SCENE_MSAA_ID: &str = "plugin/wescene-renderer/msaa";
+
+/// The settings page in two levels: the few choices most people make, as
+/// in Wallpaper Engine's own settings, and everything else under Advanced.
+fn layout(all: &[Section]) -> (Vec<Section>, Vec<Section>) {
+    let pick = |id: &str, label: &str, sublabel: &str| {
+        find(all, id).cloned().map(|mut field| {
+            if !label.is_empty() {
+                field.label = label.to_owned();
+            }
+            field.sublabel = sublabel.to_owned();
+            field.pair = None;
+            field
+        })
+    };
+    let section = |title: &str, note: &str, fields: Vec<Option<Field>>| Section {
+        title: title.to_owned(),
+        note: note.to_owned(),
+        fields: fields.into_iter().flatten().collect(),
+    };
+    let mut quality = vec![Some(
+        Field::new(&["quality", "fps"], "Frame rate", int(1, 240, 1, "fps"), json!(30))
+            .sub("Lower frame rates use less power"),
+    )];
+    if find(all, SCENE_MSAA_ID).is_some() {
+        quality.push(Some(Field::new(
+            &["quality", "msaa"],
+            "Anti-aliasing",
+            Kind::Choice {
+                choices: [("1", "Off"), ("2", "2×"), ("4", "4×"), ("8", "8×")]
+                    .iter()
+                    .map(|(v, l)| (v.to_string(), l.to_string()))
+                    .collect(),
+                numeric: true,
+            },
+            json!("1"),
+        )));
+    }
+    let simple = vec![
+        section(
+            "Playback",
+            "",
+            vec![
+                pick("global/auto_replay/focused", "Another app is focused", ""),
+                pick("global/auto_replay/maximized", "Another app is maximized", ""),
+                pick("global/auto_replay/fullscreen", "Another app is fullscreen", ""),
+                pick("global/mute_when_other_audio", "Mute when other apps play sound", ""),
+            ],
+        ),
+        section("Quality", "", quality),
+        section(
+            "Audio",
+            "",
+            vec![pick("global/renderer/enable_audio", "Sound", ""), pick("global/renderer/volume", "", "")],
+        ),
+    ];
+    let scope = |key: &str, label: &str| pick(&format!("global/auto_replay/{key}_scope"), label, "");
+    let mut advanced = vec![
+        section(
+            "More situations",
+            "",
+            vec![
+                pick("global/auto_replay/any_window", "Any window is open", ""),
+                pick("global/auto_replay/session_locked", "", ""),
+                pick("global/auto_replay/session_inactive", "", ""),
+                pick("global/auto_replay/gamemode", "", ""),
+                pick("global/auto_replay/on_battery", "", ""),
+                pick("global/auto_replay/resume_delay_ms", "", "Wait before playing again once the situation ends"),
+                pick(
+                    "global/auto_replay/window_exclusions/application_ids",
+                    "",
+                    "App IDs that never pause the wallpaper, separated by commas",
+                ),
+            ],
+        ),
+        section(
+            "Displays affected",
+            "Whether a situation on one display also affects the others.",
+            vec![
+                scope("any_window", "Any window is open"),
+                scope("focused", "Another app is focused"),
+                scope("maximized", "Another app is maximized"),
+                scope("fullscreen", "Another app is fullscreen"),
+            ],
+        ),
+        section(
+            "Effects",
+            "",
+            [
+                "global/pause_effect/kind",
+                "global/pause_effect/blur/radius",
+                "global/transition/kind",
+                "global/transition/duration_ms",
+                "global/transition/angle",
+                "global/transition/origin/x",
+                "global/transition/origin/y",
+            ]
+            .iter()
+            .map(|id| find(all, id).cloned())
+            .collect(),
+        ),
+        section(
+            "Sound",
+            "",
+            vec![
+                pick("global/audio_capture_enabled", "", "Lets audio-reactive wallpapers follow what is playing"),
+                pick("global/audio_fade_ms", "", ""),
+            ],
+        ),
+        section(
+            "System",
+            "",
+            vec![
+                pick("global/pointer_forwarding_enabled", "", "Interactive wallpapers react to the pointer"),
+                pick(
+                    "global/duplicate_renderers_for_same_wallpaper",
+                    "",
+                    "One renderer per display even when they show the same wallpaper",
+                ),
+            ],
+        ),
+    ];
+    advanced.extend(all.iter().skip(global_sections().len()).cloned());
+    (simple, advanced)
+}
+
+/// The renderer settings a synthetic field stands for.
+fn synthetic_targets(all: &[Section], id: &str) -> Option<Vec<String>> {
+    match id {
+        FPS_ID => Some(
+            all.iter()
+                .flat_map(|s| &s.fields)
+                .filter(|f| f.path.len() == 3 && f.path[0] == "plugin" && f.path[2] == "fps")
+                .map(Field::id)
+                .collect(),
+        ),
+        MSAA_ID => Some(find(all, SCENE_MSAA_ID).map(Field::id).into_iter().collect()),
+        _ => None,
+    }
+}
+
+fn describe_page(all: &[Section], page: &[Section], document: &DocumentMut) -> Value {
+    Value::Array(
+        page.iter()
+            .filter(|section| !section.fields.is_empty())
+            .map(|section| {
+                let fields: Vec<Value> = section
+                    .fields
+                    .iter()
+                    .map(|field| {
+                        let mut json = field.to_json(document);
+                        let target = synthetic_targets(all, &field.id())
+                            .and_then(|targets| targets.first().and_then(|id| find(all, id)).cloned());
+                        if let Some(target) = target {
+                            let stored = target.read(document);
+                            json["value"] = field.normalize(&stored).unwrap_or_else(|_| field.default.clone());
+                        }
+                        json
+                    })
+                    .collect();
+                json!({"title": section.title, "note": section.note, "fields": fields})
+            })
+            .collect(),
+    )
+}
+
+fn describe_layout(all: &[Section], text: &str) -> Value {
+    let document = text.parse::<DocumentMut>().unwrap_or_default();
+    let (simple, advanced) = layout(all);
+    json!({
+        "simple": describe_page(all, &simple, &document),
+        "advanced": describe_page(all, &advanced, &document),
+    })
+}
+
+/// The engine settings page: `{simple, advanced}`, each a list of sections
+/// of fields with their current values.
 pub fn describe_engine() -> Value {
     let text = std::fs::read_to_string(engine_config_path()).unwrap_or_default();
-    describe(&sections(), &text)
+    describe_layout(&sections(), &text)
+}
+
+/// Replaces page-only fields (one frame rate for all renderers) with the
+/// engine settings they stand for.
+pub fn expand_engine_changes(changes: &Map<String, Value>) -> Map<String, Value> {
+    let all = sections();
+    let mut expanded = Map::new();
+    for (id, value) in changes {
+        match synthetic_targets(&all, id) {
+            Some(targets) => {
+                for target in targets {
+                    expanded.insert(target, value.clone());
+                }
+            }
+            None => {
+                expanded.insert(id.clone(), value.clone());
+            }
+        }
+    }
+    expanded
+}
+
+/// Renderers read some of their settings only when they start.
+pub fn changes_need_renderer_restart(changes: &Map<String, Value>) -> bool {
+    changes.keys().any(|id| id.starts_with("plugin/"))
 }
 
 /// Validates the changes without writing them.
@@ -689,11 +878,14 @@ pub struct AppSettings {
     pub frame_as_picture: bool,
     /// The Paper picture made from the last frame, removed when replaced.
     pub frame_picture_id: String,
+    /// The animated wallpaper this app last applied. The daemon does not
+    /// report what it plays, so this is how the app knows.
+    pub engine_wallpaper: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { frame_as_picture: true, frame_picture_id: String::new() }
+        Self { frame_as_picture: true, frame_picture_id: String::new(), engine_wallpaper: String::new() }
     }
 }
 
@@ -709,6 +901,7 @@ pub fn load_app() -> AppSettings {
     AppSettings {
         frame_as_picture: value["frameAsPicture"].as_bool().unwrap_or(true),
         frame_picture_id: value["framePictureId"].as_str().unwrap_or_default().to_owned(),
+        engine_wallpaper: value["engineWallpaper"].as_str().unwrap_or_default().to_owned(),
     }
 }
 
@@ -716,6 +909,7 @@ pub fn save_app(settings: &AppSettings) -> Result<(), String> {
     let value = json!({
         "frameAsPicture": settings.frame_as_picture,
         "framePictureId": settings.frame_picture_id,
+        "engineWallpaper": settings.engine_wallpaper,
     });
     write_atomic(&app_settings_path(), value.to_string().as_bytes())
 }
@@ -765,6 +959,7 @@ hwdec = { type = "string", default = "auto", choices = ["auto", "vaapi", "none"]
 resolution = { type = "i32", default = -2, choices = ["-2", "-1", "2"], label = { msgid = "Resolution" }, order = 22 }
 custom_extent = { type = "u32", default = 1080, min = 1, max = 8192, label = { msgid = "Custom resolution" }, order = 23 }
 enable_audio = { type = "bool", default = true, label = { msgid = "Enable audio" }, order = 5 }
+msaa = { type = "u32", default = 1, min = 1, max = 16, label = { msgid = "MSAA" }, order = 25 }
 "#;
 
     fn fixture() -> Vec<Section> {
@@ -795,7 +990,9 @@ enable_audio = { type = "bool", default = true, label = { msgid = "Enable audio"
 
     #[test]
     fn describes_global_and_renderer_settings() {
-        let page = describe(&fixture(), CONFIG);
+        let all = fixture();
+        let layout = describe_layout(&all, CONFIG);
+        let page = json!(layout["simple"].as_array().unwrap().iter().chain(layout["advanced"].as_array().unwrap()).collect::<Vec<_>>());
         assert_eq!(field(&page, "global/auto_replay/maximized")["value"], "stop");
         assert_eq!(field(&page, "global/auto_replay/maximized_scope")["value"], "all_displays");
         assert_eq!(field(&page, "global/auto_replay/focused")["value"], "none");
@@ -806,6 +1003,41 @@ enable_audio = { type = "bool", default = true, label = { msgid = "Enable audio"
         assert_eq!(field(&page, "plugin/wescene-renderer/custom_extent")["visibleWhen"]["values"][0], "-1");
         let scene = page.as_array().unwrap().iter().find(|s| s["title"] == "Scene wallpapers").unwrap();
         assert_eq!(scene["fields"][0]["id"], "plugin/wescene-renderer/enable_audio");
+        // The simple page: one frame rate read from the renderers, actions
+        // without their scope.
+        assert_eq!(field(&page, "quality/fps")["value"], 30);
+        assert_eq!(field(&page, "quality/msaa")["value"], "1");
+        assert!(field(&layout["simple"], "global/auto_replay/maximized").get("pair").is_none());
+        let ids: Vec<String> = page
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["fields"].as_array().unwrap())
+            .map(|f| f["id"].as_str().unwrap().to_owned())
+            .collect();
+        let unique: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "a setting appears twice");
+    }
+
+    #[test]
+    fn page_fields_expand_to_every_renderer() {
+        let all = fixture();
+        let changes = json!({"quality/fps": 60, "global/renderer/volume": 40});
+        let mut expanded = Map::new();
+        for (id, value) in changes.as_object().unwrap() {
+            match synthetic_targets(&all, id) {
+                Some(targets) => targets.into_iter().for_each(|t| {
+                    expanded.insert(t, value.clone());
+                }),
+                None => {
+                    expanded.insert(id.clone(), value.clone());
+                }
+            }
+        }
+        assert_eq!(expanded["plugin/wescene-renderer/fps"], 60);
+        assert_eq!(expanded["global/renderer/volume"], 40);
+        assert!(!expanded.contains_key("quality/fps"));
+        assert!(changes_need_renderer_restart(&expanded));
     }
 
     #[test]
@@ -830,7 +1062,8 @@ enable_audio = { type = "bool", default = true, label = { msgid = "Enable audio"
         assert!(written.contains("application_ids = [\"steam\", \"org.kde.kate\"]"));
         assert!(written.contains("[display.Typhon-native-1]\nlast_wallpaper = \"31\""));
         assert!(written.contains("resume_delay_ms = 250"));
-        let page = describe(&sections, &written);
+        let layout = describe_layout(&sections, &written);
+        let page = json!(layout["simple"].as_array().unwrap().iter().chain(layout["advanced"].as_array().unwrap()).collect::<Vec<_>>());
         assert_eq!(field(&page, "global/auto_replay/window_exclusions/application_ids")["value"], "steam, org.kde.kate");
         assert_eq!(field(&page, "global/transition/angle")["value"], "90");
     }

@@ -20,6 +20,17 @@ ApplicationWindow {
     property string search: ""
     readonly property string groupId: view.startsWith("group:") ? view.slice(6) : ""
     readonly property var currentGroup: groups.find(g => g.id === groupId) || null
+    // The wallpaper shown in the side panel: the one last clicked, or the
+    // one on the desktop.
+    property string selectedKey: ""
+    property bool inspectorOpen: true
+    readonly property var inspected: selectedKey !== "" ? libraryItem(selectedKey)
+        : (library.pictures.concat(library.animated).find(i => i.current) || null)
+
+    function select(item) {
+        window.selectedKey = item.key
+        window.inspectorOpen = true
+    }
 
     function parse(text, fallback) {
         try { return JSON.parse(text) } catch (error) { return fallback }
@@ -56,9 +67,9 @@ ApplicationWindow {
 
     title: "Wallpapers"
     visible: !Wallpapers.startHidden
-    width: 1120
+    width: 1340
     height: Math.min(760, Screen.desktopAvailableHeight - 32)
-    minimumWidth: 820
+    minimumWidth: 1000
     minimumHeight: 560
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
@@ -168,7 +179,7 @@ ApplicationWindow {
                         if (action === "apply")
                             Wallpapers.apply(item.key)
                         else if (action === "properties")
-                            propertiesPanel.open(item)
+                            window.select(item)
                         else if (action.startsWith("add:"))
                             Wallpapers.addToGroup(action.slice(4), item.key)
                         else if (action === "newgroup")
@@ -293,9 +304,15 @@ ApplicationWindow {
                                         ? (window.engineState.engineError || "The engine library is empty. Add Wallpaper Engine projects to Waywallen.")
                                         : "Animated wallpapers need the Astrea Wallpaper Engine plugin (Waywallen).")
                                 : (window.engineState.paperError || "No wallpapers yet.")
-                            onActivated: item => Wallpapers.apply(item.key)
+                            // As in Wallpaper Engine, a click applies the
+                            // wallpaper and shows it in the side panel.
+                            onActivated: item => {
+                                window.select(item)
+                                if (!item.current)
+                                    Wallpapers.apply(item.key)
+                            }
                             onContextRequested: (item, x, y) => contentPane.openMenu(item, x, y)
-                            onPropertiesRequested: item => propertiesPanel.open(item)
+                            onPropertiesRequested: item => window.select(item)
                         }
                     }
 
@@ -347,16 +364,22 @@ ApplicationWindow {
                         onTriggered: action => contentPane.runMenuAction(action, target)
                     }
 
-                    PropertiesPanel {
-                        id: propertiesPanel
-                        anchors.fill: parent
-                        theme: window.theme
-                    }
-
                     NameDialog {
                         id: nameDialog
                         theme: window.theme
                     }
+                }
+
+                PropertiesPanel {
+                    Layout.preferredWidth: 330
+                    Layout.fillHeight: true
+                    Layout.topMargin: 18
+                    Layout.bottomMargin: 18
+                    Layout.rightMargin: 18
+                    visible: window.view !== "settings" && window.inspectorOpen && !!window.inspected
+                    theme: window.theme
+                    target: window.inspected
+                    onCloseRequested: window.inspectorOpen = false
                 }
             }
         }

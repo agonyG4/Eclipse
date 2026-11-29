@@ -472,6 +472,10 @@ impl State {
                 if self.status.playing.is_empty() && !self.status.stopped {
                     self.status.playing = displays.into_iter().map(|d| (d, id.to_owned())).collect();
                 }
+                if self.app_settings.engine_wallpaper != id {
+                    self.app_settings.engine_wallpaper = id.to_owned();
+                    settings::save_app(&self.app_settings)?;
+                }
                 self.pending_frame = self
                     .app_settings
                     .frame_as_picture
@@ -583,6 +587,14 @@ impl State {
                 })
                 .collect();
         }
+        // Waywallen 0.6 reports neither: what this app applied is playing.
+        let applied = &self.app_settings.engine_wallpaper;
+        if self.status.playing.is_empty() && !self.status.stopped && !applied.is_empty() {
+            self.status.playing = self.displays.iter().map(|d| (d["id"].as_str().unwrap_or_default().to_owned(), applied.clone())).collect();
+            if self.status.playing.is_empty() {
+                self.status.playing.push((String::new(), applied.clone()));
+            }
+        }
     }
 
     fn current_keys(&self) -> Vec<String> {
@@ -636,10 +648,8 @@ impl State {
     }
 
     fn publish_settings(&self) {
-        let value = json!({
-            "sections": settings::describe_engine(),
-            "frameAsPicture": self.app_settings.frame_as_picture,
-        });
+        let mut value = settings::describe_engine();
+        value["frameAsPicture"] = json!(self.app_settings.frame_as_picture);
         (self.emit)(Event::Settings(value.to_string()));
     }
 
@@ -654,31 +664,39 @@ impl State {
             self.app_settings.frame_as_picture = frame_as_picture;
             settings::save_app(&self.app_settings)?;
         }
-        let empty = serde_json::Map::new();
-        let changes = input["changes"].as_object().unwrap_or(&empty);
+        let changes = settings::expand_engine_changes(input["changes"].as_object().unwrap_or(&Default::default()));
         if !changes.is_empty() {
-            settings::check_engine_changes(changes)?;
+            settings::check_engine_changes(&changes)?;
             if self.engine_running {
                 let mut connection = crate::control::Connection::open()?;
                 let mut live = connection.settings()?;
-                settings::apply_engine_changes_live(&mut live, changes)?;
+                settings::apply_engine_changes_live(&mut live, &changes)?;
                 connection.set_settings(live)?;
+                drop(connection);
+                // Renderers take some settings only when they start (the
+                // scene renderer can raise its frame rate live but not lower
+                // it), so playing ones are restarted, which takes a moment.
+                if settings::changes_need_renderer_restart(&changes) && !self.status.stopped {
+                    self.engine.run(&["stop"])?;
+                    self.engine.run(&["start"])?;
+                }
             }
             // The daemon persists what it was sent; writing the same values
             // keeps the page in step even before it does, and is the only
             // store while it is stopped.
-            settings::save_engine_changes(changes)?;
+            settings::save_engine_changes(&changes)?;
         }
         self.publish_settings();
-        Ok(Some(String::from("Settings saved.")))
+        Ok(None)
     }
 
     /// Makes the playing animated wallpaper's current frame the static
     /// desktop picture, replacing the one made for the previous wallpaper.
     fn frame_as_picture(&mut self, engine_id: &str) -> Result<(), String> {
-        // Status may be stale after quick switches: ask the daemon.
+        // Quick switches leave older captures queued: only the wallpaper
+        // still playing is captured.
         self.refresh_engine(false);
-        if !self.engine_running || !self.status.playing.iter().any(|(_, id)| id == engine_id) {
+        if !self.engine_running || self.status.stopped || self.app_settings.engine_wallpaper != engine_id {
             return Ok(());
         }
         let directory = std::env::var_os("XDG_CACHE_HOME")

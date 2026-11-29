@@ -4,9 +4,10 @@ import QtQuick.Layouts
 import Astrea.Shared as Shared
 import Astrea.Wallpapers
 
-// Side sheet with an animated wallpaper's user properties (playback speed,
-// audio, colors and the project's own options).
-Item {
+// Right-hand panel, as in Wallpaper Engine: the selected wallpaper's
+// preview and details, and for an animated one its own properties (colors,
+// speed, audio and the project's options), applied as they change.
+Rectangle {
     id: root
 
     property var theme
@@ -14,15 +15,20 @@ Item {
     readonly property var model: {
         try { return JSON.parse(Wallpapers.propertiesJson) } catch (error) { return ({ items: [] }) }
     }
-    readonly property bool loaded: !!target && model.wallpaperId === target.id
-    property bool shown: false
+    readonly property bool animated: !!target && target.source === "engine"
+    readonly property bool loaded: animated && model.wallpaperId === target.id
+    signal closeRequested()
 
-    function open(item) {
-        target = item
-        shown = true
-        Wallpapers.loadProperties(item.id)
+    onTargetChanged: if (animated && !target.missing) Wallpapers.loadProperties(target.id)
+    Connections {
+        target: Wallpapers
+        // Properties come from the engine, which starts with the first
+        // animated wallpaper applied.
+        function onStateJsonChanged() {
+            if (root.animated && !root.loaded && !root.target.missing)
+                Wallpapers.loadProperties(root.target.id)
+        }
     }
-    function close() { shown = false }
 
     // "r g b" in 0..1 (Wallpaper Engine) <-> QML color
     function toColor(value) {
@@ -35,50 +41,73 @@ Item {
         return [color.r, color.g, color.b].map(n => n.toFixed(3)).join(" ")
     }
 
-    visible: shown || sheet.x < width
-    z: 900
+    radius: 14
+    color: root.theme.isLight ? Qt.rgba(0, 0, 0, 0.035) : Qt.rgba(1, 1, 1, 0.035)
+    border.width: 1
+    border.color: root.theme.hairline
 
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, root.shown ? 0.25 : 0)
-        Behavior on color { ColorAnimation { duration: root.theme.animationNormal } }
-        MouseArea { anchors.fill: parent; onClicked: root.close() }
-    }
-
-    Rectangle {
+    Item {
         id: sheet
-        width: 340
-        height: parent.height - 24
-        y: 12
-        x: root.shown ? parent.width - width - 12 : parent.width + 12
-        Behavior on x { NumberAnimation { duration: root.theme.animationNormal; easing.type: Easing.OutCubic } }
-        radius: 14
-        color: root.theme.popupBg
-        border.width: 1
-        border.color: root.theme.cardBorder
-
-        MouseArea { anchors.fill: parent } // keep clicks inside
+        anchors.fill: parent
 
         ColumnLayout {
-            anchors { fill: parent; margins: 16 }
+            anchors { fill: parent; margins: 14 }
             spacing: 12
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.round(width * 9 / 16)
+                radius: 10
+                clip: true
+                color: root.theme.isLight ? Qt.rgba(0, 0, 0, 0.06) : Qt.rgba(1, 1, 1, 0.05)
+                Image {
+                    anchors.fill: parent
+                    visible: !preview.visible
+                    source: root.target ? (root.target.preview || "") : ""
+                    sourceSize: Qt.size(640, 360)
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+                AnimatedImage {
+                    id: preview
+                    anchors.fill: parent
+                    visible: !!root.target && !!root.target.animatedPreview && status === AnimatedImage.Ready
+                    source: root.target && root.target.animatedPreview ? root.target.preview : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    playing: root.visible
+                }
+            }
 
             RowLayout {
                 Layout.fillWidth: true
-                Shared.TitleText {
+                spacing: 8
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: root.target ? root.target.name : ""
-                    color: root.theme.textPrimary
-                    font.pixelSize: root.theme.fontSizeSubtitle
-                    font.weight: root.theme.fontWeightBold
-                    elide: Text.ElideRight
+                    spacing: 2
+                    Shared.TitleText {
+                        Layout.fillWidth: true
+                        text: root.target ? root.target.name : ""
+                        color: root.theme.textPrimary
+                        font.pixelSize: root.theme.fontSizeSubtitle
+                        font.weight: root.theme.fontWeightBold
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: !root.target ? ""
+                            : root.target.source !== "engine" ? "Picture"
+                            : ({ scene: "Scene", video: "Video", web: "Web" })[root.target.type] || "Animated"
+                        color: root.theme.textTertiary
+                        font.pixelSize: root.theme.fontSizeSmall
+                    }
                 }
                 Shared.AppButton {
                     theme: root.theme
                     flat: true
                     iconText: ""
                     minWidth: 30
-                    onClicked: root.close()
+                    onClicked: root.closeRequested()
                 }
             }
 
@@ -97,21 +126,34 @@ Item {
                 theme: root.theme
                 primary: true
                 Layout.fillWidth: true
+                visible: !!root.target && !root.target.current && !root.target.missing
                 text: "Set as Wallpaper"
                 iconText: ""
                 onClicked: Wallpapers.apply(root.target.key)
             }
 
-            Shared.AppEmptyState {
+            Shared.AppSectionHeader {
+                visible: root.animated
                 theme: root.theme
+                text: "PROPERTIES"
+            }
+            Text {
+                Layout.fillWidth: true
                 visible: root.loaded && root.model.items.length === 0
                 text: "This wallpaper has no adjustable properties."
+                wrapMode: Text.WordWrap
+                color: root.theme.textTertiary
+                font.pixelSize: root.theme.fontSizeSmall
             }
-            BusyIndicator {
-                Layout.alignment: Qt.AlignHCenter
-                running: root.shown && !root.loaded
-                visible: running
+            Text {
+                Layout.fillWidth: true
+                visible: root.animated && !root.loaded
+                text: root.target && root.target.current ? "Loading…" : "Set it as the wallpaper to adjust its properties."
+                wrapMode: Text.WordWrap
+                color: root.theme.textTertiary
+                font.pixelSize: root.theme.fontSizeSmall
             }
+            Item { Layout.fillHeight: true; visible: !root.loaded }
 
             ScrollView {
                 Layout.fillWidth: true

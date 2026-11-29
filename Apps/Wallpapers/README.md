@@ -45,7 +45,13 @@ wallpaper grid, tile and properties sheet are specific to this app.
   `ASTREA_WAYWALLEN_DB`). Choosing an animated wallpaper then starts the
   installed provider service through the plugin's lifecycle helper, waits
   for the native display and applies it.
-- Engine Settings (the sliders button on the engine bar) sets the frame-rate
+- The engine runs only while an animated wallpaper is applied. Choosing a
+  picture or Stop shuts the provider service down through the plugin's
+  lifecycle helper, which also turns off its session activation, so nothing
+  of the plugin keeps running behind a static wallpaper. At launch, a daemon
+  that is running with nothing to play is shut down too. Pause keeps it
+  running so playback can resume.
+- The Settings tab (also the sliders button on the engine bar) sets the frame-rate
   limit of every renderer, wallpaper audio and volume, and what the engine
   does while an app is fullscreen, maximized or focused, or on battery
   (keep playing, pause or stop). These live in Waywallen's own
@@ -58,7 +64,7 @@ wallpaper grid, tile and properties sheet are specific to this app.
   Typhon (`astreactl wallframe snapshot`), without windows, and is imported
   into Paper. The picture made for the previous wallpaper is removed, and
   these pictures are not listed under Pictures. It can be turned off in
-  Engine Settings; app preferences are kept in `settings.json` next to the
+  Settings; app preferences are kept in `settings.json` next to the
   groups file.
 - A group can mix pictures and animated wallpapers. Rotation is either manual
   or timed (1 minute to 1 day), sequential or shuffled. A shuffled rotation

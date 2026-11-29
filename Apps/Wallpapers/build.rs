@@ -11,7 +11,7 @@ const QML_FILES: &[&str] = &[
     "qml/PropertiesPanel.qml",
     "qml/NameDialog.qml",
     "qml/IconButton.qml",
-    "qml/EngineSettingsDialog.qml",
+    "qml/EngineSettingsPage.qml",
 ];
 
 fn main() {

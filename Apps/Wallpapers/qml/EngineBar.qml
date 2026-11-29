@@ -15,6 +15,7 @@ Shared.AppFormCard {
     readonly property bool available: !!engine.engineAvailable
     readonly property bool running: !!engine.engineRunning
     readonly property var displays: engine.displays || []
+    property bool settingsShown: false
     signal settingsRequested()
     readonly property var fits: ["cover", "contain", "stretch", "center", "tile"]
     readonly property var fitLabels: ["Fill", "Fit", "Stretch", "Center", "Tile"]
@@ -93,7 +94,7 @@ Shared.AppFormCard {
 
         IconButton {
             theme: root.theme
-            visible: root.installed
+            visible: root.installed && !root.settingsShown
             iconText: ""
             tip: "Engine Settings"
             onClicked: root.settingsRequested()

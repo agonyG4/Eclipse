@@ -197,9 +197,12 @@ ApplicationWindow {
                             Layout.bottomMargin: 0
                             theme: window.theme
                             title: window.currentGroup ? window.currentGroup.name
+                                : window.view === "settings" ? "Settings"
                                 : window.view === "pictures" ? "Pictures"
                                 : window.view === "animated" ? "Animated" : "All Wallpapers"
                             subtitle: {
+                                if (window.view === "settings")
+                                    return "Animated wallpapers"
                                 const count = window.currentGroup ? window.currentGroup.items.length : window.visibleItems().length
                                 return count + (count === 1 ? " wallpaper" : " wallpapers")
                             }
@@ -209,6 +212,7 @@ ApplicationWindow {
 
                                 Shared.AppSearchField {
                                     id: searchField
+                                    visible: window.view !== "settings"
                                     Layout.preferredWidth: 240
                                     controlHeight: 34
                                     theme: window.theme
@@ -220,7 +224,7 @@ ApplicationWindow {
 
                                 Shared.AppButton {
                                     theme: window.theme
-                                    visible: !window.currentGroup && window.view !== "animated"
+                                    visible: !window.currentGroup && window.view !== "animated" && window.view !== "settings"
                                     iconText: ""
                                     text: "Add Pictures"
                                     onClicked: importDialog.open()
@@ -262,12 +266,24 @@ ApplicationWindow {
                             visible: !window.currentGroup
                             theme: window.theme
                             engine: window.engineState
-                            onSettingsRequested: engineSettingsDialog.edit()
+                            settingsShown: window.view === "settings"
+                            onSettingsRequested: { window.view = "settings"; window.search = "" }
+                        }
+
+                        EngineSettingsPage {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: window.view === "settings"
+                            theme: window.theme
+                            settings: window.engineSettings
+                            engineRunning: !!window.engineState.engineRunning
+                            engineInstalled: !!window.engineState.engineInstalled
                         }
 
                         WallpaperGrid {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
+                            visible: window.view !== "settings"
                             theme: window.theme
                             items: window.visibleItems()
                             emptyText: window.currentGroup
@@ -341,12 +357,6 @@ ApplicationWindow {
                     NameDialog {
                         id: nameDialog
                         theme: window.theme
-                    }
-
-                    EngineSettingsDialog {
-                        id: engineSettingsDialog
-                        theme: window.theme
-                        settings: window.engineSettings
                     }
                 }
             }

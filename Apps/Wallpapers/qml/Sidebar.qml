@@ -51,6 +51,16 @@ Shared.AppSidebarFrame {
         onClicked: root.select("animated")
     }
 
+    Shared.AppNavItem {
+        width: parent.width
+        theme: root.theme
+        label: "Settings"
+        sym: ""
+        symFontFamily: root.theme.iconFontFamily
+        selected: root.view === "settings"
+        onClicked: root.select("settings")
+    }
+
     Item { width: 1; height: 14 }
     Shared.AppSectionHeader {
         x: 22

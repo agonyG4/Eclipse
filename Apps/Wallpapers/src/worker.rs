@@ -142,6 +142,13 @@ impl State {
         self.publish_groups();
         self.publish_settings();
         self.handle(Command::Refresh);
+        // A daemon left running with nothing to play is pure overhead.
+        if self.engine_running && (self.status.stopped || !self.engine_playing()) {
+            match self.shut_down_engine() {
+                Ok(()) => self.publish_state(),
+                Err(error) => (self.emit)(Event::Error(error)),
+            }
+        }
         loop {
             let mut timeout = self
                 .store
@@ -244,7 +251,9 @@ impl State {
                 if !allowed.contains(&action.as_str()) {
                     return Err(String::from("Unknown engine action."));
                 }
-                if action == "start" && !self.engine_running {
+                if action == "stop" {
+                    self.shut_down_engine()?;
+                } else if action == "start" && !self.engine_running {
                     engine::start_provider(&mut self.engine)?;
                     self.refresh_engine(true);
                     self.publish_library();
@@ -393,6 +402,13 @@ impl State {
         !self.status.stopped && !self.status.playing.is_empty()
     }
 
+    fn shut_down_engine(&mut self) -> Result<(), String> {
+        engine::shut_down(&mut self.engine)?;
+        self.pending_frame = None;
+        self.refresh_engine(false);
+        Ok(())
+    }
+
     fn target_displays(&self) -> Vec<String> {
         let all: Vec<String> =
             self.displays.iter().filter_map(|d| d["id"].as_str().map(str::to_owned)).collect();
@@ -409,9 +425,10 @@ impl State {
             "paper" => {
                 self.paper.select(id, &self.fit)?;
                 // The engine's texture replaces Paper on the native display,
-                // so a static choice also stops animated playback.
-                if self.engine_present && self.engine_playing() {
-                    self.engine.run(&["stop"])?;
+                // so a static choice shuts the engine down entirely: no
+                // plugin process stays behind a static wallpaper.
+                if self.engine_present && self.engine_running {
+                    self.shut_down_engine()?;
                 }
                 self.refresh_paper();
                 self.refresh_engine(false);

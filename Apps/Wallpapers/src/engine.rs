@@ -81,9 +81,21 @@ fn run_helper(action: &str) -> Result<(), String> {
     }
 }
 
-/// Stops the provider service (the daemon saves its state on exit).
+/// Stops the provider service (the daemon saves its state on exit). The
+/// helper also turns off its session activation, so nothing of the plugin
+/// runs again until an animated wallpaper is chosen.
 pub fn stop_provider() -> Result<(), String> {
     run_helper("stop")
+}
+
+/// Stops the plugin service, or only playback for a daemon that this app
+/// does not manage (started outside the Astrea plugin).
+pub fn shut_down(client: &mut EngineClient) -> Result<(), String> {
+    if managed_control().is_some() {
+        stop_provider()
+    } else {
+        client.run(&["stop"]).map(|_| ())
+    }
 }
 
 /// Starts the installed provider service and waits for the daemon to answer.

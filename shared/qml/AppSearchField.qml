@@ -11,6 +11,8 @@ Item {
     property alias placeholderText: field.placeholderText
     property alias selectedText: field.selectedText
     property alias echoMode: field.echoMode
+    // Embedded fields inherit the surrounding surface instead of drawing a second capsule.
+    property bool embedded: false
     property bool showSearchIcon: true
     property bool showClearButton: true
     property bool clearOnEscape: true
@@ -43,10 +45,10 @@ Item {
 
         anchors.fill: parent
         radius: root.theme.controlRadius + 3
-        color: area.pressed
+        color: root.embedded ? "transparent" : area.pressed
             ? frame.pressedBg
             : (area.containsMouse || field.activeFocus ? frame.hoverBg : root.surfaceColor)
-        border.width: 1
+        border.width: root.embedded ? 0 : 1
         border.color: field.activeFocus ? root.accent : root.borderColor
 
         readonly property color hoverBg: root.theme.themeMode === 1
@@ -73,7 +75,7 @@ Item {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 13
+            anchors.leftMargin: root.embedded ? 2 : 13
             anchors.rightMargin: 8
             spacing: 8
 

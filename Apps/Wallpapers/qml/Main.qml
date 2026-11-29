@@ -37,9 +37,22 @@ ApplicationWindow {
     }
     function showLibrary() { navigate(libraryView) }
     function showSearch() {
-        if (!libraryPage) showLibrary()
+        // Keep the Home hero behind the morph until the user actually searches.
+        if (!libraryPage && view !== "home") showLibrary()
         searchOpen = true
-        Qt.callLater(() => searchField.focusField(true))
+        Qt.callLater(() => { if (searchOpen && visible) searchField.focusField(true) })
+    }
+    function editSearch(value) {
+        if (!libraryPage && value.trim() !== "") {
+            view = libraryView
+            inspectorOpen = false
+        }
+        search = value
+    }
+    function closeSearch() {
+        search = ""
+        searchOpen = false
+        searchToggle.forceActiveFocus()
     }
     function toggleSettings() {
         if (view === "settings") navigate(previousView)
@@ -157,7 +170,7 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: [StandardKey.Find, "Ctrl+K"]; onActivated: window.showSearch() }
-    Shortcut { sequence: "Escape"; enabled: window.inspectorOpen; onActivated: window.inspectorOpen = false }
+    Shortcut { sequence: "Escape"; enabled: window.inspectorOpen && !window.searchOpen; onActivated: window.inspectorOpen = false }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: Wallpapers.refresh() }
     Shortcut { sequences: [StandardKey.Close, StandardKey.Quit]; onActivated: window.close() }
 
@@ -233,75 +246,128 @@ ApplicationWindow {
                 }
                 onClicked: window.toggleSettings()
             }
-            RowLayout {
+            Item {
                 id: titleNavigation
+                objectName: "wallpapersTitleNavigation"
                 anchors.centerIn: parent
-                spacing: 8
+                height: 38
+                width: searchWidth + capsuleGap + navigationWidth
+                readonly property real navigationWidth: navRow.implicitWidth + 6
+                readonly property real expandedWidth: Math.max(0, Math.min(228,
+                    titlebar.width - navigationWidth - 280))
+                property real progress: window.searchOpen ? 1 : 0
+                Behavior on progress {
+                    NumberAnimation {
+                        duration: window.theme.animationNormal
+                        easing: Shared.Motion.curve("curves.standard")
+                    }
+                }
+                readonly property real searchWidth: 36 + expandedWidth * progress
+                // First close the gap, then grow the common capsule.
+                readonly property real capsuleGap: 8 * Math.max(0, 1 - progress * 4)
+                readonly property real joined: Math.max(0, Math.min(1, (progress - 0.17) / 0.12))
+                readonly property real capsuleRadius: Math.min(titleMaterial.pillRadius, height / 2)
+
+                Shared.AppFrostedSurface {
+                    objectName: "wallpapersJoinedSearchSurface"
+                    anchors.fill: parent
+                    visible: opacity > 0
+                    opacity: titleNavigation.joined
+                    radius: titleNavigation.capsuleRadius
+                    material: titleMaterial
+                    backdrop: titleBackdrop.texture
+                    backdropSize: titlebar.frostSize
+                    sampleOrigin: Qt.point(titleNavigation.x, titleNavigation.y)
+                }
+                Shared.AppFrostedSurface {
+                    x: 0
+                    width: titleNavigation.searchWidth
+                    height: parent.height
+                    visible: opacity > 0
+                    opacity: 1 - titleNavigation.joined
+                    radius: titleNavigation.capsuleRadius
+                    material: titleMaterial
+                    backdrop: titleBackdrop.texture
+                    backdropSize: titlebar.frostSize
+                    sampleOrigin: Qt.point(titleNavigation.x + x, titleNavigation.y)
+                }
+                Shared.AppFrostedSurface {
+                    x: titleNavigation.searchWidth + titleNavigation.capsuleGap
+                    width: titleNavigation.navigationWidth
+                    height: parent.height
+                    visible: opacity > 0
+                    opacity: 1 - titleNavigation.joined
+                    radius: titleNavigation.capsuleRadius
+                    material: titleMaterial
+                    backdrop: titleBackdrop.texture
+                    backdropSize: titlebar.frostSize
+                    sampleOrigin: Qt.point(titleNavigation.x + x, titleNavigation.y)
+                }
                 IconButton {
+                    id: searchToggle
+                    objectName: "wallpapersSearchToggle"
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: 2
+                    width: 32
+                    height: 32
                     theme: window.theme
-                    iconText: ""
-                    tip: qsTr("Search wallpapers (Ctrl+K)")
-                    visible: !window.searchOpen
+                    iconText: window.searchOpen ? "" : ""
+                    tip: window.searchOpen ? qsTr("Close search (Esc)") : qsTr("Search wallpapers (Ctrl+K)")
                     radius: height / 2
-                    Shared.AppFrostedSurface {
-                        anchors.fill: parent
-                        z: -1
-                        material: titleMaterial
-                        backdrop: titleBackdrop.texture
-                        backdropSize: titlebar.frostSize
-                        sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)
-                    }
-                    onClicked: window.showSearch()
+                    onClicked: window.searchOpen ? window.closeSearch() : window.showSearch()
                 }
-                Shared.AppSearchField {
-                    id: searchField
-                    objectName: "wallpapersSearch"
-                    Layout.preferredWidth: 220
-                    visible: window.searchOpen
-                    theme: window.theme
-                    controlHeight: 34
-                    placeholderText: qsTr("Search wallpapers")
-                    text: window.search
-                    onTextEdited: value => window.search = value
-                    onCleared: window.search = ""
-                    onEscapePressed: { window.search = ""; window.searchOpen = false }
-                }
-                Rectangle {
-                    Layout.preferredHeight: 38
-                    Layout.preferredWidth: navRow.implicitWidth + 6
-                    color: "transparent"
-                    radius: Math.min(titleMaterial.pillRadius, height / 2)
-                    Shared.AppFrostedSurface {
-                        anchors.fill: parent
-                        material: titleMaterial
-                        backdrop: titleBackdrop.texture
-                        backdropSize: titlebar.frostSize
-                        sampleOrigin: Qt.point(titleNavigation.x + parent.x, titleNavigation.y + parent.y)
-                        radius: parent.radius
+                Item {
+                    x: 36
+                    width: Math.max(0, titleNavigation.searchWidth - x)
+                    height: parent.height
+                    clip: true
+                    visible: window.searchOpen || titleNavigation.progress > 0
+                    opacity: Math.min(1, titleNavigation.progress * 2)
+                    Shared.AppSearchField {
+                        id: searchField
+                        objectName: "wallpapersSearch"
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: titleNavigation.expandedWidth
+                        height: 34
+                        enabled: window.searchOpen
+                        embedded: true
+                        showSearchIcon: false
+                        theme: window.theme
+                        controlHeight: 34
+                        placeholderText: qsTr("Search wallpapers")
+                        text: window.search
+                        onTextEdited: value => window.editSearch(value)
+                        onCleared: window.search = ""
+                        onEscapePressed: window.closeSearch()
                     }
-                    Row {
-                        id: navRow
-                        anchors.centerIn: parent
-                        spacing: 2
-                        Repeater {
-                            model: [
-                                {key:"home",label:qsTr("Home")},
-                                {key:"library",label:qsTr("Library")},
-                                {key:"collections",label:qsTr("Collections")}
-                            ]
-                            delegate: Shared.AppButton {
-                                required property var modelData
-                                theme: window.theme
-                                text: modelData.label
-                                readonly property bool chosen: modelData.key === "library"
-                                    ? window.libraryPage && !window.groupId
-                                    : modelData.key === "collections" ? window.view === "collections" || !!window.groupId
-                                    : window.view === modelData.key
-                                flat: !chosen
-                                radius: 15
-                                controlHeight: 32
-                                height: 32
-                                onClicked: modelData.key === "library" ? window.showLibrary() : window.navigate(modelData.key)
+                }
+                Row {
+                    id: navRow
+                    x: titleNavigation.searchWidth + titleNavigation.capsuleGap + 3
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Repeater {
+                        model: [
+                            {key:"home",label:qsTr("Home")},
+                            {key:"library",label:qsTr("Library")},
+                            {key:"collections",label:qsTr("Collections")}
+                        ]
+                        delegate: Shared.AppButton {
+                            required property var modelData
+                            theme: window.theme
+                            text: modelData.label
+                            readonly property bool chosen: modelData.key === "library"
+                                ? window.libraryPage && !window.groupId
+                                : modelData.key === "collections" ? window.view === "collections" || !!window.groupId
+                                : window.view === modelData.key
+                            flat: !chosen
+                            radius: 15
+                            controlHeight: 32
+                            height: 32
+                            onClicked: {
+                                if (window.searchOpen) window.closeSearch()
+                                if (modelData.key === "library") window.showLibrary()
+                                else window.navigate(modelData.key)
                             }
                         }
                     }

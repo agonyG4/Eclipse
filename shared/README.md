@@ -35,12 +35,15 @@ stable. The core target remains free of PipeWire and D-Bus dependencies.
 ShellRuntime owns service instances, and the shell application exposes them
 to QML. QML handles presentation and input forwarding.
 
-Two process-wide services serve every shell surface (Start menu, Spotlight,
-Topbar) instead of one of them: `FileIndexService` (`system/files`, QML
-singleton `Astrea.System.FileIndex`) indexes the XDG user folders by name on a
-background thread and searches them; `SessionActions` (`system/session`, QML
-singleton `Astrea.System.SessionActions`) locks, sleeps, restarts, shuts down
-and logs out. Their logic is Rust (`shared/backend/src/file_index.rs`,
+File search and session actions serve every shell surface (Start menu,
+Spotlight, Topbar) instead of one of them. `FileQuery` (`system/files`, QML
+type `Astrea.System.FileQuery`) is a live query against the
+[file index daemon](../Index/README.md) (names, contents, `kind:`/`date:`
+filters); when the daemon is unreachable it falls back to `FileIndexService`
+(QML singleton `Astrea.System.FileIndex`), an in-process name index of the
+XDG user folders. `SessionActions` (`system/session`, QML singleton
+`Astrea.System.SessionActions`) locks, sleeps, restarts, shuts down and logs
+out. Their logic is Rust (`shared/backend/src/file_index.rs`,
 `session_actions.rs`); the Qt classes are thin facades reached through
 `instance()`.
 

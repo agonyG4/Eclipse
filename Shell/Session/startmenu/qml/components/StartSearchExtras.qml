@@ -5,7 +5,7 @@ import Astrea.Shared as Shared
 
 // The shell actions and files that match a Start menu search, in titled
 // sections under the app results. actions come from
-// StartFormat.matchActions, files from StartMenuController.searchFiles.
+// StartFormat.matchActions, files from an Astrea.System FileQuery.
 Column {
     id: extras
 

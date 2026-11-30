@@ -3,6 +3,8 @@
 #include <astrea_system_backend/src/file_index.cxx.h>
 
 #include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QFileInfo>
 #include <QJSEngine>
@@ -144,7 +146,16 @@ bool FileIndexService::open(const QString &path) const
 {
     if (path.isEmpty() || !QFileInfo::exists(path))
         return false;
-    return QProcess::startDetached(QStringLiteral("xdg-open"), {path});
+    if (!QProcess::startDetached(QStringLiteral("xdg-open"), {path}))
+        return false;
+    // Tell the file index (when it runs) so recently opened files rank higher.
+    QDBusMessage used = QDBusMessage::createMethodCall(
+        QStringLiteral("org.astrea.Index"), QStringLiteral("/org/astrea/Index"),
+        QStringLiteral("org.astrea.Index1"), QStringLiteral("NoteUsed"));
+    used << QFileInfo(path).absoluteFilePath();
+    used.setAutoStartService(false);
+    QDBusConnection::sessionBus().send(used);
+    return true;
 }
 
 } // namespace Astrea::System

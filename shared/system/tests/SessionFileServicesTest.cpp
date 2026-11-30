@@ -1,4 +1,5 @@
 #include "system/files/FileIndexService.hpp"
+#include "system/files/FileQuery.hpp"
 #include "system/session/SessionActions.hpp"
 
 #include <QDir>
@@ -8,12 +9,19 @@
 #include <QTest>
 
 using Astrea::System::FileIndexService;
+using Astrea::System::FileQuery;
 using Astrea::System::SessionActions;
 
 class SessionFileServicesTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        // No daemon: FileQuery must fall back to the in-process index.
+        qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/astrea-test-bus");
+    }
+
     void sessionActionsStartTheLogindCommand()
     {
         SessionActions actions;
@@ -76,6 +84,37 @@ private slots:
         // Refreshing right after a rebuild keeps the fresh index.
         index.refresh();
         QVERIFY(!index.indexing());
+    }
+
+    void fileQueryFallsBackToTheLocalIndexWithoutTheDaemon()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QFile file(root.filePath(QStringLiteral("quarterly-budget.ods")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        FileIndexService *index = FileIndexService::instance();
+        index->setRoots({root.path()});
+
+        FileQuery query;
+        QSignalSpy results(&query, &FileQuery::resultsChanged);
+        query.setLimit(3);
+        query.setText(QStringLiteral("budget"));
+        // The first answer may come before the background walk finishes;
+        // the query refreshes itself when the index changes.
+        QTRY_COMPARE_WITH_TIMEOUT(query.results().size(), 1, 5000);
+        const QVariantMap hit = query.results().constFirst().toMap();
+        QCOMPARE(hit.value(QStringLiteral("name")).toString(), QStringLiteral("quarterly-budget.ods"));
+        QVERIFY(!hit.value(QStringLiteral("icon")).toString().isEmpty());
+        QVERIFY(!query.indexed());
+
+        query.setText(QStringLiteral("b"));
+        QTRY_VERIFY_WITH_TIMEOUT(query.results().isEmpty(), 1000);
+
+        query.setActive(false);
+        query.setText(QStringLiteral("budget"));
+        QTest::qWait(50);
+        QVERIFY(query.results().isEmpty());
     }
 
     void destroyingDuringARebuildCancelsIt()

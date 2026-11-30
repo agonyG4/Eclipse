@@ -154,8 +154,6 @@ StartMenuController::StartMenuController(DesktopEntryCatalog *catalog,
         connect(m_launcher, &ApplicationLauncher::launchFailed, this,
                 [this](const QString &, const QString &error) { emit launchFailed(error); });
     }
-    connect(Astrea::System::FileIndexService::instance(), &Astrea::System::FileIndexService::indexChanged,
-            this, &StartMenuController::fileIndexChanged);
     rebuildApps();
 }
 
@@ -184,7 +182,6 @@ void StartMenuController::setDefaultPins(const QStringList &pins)
 
 void StartMenuController::show()
 {
-    refreshFileIndex();
     loadState();
     m_closeTimer.stop();
     if (!m_surfaceVisible) {
@@ -408,21 +405,6 @@ void StartMenuController::showInFiles(const QString &desktopFileName)
     call << QStringList{QUrl::fromLocalFile(target).toString()} << QString();
     if (!QDBusConnection::sessionBus().send(call))
         QProcess::startDetached(QStringLiteral("xdg-open"), {QFileInfo(target).absolutePath()});
-}
-
-int StartMenuController::fileIndexRevision() const
-{
-    return Astrea::System::FileIndexService::instance()->revision();
-}
-
-void StartMenuController::refreshFileIndex()
-{
-    Astrea::System::FileIndexService::instance()->refresh();
-}
-
-QVariantList StartMenuController::searchFiles(const QString &query, int limit) const
-{
-    return Astrea::System::FileIndexService::instance()->search(query, limit);
 }
 
 void StartMenuController::openFile(const QString &path)

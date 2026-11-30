@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Astrea.Shared as Shared
+import Astrea.System as System
 import "../components"
 import "../components/StartFormat.js" as Format
 
@@ -54,10 +55,13 @@ Item {
     readonly property var results: searching ? StartMenuController.search(query) : []
     // Shell actions and files under the app results.
     readonly property var actionResults: searching ? Format.matchActions(query, root.tr, 3) : []
-    readonly property var fileResults: {
-        StartMenuController.fileIndexRevision
-        return searching ? StartMenuController.searchFiles(query, 5) : []
+    System.FileQuery {
+        id: fileQuery
+        text: root.query
+        limit: 5
+        active: root.searching
     }
+    readonly property var fileResults: fileQuery.active ? fileQuery.results : []
     function activateFirstResult() {
         if (root.bestMatch)
             StartMenuController.launch(root.bestMatch.id)

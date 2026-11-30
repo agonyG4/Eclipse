@@ -14,9 +14,10 @@ class QThread;
 
 namespace Astrea::System {
 
-// A name index of the user's folders (Desktop, Documents, Downloads, Pictures,
-// Music, Videos), for any shell surface that searches files: the Start menu,
-// Spotlight, the Topbar. One per process (instance()), also the QML singleton
+// The in-process fallback file index: names in the user's folders (Desktop,
+// Documents, Downloads, Pictures, Music, Videos). Searches normally go to
+// the astrea-indexd daemon through FileQuery; this answers when the daemon
+// is not available. One per process (instance()), also the QML singleton
 // Astrea.System.FileIndex. The walk runs on a background thread in Rust
 // (astrea_system_backend file_index); results are plain maps for QML.
 class FileIndexService final : public QObject {
@@ -54,7 +55,8 @@ public:
     // Names containing query (2+ characters), best first:
     // [{name, path, folder, icon, fallbackIcon, isDir}].
     Q_INVOKABLE QVariantList search(const QString &query, int limit = 6) const;
-    // Opens a file or folder with its default application.
+    // Opens a file or folder with its default application and tells the
+    // daemon it was used (ranks it higher).
     Q_INVOKABLE bool open(const QString &path) const;
 
 signals:

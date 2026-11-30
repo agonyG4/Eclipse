@@ -874,6 +874,7 @@ void SettingsQmlSmokeTest::loadsVisualMigrationRoutes_data()
         {"typography", "typographyPage", "customization"},
         {"island", "islandPage", "customization"},
         {"user-profile", "userProfilePage", "more-settings"},
+        {"spotlight", "spotlightPage", "more-settings"},
     };
     const int widths[] = {1050, 800};
     const int themeModes[] = {0, 1}; // dark, light

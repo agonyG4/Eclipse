@@ -31,6 +31,8 @@ add_library(astrea-shared-system-qt STATIC
     system/display/DisplayControlService.hpp
     system/files/FileIndexService.cpp
     system/files/FileIndexService.hpp
+    system/files/FileIndexSettings.cpp
+    system/files/FileIndexSettings.hpp
     system/files/FileQuery.cpp
     system/files/FileQuery.hpp
     system/session/SessionActions.cpp
@@ -70,6 +72,7 @@ qt_add_qml_module(astrea-shared-system-qt
     SOURCES
         system/SystemServiceState.hpp
         system/files/FileIndexService.hpp
+        system/files/FileIndexSettings.hpp
         system/files/FileQuery.hpp
         system/session/SessionActions.hpp
         system/ui/TopbarPreferences.hpp

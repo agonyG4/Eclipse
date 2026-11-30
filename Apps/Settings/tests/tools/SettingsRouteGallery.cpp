@@ -31,6 +31,7 @@ const QStringList kRoutes = {
     QStringLiteral("more-settings"),
     QStringLiteral("compatibility"), QStringLiteral("language"),
     QStringLiteral("apps"),          QStringLiteral("user-profile"),
+    QStringLiteral("spotlight"),
 };
 
 void wait(int milliseconds) {

@@ -1,4 +1,5 @@
 #include "system/files/FileIndexService.hpp"
+#include "system/files/FileIndexSettings.hpp"
 #include "system/files/FileQuery.hpp"
 #include "system/session/SessionActions.hpp"
 
@@ -9,6 +10,7 @@
 #include <QTest>
 
 using Astrea::System::FileIndexService;
+using Astrea::System::FileIndexSettings;
 using Astrea::System::FileQuery;
 using Astrea::System::SessionActions;
 
@@ -115,6 +117,22 @@ private slots:
         query.setText(QStringLiteral("budget"));
         QTest::qWait(50);
         QVERIFY(query.results().isEmpty());
+    }
+
+    void fileIndexSettingsWithoutTheDaemon()
+    {
+        QCOMPARE(FileIndexSettings::localPath(QStringLiteral("file:///home/u/My%20Games/")),
+                 QStringLiteral("/home/u/My Games"));
+        QCOMPARE(FileIndexSettings::localPath(QStringLiteral(" /home/u/a//b/ ")), QStringLiteral("/home/u/a/b"));
+        QVERIFY(FileIndexSettings::localPath(QStringLiteral("  ")).isEmpty());
+
+        FileIndexSettings settings;
+        QSignalSpy error(&settings, &FileIndexSettings::lastErrorChanged);
+        QVERIFY(!settings.available());
+        settings.addExclusion(QStringLiteral("/home/u/Games"));
+        QVERIFY(!settings.busy());
+        QCOMPARE(error.size(), 1);
+        QVERIFY(!settings.lastError().isEmpty());
     }
 
     void destroyingDuringARebuildCancelsIt()

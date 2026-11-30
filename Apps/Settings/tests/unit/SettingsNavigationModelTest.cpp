@@ -218,6 +218,7 @@ void SettingsNavigationModelTest::exposesSevenVisualMigrationRoutes()
         {"apps", "more-settings", "Apps", "apps/Applications.qml"},
         {"island", "customization", "Island", "appearance/Island.qml"},
         {"user-profile", "more-settings", "User Profile", "personalization/UserProfile.qml"},
+        {"spotlight", "more-settings", "Spotlight", "system/Spotlight.qml"},
     };
     for (const auto &route : expected) {
         const QString id = QString::fromLatin1(route.id);
@@ -238,11 +239,12 @@ void SettingsNavigationModelTest::exposesSevenVisualMigrationRoutes()
     QCOMPARE(performanceChildren.at(1).toMap().value(QStringLiteral("entryId")).toString(),
              QStringLiteral("proton"));
     const auto moreChildren = model.childDescriptorsForId(QStringLiteral("more-settings"));
-    QCOMPARE(moreChildren.size(), 4);
+    QCOMPARE(moreChildren.size(), 5);
     QCOMPARE(moreChildren.at(0).toMap().value(QStringLiteral("entryId")).toString(), QStringLiteral("compatibility"));
     QCOMPARE(moreChildren.at(1).toMap().value(QStringLiteral("entryId")).toString(), QStringLiteral("language"));
     QCOMPARE(moreChildren.at(2).toMap().value(QStringLiteral("entryId")).toString(), QStringLiteral("apps"));
-    QCOMPARE(moreChildren.at(3).toMap().value(QStringLiteral("entryId")).toString(), QStringLiteral("user-profile"));
+    QCOMPARE(moreChildren.at(3).toMap().value(QStringLiteral("entryId")).toString(), QStringLiteral("spotlight"));
+    QCOMPARE(moreChildren.at(4).toMap().value(QStringLiteral("entryId")).toString(), QStringLiteral("user-profile"));
 }
 
 void SettingsNavigationModelTest::startsWithFirstNavigableSidebarDestination()

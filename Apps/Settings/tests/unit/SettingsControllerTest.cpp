@@ -202,6 +202,7 @@ void SettingsControllerTest::navigatesToVisualMigrationDestinations()
         {"apps", "more-settings", "apps/Applications.qml"},
         {"island", "customization", "appearance/Island.qml"},
         {"user-profile", "more-settings", "personalization/UserProfile.qml"},
+        {"spotlight", "more-settings", "system/Spotlight.qml"},
     };
     for (const auto &route : routes) {
         QVERIFY(controller.navigateTo(QString::fromLatin1(route.id)));

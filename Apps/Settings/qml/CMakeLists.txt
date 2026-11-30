@@ -58,6 +58,7 @@ set(ASTREA_SETTINGS_QML_RELATIVE_FILES
     pages/system/DisplayLogic.js
     pages/system/Internet.qml
     pages/system/Performance.qml
+    pages/system/Spotlight.qml
     pages/system/Language.qml
     pages/gaming/Proton.qml
     pages/gaming/Compatibility.qml

@@ -9,7 +9,7 @@ cd -- "$project_root"
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 
-build_dir="$(realpath -m "${ASTREA_CMAKE_BUILD_DIR:-$ASTREA_CMAKE_BUILD_ROOT/Eclipse-build}")"
+build_dir="$(realpath -m "${ASTREA_CMAKE_BUILD_DIR:-$ASTREA_CMAKE_BUILD_ROOT/debug}")"
 case "$build_dir" in
     "$ASTREA_CMAKE_BUILD_ROOT"|"$ASTREA_CMAKE_BUILD_ROOT"/*) ;;
     *)

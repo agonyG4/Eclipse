@@ -15,20 +15,11 @@ SPEC.loader.exec_module(MODULE)
 
 
 class CMakePresetPathTest(unittest.TestCase):
-    def test_base_preset_maps_cargo_home_from_shared_gate_environment(self):
-        presets = json.loads((PROJECT_ROOT / "CMakePresets.json").read_text())
-        base = next(
-            preset for preset in presets["configurePresets"] if preset["name"] == "base"
-        )
-        self.assertEqual(
-            base["environment"]["CARGO_HOME"], "$penv{ASTREA_CARGO_HOME}"
-        )
-
-    def test_debug_uses_stable_aether_default(self):
+    def test_debug_uses_project_default(self):
         os.environ.pop("ASTREA_CMAKE_BUILD_ROOT", None)
         self.assertEqual(
             MODULE.resolve_binary_dir(PROJECT_ROOT, "debug"),
-            Path("/mnt/Aether/Desktop/GitHub/Eclipse-build"),
+            PROJECT_ROOT / "build/debug",
         )
 
     def test_host_override_keeps_preset_suffix(self):
@@ -37,7 +28,7 @@ class CMakePresetPathTest(unittest.TestCase):
             os.environ["ASTREA_CMAKE_BUILD_ROOT"] = "/runner/temp"
             self.assertEqual(
                 MODULE.resolve_binary_dir(PROJECT_ROOT, "no-layer-shell"),
-                Path("/runner/temp/Eclipse-no-layer-shell-build"),
+                Path("/runner/temp/no-layer-shell"),
             )
         finally:
             if previous is None:
@@ -45,7 +36,7 @@ class CMakePresetPathTest(unittest.TestCase):
             else:
                 os.environ["ASTREA_CMAKE_BUILD_ROOT"] = previous
 
-    def test_shared_gate_environment_defaults_to_aether(self):
+    def test_shared_gate_environment_defaults_to_project(self):
         environment = os.environ.copy()
         for name in (
             "ASTREA_CMAKE_BUILD_ROOT",
@@ -65,16 +56,16 @@ class CMakePresetPathTest(unittest.TestCase):
         self.assertEqual(
             result.stdout.splitlines(),
             [
-                "/mnt/Aether/Desktop/GitHub/Eclipse-target",
-                "/mnt/Aether/Desktop/GitHub/cargo-home",
-                "/mnt/Aether/Desktop/GitHub/tmp",
-                "/mnt/Aether/Desktop/GitHub/cache",
+                str(PROJECT_ROOT / "build/Eclipse-target"),
+                str(PROJECT_ROOT / "build/cargo-home"),
+                str(PROJECT_ROOT / "build/tmp"),
+                str(PROJECT_ROOT / "build/cache"),
             ],
         )
 
     def test_shared_gate_environment_rejects_non_root_cargo_target(self):
         environment = os.environ.copy()
-        environment["ASTREA_CARGO_TARGET_DIR"] = "/home/agony/GitHub/Eclipse/target"
+        environment["ASTREA_CARGO_TARGET_DIR"] = "/outside/eclipse-target"
         result = subprocess.run(
             ["bash", "-c", 'source "$1"', "test", str(PROJECT_ROOT / "tools/ci/set-build-output-env.sh")],
             capture_output=True,
@@ -84,9 +75,9 @@ class CMakePresetPathTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("outside ASTREA_CMAKE_BUILD_ROOT", result.stderr)
 
-    def test_shared_gate_environment_rejects_non_aether_local_root(self):
+    def test_shared_gate_environment_rejects_relative_root(self):
         environment = os.environ.copy()
-        environment["ASTREA_CMAKE_BUILD_ROOT"] = "/tmp/eclipse-build"
+        environment["ASTREA_CMAKE_BUILD_ROOT"] = "relative-build"
         environment.pop("RUNNER_TEMP", None)
         result = subprocess.run(
             [
@@ -101,7 +92,7 @@ class CMakePresetPathTest(unittest.TestCase):
             env=environment,
         )
         self.assertEqual(result.returncode, 2)
-        self.assertIn("must use Aether locally", result.stderr)
+        self.assertIn("must be an absolute path", result.stderr)
 
 
 if __name__ == "__main__":

@@ -160,7 +160,7 @@ jobs:
           ASTREA_CARGO_HOME: ${{ runner.temp }}/cargo-home
           ASTREA_TMPDIR: ${{ runner.temp }}/tmp
           ASTREA_XDG_CACHE_HOME: ${{ runner.temp }}/cache
-          ASTREA_CMAKE_BUILD_DIR: ${{ runner.temp }}/Eclipse-build
+          ASTREA_CMAKE_BUILD_DIR: ${{ runner.temp }}/debug
           QT_QPA_PLATFORM: offscreen
         run: tools/ci/run-qml-gate.sh
 
@@ -173,19 +173,19 @@ jobs:
       matrix:
         include:
           - preset: debug
-            build_dir: Eclipse-build
+            build_dir: debug
           - preset: release
-            build_dir: Eclipse-release-build
+            build_dir: release
           - preset: clang
-            build_dir: Eclipse-clang-build
+            build_dir: clang
           - preset: asan
-            build_dir: Eclipse-asan-build
+            build_dir: asan
           - preset: ubsan
-            build_dir: Eclipse-ubsan-build
+            build_dir: ubsan
           - preset: no-typhon
-            build_dir: Eclipse-no-typhon-build
+            build_dir: no-typhon
           - preset: no-layer-shell
-            build_dir: Eclipse-no-layer-shell-build
+            build_dir: no-layer-shell
     steps:
       # actions/checkout v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

@@ -34,21 +34,7 @@ The root `CMakePresets.json` defines exactly these configure, build, and test pr
 - `no-typhon`: Debug with Typhon disabled.
 - `no-layer-shell`: Debug with LayerShellQt explicitly disabled for non-production/test builds.
 
-All presets use Ninja and enable `BUILD_TESTING` and `ASTREA_BUILD_TESTS`. The
-`debug` preset writes to `/mnt/Aether/Desktop/GitHub/Eclipse-build`.
-`clang`, `asan`, `ubsan`, `no-typhon`, and `no-layer-shell` use stable
-sibling build directories under `/mnt/Aether/Desktop/GitHub`. Before invoking
-one of these development presets directly, set its Cargo and cache paths:
-
-```sh
-export ASTREA_CARGO_TARGET_DIR=/mnt/Aether/Desktop/GitHub/Eclipse-target
-export ASTREA_CARGO_HOME=/mnt/Aether/Desktop/GitHub/cargo-home
-export ASTREA_TMPDIR=/mnt/Aether/Desktop/GitHub/tmp
-export ASTREA_XDG_CACHE_HOME=/mnt/Aether/Desktop/GitHub/cache
-export CARGO_TARGET_DIR="$ASTREA_CARGO_TARGET_DIR"
-export TMPDIR="$ASTREA_TMPDIR"
-export XDG_CACHE_HOME="$ASTREA_XDG_CACHE_HOME"
-```
+All presets use Ninja and enable `BUILD_TESTING` and `ASTREA_BUILD_TESTS`. All presets write to `build/<preset>` by default. Use `CMakeUserPresets.json` for personal CMake settings. The local gates accept an absolute `ASTREA_CMAKE_BUILD_ROOT` override and optional Cargo/cache paths beneath that root.
 
 `tools/ci/run-cmake-gate.sh` sets these paths before configuring, building, or testing and prints the resolved build/output directories. On hosted CI, the workflow sets them and `ASTREA_CMAKE_BUILD_ROOT` under the runner's temporary directory, and the gate passes the resolved binary directory with `-B`. The five normal presets require LayerShellQt and receive its prefix through standard `CMAKE_PREFIX_PATH` discovery. CTest runs with one job and prints output on failure. The total test count is intentionally not part of the contract.
 
@@ -72,7 +58,7 @@ tools/ci/run-rust-gate.sh
 tools/ci/run-qml-gate.sh
 ```
 
-The Rust gate prints its Aether Cargo/cache paths and `rustc`/`cargo` versions, then runs locked format checking, clippy with `-D warnings`, and tests for `Shell/Spotlight/backend`, `Apps/Settings/backend`, and `shared/backend`. It also checks and tests the standalone shared core, Paper descriptor and Topbar order policies with `rustfmt` and `clippy-driver`; their test binaries are written under `CARGO_TARGET_DIR`. The QML gate reuses `/mnt/Aether/Desktop/GitHub/Eclipse-build` locally and builds the generated `astrea-shell_qmllint` and `astrea-settings-ui_qmllint` targets with `QT_QPA_PLATFORM=offscreen`; those targets own the authoritative QML file registration for Shell, Dock, AltTab, Spotlight, and Settings. `tools/ci/set-build-output-env.sh` centralizes local Aether paths; hosted workflow steps explicitly override them with runner temp paths. `ASTREA_CMAKE_BUILD_DIR` can select another build directory under that configured output root.
+The Rust gate prints its configured Cargo/cache paths and `rustc`/`cargo` versions, then runs locked format checking, clippy with `-D warnings`, and tests for `Shell/Spotlight/backend`, `Apps/Settings/backend`, and `shared/backend`. It also checks and tests the standalone shared core, Paper descriptor and Topbar order policies with `rustfmt` and `clippy-driver`; their test binaries are written under `CARGO_TARGET_DIR`. The QML gate reuses `build/debug` locally and builds the generated `astrea-shell_qmllint` and `astrea-settings-ui_qmllint` targets with `QT_QPA_PLATFORM=offscreen`; those targets own the authoritative QML file registration for Shell, Dock, AltTab, Spotlight, and Settings. `tools/ci/set-build-output-env.sh` centralizes local output paths; hosted workflow steps explicitly override them with runner temp paths. `ASTREA_CMAKE_BUILD_DIR` can select another build directory under that configured output root.
 
 Run the complete local contract with:
 
@@ -80,7 +66,7 @@ Run the complete local contract with:
 tools/ci/run-all-local.sh
 ```
 
-It sets the shared Aether output environment, runs the JUnit helper tests, Rust, QML, and then `debug`, `release`, `clang`, `asan`, `ubsan`, `no-typhon`, and `no-layer-shell` sequentially. Individual CMake runs are available with `tools/ci/run-cmake-gate.sh <preset>`. Unknown preset names return exit status 2.
+It sets the shared build output environment, runs the JUnit helper tests, Rust, QML, and then `debug`, `release`, `clang`, `asan`, `ubsan`, `no-typhon`, and `no-layer-shell` sequentially. Individual CMake runs are available with `tools/ci/run-cmake-gate.sh <preset>`. Unknown preset names return exit status 2.
 
 Each CMake gate creates a unique mode-0700 `XDG_RUNTIME_DIR` under its configured temporary directory, cleans it with a trap, configures with the matching preset, builds, runs serial CTest, writes `ctest.junit.xml` in the preset's binary directory, and validates that report. The five Typhon-enabled presets must build these concrete targets before the full build:
 

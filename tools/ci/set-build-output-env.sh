@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
 # Source this file before running local compilation or test gates.
 
-ASTREA_CMAKE_BUILD_ROOT="${ASTREA_CMAKE_BUILD_ROOT:-/mnt/Aether/Desktop/GitHub}"
+astrea_project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+ASTREA_CMAKE_BUILD_ROOT="${ASTREA_CMAKE_BUILD_ROOT:-$astrea_project_root/build}"
 if [[ "$ASTREA_CMAKE_BUILD_ROOT" != /* ]]; then
     echo "ASTREA_CMAKE_BUILD_ROOT must be an absolute path: $ASTREA_CMAKE_BUILD_ROOT" >&2
     return 2
 fi
 ASTREA_CMAKE_BUILD_ROOT="$(realpath -m "$ASTREA_CMAKE_BUILD_ROOT")"
-case "$ASTREA_CMAKE_BUILD_ROOT" in
-    /mnt/Aether/Desktop/GitHub|/mnt/Aether/Desktop/GitHub/*) ;;
-    *)
-        if [[ -z "${RUNNER_TEMP:-}" || "$ASTREA_CMAKE_BUILD_ROOT" != "$(realpath -m "$RUNNER_TEMP")" ]]; then
-            echo "ASTREA_CMAKE_BUILD_ROOT must use Aether locally or equal RUNNER_TEMP in CI: $ASTREA_CMAKE_BUILD_ROOT" >&2
-            return 2
-        fi
-        ;;
-esac
 
 ASTREA_CARGO_TARGET_DIR="${ASTREA_CARGO_TARGET_DIR:-$ASTREA_CMAKE_BUILD_ROOT/Eclipse-target}"
 ASTREA_CARGO_HOME="${ASTREA_CARGO_HOME:-$ASTREA_CMAKE_BUILD_ROOT/cargo-home}"

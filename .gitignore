@@ -39,3 +39,11 @@ Thumbs.db
 # Temporary
 /tmp/
 /docs/superpowers/
+
+# Local build and agent configuration
+CMakeUserPresets.json
+*.py[cod]
+.agents/
+.claude/
+.claude-shots/
+skills-lock.json

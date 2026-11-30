@@ -201,9 +201,167 @@ impl Config {
     }
 }
 
+/// The user-facing settings in `index.toml`, as the settings UI edits them.
+/// Paths under the home folder are written as `~/...`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub roots: Vec<String>,
+    /// User exclusions: bare names and paths (the built-in names are separate).
+    pub exclude: Vec<String>,
+    pub index_hidden: bool,
+    pub content: bool,
+}
+
+/// A change to some of the settings; `None` keeps the current value.
+#[derive(Clone, Debug, Default)]
+pub struct SettingsUpdate {
+    pub roots: Option<Vec<String>>,
+    pub exclude: Option<Vec<String>>,
+    pub index_hidden: Option<bool>,
+    pub content: Option<bool>,
+}
+
+/// `~` and `~/x` for paths in `home`; other entries unchanged.
+pub fn abbreviate(entry: &str, home: &Path) -> String {
+    let entry = entry.trim();
+    let trimmed = entry.trim_end_matches('/');
+    let path = Path::new(trimmed);
+    if !path.is_absolute() {
+        return entry.to_owned();
+    }
+    match path.strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => trimmed.to_owned(),
+    }
+}
+
+fn read_table(path: &Path) -> Result<toml::Table, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => text
+            .parse::<toml::Table>()
+            .map_err(|error| format!("{}: {error}", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(toml::Table::new()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+fn strings(table: &toml::Table, key: &str) -> Option<Vec<String>> {
+    table.get(key)?.as_array().map(|values| {
+        values
+            .iter()
+            .filter_map(|value| value.as_str().map(str::to_owned))
+            .collect()
+    })
+}
+
+impl Settings {
+    pub fn read(path: &Path, home: &Path) -> Result<Self, String> {
+        let table = read_table(path)?;
+        Ok(Self {
+            roots: strings(&table, "roots")
+                .unwrap_or_else(|| vec!["~".to_owned()])
+                .iter()
+                .map(|root| abbreviate(root, home))
+                .collect(),
+            exclude: strings(&table, "exclude").unwrap_or_default(),
+            index_hidden: table
+                .get("index_hidden")
+                .and_then(toml::Value::as_bool)
+                .unwrap_or(false),
+            content: table
+                .get("content")
+                .and_then(toml::Value::as_bool)
+                .unwrap_or(true),
+        })
+    }
+
+    /// Applies `update` to the file, keeping its other keys. The result must
+    /// parse as a valid configuration; it replaces the file atomically.
+    pub fn write(path: &Path, home: &Path, update: &SettingsUpdate) -> Result<Self, String> {
+        let mut table = read_table(path)?;
+        let list = |entries: &[String]| {
+            let mut seen = Vec::<String>::new();
+            for entry in entries.iter().map(|entry| abbreviate(entry, home)) {
+                if !entry.is_empty() && !seen.contains(&entry) {
+                    seen.push(entry);
+                }
+            }
+            toml::Value::Array(seen.into_iter().map(toml::Value::String).collect())
+        };
+        if let Some(roots) = &update.roots {
+            if roots.iter().all(|root| root.trim().is_empty()) {
+                return Err("at least one folder must be indexed".into());
+            }
+            table.insert("roots".into(), list(roots));
+        }
+        if let Some(exclude) = &update.exclude {
+            table.insert("exclude".into(), list(exclude));
+        }
+        if let Some(hidden) = update.index_hidden {
+            table.insert("index_hidden".into(), toml::Value::Boolean(hidden));
+        }
+        if let Some(content) = update.content {
+            table.insert("content".into(), toml::Value::Boolean(content));
+        }
+        let text = toml::to_string(&table).map_err(|error| error.to_string())?;
+        Config::parse(&text, home)?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("{}: {error}", parent.display()))?;
+        }
+        let staging = path.with_extension("toml.new");
+        std::fs::write(&staging, text)
+            .and_then(|()| std::fs::rename(&staging, path))
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        Self::read(path, home)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_round_trip_keeps_other_keys() {
+        let dir =
+            std::env::temp_dir().join(format!("astrea-index-settings-{}", std::process::id()));
+        let path = dir.join("astrea/index.toml");
+        let home = Path::new("/home/u");
+        let defaults = Settings::read(&path, home).unwrap();
+        assert_eq!(defaults.roots, ["~"]);
+        assert!(defaults.content && !defaults.index_hidden && defaults.exclude.is_empty());
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "max_content_kib = 64\n").unwrap();
+        let written = Settings::write(
+            &path,
+            home,
+            &SettingsUpdate {
+                exclude: Some(vec![
+                    "/home/u/Games/".into(),
+                    "Steam".into(),
+                    "~/Games".into(),
+                ]),
+                content: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(written.exclude, ["~/Games", "Steam"]);
+        assert!(!written.content);
+        let config = Config::load(&path).unwrap();
+        assert_eq!(config.max_content_bytes, 64 * 1024);
+        assert!(!config.content);
+
+        let refused = SettingsUpdate {
+            roots: Some(vec![]),
+            ..Default::default()
+        };
+        assert!(Settings::write(&path, home, &refused).is_err());
+        assert_eq!(Settings::read(&path, home).unwrap(), written);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn parses_roots_and_exclusions() {

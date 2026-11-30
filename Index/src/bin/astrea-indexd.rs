@@ -90,7 +90,7 @@ fn main() -> ExitCode {
     let emitter = connection.clone();
     let handle = match engine::start(engine::Options {
         config: config.clone(),
-        config_path: Some(config_path),
+        config_path: Some(config_path.clone()),
         database: database.clone(),
         on_change: Box::new(move |revision| {
             let _ = emitter.emit_signal(
@@ -108,12 +108,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let roots = config
-        .roots
-        .iter()
-        .map(|root| root.to_string_lossy().into_owned())
-        .collect();
-    let service = dbus::Service::new(database, handle.clone(), roots, config::home_dir());
+    let service = dbus::Service::new(database, handle.clone(), config_path, config::home_dir());
     if let Err(error) = connection.object_server().at(dbus::OBJECT_PATH, service) {
         eprintln!("astrea-indexd: serving {}: {error}", dbus::OBJECT_PATH);
         return ExitCode::FAILURE;

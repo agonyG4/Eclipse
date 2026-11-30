@@ -35,6 +35,8 @@ pub struct Status {
     pub crawl_seconds: f64,
     pub crawled_at: i64,
     pub error: Option<String>,
+    /// The folders indexed by the current configuration.
+    pub roots: Vec<PathBuf>,
 }
 
 enum Message {
@@ -133,6 +135,7 @@ pub fn start(options: Options) -> std::io::Result<Handle> {
     let (tx, rx) = mpsc::channel();
     let status = Arc::new(Mutex::new(Status {
         state: "starting",
+        roots: options.config.roots.clone(),
         ..Default::default()
     }));
     let stop = Arc::new(AtomicBool::new(false));
@@ -363,6 +366,31 @@ impl Writer {
         }
     }
 
+    /// Takes a reloaded configuration; turning content indexing off drops
+    /// the stored text, turning it on queues the documents again.
+    fn reconfigure(&mut self, config: Config) {
+        let content_changed = config.content != self.config.content;
+        self.config = config;
+        {
+            let mut status = self.status.lock().unwrap();
+            status.error = None;
+            status.roots = self.config.roots.clone();
+        }
+        if !content_changed {
+            return;
+        }
+        if !self.config.content {
+            let _ = self.store.clear_content();
+        } else {
+            let limit = self.config.max_extract_file_bytes;
+            let queued = self.store.requeue_content(|kind, ext, size| {
+                size as u64 <= limit && crate::kind::has_content(kind, ext)
+            });
+            self.queued_content |= queued.unwrap_or(0) > 0;
+        }
+        self.dirty = true;
+    }
+
     fn wants_content(&self, item: &Item) -> bool {
         self.config.content
             && !item.is_dir
@@ -418,7 +446,7 @@ impl Writer {
             Message::Reindex(path) => {
                 if let Some(config_path) = &self.config_path {
                     match Config::load(config_path) {
-                        Ok(config) => self.config = config,
+                        Ok(config) => self.reconfigure(config),
                         Err(error) => self.status.lock().unwrap().error = Some(error),
                     }
                 }

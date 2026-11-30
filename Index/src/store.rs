@@ -430,6 +430,51 @@ impl Store {
             .collect()
     }
 
+    /// Drops every document's text (content indexing turned off); names,
+    /// titles and the other attributes stay.
+    pub fn clear_content(&self) -> rusqlite::Result<()> {
+        self.db
+            .execute_batch("INSERT INTO content(content) VALUES('delete-all');")?;
+        self.db.execute(
+            "UPDATE items SET content_state = ?1 WHERE content_state <> ?1",
+            [CONTENT_NONE],
+        )?;
+        Ok(())
+    }
+
+    /// Queues again the files whose contents were never read and that
+    /// `wants(kind, ext, size)` accepts (content indexing turned back on).
+    pub fn requeue_content(
+        &self,
+        wants: impl Fn(&str, &str, i64) -> bool,
+    ) -> rusqlite::Result<usize> {
+        let ids: Vec<i64> = self
+            .db
+            .prepare(
+                "SELECT id, kind, ext, size FROM items
+                 WHERE content_state = ?1 AND is_dir = 0 AND size > 0",
+            )?
+            .query_map([CONTENT_NONE], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })?
+            .filter_map(Result::ok)
+            .filter(|(_, kind, ext, size)| wants(kind, ext, *size))
+            .map(|(id, ..)| id)
+            .collect();
+        let mut update = self
+            .db
+            .prepare_cached("UPDATE items SET content_state = ?2 WHERE id = ?1")?;
+        for id in &ids {
+            update.execute(params![id, CONTENT_PENDING])?;
+        }
+        Ok(ids.len())
+    }
+
     pub fn note_used(&self, path: &str, when: i64) -> rusqlite::Result<bool> {
         Ok(self
             .db
@@ -851,6 +896,42 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn content_can_be_cleared_and_queued_again() {
+        let tree = Tree::new("toggle");
+        let store = Store::open_in_memory().unwrap();
+        let (doc, _) = store
+            .upsert(&item(&tree.file("minutes.txt"), 5), true)
+            .unwrap();
+        store
+            .upsert(&item(&tree.file("photo.bin"), 5), false)
+            .unwrap();
+        let found = Extracted {
+            body: Some("quarterly budget".into()),
+            ..Default::default()
+        };
+        assert!(store.set_content(doc, 5, CONTENT_DONE, &found).unwrap());
+        let budget = || {
+            store
+                .search(&parse("budget", NOW, Path::new("/")), 5, NOW)
+                .unwrap()
+                .len()
+        };
+        assert_eq!(budget(), 1);
+
+        store.clear_content().unwrap();
+        assert_eq!(budget(), 0);
+        assert!(store.pending_content(0, 10).unwrap().is_empty());
+
+        let queued = store
+            .requeue_content(|kind, ext, _| kind::has_content(kind, ext))
+            .unwrap();
+        assert_eq!(queued, 1);
+        let pending = store.pending_content(0, 10).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id, doc);
     }
 
     #[test]

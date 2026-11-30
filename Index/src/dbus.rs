@@ -10,6 +10,10 @@
 //! - `Reindex(path s)`: re-reads the configuration and reconciles `path`
 //!   (or everything when empty).
 //! - `NoteUsed(path s)`: the user opened `path` (ranks it higher).
+//! - `Settings() -> a{sv}`: roots, exclude (user entries), builtInExclusions,
+//!   content, indexHidden, as in `index.toml`.
+//! - `SetSettings(changes a{sv})`: writes any of roots, exclude, content and
+//!   indexHidden to `index.toml` and reindexes; invalid changes are refused.
 //! - signal `Changed(revision t)`: the index changed (coalesced).
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,6 +23,7 @@ use rusqlite::types::Value as SqlValue;
 use zbus::fdo;
 use zbus::zvariant::{OwnedValue, Str};
 
+use crate::config::{DEFAULT_EXCLUDED_NAMES, Settings, SettingsUpdate};
 use crate::engine::Handle;
 use crate::query;
 use crate::store::{Hit, Store};
@@ -72,19 +77,53 @@ pub struct Service {
     reader: Mutex<Option<Store>>,
     database: PathBuf,
     engine: Handle,
-    roots: Vec<String>,
+    config_path: PathBuf,
     home: PathBuf,
 }
 
+fn string_list(value: &OwnedValue) -> fdo::Result<Vec<String>> {
+    Vec::<String>::try_from(
+        value
+            .try_clone()
+            .map_err(|error| fdo::Error::InvalidArgs(error.to_string()))?,
+    )
+    .map_err(|_| fdo::Error::InvalidArgs("expected a list of strings".into()))
+}
+
+fn flag(value: &OwnedValue) -> fdo::Result<bool> {
+    bool::try_from(value).map_err(|_| fdo::Error::InvalidArgs("expected a boolean".into()))
+}
+
 impl Service {
-    pub fn new(database: PathBuf, engine: Handle, roots: Vec<String>, home: PathBuf) -> Self {
+    pub fn new(database: PathBuf, engine: Handle, config_path: PathBuf, home: PathBuf) -> Self {
         Self {
             reader: Mutex::new(None),
             database,
             engine,
-            roots,
+            config_path,
             home,
         }
+    }
+
+    fn settings_attributes(settings: &Settings) -> Attributes {
+        let mut map = Attributes::new();
+        let list = |values: &[String]| {
+            OwnedValue::try_from(zbus::zvariant::Value::from(values.to_vec()))
+                .expect("a string array is always owned")
+        };
+        map.insert("roots".into(), list(&settings.roots));
+        map.insert("exclude".into(), list(&settings.exclude));
+        let built_in: Vec<String> = DEFAULT_EXCLUDED_NAMES
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+        map.insert("builtInExclusions".into(), list(&built_in));
+        map.insert("content".into(), OwnedValue::from(settings.content));
+        map.insert(
+            "indexHidden".into(),
+            OwnedValue::from(settings.index_hidden),
+        );
+        map
     }
 
     fn with_reader<T>(&self, work: impl FnOnce(&Store) -> rusqlite::Result<T>) -> fdo::Result<T> {
@@ -144,7 +183,12 @@ impl Service {
             OwnedValue::from(status.crawl_seconds),
         );
         map.insert("crawledAt".into(), OwnedValue::from(status.crawled_at));
-        map.insert("roots".into(), text(self.roots.join(":")));
+        let roots: Vec<String> = status
+            .roots
+            .iter()
+            .map(|root| root.to_string_lossy().into_owned())
+            .collect();
+        map.insert("roots".into(), text(roots.join(":")));
         if let Some(error) = status.error {
             map.insert("error".into(), text(error));
         }
@@ -154,6 +198,30 @@ impl Service {
     fn reindex(&self, path: &str) {
         self.engine
             .reindex((!path.is_empty()).then(|| PathBuf::from(path)));
+    }
+
+    fn settings(&self) -> fdo::Result<Attributes> {
+        let settings = Settings::read(&self.config_path, &self.home).map_err(fdo::Error::Failed)?;
+        Ok(Self::settings_attributes(&settings))
+    }
+
+    fn set_settings(&self, changes: Attributes) -> fdo::Result<Attributes> {
+        let mut update = SettingsUpdate::default();
+        for (key, value) in &changes {
+            match key.as_str() {
+                "roots" => update.roots = Some(string_list(value)?),
+                "exclude" => update.exclude = Some(string_list(value)?),
+                "content" => update.content = Some(flag(value)?),
+                "indexHidden" => update.index_hidden = Some(flag(value)?),
+                other => {
+                    return Err(fdo::Error::InvalidArgs(format!("unknown setting {other}")));
+                }
+            }
+        }
+        let settings = Settings::write(&self.config_path, &self.home, &update)
+            .map_err(fdo::Error::InvalidArgs)?;
+        self.engine.reindex(None);
+        Ok(Self::settings_attributes(&settings))
     }
 
     fn note_used(&self, path: &str) {

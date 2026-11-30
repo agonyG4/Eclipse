@@ -9,6 +9,7 @@ and document contents, and stays current while files change.
 | importers (`src/extract`) | `mdimporter`s | Read text and attributes out of documents |
 | `astrea-index find/info/status/reindex` | `mdfind`, `mdls`, `mdutil` | Command-line client |
 | `Astrea.System.FileQuery` (shared/system) | `NSMetadataQuery` | Live QML query used by Spotlight and the Start menu |
+| `Astrea.System.FileIndexSettings` (shared/system) | Spotlight settings pane | Status and settings for Settings › Spotlight |
 | Orbit folder search (`apps/explorer/backend/src/index_search.rs`) | Finder search | Searches the open folder through the index; walks it when the folder is not indexed or hidden files are shown |
 
 ## What is indexed
@@ -21,7 +22,10 @@ The roots default to the home folder. The index skips:
 - folders ending in `.noindex`, or holding `.metadata_never_index` or
   `CACHEDIR.TAG`.
 
-Configure it in `~/.config/astrea/index.toml`; every key is optional:
+Settings › More Settings › Spotlight edits the same file through the
+daemon: indexed folders, the privacy list, document contents and hidden
+files. Or configure it in `~/.config/astrea/index.toml`; every key is
+optional:
 
 ```toml
 roots = ["~", "/mnt/Data"]
@@ -104,6 +108,13 @@ Service `org.astrea.Index`, object `/org/astrea/Index`, interface
   `roots`.
 - `Reindex(s path)` reconciles `path`, or everything when `path` is empty.
 - `NoteUsed(s path)` records that the user opened `path`.
+- `Settings() → a{sv}` returns `roots`, `exclude` (the user's entries),
+  `builtInExclusions`, `content` and `indexHidden`.
+- `SetSettings(a{sv} changes) → a{sv}` changes any of `roots`, `exclude`,
+  `content` and `indexHidden`. It keeps the file's other keys, refuses an
+  invalid result, writes the file atomically and reindexes. Turning
+  `content` off drops the stored text; turning it on queues the documents
+  again.
 - The signal `Changed(t revision)` is emitted at most twice a second.
 
 ## Install and run

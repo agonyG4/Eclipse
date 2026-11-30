@@ -127,6 +127,7 @@ if(BUILD_TESTING AND ASTREA_SPOTLIGHT_BUILD_TESTS)
     target_link_libraries(spotlight-qml-panel-test PRIVATE
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test
         astrea-shared-coreplugin astrea-shared-wayland-effectsplugin
+        astrea-shared-system-qtplugin astrea-shared-system-qt astrea_system_backend
     )
     target_compile_definitions(spotlight-qml-panel-test PRIVATE
         ASTREA_SPOTLIGHT_MAIN_QML="${CMAKE_CURRENT_SOURCE_DIR}/qml/Main.qml"

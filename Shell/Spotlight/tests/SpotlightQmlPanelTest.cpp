@@ -18,6 +18,7 @@
 
 Q_IMPORT_QML_PLUGIN(Astrea_SharedPlugin)
 Q_IMPORT_QML_PLUGIN(Astrea_EffectsPlugin)
+Q_IMPORT_QML_PLUGIN(Astrea_SystemPlugin)
 
 class FakeSpotlightController final : public QObject {
     Q_OBJECT
@@ -118,6 +119,7 @@ class SpotlightQmlPanelTest final : public QObject {
 private slots:
     void mainWindowKeepsPanelPlacementFocusBackdropAndOutsideHitTesting();
     void resultRowDragsTheAppAndStillLaunchesOnClick();
+    void filesFollowAppsGroupedBySection();
 };
 
 void SpotlightQmlPanelTest::mainWindowKeepsPanelPlacementFocusBackdropAndOutsideHitTesting()
@@ -211,14 +213,15 @@ void SpotlightQmlPanelTest::mainWindowKeepsPanelPlacementFocusBackdropAndOutside
 void SpotlightQmlPanelTest::resultRowDragsTheAppAndStillLaunchesOnClick()
 {
     QStandardItemModel results;
-    enum { Name = Qt::UserRole + 1, Icon, Entry, WmClass };
+    enum { Name = Qt::UserRole + 1, Icon, Entry, WmClass, Score };
     results.setItemRoleNames({{Name, "name"}, {Icon, "iconName"}, {Entry, "entryId"},
-                              {WmClass, "startupWmClass"}});
+                              {WmClass, "startupWmClass"}, {Score, "score"}});
     auto *row = new QStandardItem;
     row->setData(QStringLiteral("One"), Name);
     row->setData(QStringLiteral("one"), Icon);
     row->setData(QStringLiteral("one"), Entry);
     row->setData(QStringLiteral("one"), WmClass);
+    row->setData(0, Score);
     results.appendRow(row);
 
     FakeSpotlightController controller;
@@ -238,7 +241,8 @@ void SpotlightQmlPanelTest::resultRowDragsTheAppAndStillLaunchesOnClick()
     QQuickWindow window;
     window.resize(800, 500);
     std::unique_ptr<QObject> object(component.createWithInitialProperties(
-        {{QStringLiteral("queryText"), QStringLiteral("one")}}));
+        {{QStringLiteral("queryText"), QStringLiteral("one")},
+         {QStringLiteral("searchFiles"), false}}));
     QVERIFY2(object, qPrintable(component.errorString()));
     auto *list = qobject_cast<QQuickItem *>(object.get());
     QVERIFY(list);
@@ -280,6 +284,106 @@ void SpotlightQmlPanelTest::resultRowDragsTheAppAndStillLaunchesOnClick()
     // The drag is not also a click.
     QCOMPARE(launched.size(), 1);
     QCOMPARE(controller.dragCancels, 0);
+}
+
+void SpotlightQmlPanelTest::filesFollowAppsGroupedBySection()
+{
+    QStandardItemModel results;
+    enum { Name = Qt::UserRole + 1, Icon, Entry, WmClass, Score };
+    results.setItemRoleNames({{Name, "name"}, {Icon, "iconName"}, {Entry, "entryId"},
+                              {WmClass, "startupWmClass"}, {Score, "score"}});
+    auto *row = new QStandardItem;
+    row->setData(QStringLiteral("Budget"), Name);
+    row->setData(QStringLiteral("budget"), Icon);
+    row->setData(QStringLiteral("budget"), Entry);
+    row->setData(QStringLiteral("budget"), WmClass);
+    row->setData(2, Score);
+    results.appendRow(row);
+    // A letter-subsequence match ("b-u-d-g-e-t" in a long comment) gives
+    // way when files match.
+    auto *fuzzy = new QStandardItem;
+    fuzzy->setData(QStringLiteral("Terminal"), Name);
+    fuzzy->setData(QStringLiteral("terminal"), Icon);
+    fuzzy->setData(QStringLiteral("terminal"), Entry);
+    fuzzy->setData(QStringLiteral("terminal"), WmClass);
+    fuzzy->setData(46, Score);
+    results.appendRow(fuzzy);
+
+    FakeSpotlightController controller;
+    controller.results = &results;
+    FakeThemeController themeController;
+    FakeI18n i18n;
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(ASTREA_QML_IMPORT_PATH));
+    engine.rootContext()->setContextProperty(QStringLiteral("SpotlightController"), &controller);
+    engine.rootContext()->setContextProperty(QStringLiteral("ThemeController"), &themeController);
+    engine.rootContext()->setContextProperty(QStringLiteral("AstreaI18n"), &i18n);
+
+    const auto file = [](const QString &name, const QString &kind) {
+        return QVariantMap{{QStringLiteral("path"), QStringLiteral("/home/u/") + name},
+                           {QStringLiteral("name"), name},
+                           {QStringLiteral("folder"), QStringLiteral("~")},
+                           {QStringLiteral("kind"), kind},
+                           {QStringLiteral("icon"), QStringLiteral("text-x-generic")}};
+    };
+    const QVariantList files{file(QStringLiteral("budget.rs"), QStringLiteral("code")),
+                             file(QStringLiteral("budget.pdf"), QStringLiteral("pdf")),
+                             file(QStringLiteral("Budget"), QStringLiteral("folder"))};
+
+    const QUrl listUrl = QUrl::fromLocalFile(QStringLiteral(ASTREA_SPOTLIGHT_MAIN_QML))
+        .resolved(QUrl(QStringLiteral("components/SpotlightResultsList.qml")));
+    QQmlComponent component(&engine, listUrl);
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    std::unique_ptr<QObject> list(component.createWithInitialProperties(
+        {{QStringLiteral("queryText"), QStringLiteral("budget")},
+         {QStringLiteral("searchFiles"), false},
+         {QStringLiteral("fileResults"), files}}));
+    QVERIFY2(list, qPrintable(component.errorString()));
+    QTRY_COMPARE(list->property("count").toInt(), 4);
+
+    const auto entry = [&](int index) {
+        QVariant value;
+        QMetaObject::invokeMethod(list.get(), "entryAt", Q_RETURN_ARG(QVariant, value),
+                                  Q_ARG(QVariant, index));
+        return value.value<QObject *>();
+    };
+    const QStringList expected{QStringLiteral("app:Budget"), QStringLiteral("file:Budget"),
+                               QStringLiteral("file:budget.pdf"), QStringLiteral("file:budget.rs")};
+    for (int index = 0; index < expected.size(); ++index) {
+        QObject *item = entry(index);
+        QVERIFY(item);
+        QCOMPARE(item->property("type").toString() + QLatin1Char(':') + item->property("name").toString(),
+                 expected.at(index));
+    }
+    QCOMPARE(entry(1)->property("section").toString(), QStringLiteral("folders"));
+    QCOMPARE(entry(2)->property("section").toString(), QStringLiteral("documents"));
+    QCOMPARE(entry(3)->property("section").toString(), QStringLiteral("developer"));
+
+    // Moving down crosses from the app into the files and wraps around.
+    QMetaObject::invokeMethod(list.get(), "move", Q_ARG(QVariant, 1));
+    QCOMPARE(list->property("current").toInt(), 1);
+    QMetaObject::invokeMethod(list.get(), "move", Q_ARG(QVariant, -2));
+    QCOMPARE(list->property("current").toInt(), 3);
+
+    // The selection follows its item when the results refine.
+    list->setProperty("fileResults", QVariantList{files.at(0)});
+    QTRY_COMPARE(list->property("count").toInt(), 2);
+    QCOMPARE(list->property("current").toInt(), 1);
+    QCOMPARE(entry(1)->property("name").toString(), QStringLiteral("budget.rs"));
+
+    // Without files the weak app is shown again.
+    list->setProperty("fileResults", QVariantList{});
+    QTRY_COMPARE(entry(1)->property("name").toString(), QStringLiteral("Terminal"));
+    QCOMPARE(list->property("count").toInt(), 2);
+    list->setProperty("fileResults", QVariantList{files.at(0)});
+    QTRY_COMPARE(entry(1)->property("name").toString(), QStringLiteral("budget.rs"));
+
+    // The selected file vanished with the empty results: back on the app.
+    QCOMPARE(list->property("current").toInt(), 0);
+    QSignalSpy launched(list.get(), SIGNAL(launchRequested(int)));
+    QMetaObject::invokeMethod(list.get(), "launchCurrent");
+    QCOMPARE(launched.size(), 1);
+    QCOMPARE(launched.at(0).at(0).toInt(), 0);
 }
 
 QTEST_MAIN(SpotlightQmlPanelTest)

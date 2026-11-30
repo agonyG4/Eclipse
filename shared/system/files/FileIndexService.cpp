@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDir>
 #include <QFileInfo>
@@ -13,6 +14,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QThread>
+#include <QUrl>
 
 #include <optional>
 
@@ -156,6 +158,26 @@ bool FileIndexService::open(const QString &path) const
     used.setAutoStartService(false);
     QDBusConnection::sessionBus().send(used);
     return true;
+}
+
+bool FileIndexService::reveal(const QString &path) const
+{
+    const QFileInfo info(path);
+    if (path.isEmpty() || !info.exists())
+        return false;
+    QDBusMessage show = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("/org/freedesktop/FileManager1"),
+        QStringLiteral("org.freedesktop.FileManager1"), QStringLiteral("ShowItems"));
+    show << QStringList{QUrl::fromLocalFile(info.absoluteFilePath()).toString()} << QString();
+    // send() succeeds even when nobody owns the name: ask the bus first.
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    const QString fileManager = QStringLiteral("org.freedesktop.FileManager1");
+    const bool available = bus.isConnected() && bus.interface()
+        && (bus.interface()->isServiceRegistered(fileManager).value()
+            || bus.interface()->activatableServiceNames().value().contains(fileManager));
+    if (available && bus.send(show))
+        return true;
+    return QProcess::startDetached(QStringLiteral("xdg-open"), {info.absolutePath()});
 }
 
 } // namespace Astrea::System

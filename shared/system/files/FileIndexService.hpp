@@ -58,6 +58,9 @@ public:
     // Opens a file or folder with its default application and tells the
     // daemon it was used (ranks it higher).
     Q_INVOKABLE bool open(const QString &path) const;
+    // Shows the item selected in the file manager (FileManager1.ShowItems,
+    // or its folder through xdg-open when no file manager answers).
+    Q_INVOKABLE bool reveal(const QString &path) const;
 
 signals:
     void indexChanged();

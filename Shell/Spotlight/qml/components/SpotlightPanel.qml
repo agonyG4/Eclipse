@@ -29,6 +29,13 @@ Shared.ShellCard {
 
     readonly property int closeMotionMs: Math.max(Shared.Motion.duration("spotlight.spotlightPanel.scale", 1, themeTokens.value("animationStandard", 180)), Shared.Motion.duration("spotlight.spotlightPanel.fade", 1, themeTokens.value("animationQuick", 120)))
 
+    function submit(modifiers) {
+        if (modifiers & Qt.ControlModifier)
+            resultsList.revealCurrent()
+        else
+            resultsList.launchCurrent()
+    }
+
     function focusSearch() {
         searchInput.forceActiveFocus()
         searchInput.selectAll()
@@ -122,7 +129,9 @@ Shared.ShellCard {
                     }
 
                     Keys.onEscapePressed: SpotlightController.close()
-                    Keys.onReturnPressed: resultsList.launchCurrent()
+                    // Ctrl+Return shows a file in the file manager.
+                    Keys.onReturnPressed: function(event) { root.submit(event.modifiers) }
+                    Keys.onEnterPressed: function(event) { root.submit(event.modifiers) }
                     Keys.onDownPressed: resultsList.move(1)
                     Keys.onUpPressed: resultsList.move(-1)
 

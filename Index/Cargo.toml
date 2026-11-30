@@ -1,0 +1,31 @@
+[package]
+name = "astrea-index"
+version = "0.1.0"
+edition = "2024"
+description = "Astrea file index: metadata and content index of the user's files (Spotlight-style)"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "astrea_index"
+path = "src/lib.rs"
+
+[[bin]]
+name = "astrea-indexd"
+path = "src/bin/astrea-indexd.rs"
+
+[[bin]]
+name = "astrea-index"
+path = "src/bin/astrea-index.rs"
+
+[dependencies]
+imagesize = "0.15"
+libc = "0.2"
+quick-xml = "0.38"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+zbus = "5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+lto = "thin"

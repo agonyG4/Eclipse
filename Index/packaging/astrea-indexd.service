@@ -1,0 +1,19 @@
+[Unit]
+Description=Astrea file index (Spotlight-style metadata and content search)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.astrea.Index
+ExecStart=%h/.local/bin/astrea-indexd
+# Background work: never compete with the desktop or games.
+Nice=10
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=5
+
+[Install]
+WantedBy=graphical-session.target

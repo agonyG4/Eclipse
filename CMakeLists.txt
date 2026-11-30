@@ -85,6 +85,7 @@ add_subdirectory(Apps/Settings Settings)
 add_subdirectory(Apps/Wallpapers Wallpapers)
 add_subdirectory(Shell)
 add_subdirectory(Downloads)
+add_subdirectory(Index)
 
 if(BUILD_TESTING)
     include(shared/cmake/ThemeConsumerTests.cmake)

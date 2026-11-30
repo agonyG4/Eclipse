@@ -54,7 +54,7 @@ Item {
     readonly property bool searching: query.trim().length > 0
     readonly property var results: searching ? StartMenuController.search(query) : []
     // Shell actions and files under the app results.
-    readonly property var actionResults: searching ? Format.matchActions(query, root.tr, 3) : []
+    readonly property var actionResults: searching ? Shared.SystemActions.matchActions(query, root.tr, 3) : []
     System.FileQuery {
         id: fileQuery
         text: root.query

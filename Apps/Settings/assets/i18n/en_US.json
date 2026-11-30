@@ -800,6 +800,7 @@
     "shell.volume.volume": "Volume",
     "spotlight.placeholder": "Spotlight Search",
     "spotlight.section.applications": "Applications",
+    "spotlight.section.system": "System",
     "spotlight.section.folders": "Folders",
     "spotlight.section.documents": "Documents",
     "spotlight.section.images": "Images",

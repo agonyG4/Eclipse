@@ -1,5 +1,8 @@
 #include "system/session/SessionActions.hpp"
 
+#include <QHash>
+#include <QStandardPaths>
+
 #include <astrea_system_backend/src/session_actions.cxx.h>
 
 #include <QCoreApplication>
@@ -49,6 +52,40 @@ bool SessionActions::perform(const QString &action)
         return false;
     emit performed(next.action);
     return true;
+}
+
+QString SessionActions::folderPath(const QString &key)
+{
+    static const QHash<QString, QStandardPaths::StandardLocation> locations{
+        {QStringLiteral("home"), QStandardPaths::HomeLocation},
+        {QStringLiteral("documents"), QStandardPaths::DocumentsLocation},
+        {QStringLiteral("downloads"), QStandardPaths::DownloadLocation},
+        {QStringLiteral("pictures"), QStandardPaths::PicturesLocation},
+        {QStringLiteral("music"), QStandardPaths::MusicLocation},
+        {QStringLiteral("videos"), QStandardPaths::MoviesLocation},
+    };
+    const auto location = locations.constFind(key);
+    return location == locations.cend() ? QString() : QStandardPaths::writableLocation(*location);
+}
+
+bool SessionActions::openSettings()
+{
+    return m_settingsLauncher && m_settingsLauncher();
+}
+
+bool SessionActions::openFolder(const QString &key)
+{
+    const QString path = folderPath(key);
+    return !path.isEmpty() && m_starter && m_starter(QStringLiteral("xdg-open"), {path});
+}
+
+bool SessionActions::run(const QString &key)
+{
+    if (key == QLatin1String("settings"))
+        return openSettings();
+    if (!folderPath(key).isEmpty())
+        return openFolder(key);
+    return perform(key);
 }
 
 } // namespace Astrea::System

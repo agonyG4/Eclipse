@@ -1,5 +1,7 @@
 #include "runtime/ShellRuntime.hpp"
 
+#include "system/session/SessionActions.hpp"
+
 #include "AltTab/core/AltTabController.hpp"
 #include "AltTab/platform/compositor/CompositorBackend.hpp"
 #include "AltTab/platform/hyprland/HyprlandWindowSource.hpp"
@@ -269,7 +271,8 @@ bool ShellRuntime::initialize(const QString &backendName, QString *errorOut)
     m_startMenuController = std::make_unique<StartMenuController>(m_catalog.get(),
                                                                    m_launcher.get());
     shellLauncher->startMenu = m_startMenuController.get();
-    m_startMenuController->setSettingsHook([this] { return m_barController->launchSettings(); });
+    Astrea::System::SessionActions::instance()->setSettingsLauncher(
+        [this] { return m_barController->launchSettings(); });
     m_shortcutDispatcher = std::make_unique<ShellShortcutDispatcher>(
         m_altTabController.get(), m_spotlightController.get(), m_screenshotController.get());
     m_shortcutDispatcher->setStartMenuController(m_startMenuController.get());

@@ -54,7 +54,6 @@ public:
     // Seeds the Start pins the first time (the Dock's pins).
     void setDefaultPins(const QStringList &pins);
     void setStatePath(const QString &path);
-    void setSettingsHook(std::function<bool()> hook) { m_settingsHook = std::move(hook); }
 
     Q_INVOKABLE void show();
     Q_INVOKABLE void close();
@@ -121,7 +120,6 @@ private:
 
     DesktopEntryCatalog *m_catalog = nullptr;
     ApplicationLauncher *m_launcher = nullptr;
-    std::function<bool()> m_settingsHook;
     QString m_statePath;
     bool m_open = false;
     bool m_surfaceVisible = false;

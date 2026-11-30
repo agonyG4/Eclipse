@@ -771,27 +771,14 @@ void StartMenuController::power(const QString &action)
 
 void StartMenuController::openSettings()
 {
-    if (m_settingsHook)
-        m_settingsHook();
+    Astrea::System::SessionActions::instance()->openSettings();
     close();
 }
 
 void StartMenuController::openFolder(const QString &folder)
 {
-    QStandardPaths::StandardLocation location = QStandardPaths::HomeLocation;
-    if (folder == QStringLiteral("documents"))
-        location = QStandardPaths::DocumentsLocation;
-    else if (folder == QStringLiteral("downloads"))
-        location = QStandardPaths::DownloadLocation;
-    else if (folder == QStringLiteral("pictures"))
-        location = QStandardPaths::PicturesLocation;
-    else if (folder == QStringLiteral("music"))
-        location = QStandardPaths::MusicLocation;
-    else if (folder == QStringLiteral("videos"))
-        location = QStandardPaths::MoviesLocation;
-    const QString path = QStandardPaths::writableLocation(location);
     close();
-    QProcess::startDetached(QStringLiteral("xdg-open"), {path});
+    Astrea::System::SessionActions::instance()->openFolder(folder);
 }
 
 QString StartMenuController::userName() const

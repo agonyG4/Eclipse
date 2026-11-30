@@ -3,11 +3,12 @@ import QtQuick.Layouts
 import Astrea.Shared as Shared
 import Astrea.System as System
 
-// Spotlight results: the matching apps, then files from the file index
-// (astrea-indexd) grouped like macOS Spotlight: Folders, Documents, Images,
-// Music & Movies, Developer, Other. Section headers appear once there are
-// files. Return opens the selection; Ctrl+Return shows a file in the file
-// manager.
+// Spotlight results: the matching apps, system actions (settings, power,
+// user folders: Astrea.Shared SystemActions.js, shared with the Start menu),
+// then files from the file index (astrea-indexd) grouped like macOS
+// Spotlight: Folders, Documents, Images, Music & Movies, Developer, Other.
+// Section headers appear once results come from more than one section.
+// Return opens the selection; Ctrl+Return shows a file in the file manager.
 ColumnLayout {
     id: root
     Shared.ShellMaterialTheme { id: shellMaterial; typographySurface: "spotlight" }
@@ -22,7 +23,12 @@ ColumnLayout {
     // Files come from the index; tests turn this off and set fileResults.
     property bool searchFiles: true
     property var fileResults: fileQuery.active ? fileQuery.results : []
-    readonly property bool hasFiles: fileResults.length > 0
+    // Tests set this; it follows the query otherwise.
+    property var actionResults: queryText.trim().length > 0
+        ? Shared.SystemActions.matchActions(queryText, root.tr, 4) : []
+    property bool showSections: false
+    property point lastPointer: Qt.point(0, 0)
+    property bool pointerSeen: false
     property int current: 0
 
     // An app was chosen: its row in SpotlightController.resultsModel.
@@ -36,7 +42,7 @@ ColumnLayout {
     // (backend/src/search/ranking.rs); they give way to real file matches.
     readonly property int fuzzyAppScore: 34
 
-    readonly property var sectionOrder: ["applications", "folders", "documents", "images", "media", "developer", "other"]
+    readonly property var sectionOrder: ["applications", "system", "folders", "documents", "images", "media", "developer", "other"]
 
     function tr(key, fallback) {
         return (typeof AstreaI18n !== "undefined" && AstreaI18n && AstreaI18n.messages
@@ -46,6 +52,7 @@ ColumnLayout {
     function sectionTitle(key) {
         switch (key) {
         case "applications": return tr("spotlight.section.applications", "Applications")
+        case "system": return tr("spotlight.section.system", "System")
         case "folders": return tr("spotlight.section.folders", "Folders")
         case "documents": return tr("spotlight.section.documents", "Documents")
         case "images": return tr("spotlight.section.images", "Images")
@@ -83,12 +90,19 @@ ColumnLayout {
         const previousKey = previous ? previous.type + "\n" + previous.name + "\n" + previous.path : ""
         entries.clear()
         const files = root.fileResults || []
+        const actions = root.actionResults || []
+        const others = files.length > 0 || actions.length > 0
         for (let row = 0; row < appRows.count; ++row) {
             const app = appRows.objectAt(row)
-            if (!app || (files.length > 0 && app.score >= root.fuzzyAppScore))
+            if (!app || (others && app.score >= root.fuzzyAppScore))
                 continue
             entries.append({ type: "app", row: row, section: "applications", name: app.name,
                              icon: app.iconName, wmClass: app.startupWmClass, path: "",
+                             folder: "", preview: "" })
+        }
+        for (const action of actions) {
+            entries.append({ type: "action", row: -1, section: "system", name: String(action.text),
+                             icon: action.icon, wmClass: "", path: action.key,
                              folder: "", preview: "" })
         }
         for (const section of root.sectionOrder) {
@@ -110,6 +124,12 @@ ColumnLayout {
                 break
             }
         }
+        let sections = 0
+        for (let index = 0; index < entries.count; ++index) {
+            if (index === 0 || entries.get(index).section !== entries.get(index - 1).section)
+                ++sections
+        }
+        root.showSections = sections > 1
         root.select(next)
     }
 
@@ -140,6 +160,13 @@ ColumnLayout {
         const entry = entries.get(index)
         if (entry.type === "app") {
             root.launchRequested(entry.row)
+            return
+        }
+        if (entry.type === "action") {
+            // Close first: Lock and power actions take over the screen.
+            const key = entry.path
+            SpotlightController.close()
+            System.SessionActions.run(key)
             return
         }
         System.FileIndex.open(entry.path)
@@ -182,6 +209,7 @@ ColumnLayout {
     }
 
     onFileResultsChanged: rebuildTimer.restart()
+    onActionResultsChanged: rebuildTimer.restart()
 
     Timer {
         id: rebuildTimer
@@ -215,8 +243,8 @@ ColumnLayout {
         section.delegate: Item {
             required property string section
             width: resultList.width
-            height: root.hasFiles ? 26 : 0
-            visible: root.hasFiles
+            height: root.showSections ? 26 : 0
+            visible: root.showSections
 
             Text {
                 anchors {
@@ -316,8 +344,17 @@ ColumnLayout {
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
-                // Only a moving pointer selects: rows reflow under a still one.
-                onPositionChanged: if (root.current !== resultDelegate.index) root.select(resultDelegate.index)
+                // Only a moving pointer selects. Rows reflowing under a still
+                // pointer send hover events too, at the same scene position.
+                onPositionChanged: function(mouse) {
+                    const point = mapToItem(null, mouse.x, mouse.y)
+                    const moved = root.pointerSeen
+                        && (point.x !== root.lastPointer.x || point.y !== root.lastPointer.y)
+                    root.lastPointer = point
+                    root.pointerSeen = true
+                    if (moved && root.current !== resultDelegate.index)
+                        root.select(resultDelegate.index)
+                }
                 onClicked: root.activate(resultDelegate.index)
             }
 

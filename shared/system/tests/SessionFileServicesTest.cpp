@@ -44,6 +44,29 @@ private slots:
         QCOMPARE(about.at(0).at(0).toString(), QStringLiteral("shutdown"));
     }
 
+    void runOpensSettingsFoldersAndSessionActions()
+    {
+        SessionActions actions;
+        actions.setSessionId(QStringLiteral("7"));
+        QStringList started;
+        actions.setStarter([&](const QString &program, const QStringList &arguments) {
+            started.append(program + QLatin1Char(' ') + arguments.join(QLatin1Char(' ')));
+            return true;
+        });
+        QVERIFY(!actions.run(QStringLiteral("settings"))); // no launcher yet
+        int settingsOpened = 0;
+        actions.setSettingsLauncher([&] { return ++settingsOpened > 0; });
+        QVERIFY(actions.run(QStringLiteral("settings")));
+        QCOMPARE(settingsOpened, 1);
+
+        QVERIFY(actions.run(QStringLiteral("home")));
+        QVERIFY(actions.run(QStringLiteral("restart")));
+        QVERIFY(!actions.run(QStringLiteral("dance")));
+        QCOMPARE(started, (QStringList{QStringLiteral("xdg-open ") + SessionActions::folderPath(QStringLiteral("home")),
+                                       QStringLiteral("systemctl reboot")}));
+        QVERIFY(SessionActions::folderPath(QStringLiteral("dance")).isEmpty());
+    }
+
     void logOutNeedsASession()
     {
         SessionActions actions;

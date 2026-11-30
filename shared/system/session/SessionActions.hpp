@@ -31,6 +31,7 @@ public:
         QStringList arguments;
     };
     using Starter = std::function<bool(const QString &program, const QStringList &arguments)>;
+    using Launcher = std::function<bool()>;
 
     explicit SessionActions(QObject *parent = nullptr);
 
@@ -45,6 +46,12 @@ public:
     // Tests replace the process starter and the session id.
     void setStarter(Starter starter) { m_starter = std::move(starter); }
     void setSessionId(const QString &sessionId) { m_sessionId = sessionId; }
+    // How Settings opens; the shell sets the Bar's launcher.
+    void setSettingsLauncher(Launcher launcher) { m_settingsLauncher = std::move(launcher); }
+
+    // The XDG folder for "home", "documents", "downloads", "pictures",
+    // "music" or "videos"; empty for anything else.
+    static QString folderPath(const QString &key);
 
     // Emits aboutToPerform (surfaces close themselves) and starts the
     // command; false for an unknown action or a failed start.
@@ -54,6 +61,11 @@ public:
     Q_INVOKABLE bool restart() { return perform(QStringLiteral("restart")); }
     Q_INVOKABLE bool shutDown() { return perform(QStringLiteral("shutdown")); }
     Q_INVOKABLE bool logOut() { return perform(QStringLiteral("logout")); }
+    Q_INVOKABLE bool openSettings();
+    Q_INVOKABLE bool openFolder(const QString &key);
+    // Any action Astrea.Shared SystemActions.js lists: a session action,
+    // "settings" or a user folder. Surfaces close themselves when it is true.
+    Q_INVOKABLE bool run(const QString &key);
 
 signals:
     void aboutToPerform(const QString &action);
@@ -62,6 +74,7 @@ signals:
 private:
     QString m_sessionId;
     Starter m_starter;
+    Launcher m_settingsLauncher;
 };
 
 } // namespace Astrea::System

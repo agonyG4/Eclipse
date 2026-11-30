@@ -65,7 +65,7 @@ Item {
         && !editing && !showHidden && recentApps.length > 0
 
     // While searching: shell actions and files below the apps.
-    readonly property var actionResults: searching && !showHidden ? Format.matchActions(query, root.tr, 4) : []
+    readonly property var actionResults: searching && !showHidden ? Shared.SystemActions.matchActions(query, root.tr, 4) : []
     // The file index (astrea-indexd): names, contents and filters such as kind:pdf.
     System.FileQuery {
         id: fileQuery

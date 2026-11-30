@@ -182,6 +182,7 @@ qt_add_qml_module(astrea-shared-core
         motion/MotionRegistry.cpp
     QML_FILES
         qml/Motion.qml
+        qml/SystemActions.js
         qml/AstreaIcon.qml
         qml/AstreaFileIcon.qml
         qml/AstreaAppIcon.qml

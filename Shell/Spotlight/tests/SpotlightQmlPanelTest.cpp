@@ -380,6 +380,22 @@ void SpotlightQmlPanelTest::filesFollowAppsGroupedBySection()
 
     // The selected file vanished with the empty results: back on the app.
     QCOMPARE(list->property("current").toInt(), 0);
+    // System actions sit between apps and files and also push weak apps out.
+    list->setProperty("fileResults", QVariantList{});
+    list->setProperty("actionResults", QVariantList{QVariantMap{
+        {QStringLiteral("key"), QStringLiteral("shutdown")},
+        {QStringLiteral("text"), QStringLiteral("Shut down")},
+        {QStringLiteral("icon"), QStringLiteral("system-shutdown")}}});
+    QTRY_COMPARE(entry(1)->property("type").toString(), QStringLiteral("action"));
+    QCOMPARE(list->property("count").toInt(), 2);
+    QCOMPARE(entry(1)->property("section").toString(), QStringLiteral("system"));
+    QCOMPARE(entry(1)->property("path").toString(), QStringLiteral("shutdown"));
+    QVERIFY(list->property("showSections").toBool());
+    list->setProperty("actionResults", QVariantList{});
+    list->setProperty("fileResults", QVariantList{files.at(0)});
+    QTRY_COMPARE(entry(1)->property("name").toString(), QStringLiteral("budget.rs"));
+    QMetaObject::invokeMethod(list.get(), "select", Q_ARG(QVariant, 0));
+
     QSignalSpy launched(list.get(), SIGNAL(launchRequested(int)));
     QMetaObject::invokeMethod(list.get(), "launchCurrent");
     QCOMPARE(launched.size(), 1);

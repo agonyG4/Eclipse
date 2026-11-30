@@ -26,7 +26,7 @@ use crate::store::{Hit, Store};
 pub const BUS_NAME: &str = "org.astrea.Index";
 pub const OBJECT_PATH: &str = "/org/astrea/Index";
 pub const INTERFACE: &str = "org.astrea.Index1";
-pub const MAXIMUM_LIMIT: u32 = 500;
+pub const MAXIMUM_LIMIT: u32 = 2_000;
 
 pub type Attributes = HashMap<String, OwnedValue>;
 

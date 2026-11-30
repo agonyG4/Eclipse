@@ -8,7 +8,8 @@ and document contents, and stays current while files change.
 | `astrea-indexd` | `mds` | Owns the index and serves `org.astrea.Index` on the session bus |
 | importers (`src/extract`) | `mdimporter`s | Read text and attributes out of documents |
 | `astrea-index find/info/status/reindex` | `mdfind`, `mdls`, `mdutil` | Command-line client |
-| `Astrea.System.FileQuery` (shared/system) | `NSMetadataQuery` | Live QML query used by the shell |
+| `Astrea.System.FileQuery` (shared/system) | `NSMetadataQuery` | Live QML query used by Spotlight and the Start menu |
+| Orbit folder search (`apps/explorer/backend/src/index_search.rs`) | Finder search | Searches the open folder through the index; walks it when the folder is not indexed or hidden files are shown |
 
 ## What is indexed
 
@@ -94,7 +95,7 @@ trip.
 Service `org.astrea.Index`, object `/org/astrea/Index`, interface
 `org.astrea.Index1`:
 
-- `Search(s query, u limit) → aa{sv}` returns `path`, `name`, `folder`,
+- `Search(s query, u limit) → aa{sv}` (at most 2000 results) returns `path`, `name`, `folder`,
   `kind`, `mime`, `isDir`, `size`, `modified`, `match` (`name`, `content` or
   `filter`), and `lastUsed` and `title` when known.
 - `Info(s path) → a{sv}` returns every stored attribute.

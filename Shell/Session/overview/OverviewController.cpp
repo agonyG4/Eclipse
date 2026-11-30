@@ -1,4 +1,5 @@
 #include "overview/OverviewController.hpp"
+#include "core/ContextMenuController.hpp"
 
 #include "apps/ApplicationIdentity.hpp"
 #include "apps/appidentity/AppIdentityResolver.hpp"
@@ -74,7 +75,9 @@ void OverviewController::openMenu(quint32 workspace, QPoint position)
         return;
     m_menuWorkspace = workspace;
     m_menuPosition = position;
+    m_menuEditing = false;
     emit menuChanged();
+    emit menuOpened();
 }
 
 void OverviewController::closeMenu()
@@ -82,7 +85,38 @@ void OverviewController::closeMenu()
     if (m_menuWorkspace == 0)
         return;
     m_menuWorkspace = 0;
+    m_menuEditing = false;
     emit menuChanged();
+}
+
+bool OverviewController::presentContextMenu(Astrea::Shell::ContextMenuController *menu,
+                                            const QString &outputKey)
+{
+    using namespace Astrea::Shell;
+    if (!menu || !menuVisible() || menuEditing())
+        return false;
+    const auto workspace = m_menuWorkspace;
+    ContextMenuModel::NodeSpec rename;
+    rename.token = QStringLiteral("overview.rename");
+    rename.label = tr("Rename Desktop…");
+    ContextMenuAnchor anchor;
+    anchor.point = m_menuPosition;
+    const ContextMenuTarget target{ContextMenuTarget::Kind::OverviewWorkspace,
+                                   QString::number(workspace), outputKey};
+    const QPointer<OverviewController> self(this);
+    return menu->present(target, anchor, {rename},
+        [self, workspace](const QString &token) {
+            if (!self || self->m_menuWorkspace != workspace || self->m_menuEditing
+                || token != QStringLiteral("overview.rename"))
+                return false;
+            self->m_menuEditing = true;
+            emit self->menuChanged();
+            return true;
+        },
+        [self, workspace] {
+            return self && self->surfaceVisible() && !self->closing()
+                && self->m_menuWorkspace == workspace && self->space(workspace);
+        }, {}, false);
 }
 
 bool OverviewController::renameMenuWorkspace(const QString &name)
@@ -189,6 +223,7 @@ void OverviewController::applyState(const TyphonOverviewState &state)
         item.insert(QStringLiteral("height"), space.rect.height());
         item.insert(QStringLiteral("active"), space.active);
         item.insert(QStringLiteral("highlighted"), space.highlighted);
+        item.insert(QStringLiteral("lifted"), space.lifted);
         item.insert(QStringLiteral("isNew"), space.isNew);
         item.insert(QStringLiteral("fullscreen"), space.fullscreen);
         QString name;

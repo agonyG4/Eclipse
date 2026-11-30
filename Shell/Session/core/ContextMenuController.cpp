@@ -57,7 +57,7 @@ bool ContextMenuController::present(const ContextMenuTarget &target,
                                     const QVector<ContextMenuModel::NodeSpec> &nodes,
                                     ActivationHandler activation,
                                     TargetValidator targetValidator,
-                                    ActionAuthorizer actionAuthorizer)
+                                    ActionAuthorizer actionAuthorizer, bool closeOnActivation)
 {
     auto candidate = std::make_unique<ContextMenuModel>();
     if (!candidate->setRootNodes(nodes)) {
@@ -73,6 +73,7 @@ bool ContextMenuController::present(const ContextMenuTarget &target,
     if (target.kind != ContextMenuTarget::Kind::TrayItem)
         m_trayService.clear();
     m_targetValid = true;
+    m_closeOnActivation = closeOnActivation;
     m_activation = std::move(activation);
     m_targetValidator = std::move(targetValidator);
     m_actionAuthorizer = std::move(actionAuthorizer);
@@ -294,7 +295,8 @@ bool ContextMenuController::activate(quint64 generation, const QString &token)
         emit activationRejected(token);
         return false;
     }
-    close();
+    if (m_closeOnActivation)
+        close();
     return true;
 }
 

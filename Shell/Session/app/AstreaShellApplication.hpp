@@ -103,7 +103,6 @@ private:
     std::unique_ptr<TransientQmlWindowSlot> m_screenshotPreviewSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_overviewBackdropSlot;
     std::unique_ptr<TransientQmlWindowSlot> m_overviewChromeSlot;
-    std::unique_ptr<TransientQmlWindowSlot> m_overviewMenuSlot;
     QTimer *m_heapTrimTimer = nullptr;
     QPointer<QQuickWindow> m_dockWindow;
     QPointer<QQuickWindow> m_dockTooltipWindow;

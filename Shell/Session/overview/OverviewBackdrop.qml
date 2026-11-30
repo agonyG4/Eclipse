@@ -132,7 +132,7 @@ Window {
                 required property int index
                 readonly property var modelData: root.controller.spaces[index] || ({})
                 // The dragged card passes over the others.
-                z: modelData.highlighted ? 1 : 0
+                z: modelData.lifted ? 2 : modelData.highlighted ? 1 : 0
                 objectName: "overviewSpaceCard-" + modelData.workspace
                 x: modelData.x
                 y: (modelData.y || 0)

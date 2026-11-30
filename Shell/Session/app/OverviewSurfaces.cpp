@@ -1,6 +1,7 @@
 #include "app/AstreaShellApplication.hpp"
 
 #include "overview/OverviewController.hpp"
+#include "core/ContextMenuController.hpp"
 #include "platform/wayland/LayerShellHelper.hpp"
 #include "platform/wayland/TransientQmlWindowSlot.hpp"
 #include "runtime/ShellRuntime.hpp"
@@ -100,54 +101,14 @@ void AstreaShellApplication::syncOverviewSurfaces()
            QStringLiteral("qrc:/qt/qml/Astrea/Shell/Overview/OverviewChrome.qml"));
 }
 
-// The desktop menu takes input: Typhon leaves input to an exclusive keyboard
-// overlay over the overview and takes it back once the surface is gone.
+// The shared context-menu overlay takes exclusive input while the overview is open.
 void AstreaShellApplication::syncOverviewMenu()
 {
-    if (!m_runtime || !m_engine || !m_overviewMenuSlot)
+    if (!m_runtime)
         return;
-    auto *controller = m_runtime->overviewController();
-    if (!controller->menuVisible()) {
-        if (m_overviewMenuSlot->created()) {
-            m_overviewMenuSlot->hide();
-            QTimer::singleShot(0, this, [this] {
-                if (m_overviewMenuSlot && m_runtime
-                    && !m_runtime->overviewController()->menuVisible())
-                    m_overviewMenuSlot->destroyWhenSafe();
-            });
-        }
-        return;
-    }
-    QScreen *screen = overviewScreen(controller->output());
-    if (!screen)
-        return;
-    AstreaLayerShellConfig config;
-    config.scope = QStringLiteral("astrea-overview-menu");
-    config.layer = AstreaLayerShellConfig::Layer::Overlay;
-    config.keyboardInteractivity = AstreaLayerShellConfig::KeyboardInteractivity::Exclusive;
-    config.anchorTop = true;
-    config.anchorBottom = true;
-    config.anchorLeft = true;
-    config.anchorRight = true;
-    config.exclusiveZone = -1;
-    config.screen = screen;
-
-    TransientQmlWindowSlot::CreateRequest request;
-    request.sourceUrl = QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Overview/OverviewMenu.qml"));
-    request.screen = screen;
-    request.size = screen->geometry().size();
-    request.requireSurfaceReadyGate = false;
-    request.configure = [config](QQuickWindow *window, QString *error) {
-        return AstreaLayerShellHelper::configure(window, config, error);
-    };
-    QString error;
-    QQuickWindow *window = m_overviewMenuSlot->ensureCreated(m_engine.get(), request, &error);
-    if (!window) {
-        qWarning("Astrea shell overview menu creation failed: %s", qPrintable(error));
-        controller->closeMenu();
-        return;
-    }
-    if (!window->isVisible())
-        window->show();
-    window->requestActivate();
+    auto *overview = m_runtime->overviewController();
+    auto *menu = m_runtime->contextMenuController();
+    QScreen *screen = overviewScreen(overview->output());
+    if (!screen || !overview->presentContextMenu(menu, screen->name()))
+        overview->closeMenu();
 }

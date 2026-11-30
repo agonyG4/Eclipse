@@ -1,0 +1,20 @@
+[package]
+name = "astrea_theme_config"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+# Only the standalone CMake archive exports the C ABI. Rust consumers use
+# the store directly, without exporting a second copy of its FFI symbols.
+[features]
+default = []
+ffi = []
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

@@ -80,6 +80,7 @@ struct TyphonOverviewCallbacks {
         space.highlighted = (flags & ASTREA_OVERVIEW_V1_SPACE_FLAGS_HIGHLIGHTED) != 0;
         space.isNew = (flags & ASTREA_OVERVIEW_V1_SPACE_FLAGS_NEW) != 0;
         space.fullscreen = (flags & ASTREA_OVERVIEW_V1_SPACE_FLAGS_FULLSCREEN) != 0;
+        space.lifted = (flags & ASTREA_OVERVIEW_V1_SPACE_FLAGS_LIFTED) != 0;
         pending.spaces.append(space);
     }
 

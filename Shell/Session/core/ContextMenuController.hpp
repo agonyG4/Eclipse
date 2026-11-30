@@ -30,6 +30,7 @@ struct ContextMenuTarget {
         DockTrash,
         // An app entry inside the Start menu.
         StartApplication,
+        OverviewWorkspace,
     };
 
     Kind kind = Kind::Desktop;
@@ -58,6 +59,7 @@ class ContextMenuController final : public QObject {
     Q_PROPERTY(ContextMenuModel *model READ model CONSTANT)
     Q_PROPERTY(QString targetIdentity READ targetIdentity NOTIFY presentationChanged)
     Q_PROPERTY(int targetKind READ targetKind NOTIFY presentationChanged)
+    Q_PROPERTY(bool overviewTarget READ overviewTarget NOTIFY presentationChanged)
     Q_PROPERTY(QObject *trayService READ trayService NOTIFY presentationChanged)
     Q_PROPERTY(QString outputKey READ outputKey NOTIFY presentationChanged)
     Q_PROPERTY(int anchorKind READ anchorKind NOTIFY presentationChanged)
@@ -85,6 +87,7 @@ public:
     ContextMenuModel *model() const { return m_model.get(); }
     QString targetIdentity() const { return m_target.identity; }
     int targetKind() const { return static_cast<int>(m_target.kind); }
+    bool overviewTarget() const { return m_target.kind == ContextMenuTarget::Kind::OverviewWorkspace; }
     QObject *trayService() const { return m_trayService.data(); }
     QString outputKey() const { return m_target.outputKey; }
     int anchorKind() const { return static_cast<int>(m_anchor.kind); }
@@ -101,7 +104,7 @@ public:
     bool present(const ContextMenuTarget &target, const ContextMenuAnchor &anchor,
                  const QVector<ContextMenuModel::NodeSpec> &nodes,
                  ActivationHandler activation, TargetValidator targetValidator = {},
-                 ActionAuthorizer actionAuthorizer = {});
+                 ActionAuthorizer actionAuthorizer = {}, bool closeOnActivation = true);
     void setDesktopProvider(DesktopContextMenuProvider *provider) { m_desktopProvider = provider; }
     void setDockProvider(DockContextMenuProvider *provider) { m_dockProvider = provider; }
     void setTrayProvider(TrayContextMenuAdapter *provider) { m_trayProvider = provider; }
@@ -152,6 +155,7 @@ private:
     ContextMenuTarget m_target;
     ContextMenuAnchor m_anchor;
     bool m_targetValid = false;
+    bool m_closeOnActivation = true;
     std::unique_ptr<ContextMenuModel> m_model;
     ActivationHandler m_activation;
     TargetValidator m_targetValidator;

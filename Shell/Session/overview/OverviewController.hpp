@@ -15,6 +15,7 @@
 
 class AppIdentityResolver;
 class DockWindowPreviewService;
+namespace Astrea::Shell { class ContextMenuController; }
 
 // Shell side of Mission Control and App Exposé. Typhon moves the live
 // windows and owns input; this controller turns its published geometry into
@@ -38,6 +39,7 @@ class OverviewController final : public QObject {
     Q_PROPERTY(QString wallpaperSource READ wallpaperSource NOTIFY wallpaperSourceChanged)
     // The desktop menu opened by a secondary click on a card.
     Q_PROPERTY(bool menuVisible READ menuVisible NOTIFY menuChanged)
+    Q_PROPERTY(bool menuEditing READ menuEditing NOTIFY menuChanged)
     Q_PROPERTY(int menuWorkspace READ menuWorkspace NOTIFY menuChanged)
     Q_PROPERTY(QPoint menuPosition READ menuPosition NOTIFY menuChanged)
     Q_PROPERTY(QString menuName READ menuName NOTIFY menuChanged)
@@ -65,6 +67,7 @@ public:
     QVariantList cardWindows() const { return m_cardWindows; }
     QString wallpaperSource() const { return m_wallpaperSource; }
     bool menuVisible() const { return m_menuWorkspace != 0; }
+    bool menuEditing() const { return m_menuEditing; }
     int menuWorkspace() const { return static_cast<int>(m_menuWorkspace); }
     QPoint menuPosition() const { return m_menuPosition; }
     QString menuName() const;
@@ -77,6 +80,7 @@ public:
     void applyState(const TyphonOverviewState &state);
     // Public for tests.
     void openMenu(quint32 workspace, QPoint position);
+    bool presentContextMenu(Astrea::Shell::ContextMenuController *menu, const QString &outputKey);
 
     // [value, settled] of Typhon's open/bar track, leadMs after now: a frame
     // drawn now reaches the screen about one refresh later, when Typhon
@@ -96,6 +100,7 @@ signals:
     void stateChanged();
     void wallpaperSourceChanged();
     void menuChanged();
+    void menuOpened();
     void cardWindowsChanged();
 
 private:
@@ -124,6 +129,7 @@ private:
     QString m_wallpaperSource;
     bool m_surfaceVisible = false;
     quint32 m_menuWorkspace = 0;
+    bool m_menuEditing = false;
     QPoint m_menuPosition;
     QHash<QString, Astrea::Typhon::Toplevel> m_toplevels;
     QHash<QString, WindowInfo> m_windowInfo;

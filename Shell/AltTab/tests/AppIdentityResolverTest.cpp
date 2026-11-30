@@ -34,6 +34,8 @@ private slots:
     void testAsyncResolution();
     void testSharedCatalogResolution();
     void testThemedDesktopIconBeatsWindowIcon();
+    void testMountedAppImageDesktopIcon();
+    void testMountedAppImageRejectsEscapingIcon();
     void testWineProcessFoundBehindProxyPid();
     void testWindowsPathTranslation();
     void desktopScoreMatchesQtReference();
@@ -327,6 +329,74 @@ void writeFile(const QString &path, const QByteArray &contents)
     file.write(contents);
 }
 } // namespace
+
+void TestAppIdentityResolver::testMountedAppImageDesktopIcon()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString mount = root.filePath(QStringLiteral(".mount_fixture"));
+    const QString proc = root.filePath(QStringLiteral("proc"));
+    const QString id = QStringLiteral("org.astrea.TestPortable");
+    const QString desktopRoot = mount + QStringLiteral("/usr/share/applications");
+    const QString iconRoot = mount + QStringLiteral("/usr/share/icons/hicolor/scalable/apps");
+    QVERIFY(QDir().mkpath(proc + QStringLiteral("/100")));
+    QVERIFY(QDir().mkpath(desktopRoot));
+    QVERIFY(QDir().mkpath(iconRoot));
+    QVERIFY(QDir().mkpath(mount + QStringLiteral("/usr/bin")));
+    const QString executable = mount + QStringLiteral("/usr/bin/portable");
+    writeFile(executable, "test");
+    QVERIFY(QFile::link(executable, proc + QStringLiteral("/100/exe")));
+    const QString desktop = desktopRoot + QLatin1Char('/') + id + QStringLiteral(".desktop");
+    writeFile(desktop, "[Desktop Entry]\nType=Application\nName=Portable App\nIcon=portable-icon\nExec=portable\n");
+    const QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\"/></svg>";
+    writeFile(iconRoot + QStringLiteral("/portable-icon.svg"), svg);
+    QVERIFY(QFile::link(desktop, mount + QLatin1Char('/') + id + QStringLiteral(".desktop")));
+    writeFile(proc + QStringLiteral("/100/environ"),
+              "APPDIR=" + mount.toUtf8() + '\0' + "APPIMAGE=" + root.filePath("Portable.AppImage").toUtf8() + '\0');
+
+    AppIdentityResolver resolver;
+    resolver.initialize(root.path(), proc);
+    WindowIdentityInput input;
+    input.address = QStringLiteral("appimage-window");
+    input.className = id;
+    input.pid = 100;
+    QVERIFY(resolver.resolveSync(input).iconPending);
+    const auto identity = resolver.resolveDeep(input);
+    QCOMPARE(identity.source, QStringLiteral("appimage-desktop"));
+    QCOMPARE(identity.displayName, QStringLiteral("Portable App"));
+    QVERIFY(QFileInfo(identity.iconPath).isFile());
+    QVERIFY(!identity.iconPath.startsWith(mount));
+    QFile cached(identity.iconPath);
+    QVERIFY(cached.open(QIODevice::ReadOnly));
+    QCOMPARE(cached.readAll(), svg);
+    cached.close();
+    QFile::remove(identity.iconPath);
+}
+
+void TestAppIdentityResolver::testMountedAppImageRejectsEscapingIcon()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString mount = root.filePath(QStringLiteral(".mount_fixture"));
+    const QString proc = root.filePath(QStringLiteral("proc"));
+    QVERIFY(QDir().mkpath(proc + QStringLiteral("/100")));
+    QVERIFY(QDir().mkpath(mount));
+    const QString outside = root.filePath(QStringLiteral("outside.svg"));
+    writeFile(outside, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    QVERIFY(QFile::link(outside, mount + QStringLiteral("/escape.svg")));
+    writeFile(mount + QStringLiteral("/org.astrea.Escape.desktop"),
+              "[Desktop Entry]\nType=Application\nName=Escape\nIcon=escape\nExec=escape\n");
+    writeFile(proc + QStringLiteral("/100/environ"),
+              "APPDIR=" + mount.toUtf8() + '\0' + "APPIMAGE=" + root.filePath("Missing.AppImage").toUtf8() + '\0');
+    AppIdentityResolver resolver;
+    resolver.initialize(root.path(), proc);
+    WindowIdentityInput input;
+    input.className = QStringLiteral("org.astrea.Escape");
+    input.pid = 100;
+    const auto identity = resolver.resolveDeep(input);
+    QVERIFY(identity.iconPath.isEmpty());
+    QVERIFY(identity.source != QStringLiteral("appimage-desktop"));
+}
 
 void TestAppIdentityResolver::testWineProcessFoundBehindProxyPid()
 {

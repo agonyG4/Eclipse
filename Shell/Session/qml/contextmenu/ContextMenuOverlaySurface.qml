@@ -13,6 +13,13 @@ Window {
     property int outputOriginX: 0
     property int outputOriginY: 0
     property var trayService: null
+    readonly property var overviewController: typeof OverviewController !== "undefined"
+        ? OverviewController : null
+    readonly property bool overviewEditing: contextMenuController
+        && contextMenuController.overviewTarget && overviewController
+        && overviewController.menuEditing
+    property bool renameMode: false
+    onOverviewEditingChanged: if (overviewEditing) renameMode = true
     property bool debugEnabled: contextMenuController
         ? contextMenuController.debugEnabled : false
     property bool debugScheduled: false
@@ -202,7 +209,9 @@ Window {
     function focusActiveMenu() {
         if (!root.visible)
             return
-        if (trayMenuLoader.item)
+        if (overviewEditor.item)
+            overviewEditor.item.focusEditor()
+        else if (trayMenuLoader.item)
             trayMenuLoader.item.focusActiveMenu()
         else if (menuView.visible)
             menuView.forceActiveFocus()
@@ -254,7 +263,9 @@ Window {
             && root.contextMenuController.lifecycle === 1
         z: 0
         onPressed: function(mouse) {
-            if (root.contextMenuController)
+            if (overviewEditor.item)
+                overviewEditor.item.commitRename()
+            else if (root.contextMenuController)
                 root.contextMenuController.close()
             mouse.accepted = true
         }
@@ -265,8 +276,8 @@ Window {
         objectName: "contextMenuView"
         parent: root.contentItem
         z: 1
-        visible: !root.contextMenuController
-            || root.contextMenuController.targetKind !== 2
+        visible: !root.renameMode && (!root.contextMenuController
+            || root.contextMenuController.targetKind !== 2)
         menuModel: root.contextMenuController ? root.contextMenuController.model : null
         contextMenuController: root.contextMenuController
         presentationGeneration: root.contextMenuController
@@ -282,6 +293,24 @@ Window {
         onHeightChanged: root.syncMenuGeometry()
         onImplicitHeightChanged: root.syncMenuGeometry()
         Component.onCompleted: root.syncMenuGeometry()
+    }
+
+    Loader {
+        id: overviewEditor
+        anchors.fill: parent
+        z: 2
+        active: root.overviewEditing && root.contextMenuController.lifecycle === 1
+        Component.onCompleted: setSource(
+            "qrc:/qt/qml/Astrea/Shell/Overview/OverviewMenu.qml",
+            { "controller": root.overviewController })
+        onLoaded: item.focusEditor()
+        function dismiss() {
+            root.contextMenuController.close()
+        }
+        Connections {
+            target: overviewEditor.item
+            function onCancelRequested() { overviewEditor.dismiss() }
+        }
     }
 
     Loader {
@@ -363,6 +392,7 @@ Window {
     Connections {
         target: root.contextMenuController
         function onPresentationChanged() {
+            root.renameMode = root.overviewEditing
             root.syncTrayPresentation()
             root.syncMenuGeometry()
             root.focusActiveMenu()

@@ -44,6 +44,16 @@ check_controller_activation(
     "${ECLIPSE_SOURCE_DIR}/Shell/AltTab/qml/Main.qml"
     "AltTab")
 
+file(READ "${ECLIPSE_SOURCE_DIR}/Shell/Session/app/OverviewSurfaces.cpp"
+     overview_surface_source)
+if(overview_surface_source MATCHES "->[ 	]*requestActivate[ 	]*[(]")
+    message(FATAL_ERROR "Overview layer surfaces must not request explicit activation before map")
+endif()
+string(FIND "${overview_surface_source}" "presentContextMenu(menu," overview_shared_menu)
+if(overview_shared_menu EQUAL -1)
+    message(FATAL_ERROR "Overview menu must use the shared context-menu controller")
+endif()
+
 file(READ "${ECLIPSE_SOURCE_DIR}/shared/platform/wayland/LayerShellHelper.cpp"
      layer_shell_helper_source)
 string(FIND "${layer_shell_helper_source}" "layerWindow->setActivateOnShow(false);"

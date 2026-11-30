@@ -1,3 +1,1 @@
-mod store;
-
-pub use store::{ThemeConfigError, ThemeConfigStore};
+pub use astrea_theme_config::{ThemeConfigError, ThemeConfigStore};

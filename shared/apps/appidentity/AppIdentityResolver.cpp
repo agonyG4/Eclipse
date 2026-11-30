@@ -1,6 +1,7 @@
 #include "apps/appidentity/AppIdentityResolver.hpp"
 
 #include "apps/appidentity/ExecutableIconCache.hpp"
+#include "apps/DesktopEntryParser.hpp"
 #include "apps/appidentity/DesktopIdentityScore.hpp"
 #include "apps/appidentity/ProcessInspector.hpp"
 #include "apps/appidentity/WineExecutableResolver.hpp"
@@ -20,6 +21,94 @@ bool runsFromAppImage(qint64 pid, const QString &procRoot)
         return false;
     const QFileInfo exe(procRoot + QLatin1Char('/') + QString::number(pid) + QStringLiteral("/exe"));
     return exe.symLinkTarget().contains(QStringLiteral("/.mount_"));
+}
+
+
+// Never follow an AppImage-supplied symlink outside its mounted tree.
+QString mountedFile(const QString &root, const QString &path, qint64 maxSize)
+{
+    const QFileInfo file(path);
+    const QString canonical = file.canonicalFilePath();
+    if (canonical.isEmpty() || !canonical.startsWith(root + QLatin1Char('/'))
+        || !file.isFile() || !file.isReadable() || file.size() > maxSize)
+        return {};
+    return canonical;
+}
+
+struct MountedAppIdentity {
+    QString name;
+    QString icon;
+};
+
+MountedAppIdentity mountedDesktopIdentity(const QString &appDir, const QString &appImage,
+                                          const WindowIdentityInput &input)
+{
+    if (!QDir::isAbsolutePath(appDir))
+        return {};
+    const QString root = QFileInfo(appDir).canonicalFilePath();
+    if (root.isEmpty() || root == QStringLiteral("/"))
+        return {};
+
+    const auto matches = [&](const QString &value) {
+        return !value.isEmpty()
+            && (value.compare(input.className, Qt::CaseInsensitive) == 0
+                || value.compare(input.initialClass, Qt::CaseInsensitive) == 0);
+    };
+    const QStringList entryRoots = {root, root + QStringLiteral("/usr/share/applications"),
+                                    root + QStringLiteral("/share/applications")};
+    for (const QString &entryRoot : entryRoots) {
+        const QString canonicalEntryRoot = QFileInfo(entryRoot).canonicalFilePath();
+        if (canonicalEntryRoot != root && !canonicalEntryRoot.startsWith(root + QLatin1Char('/')))
+            continue;
+        const auto entries = QDir(entryRoot).entryInfoList({QStringLiteral("*.desktop")},
+                                                           QDir::Files, QDir::Name);
+        for (const auto &file : entries) {
+            if (mountedFile(root, file.absoluteFilePath(), 256 * 1024).isEmpty())
+                continue;
+            const auto entry = DesktopEntryParser::parse(file.absoluteFilePath(), entryRoot);
+            if (!entry || entry->hidden || (!matches(entry->id) && !matches(entry->startupWmClass)))
+                continue;
+
+            QStringList paths;
+            const QString icon = entry->icon;
+            if (QDir::isAbsolutePath(icon)) {
+                paths << icon << root + icon;
+            } else if (!icon.isEmpty() && !icon.contains(QLatin1Char('/'))
+                       && icon != QStringLiteral(".") && icon != QStringLiteral("..")) {
+                QStringList names;
+                if (icon.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)
+                    || icon.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive))
+                    names << icon;
+                else
+                    names << icon + QStringLiteral(".svg") << icon + QStringLiteral(".png");
+                const QStringList bases = {root, root + QStringLiteral("/usr/share/pixmaps"),
+                    root + QStringLiteral("/share/pixmaps")};
+                for (const auto &base : bases)
+                    for (const auto &name : names)
+                        paths << base + QLatin1Char('/') + name;
+                for (const auto &share : {QStringLiteral("/usr/share"), QStringLiteral("/share")}) {
+                    const QString theme = root + share + QStringLiteral("/icons/hicolor/");
+                    for (const auto &size : {QStringLiteral("scalable"), QStringLiteral("256x256"),
+                             QStringLiteral("512x512"), QStringLiteral("128x128"), QStringLiteral("64x64"),
+                             QStringLiteral("48x48"), QStringLiteral("32x32"), QStringLiteral("24x24"),
+                             QStringLiteral("16x16"), QStringLiteral("96x96"), QStringLiteral("1024x1024")})
+                        for (const auto &name : names)
+                            paths << theme + size + QStringLiteral("/apps/") + name;
+                }
+            }
+            for (const auto &path : paths) {
+                const QString source = mountedFile(root, path, 8 * 1024 * 1024);
+                if (source.isEmpty())
+                    continue;
+                const QString cached = ExecutableIconCache::cacheIconFile(source,
+                    appImage + QLatin1Char(':') + QDir(root).relativeFilePath(source));
+                if (!cached.isEmpty())
+                    return {entry->name, cached};
+            }
+            return {entry->name, {}};
+        }
+    }
+    return {};
 }
 
 } // namespace
@@ -309,20 +398,25 @@ AppIdentity AppIdentityResolver::resolveDeep(const WindowIdentityInput &input) {
     const QString appImage = proc.env.value(QStringLiteral("APPIMAGE"));
     if (!appImage.isEmpty()) {
         const QString appDir = proc.env.value(QStringLiteral("APPDIR"));
-        QString icon = appDir.isEmpty()
-            ? QString()
-            : ExecutableIconCache::cacheIconFile(appDir + QStringLiteral("/.DirIcon"), appImage);
+        const auto mounted = mountedDesktopIdentity(appDir, appImage, input);
+        QString icon = mounted.icon;
+        if (icon.isEmpty() && QDir::isAbsolutePath(appDir)) {
+            const QString root = QFileInfo(appDir).canonicalFilePath();
+            const QString source = root.isEmpty() || root == QStringLiteral("/") ? QString()
+                : mountedFile(root, root + QStringLiteral("/.DirIcon"), 8 * 1024 * 1024);
+            if (!source.isEmpty())
+                icon = ExecutableIconCache::cacheIconFile(source, appImage);
+        }
         if (icon.isEmpty())
             icon = ExecutableIconCache::iconForExecutable(appImage);
         if (!icon.isEmpty()) {
-            const AppIdentity named = resolveThemeFallback(input);
             result.iconPath = icon;
             result.iconName = icon;
-            result.displayName = named.displayName.isEmpty()
-                ? QFileInfo(appImage).completeBaseName()
-                : named.displayName;
+            result.displayName = mounted.name.isEmpty()
+                ? QFileInfo(appImage).completeBaseName() : mounted.name;
             result.showFallbackText = false;
-            result.source = QStringLiteral("appimage-icon");
+            result.source = mounted.icon.isEmpty() ? QStringLiteral("appimage-icon")
+                                                  : QStringLiteral("appimage-desktop");
             return result;
         }
     }

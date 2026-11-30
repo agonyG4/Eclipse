@@ -11,6 +11,7 @@
 
 #include "Dock/core/DockSurfaceGeometry.hpp"
 #include "overview/OverviewController.hpp"
+#include "core/ContextMenuController.hpp"
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -180,6 +181,18 @@ void OverviewQmlSmokeTest::chromeAndBackdropLoadAndFollowTheState()
             QVERIFY(findItem(window->contentItem(), QStringLiteral("overviewSpaceCard-2")));
         }
 
+        auto lifted = openState();
+        lifted.spaces[0].lifted = true;
+        controller.applyState(lifted);
+        const QString prefix = name == QStringLiteral("OverviewChrome")
+            ? QStringLiteral("overviewSpaceChrome-") : QStringLiteral("overviewSpaceCard-");
+        auto *raised = findItem(window->contentItem(), prefix + QStringLiteral("1"));
+        auto *neighbour = findItem(window->contentItem(), prefix + QStringLiteral("2"));
+        QVERIFY(raised && neighbour);
+        QVERIFY(raised->z() > neighbour->z());
+        controller.applyState(openState());
+        QVERIFY(raised->z() < neighbour->z());
+
         TyphonOverviewState closing = openState();
         closing.phase = TyphonOverviewState::Phase::Closing;
         controller.applyState(closing);
@@ -205,25 +218,31 @@ void OverviewQmlSmokeTest::desktopMenuOpensOnACardAndEditsItsName()
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("OverviewController"), &controller);
+    Astrea::Shell::ContextMenuController sharedMenu;
+    QVERIFY(controller.presentContextMenu(&sharedMenu, QStringLiteral("test-output")));
+    QVERIFY(sharedMenu.overviewTarget());
+    QCOMPARE(sharedMenu.model()->rowCount(), 1);
     QQmlComponent component(
-        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/Overview/OverviewMenu.qml")));
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/Astrea/Shell/ContextMenu/qml/ContextMenuOverlaySurface.qml")));
     QVERIFY2(component.status() == QQmlComponent::Ready, qPrintable(component.errorString()));
-    std::unique_ptr<QObject> object(component.create());
+    std::unique_ptr<QObject> object(component.createWithInitialProperties({
+        {QStringLiteral("contextMenuController"), QVariant::fromValue(&sharedMenu)},
+        {QStringLiteral("outputWidth"), 1440}, {QStringLiteral("outputHeight"), 900}}));
     QVERIFY2(object, qPrintable(component.errorString()));
     auto *window = qobject_cast<QQuickWindow *>(object.get());
     QVERIFY(window);
     window->resize(1440, 900);
     window->show();
 
-    auto *card = findItem(window->contentItem(), QStringLiteral("overviewMenuCard"));
+    auto *card = findItem(window->contentItem(), QStringLiteral("contextMenuView"));
     QVERIFY(card);
     QVERIFY(card->isVisible());
-    QCOMPARE(card->x(), 800.0);
-    auto *editor = findItem(window->contentItem(), QStringLiteral("overviewMenuEditor"));
-    QVERIFY(editor);
-    QVERIFY(!editor->isVisible());
+    QVERIFY(!findItem(window->contentItem(), QStringLiteral("overviewMenuEditor")));
 
-    QVERIFY(QMetaObject::invokeMethod(window, "beginRename"));
+    QVERIFY(sharedMenu.activate(sharedMenu.presentationGeneration(), QStringLiteral("overview.rename")));
+    QCOMPARE(sharedMenu.lifecycle(), Astrea::Shell::ContextMenuController::Lifecycle::Open);
+    QTRY_VERIFY(findItem(window->contentItem(), QStringLiteral("overviewMenuEditor")));
+    auto *editor = findItem(window->contentItem(), QStringLiteral("overviewMenuEditor"));
     QVERIFY(editor->isVisible());
     QVERIFY(!card->isVisible());
     auto *input = findItem(window->contentItem(), QStringLiteral("overviewMenuNameInput"));
@@ -234,7 +253,7 @@ void OverviewQmlSmokeTest::desktopMenuOpensOnACardAndEditsItsName()
 
     controller.closeMenu();
     QVERIFY(!controller.menuVisible());
-    QVERIFY(!window->property("editing").toBool());
+    QVERIFY(!controller.menuEditing());
 
     // Closing the overview takes the menu with it.
     controller.openMenu(1, QPoint(600, 120));

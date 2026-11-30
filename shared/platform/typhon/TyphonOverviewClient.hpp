@@ -26,6 +26,7 @@ struct TyphonOverviewSpace {
     bool isNew = false;
     // A fullscreen Space; name is then its window's toplevel identifier.
     bool fullscreen = false;
+    bool lifted = false;
 };
 
 struct TyphonOverviewWindow {

@@ -30,6 +30,7 @@ version = "0.1.0"
 dependencies = [
  "astrea_gaming",
  "astrea_system_backend",
+ "astrea_theme_config",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
@@ -56,6 +57,14 @@ dependencies = [
  "rustfft",
  "smol",
  "zbus",
+]
+
+[[package]]
+name = "astrea_theme_config"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
 ]
 
 [[package]]

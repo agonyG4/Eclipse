@@ -425,7 +425,6 @@ set(production_source_files
     backend/src/animation/state.rs
     backend/src/animation/qobject.rs
     backend/src/theme_config/mod.rs
-    backend/src/theme_config/store.rs
     backend/src/appearance/mod.rs
     backend/src/appearance/config.rs
     backend/src/appearance/worker.rs
@@ -488,6 +487,10 @@ foreach(relative_path IN LISTS production_source_files)
         message(FATAL_ERROR "Settings production source is missing: ${relative_path}")
     endif()
 endforeach()
+
+if(NOT EXISTS "${SETTINGS_SOURCE_DIR}/../../shared/theme/config/src/store.rs")
+    message(FATAL_ERROR "Shared Rust theme configuration store is missing")
+endif()
 
 foreach(bar_bluetooth_source IN ITEMS
     "${SETTINGS_SOURCE_DIR}/../../Shell/Topbar/qml/popups/BluetoothPopup.qml"
@@ -946,7 +949,7 @@ foreach(hub_required_token IN ITEMS
     "SettingsController.currentDestination"
     "SettingsController.currentDestinationChildren"
     "SettingsController.navigateTo(descriptor.entryId)"
-    "Layout.bottomMargin: Components.Theme.spacingLarge"
+    "Form.PageHeader"
     "function iconSourceFor"
     "SettingsController.iconUrlForWeight("
     "iconSource"

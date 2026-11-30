@@ -103,7 +103,8 @@ public:
     m_speed = value;
     emit snapshotChanged();
   }
-  Q_INVOKABLE void setSlotEffect(const QString &, const QString &) {}
+  Q_INVOKABLE void setSlotEffect(const QString &slot, const QString &effect) { lastEffect = {slot, effect}; }
+  QPair<QString, QString> lastEffect;
   Q_INVOKABLE void setSlotSpeed(const QString &slotId, double value) {
     lastSlotSpeed = {slotId, value};
     for (QVariant &slot : m_slots) {
@@ -232,6 +233,7 @@ class SettingsAnimationsQmlTest final : public QObject {
 
 private slots:
   void slotRowExpandsIntoASteppedSpeedControl();
+  void specialWorkspaceSelection();
 };
 
 void SettingsAnimationsQmlTest::slotRowExpandsIntoASteppedSpeedControl() {
@@ -273,6 +275,42 @@ void SettingsAnimationsQmlTest::slotRowExpandsIntoASteppedSpeedControl() {
   QObject *none = fixture.object(QStringLiteral("animationSlotRow_window.fullscreen"));
   QVERIFY(none != nullptr);
   QVERIFY(!none->property("animated").toBool());
+}
+
+void SettingsAnimationsQmlTest::specialWorkspaceSelection() {
+  AnimationsPageFixture fixture;
+  QVERIFY2(fixture.createPage(), qPrintable(fixture.errors()));
+  auto *row = qobject_cast<QQuickItem *>(fixture.object(QStringLiteral("animationSlotRow_workspace.special")));
+  QVERIFY(row);
+  auto *button = findItem(row, QStringLiteral("selectButtonMouseArea"));
+  QVERIFY(button);
+  auto *area = qobject_cast<QQuickItem *>(button);
+  QVERIFY(area);
+  auto *select = area->parentItem()->parentItem();
+  QVERIFY(select);
+  QCOMPARE(select->property("selectedIndex").toInt(), 2);
+  auto *window = area->window();
+  QVERIFY(window);
+  const QPoint center = area->mapToScene(QPointF(area->width()/2, area->height()/2)).toPoint();
+  QVERIFY(QRect(QPoint(0, 0), window->size()).contains(center));
+  QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center);
+  QTest::qWait(500);
+  QObject *popup = nullptr;
+  for (auto *child : select->findChildren<QObject *>()) {
+    if (child->property("opened").isValid() && child->property("contentItem").isValid()) {
+      popup = child;
+      break;
+    }
+  }
+  QVERIFY(popup);
+  QVERIFY(popup->property("opened").toBool());
+  auto *list = qobject_cast<QQuickItem *>(popup->property("contentItem").value<QObject *>());
+  QVERIFY(list);
+  const QPoint choice = list->mapToScene(QPointF(list->width()/2, 54)).toPoint();
+  QVERIFY(QRect(QPoint(0, 0), window->size()).contains(choice));
+  QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, choice);
+  QCOMPARE(fixture.controller().lastEffect.first, QStringLiteral("workspace.special"));
+  QCOMPARE(fixture.controller().lastEffect.second, QStringLiteral("special.drop"));
 }
 
 QTEST_MAIN(SettingsAnimationsQmlTest)

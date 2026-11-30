@@ -116,6 +116,8 @@ Window {
                 readonly property real collapsedY: barTop + 22 - label.height / 2
                 readonly property real expandedY: modelData.y + modelData.height + 8
 
+                z: modelData.lifted ? 2 : modelData.highlighted ? 1 : 0
+                objectName: "overviewSpaceChrome-" + modelData.workspace
                 x: modelData.x || 0
                 y: root.barSlideOffset(modelData.y || 0, modelData.height || 0)
                 width: modelData.width || 0

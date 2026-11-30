@@ -404,6 +404,13 @@ if(BUILD_TESTING AND ASTREA_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewBackdrop.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewChrome.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Session/overview/OverviewMenu.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuCard.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuItem.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuSeparator.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextSubmenu.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ShellMenuTheme.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuView.qml
+            ${CMAKE_CURRENT_SOURCE_DIR}/Session/qml/contextmenu/ContextMenuOverlaySurface.qml
             ${CMAKE_CURRENT_SOURCE_DIR}/Dock/qml/components/DockTooltipBubble.qml
     )
     target_include_directories(overview-qml-smoke-test PRIVATE

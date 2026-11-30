@@ -1,4 +1,21 @@
 find_program(ASTREA_CORE_RUSTC rustc REQUIRED)
+find_program(ASTREA_CORE_CARGO cargo REQUIRED)
+set(astrea_theme_config_dir "${CMAKE_CURRENT_SOURCE_DIR}/theme/config")
+set(astrea_theme_config_target "${CMAKE_BINARY_DIR}/cargo/build")
+set(astrea_theme_config_archive "${astrea_theme_config_target}/release/${CMAKE_STATIC_LIBRARY_PREFIX}astrea_theme_config${CMAKE_STATIC_LIBRARY_SUFFIX}")
+add_custom_command(
+    OUTPUT "${astrea_theme_config_archive}"
+    COMMAND "${ASTREA_CORE_CARGO}" build --locked --release --features ffi
+            --manifest-path "${astrea_theme_config_dir}/Cargo.toml"
+            --target-dir "${astrea_theme_config_target}"
+    DEPENDS "${astrea_theme_config_dir}/Cargo.toml" "${astrea_theme_config_dir}/Cargo.lock"
+            "${astrea_theme_config_dir}/src/lib.rs" "${astrea_theme_config_dir}/src/store.rs"
+    COMMENT "Compiling shared Rust theme configuration"
+    VERBATIM)
+add_custom_target(astrea-theme-config-build DEPENDS "${astrea_theme_config_archive}")
+add_library(astrea-theme-config STATIC IMPORTED GLOBAL)
+set_target_properties(astrea-theme-config PROPERTIES IMPORTED_LOCATION "${astrea_theme_config_archive}")
+add_dependencies(astrea-theme-config astrea-theme-config-build)
 set(astrea_core_policy_source "${CMAKE_CURRENT_SOURCE_DIR}/core_policy.rs")
 set(astrea_core_policy_archive "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}astrea_core_policy${CMAKE_STATIC_LIBRARY_SUFFIX}")
 set(astrea_core_policy_dependencies
@@ -99,11 +116,12 @@ target_link_libraries(astrea-shared-core PUBLIC
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
-    PRIVATE astrea-core-policy ${CMAKE_DL_LIBS}
+    PRIVATE astrea-core-policy astrea-theme-config ${CMAKE_DL_LIBS}
 )
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(astrea-shared-core INTERFACE
-        "LINKER:--exclude-libs,${CMAKE_STATIC_LIBRARY_PREFIX}astrea_core_policy${CMAKE_STATIC_LIBRARY_SUFFIX}")
+        "LINKER:--exclude-libs,${CMAKE_STATIC_LIBRARY_PREFIX}astrea_core_policy${CMAKE_STATIC_LIBRARY_SUFFIX}"
+        "LINKER:--exclude-libs,${CMAKE_STATIC_LIBRARY_PREFIX}astrea_theme_config${CMAKE_STATIC_LIBRARY_SUFFIX}")
 endif()
 
 function(astrea_shared_enable_sanitizers target)

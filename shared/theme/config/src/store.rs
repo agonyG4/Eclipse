@@ -101,7 +101,20 @@ impl ThemeConfigStore {
             .write(true)
             .open(&temporary_path)
             .map_err(|error| ThemeConfigError::Io(error.to_string()))?;
-        let result = write(&mut file, object)
+        let permissions = match fs::metadata(&self.path) {
+            Ok(metadata) => Some(metadata.permissions()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                let _ = fs::remove_file(&temporary_path);
+                return Err(ThemeConfigError::Io(error.to_string()));
+            }
+        };
+        let result = permissions
+            .map_or(Ok(()), |permissions| {
+                file.set_permissions(permissions)
+                    .map_err(|error| ThemeConfigError::Io(error.to_string()))
+            })
+            .and_then(|()| write(&mut file, object))
             .and_then(|()| {
                 fs::rename(&temporary_path, &self.path)
                     .map_err(|error| ThemeConfigError::Io(error.to_string()))

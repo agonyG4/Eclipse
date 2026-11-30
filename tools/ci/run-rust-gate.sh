@@ -14,9 +14,10 @@ cargo --version
 
 run_rust_gate() {
     local manifest="$1"
+    shift
     cargo fmt --manifest-path "$manifest" -- --check
-    cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
-    cargo test --locked --manifest-path "$manifest"
+    cargo clippy --locked --manifest-path "$manifest" --all-targets "$@" -- -D warnings
+    cargo test --locked --manifest-path "$manifest" "$@"
 }
 
 run_core_policy_gate() {
@@ -29,6 +30,7 @@ run_core_policy_gate() {
 }
 
 run_rust_gate Shell/Spotlight/backend/Cargo.toml
+run_rust_gate shared/theme/config/Cargo.toml --features ffi
 run_rust_gate Apps/Settings/backend/Cargo.toml
 run_core_policy_gate shared/core_policy.rs astrea-core-policy-tests
 run_core_policy_gate Shell/Paper/core/wallpaper_descriptor_policy.rs astrea-paper-policy-tests

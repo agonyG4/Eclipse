@@ -82,12 +82,14 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qt5compat qtshadertools qtwayland
+          modules: qt5compat qtshadertools
           install-deps: true
           cache: false
       - name: Verify Qt installation for CXX-Qt Rust gate
         run: |
           test "$(qtpaths --qt-version)" = "$QT_VERSION"
+          # Linux Qt ships Wayland Client in the base SDK archive set.
+          test -r "$(qtpaths --query QT_INSTALL_LIBS)/cmake/Qt6WaylandClient/Qt6WaylandClientConfig.cmake"
           qmake_path="$(qtpaths --query QT_HOST_BINS)/qmake"
           test -x "$qmake_path"
           test "$("$qmake_path" -query QT_VERSION)" = "$QT_VERSION"
@@ -137,12 +139,14 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qt5compat qtshadertools qtwayland
+          modules: qt5compat qtshadertools
           install-deps: true
           cache: false
       - name: Verify Qt installation
         run: |
           test "$(qtpaths --qt-version)" = "$QT_VERSION"
+          # Linux Qt ships Wayland Client in the base SDK archive set.
+          test -r "$(qtpaths --query QT_INSTALL_LIBS)/cmake/Qt6WaylandClient/Qt6WaylandClientConfig.cmake"
           command -v qmllint
       - name: Build Qt 6 LayerShellQt
         run: |
@@ -213,12 +217,14 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qt5compat qtshadertools qtwayland
+          modules: qt5compat qtshadertools
           install-deps: true
           cache: false
       - name: Verify Qt installation
         run: |
           test "$(qtpaths --qt-version)" = "$QT_VERSION"
+          # Linux Qt ships Wayland Client in the base SDK archive set.
+          test -r "$(qtpaths --query QT_INSTALL_LIBS)/cmake/Qt6WaylandClient/Qt6WaylandClientConfig.cmake"
           command -v qmllint
       - name: Build Qt 6 LayerShellQt
         if: matrix.preset != 'no-layer-shell'

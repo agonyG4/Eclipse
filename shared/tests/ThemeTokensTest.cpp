@@ -167,6 +167,7 @@ void ThemeTokensTest::catalogValidatesAndFlattensAllowedTokens()
     const QJsonObject style{
         {QStringLiteral("fontFamily"), QStringLiteral("Legacy Font")},
         {QStringLiteral("animationFast"), 350},
+        {QStringLiteral("designVariant"), QStringLiteral("refined")},
         {QStringLiteral("colors"), QJsonObject{{QStringLiteral("accent"), QStringLiteral("#123456")},
                                                  {QStringLiteral("shellBackground"), QStringLiteral("#11223344")}}},
         {QStringLiteral("metrics"), QJsonObject{{QStringLiteral("radiusSmall"), 0},
@@ -189,6 +190,7 @@ void ThemeTokensTest::catalogValidatesAndFlattensAllowedTokens()
     QCOMPARE(tokens.value(QStringLiteral("tooltipFontSize")).toInt(), 17);
     QCOMPARE(tokens.value(QStringLiteral("animationFast")).toInt(), 0);
     QCOMPARE(tokens.value(QStringLiteral("animationPulse")).toInt(), 120);
+    QCOMPARE(tokens.value(QStringLiteral("designVariant")).toString(), QStringLiteral("refined"));
 }
 
 void ThemeTokensTest::catalogKeepsValidPartialValuesAndRejectsUnknownOrInvalidValues()
@@ -197,6 +199,7 @@ void ThemeTokensTest::catalogKeepsValidPartialValuesAndRejectsUnknownOrInvalidVa
     const QJsonObject style{
         {QStringLiteral("fontFamily"), QStringLiteral("Good Font")},
         {QStringLiteral("animationFast"), 700},
+        {QStringLiteral("designVariant"), QStringLiteral("invented")},
         {QStringLiteral("colors"), QJsonObject{{QStringLiteral("accent"), QStringLiteral("red")},
                                                  {QStringLiteral("editMenuBarTint"), QStringLiteral("blue")},
                                                  {QStringLiteral("invented"), QStringLiteral("#123456")}}},
@@ -225,6 +228,7 @@ void ThemeTokensTest::catalogKeepsValidPartialValuesAndRejectsUnknownOrInvalidVa
     QCOMPARE(tokens.value(QStringLiteral("editMenuBarBlur")), QVariant(false));
     QVERIFY(!tokens.contains(QStringLiteral("fontSizeHeader")));
     QVERIFY(!tokens.contains(QStringLiteral("animationQuick")));
+    QVERIFY(!tokens.contains(QStringLiteral("designVariant")));
     QCOMPARE(tokens.value(QStringLiteral("fontFamily")).toString(), QStringLiteral("Good Font"));
     QCOMPARE(tokens.value(QStringLiteral("animationFast")).toInt(), 700);
 }

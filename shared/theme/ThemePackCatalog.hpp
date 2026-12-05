@@ -305,6 +305,15 @@ inline QVariantMap styleTokens(const QString &id)
             cleaned.insert(key, value.toBool());
     }
 
+    // Polish direction of the app components (AppTheme.designVariant).
+    static const QStringList designVariants{
+        QStringLiteral("refined"), QStringLiteral("glass"), QStringLiteral("quiet"),
+        QStringLiteral("soft"), QStringLiteral("dense")
+    };
+    const QString designVariant = style.value(QStringLiteral("designVariant")).toString();
+    if (designVariants.contains(designVariant))
+        cleaned.insert(QStringLiteral("designVariant"), designVariant);
+
     static const QStringList fontFamilies{
         QStringLiteral("fontFamily"), QStringLiteral("monoFontFamily"),
         QStringLiteral("fontFamilyDisplay"), QStringLiteral("fontFamilyText"),

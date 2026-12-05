@@ -13,7 +13,7 @@ Item {
     property real bottomMargin: 10
     property real leftMargin: 10
     property real rightMargin: 8
-    property real cornerRadius: 20
+    property real cornerRadius: theme.sidebarRadius
     property color backgroundColor: theme.sidebarBackground
     property color washColor: theme.sidebarWash
     property color borderColor: theme.sidebarBorder
@@ -41,12 +41,30 @@ Item {
             anchors.fill: parent
             radius: parent.radius
             color: root.washColor
+            visible: color.a > 0
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            visible: root.theme.surfaceSheen.a > 0
+            gradient: Gradient {
+                GradientStop { position: 0; color: root.theme.surfaceSheen }
+                GradientStop { position: 0.35; color: "transparent" }
+            }
+        }
+
+        AppEdgeHighlight {
+            theme: root.theme
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            radius: parent.radius
         }
 
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
             color: "transparent"
+            visible: root.borderColor.a > 0
             border.width: root.borderWidth
             border.color: root.borderColor
         }

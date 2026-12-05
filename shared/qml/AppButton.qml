@@ -17,7 +17,7 @@ Rectangle {
     property int fontPixelSize: root.theme.typography.role("label").pixelSize
     property int iconSize: 16
     property int controlWidth: 0
-    property int controlHeight: 34
+    property int controlHeight: root.theme.controlHeight
     property int minWidth: 36
     property int horizontalPadding: root.theme.spacingMedium
     property int contentSpacing: root.theme.spacingSmall
@@ -56,7 +56,10 @@ Rectangle {
     implicitWidth: controlWidth > 0 ? controlWidth : Math.max(minWidth,
         (text !== "" ? labelText.implicitWidth : 0) + iconContentWidth + horizontalPadding * 2)
     implicitHeight: Math.max(controlHeight, labelRow.implicitHeight + root.theme.spacingMedium)
-    radius: root.theme.controlRadius
+    radius: root.theme.pillControls ? height / 2 : root.theme.controlRadius
+    scale: root.pressed && root.enabled ? root.theme.pressScale : 1
+    Behavior on scale { enabled: root.theme.pressScale < 1; NumberAnimation { duration: root.theme.animationQuick; easing.type: Easing.OutCubic } }
+    gradient: root.primary && root.enabled && root.theme.primaryGradient ? primaryGradient : null
     opacity: enabled ? 1 : root.theme.opacityDisabled
     color: {
         if (!enabled)
@@ -65,10 +68,24 @@ Rectangle {
             return accentColor
         if (flat)
             return hovered ? flatHoverBg : "transparent"
-        return hovered ? hoverBg : root.theme.cardBg
+        return hovered ? hoverBg : root.theme.buttonFill
     }
-    border.width: flat ? 0 : 1
-    border.color: primary ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.55) : root.theme.cardBorder
+    border.width: flat || (primary && root.theme.polished) ? 0 : 1
+    border.color: primary ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.55) : root.theme.buttonBorder
+
+    Gradient {
+        id: primaryGradient
+        GradientStop { position: 0; color: Qt.lighter(root.accentColor, root.hovered ? 1.16 : 1.10) }
+        GradientStop { position: 1; color: root.hovered ? Qt.lighter(root.accentColor, 1.05) : root.accentColor }
+    }
+
+    AppEdgeHighlight {
+        theme: root.theme
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        radius: root.radius
+        color: root.flat || !root.enabled ? "transparent"
+            : root.primary ? root.theme.edgeHighlightOnAccent : root.theme.edgeHighlight
+    }
 
     Behavior on color { ColorAnimation { duration: root.theme.animationQuick; easing: Motion.curve("curves.standard") } }
     Behavior on border.color { ColorAnimation { duration: root.theme.animationQuick; easing: Motion.curve("curves.standard") } }

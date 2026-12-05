@@ -15,7 +15,7 @@ Item {
     // Theme colors
     property color textPrimary: sr.theme.textPrimary
     property color textSecondary: sr.theme.textSecondary
-    property color cardBorder: sr.theme.cardBorder
+    property color cardBorder: sr.theme.rowDivider
     property color rowHoverBg: sr.theme.rowHoverFill
 
     default property alias control: slot.data
@@ -40,7 +40,7 @@ Item {
     }
 
     implicitWidth: parent ? parent.width : 200
-    implicitHeight: Math.max(sr.sublabel !== "" ? 64 : 52, rowLayout.implicitHeight + sr.theme.spacingMedium * 2)
+    implicitHeight: Math.max(sr.sublabel !== "" ? sr.theme.rowHeightWithSublabel : sr.theme.rowHeight, rowLayout.implicitHeight + sr.theme.spacingMedium * 2)
 
     // Interactive subtle hover background
     Rectangle {
@@ -61,7 +61,7 @@ Item {
 
     RowLayout {
         id: rowLayout
-        anchors { fill: parent; leftMargin: sr.theme.spacingXLarge; rightMargin: sr.theme.spacingXLarge }
+        anchors { fill: parent; leftMargin: sr.theme.rowInset; rightMargin: sr.theme.rowInset }
         spacing: sr.theme.spacingLarge
 
         ColumnLayout {
@@ -78,7 +78,8 @@ Item {
                 font.letterSpacing: sr.theme.typography.role("label").letterSpacing
                 lineHeight: sr.theme.typography.role("label").lineHeight
                 lineHeightMode: Text.ProportionalHeight
-                font.weight: sr.theme.typography.role("label").weight
+                font.weight: sr.theme.rowLabelWeight >= 0 ? sr.theme.rowLabelWeight
+                    : sr.theme.typography.role("label").weight
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 // Subtle scale or translation could theoretically be added here
@@ -112,7 +113,7 @@ Item {
 
     Rectangle {
         visible: !sr.isLast
-        anchors { bottom: parent.bottom; left: parent.left; right: parent.right; leftMargin: sr.theme.spacingXLarge }
+        anchors { bottom: parent.bottom; left: parent.left; right: parent.right; leftMargin: sr.theme.rowInset }
         height: 1;
         color: sr.cardBorder
     }

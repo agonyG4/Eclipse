@@ -355,42 +355,32 @@ QQC2.Slider {
             color: root.thumbShadow
         }
 
-        // Polished shadow. At rest it is the macOS knob's: a crisp hairline
-        // that sits one pixel low (box-shadow 0 1 1 1 at 10% black, drawn as
-        // two stacked pills). Held, the iOS-style diffuse shadow (0 3 8 at
-        // 15%) fades in under it, so the thumb comes forward. Plain pills
-        // stand in for the blur, so there is no offscreen pass.
+        // Polished shadow, fitted to a screenshot of the Apple thumb: no
+        // outline, just a wide, very soft halo (about 4% black at the edge,
+        // decaying roughly exponentially to nothing by ~11px) with a little
+        // extra weight below. Stacked pills follow that falloff, so there is
+        // no offscreen blur pass. Held, the halo widens, darkens and drops a
+        // bit, which brings the thumb forward.
         Loader {
             active: root.theme.polished && root.theme.sliderThumbShadow
-            sourceComponent: Item {
-                readonly property real k: root.theme.isLight ? 1 : 1.8
-
-                Repeater {
-                    model: [ { spread: 1.0, alpha: 0.075 }, { spread: 1.75, alpha: 0.03 } ]
-                    Rectangle {
-                        required property var modelData
-                        x: -modelData.spread
-                        y: 1 - modelData.spread
-                        width: handleItem.width + 2 * modelData.spread
-                        height: handleItem.height + 2 * modelData.spread
-                        radius: height / 2
-                        color: Qt.rgba(0, 0, 0, modelData.alpha * parent.k)
-                    }
-                }
-
-                Repeater {
-                    model: 5
-                    Rectangle {
-                        required property int index
-                        readonly property real spread: (index + 1) / 5 * 7
-                        visible: handleItem.lift > 0
-                        x: -spread
-                        y: 3 - spread
-                        width: handleItem.width + 2 * spread
-                        height: handleItem.height + 2 * spread
-                        radius: height / 2
-                        color: Qt.rgba(0, 0, 0, 0.016 * parent.k * handleItem.lift)
-                    }
+            sourceComponent: Repeater {
+                model: [
+                    { spread: 1.5, alpha: 0.0167, dy: 0.75 }, { spread: 3.5, alpha: 0.0111, dy: 0.75 },
+                    { spread: 5.5, alpha: 0.0061, dy: 0.75 }, { spread: 7.5, alpha: 0.0033, dy: 0.75 },
+                    { spread: 9.5, alpha: 0.0017, dy: 0.75 }, { spread: 11.5, alpha: 0.0009, dy: 0.75 },
+                    // Contact weight under the thumb only.
+                    { spread: 1.0, alpha: 0.010, dy: 2.5 }, { spread: 2.0, alpha: 0.008, dy: 2.5 }
+                ]
+                Rectangle {
+                    required property var modelData
+                    readonly property real spread: modelData.spread * (1 + 0.35 * handleItem.lift)
+                    x: -spread
+                    y: modelData.dy * (1 + 1.5 * handleItem.lift) - spread
+                    width: handleItem.width + 2 * spread
+                    height: handleItem.height + 2 * spread
+                    radius: height / 2
+                    color: Qt.rgba(0, 0, 0, modelData.alpha * (root.theme.isLight ? 1.2 : 2.1)
+                                            * (1 + 0.6 * handleItem.lift))
                 }
             }
         }
@@ -402,8 +392,9 @@ QQC2.Slider {
             color: root.thumbSurface
             border.width: 1
             border.color: root.theme.vQuiet && root.theme.isLight ? Qt.rgba(0, 0, 0, 0.22)
-                : (root.theme.polished && root.theme.isLight ? Qt.rgba(0, 0, 0, 0.05) : root.thumbBorder)
-            gradient: root.theme.vRefined || root.theme.vGlass ? thumbGradient : null
+                : (root.theme.polished && root.theme.isLight ? "transparent" : root.thumbBorder)
+            // The light thumb is flat white, as on the reference.
+            gradient: (root.theme.vRefined || root.theme.vGlass) && !root.theme.isLight ? thumbGradient : null
             Gradient {
                 id: thumbGradient
                 GradientStop { position: 0; color: root.thumbSurface }

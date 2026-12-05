@@ -335,17 +335,24 @@ QQC2.Slider {
         height: root.thumbHeight
         x: root.leftPadding + root.effectiveVisualPosition * (root.availableWidth - width)
         y: (root.height - height) / 2
-        scale: Math.max(root.pulseScale, root.pressed ? 1.04 : (root.hovered ? 1.02 : 1.0))
+        scale: Math.max(root.pulseScale, root.pressed
+            ? root.theme.sliderThumbPressScale
+            : (root.hovered ? root.theme.sliderThumbHoverScale : 1.0))
         opacity: root.enabled ? 1 : root.theme.opacityMuted
+
+        // 0 at rest, 1 while held; drives the shadow so the thumb reads as lifted.
+        property real lift: root.pressed && root.theme.polished ? 1 : 0
 
         Rectangle {
             visible: root.theme.sliderThumbShadow
-            x: root.theme.polished ? -0.5 : 0
-            y: root.theme.polished ? 1 : 2
-            width: parent.width + (root.theme.polished ? 1 : 0)
-            height: parent.height + (root.theme.polished ? 0.5 : 0)
+            x: root.theme.polished ? -0.5 - 0.75 * parent.lift : 0
+            y: root.theme.polished ? 1 + 1.5 * parent.lift : 2
+            width: parent.width + (root.theme.polished ? 1 + 1.5 * parent.lift : 0)
+            height: parent.height + (root.theme.polished ? 0.5 + 1.5 * parent.lift : 0)
             radius: height / 2
-            color: root.theme.polished ? Qt.rgba(0, 0, 0, root.theme.isLight ? 0.14 : 0.36) : root.thumbShadow
+            color: root.theme.polished
+                ? Qt.rgba(0, 0, 0, (root.theme.isLight ? 0.14 : 0.36) + (root.theme.isLight ? 0.03 : 0.12) * parent.lift)
+                : root.thumbShadow
         }
 
         Rectangle {
@@ -363,7 +370,19 @@ QQC2.Slider {
             }
         }
 
+        // Grabbing settles with a small overshoot; letting go returns plainly.
         Behavior on scale {
+            NumberAnimation {
+                readonly property bool grab: root.pressed && root.theme.polished
+                duration: grab
+                    ? Motion.duration("settings.slider.ms240OutBackOvershoot1_4")
+                    : root.theme.animationMicro
+                easing: grab
+                    ? Motion.curve("settings.slider.ms240OutBackOvershoot1_4")
+                    : Motion.curve("curves.standard")
+            }
+        }
+        Behavior on lift {
             NumberAnimation {
                 duration: root.theme.animationMicro
                 easing: Motion.curve("curves.standard")

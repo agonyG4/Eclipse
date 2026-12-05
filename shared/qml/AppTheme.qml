@@ -256,6 +256,9 @@ QtObject {
     readonly property real sliderThumbWidth: pick(28, 28, 28, 18, 26, 14)
     readonly property real sliderThumbHeight: pick(18, 18, 18, 18, 26, 14)
     readonly property bool sliderThumbShadow: !vQuiet
+    // The thumb comes forward while held: it grows and its shadow lifts.
+    readonly property real sliderThumbPressScale: pick(1.04, 1.2, 1.2, 1.04, 1.2, 1.04)
+    readonly property real sliderThumbHoverScale: pick(1.02, 1.06, 1.06, 1.02, 1.06, 1.02)
 
     // Page title and section headers. -1 means "the typography role".
     readonly property int titlePixelSize: pick(-1, 30, 30, 24, 32, 20)

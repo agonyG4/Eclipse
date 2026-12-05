@@ -896,6 +896,11 @@
       "ms70InOutCubic": {
         "duration": 70,
         "easing": "inOutCubic"
+      },
+      "ms240OutBackOvershoot1_4": {
+        "duration": 240,
+        "easing": "outBack",
+        "overshoot": 1.4
       }
     },
     "dnsPresetChip": {

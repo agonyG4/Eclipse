@@ -331,6 +331,7 @@ QQC2.Slider {
         : root.theme.textPrimary
 
     handle: Item {
+        id: handleItem
         width: root.thumbWidth
         height: root.thumbHeight
         x: root.leftPadding + root.effectiveVisualPosition * (root.availableWidth - width)
@@ -343,16 +344,36 @@ QQC2.Slider {
         // 0 at rest, 1 while held; drives the shadow so the thumb reads as lifted.
         property real lift: root.pressed && root.theme.polished ? 1 : 0
 
+        // Stock keeps its single offset rectangle.
         Rectangle {
-            visible: root.theme.sliderThumbShadow
-            x: root.theme.polished ? -0.5 - 0.75 * parent.lift : 0
-            y: root.theme.polished ? 1 + 1.5 * parent.lift : 2
-            width: parent.width + (root.theme.polished ? 1 + 1.5 * parent.lift : 0)
-            height: parent.height + (root.theme.polished ? 0.5 + 1.5 * parent.lift : 0)
+            visible: root.theme.sliderThumbShadow && !root.theme.polished
+            x: 0
+            y: 2
+            width: parent.width
+            height: parent.height
             radius: height / 2
-            color: root.theme.polished
-                ? Qt.rgba(0, 0, 0, (root.theme.isLight ? 0.14 : 0.36) + (root.theme.isLight ? 0.03 : 0.12) * parent.lift)
-                : root.thumbShadow
+            color: root.thumbShadow
+        }
+
+        // Polished: a soft shadow made of concentric translucent pills, so it
+        // fades out like a blur without an offscreen pass. Held, it spreads
+        // wider and sits lower, which is what lifts the thumb off the track.
+        Loader {
+            active: root.theme.polished && root.theme.sliderThumbShadow
+            sourceComponent: Repeater {
+                model: 5
+                Rectangle {
+                    required property int index
+                    readonly property real spread: (index + 1) / 5 * (2.5 + 2.5 * handleItem.lift)
+                    x: -spread
+                    y: 1 + handleItem.lift - spread
+                    width: handleItem.width + 2 * spread
+                    height: handleItem.height + 2 * spread
+                    radius: height / 2
+                    color: Qt.rgba(0, 0, 0, (root.theme.isLight ? 0.035 : 0.09)
+                                            * (1 + 0.5 * handleItem.lift))
+                }
+            }
         }
 
         Rectangle {

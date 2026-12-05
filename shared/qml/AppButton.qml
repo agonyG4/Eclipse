@@ -29,8 +29,8 @@ Rectangle {
     readonly property bool pressed: pressArea.pressed
     readonly property bool isLight: root.theme.themeMode === 1
     readonly property color subtleBg: root.theme.controlSubtleFill
-    readonly property color flatHoverBg: isLight ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.07)
-    readonly property color flatPressedBg: isLight ? Qt.rgba(0, 0, 0, 0.075) : Qt.rgba(1, 1, 1, 0.10)
+    readonly property color flatHoverBg: root.theme.flatHoverFill
+    readonly property color flatPressedBg: root.theme.flatPressedFill
     readonly property color hoverBg: root.theme.controlHoverFill
     readonly property color pressedBg: root.theme.controlPressedFill
 
@@ -39,6 +39,7 @@ Rectangle {
 
     signal clicked()
 
+    activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: root.text
     Accessible.onPressAction: if (root.enabled) root.clicked()
@@ -63,8 +64,8 @@ Rectangle {
         if (primary)
             return accentColor
         if (flat)
-            return hovered || activeFocus ? flatHoverBg : "transparent"
-        return hovered || activeFocus ? hoverBg : root.theme.cardBg
+            return hovered ? flatHoverBg : "transparent"
+        return hovered ? hoverBg : root.theme.cardBg
     }
     border.width: flat ? 0 : 1
     border.color: primary ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, 0.55) : root.theme.cardBorder
@@ -124,6 +125,12 @@ Rectangle {
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
+    }
+
+    AppFocusRing {
+        theme: root.theme
+        active: root.activeFocus
+        controlRadius: root.radius
     }
 
     MouseArea {

@@ -149,6 +149,29 @@ QtObject {
     readonly property color selectedFill: Qt.rgba(accent.r, accent.g, accent.b, 0.12)
     readonly property color selectedBorder: Qt.rgba(accent.r, accent.g, accent.b, 0.25)
 
+    // Borderless (flat) buttons wash a touch stronger than rows: they have no
+    // outline to say they are controls.
+    readonly property color flatHoverFill: tokens.value("flatHoverFill",
+        isLight ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.07))
+    readonly property color flatPressedFill: tokens.value("flatPressedFill",
+        isLight ? Qt.rgba(0, 0, 0, 0.075) : Qt.rgba(1, 1, 1, 0.10))
+    // Press feedback laid over a control (AppPressTint); the accent variant
+    // darkens an accent-filled control regardless of the mode.
+    readonly property color pressTint: tokens.value("pressTint",
+        isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.08))
+    readonly property color pressTintOnAccent: tokens.value("pressTintOnAccent", Qt.rgba(0, 0, 0, 0.18))
+
+    // Switch parts: the off track and the knob.
+    readonly property color toggleTrackOff: tokens.value("toggleTrackOff",
+        isLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(1, 1, 1, 0.18))
+    readonly property color toggleKnob: tokens.value("toggleKnob", "#ffffff")
+
+    // Keyboard focus indicator (AppFocusRing): an accent outline set off from
+    // the control by a gap, so it reads on any fill, filled accent included.
+    readonly property color focusRing: tokens.value("focusRing", Qt.rgba(accent.r, accent.g, accent.b, 0.70))
+    readonly property real focusRingWidth: tokens.value("focusRingWidth", 2)
+    readonly property real focusRingGap: tokens.value("focusRingGap", 2)
+
     // The sidebar card of an app window.
     readonly property color sidebarBackground: isLight
         ? (shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.18)

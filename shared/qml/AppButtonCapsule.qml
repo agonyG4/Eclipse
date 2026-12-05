@@ -27,7 +27,9 @@ Rectangle {
 
     signal clicked()
 
-    focus: enabled
+    // Focus arrives by Tab (or an explicit forceActiveFocus), never by merely
+    // being enabled: that pulled focus out of fields as soon as a button
+    // enabled, and left a stray ring on whichever capsule loaded last.
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: accessibleName.length > 0 ? accessibleName : root.text
@@ -114,6 +116,12 @@ Rectangle {
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
+    }
+
+    AppFocusRing {
+        theme: root.theme
+        active: root.activeFocus
+        controlRadius: root.radius
     }
 
     MouseArea {

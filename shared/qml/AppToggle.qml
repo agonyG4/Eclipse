@@ -11,7 +11,8 @@ Item {
     property string accessibleName: ""
     signal toggled(bool targetChecked)
 
-    focus: enabled
+    // Focus arrives by Tab (or an explicit forceActiveFocus), never by merely
+    // being enabled: that left a stray ring on whichever switch loaded last.
     activeFocusOnTab: true
     Accessible.role: Accessible.CheckBox
     Accessible.name: accessibleName
@@ -32,7 +33,7 @@ Item {
             toggle.toggled(!toggle.checked)
     }
 
-    opacity: enabled ? 1.0 : 0.55
+    opacity: enabled ? 1.0 : theme.opacityMuted
     Behavior on opacity { NumberAnimation { duration: toggle.theme.animationMicro } }
 
     Rectangle {
@@ -41,8 +42,7 @@ Item {
         height: 20
         radius: toggle.theme.controlRadius
         anchors.centerIn: parent
-        color: toggle.checked ? toggle.theme.accent
-            : (toggle.theme.isLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(1, 1, 1, 0.18))
+        color: toggle.checked ? toggle.theme.accent : toggle.theme.toggleTrackOff
         Behavior on color { ColorAnimation { duration: toggle.theme.animationFast; easing: Motion.curve("curves.standard") } }
     }
 
@@ -52,11 +52,18 @@ Item {
         width: toggleArea.pressed ? 18 : 14
         height: 14
         radius: height / 2
-        color: "#ffffff"
+        color: toggle.theme.toggleKnob
         anchors.verticalCenter: track.verticalCenter
         x: track.x + (toggle.checked ? track.width - width - 3 : 3)
         Behavior on x { NumberAnimation { duration: toggle.theme.animationFast; easing: Motion.curve("curves.standard") } }
         Behavior on width { NumberAnimation { duration: toggle.theme.animationQuick; easing: Motion.curve("curves.standard") } }
+    }
+
+    AppFocusRing {
+        theme: toggle.theme
+        active: toggle.activeFocus
+        target: track
+        controlRadius: track.radius
     }
 
     MouseArea {

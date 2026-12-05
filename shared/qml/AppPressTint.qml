@@ -10,9 +10,7 @@ Rectangle {
     // Accent-filled controls need a deeper shade to read as pressed.
     property bool onAccent: false
 
-    color: onAccent ? Qt.rgba(0, 0, 0, 0.18)
-        : tint.theme.themeMode === 1 ? Qt.rgba(0, 0, 0, 0.08)
-        : Qt.rgba(1, 1, 1, 0.08)
+    color: onAccent ? tint.theme.pressTintOnAccent : tint.theme.pressTint
     opacity: 0
 
     onPressedChanged: {

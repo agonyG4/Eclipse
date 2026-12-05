@@ -228,6 +228,10 @@ inline QVariantMap styleTokens(const QString &id)
         QStringLiteral("tooltipSurface"), QStringLiteral("tooltipBorder"),
         QStringLiteral("tooltipShadow"), QStringLiteral("workspaceActive"),
         QStringLiteral("workspaceInactive"),
+        QStringLiteral("flatHoverFill"), QStringLiteral("flatPressedFill"),
+        QStringLiteral("pressTint"), QStringLiteral("pressTintOnAccent"),
+        QStringLiteral("toggleTrackOff"), QStringLiteral("toggleKnob"),
+        QStringLiteral("focusRing"),
         QStringLiteral("appIconTint"),
         QStringLiteral("editMenuBarBackground"), QStringLiteral("editMenuBarTint"),
         QStringLiteral("editMenuBarBorder"), QStringLiteral("editMenuBarWash"),
@@ -267,7 +271,8 @@ inline QVariantMap styleTokens(const QString &id)
         QStringLiteral("altTabRadius"), QStringLiteral("contextMenuRadius"),
         QStringLiteral("editMenuBarRadius"), QStringLiteral("editMenuBarSidebarRadius"),
         QStringLiteral("editMenuBarPreviewRadius"), QStringLiteral("editMenuBarRemoveRadius"),
-        QStringLiteral("barContextMenuRadius"), QStringLiteral("barContextMenuItemRadius")
+        QStringLiteral("barContextMenuRadius"), QStringLiteral("barContextMenuItemRadius"),
+        QStringLiteral("focusRingWidth"), QStringLiteral("focusRingGap")
     };
     const auto copyNumbers = [&cleaned](const QJsonObject &object,
                                         const QStringList &names, double minimum,

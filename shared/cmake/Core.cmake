@@ -239,6 +239,7 @@ qt_add_qml_module(astrea-shared-core
         qml/AppTheme.qml
         qml/AppThemeDefault.qml
         qml/AppPressTint.qml
+        qml/AppFocusRing.qml
         qml/AppButton.qml
         qml/AppSearchField.qml
         qml/AppSectionHeader.qml

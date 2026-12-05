@@ -68,8 +68,9 @@ are `accent`, `accentForeground`, `textPrimary`, `textSecondary`, `textTertiary`
 `shellActive`, `shellTextMain`, `shellTextSecondary`, `shellTextLight`, `shellTextDim`,
 `shellTextActive`, `shellIconMain`, `shellIconActive`, `shellIconMuted`,
 `shellIconWarning`, `shellIconAccent`, `shellSeparator`, `shellShadow`,
-`tooltipSurface`, `tooltipBorder`, `tooltipShadow`, `workspaceActive`, and
-`workspaceInactive`.
+`tooltipSurface`, `tooltipBorder`, `tooltipShadow`, `workspaceActive`,
+`workspaceInactive`, and the app control roles `flatHoverFill`, `flatPressedFill`,
+`pressTint`, `pressTintOnAccent`, `toggleTrackOff`, `toggleKnob` and `focusRing`.
 
 `style.metrics` accepts finite numbers from 0 through 256 for `radiusSmall`,
 `radiusMedium`, `radiusLarge`, `cornerRadiusSmall`, `cornerRadius`, `cornerRadiusLarge`,
@@ -77,7 +78,7 @@ are `accent`, `accentForeground`, `textPrimary`, `textSecondary`, `textTertiary`
 `shellRadiusLarge`, `shellControlRadius`, `shellTileRadius`, `shellPillRadius`,
 `spacingTiny`, `spacingMicro`, `spacingSmall`, `spacing`, `spacingMedium`,
 `spacingLarge`, `spacingXLarge`, `pageMargin`, `dockRadius`, `spotlightRadius`,
-`altTabRadius`, and `contextMenuRadius`.
+`altTabRadius`, `contextMenuRadius`, `focusRingWidth` and `focusRingGap`.
 
 `style.typography` accepts nonempty family names (up to 80 characters, without path
 separators or control characters) for `fontFamily`, `monoFontFamily`,

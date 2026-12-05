@@ -115,6 +115,7 @@ names only as thin facades that pass its theme to these types.
 | `AppSlider` | Qt Quick `Slider` with value tooltip, value label and detent |
 | `AppTextField` | Themed single-line field (`monospace` for technical values) |
 | `AppButtonCapsule`, `AppFloatingButton`, `AppDualButton` | Capsule, floating and two-part buttons |
+| `AppFocusRing` | Keyboard focus outline for custom controls (`active`, `target`, `controlRadius`); built into the buttons and `AppToggle`, themed by `focusRing`, `focusRingWidth` and `focusRingGap` |
 | `AppHoverTooltip` | Delayed hover hint (`targetItem`, `requested`, `label`) |
 | `AppActionMenu` | The Eclipse context menu for apps: `popup(x, y, [{text, glyph, action}])`. It opens in its own popup surface (xdg_popup), may leave the window, and in the Transparent and Frosted styles is tinted glass over a compositor blur, as on other systems |
 | `ShellActionPopup` | The same menu drawn inside a shell surface (Start menu), on the shell material |

@@ -11,7 +11,7 @@ Rectangle {
     property string iconFontFamily: root.theme.iconFontFamily
     property bool primary: false
     property bool danger: false
-    property bool enabled: true
+    property string accessibleName: ""
     property int fontPixelSize: root.theme.typography.role("label").pixelSize
     property int iconSize: 16
     property int controlWidth: 0
@@ -31,6 +31,20 @@ Rectangle {
     readonly property color pressedBg: root.theme.controlPressedFill
 
     signal clicked()
+
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: accessibleName.length > 0 ? accessibleName : root.text
+    Accessible.onPressAction: if (root.enabled) root.clicked()
+
+    Keys.onPressed: event => {
+        if (root.enabled && (event.key === Qt.Key_Space || event.key === Qt.Key_Return
+                             || event.key === Qt.Key_Enter)) {
+            event.accepted = true
+            if (!event.isAutoRepeat)
+                root.clicked()
+        }
+    }
 
     implicitWidth: controlWidth > 0 ? controlWidth : (text === "" ? implicitHeight : Math.max(minWidth, labelRow.implicitWidth + horizontalPadding * 2))
     implicitHeight: controlHeight
@@ -92,6 +106,12 @@ Rectangle {
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
+    }
+
+    AppFocusRing {
+        theme: root.theme
+        active: root.activeFocus
+        controlRadius: root.radius
     }
 
     MouseArea {

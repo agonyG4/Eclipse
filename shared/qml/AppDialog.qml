@@ -100,11 +100,8 @@ Dialog {
                       leftMargin: root.theme.spacingXLarge; rightMargin: root.theme.spacingXLarge }
             spacing: root.theme.spacingSmall
             Item { Layout.fillWidth: true }
-            // Capsules take focus when enabled; in a dialog that would pull
-            // focus out of a field as soon as its input makes Save valid.
             AppButtonCapsule {
                 theme: root.theme
-                focus: false
                 visible: root.rejectText !== ""
                 label: root.rejectText
                 onClicked: root.reject()
@@ -112,7 +109,6 @@ Dialog {
             AppButtonCapsule {
                 theme: root.theme
                 visible: root.acceptText !== ""
-                focus: false
                 label: root.acceptText
                 primary: true
                 danger: root.destructive

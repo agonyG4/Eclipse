@@ -12,7 +12,7 @@ threaded trava com o Popup no llvmpipe), escala 2x, shellStyle 1, accent #0a84ff
 ## Arquivos
 - `sheet-dark.png`, `sheet-light.png` — as 6 (atual + A–E) lado a lado
 - `sheet-dropdown.png` — dropdown aberto (hover na última linha só onde o cursor sintético gerou evento: atual/A/C/D/E escuro)
-- `sheet-states.png` — normal / hover / pressed / foco / desabilitado
+- `sheet-states.png` — normal / hover / pressed / foco / desabilitado (1x; o fundo de B claro é de antes do ajuste final do card, 0.70→0.82)
 - `sheet-style0.png`, `sheet-style2.png` — regressão dos estilos 0 e 2 sobre wallpaper simulado
 - `pages/` — página inteira e detalhe do dropdown por variação e modo
 
@@ -64,3 +64,21 @@ sombra do knob são itens `visible: false` (instanciados, não desenhados) —
 ## Não verificado
 - C++ (ThemePackCatalog + teste) não compilado: sem headers do Qt no container.
 - Fonte real dos ícones da Settings (tingimento via controller) emulada com SVG recolorido.
+
+## Recomendação
+
+**A Refinado como base**, com dois empréstimos:
+1. De **D**: linhas 56/70 e `pageMargin` 36 (a página respira sem virar iOS; o
+   custo é zero, são só métricas). Deixe as pílulas e a sombra difusa de fora.
+2. De **C**: seção 12 Medium +0.5 em vez de 11 DemiBold +0.9 (o caixa-alta das
+   strings grita menos).
+
+Por quê: A resolve todos os itens do diagnóstico (seleção de sinal único, seção
+sem linha, profundidade, glifos desenhados, toggle maior) sem offscreen pass —
+a sombra é de dois retângulos, diferente do protótipo com MultiEffect — e mantém
+a densidade e a janela iguais ao Explorer. B só faz sentido se Frosted for o
+estilo do dia a dia (no Default vira "dark azulado", card/janela 1.035 no claro).
+C é a mais barata e honesta, mas no claro fica com cara de wireframe. D é a mais
+"premium" à primeira vista, mas o MultiEffect por card e a nav em acento sólido
+cansam numa página longa. E é útil como preset opcional de densidade, não como
+identidade.

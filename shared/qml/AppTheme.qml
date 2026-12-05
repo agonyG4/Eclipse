@@ -63,7 +63,7 @@ QtObject {
     readonly property real spacingMedium: tokens.value("spacingMedium", 12)
     readonly property real spacingLarge: tokens.value("spacingLarge", 16)
     readonly property real spacingXLarge: tokens.value("spacingXLarge", 18)
-    readonly property real pageMargin: tokens.value("pageMargin", pick(28, 32, 32, 36, 36, 20))
+    readonly property real pageMargin: tokens.value("pageMargin", pick(28, 36, 32, 36, 36, 20))
 
     readonly property int animationMicro: Motion.duration("theme.app.micro", 1, tokens.value("animationMicro", 100), root.motionScope)
     readonly property int animationQuick: Motion.duration("theme.app.quick", 1, tokens.value("animationQuick", 120), root.motionScope)
@@ -185,40 +185,35 @@ QtObject {
     readonly property real focusRingGap: tokens.value("focusRingGap", 2)
 
     // The sidebar card of an app window.
-    readonly property color sidebarBackground: {
-        if (vGlass && shellStyle !== 0)
-            return isLight ? tinted(1, 0.55, 0.05) : tinted(1, 0.04, 0.06)
-        if (isLight)
-            return shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.18)
-                : shellStyle === 2 ? Qt.rgba(0.98, 0.99, 1, 0.28)
-                : vQuiet ? Qt.rgba(0, 0, 0, 0.022)
-                : Qt.rgba(0.985, 0.987, 0.994, pick(0.96, 0.96, 0.96, 0.96, 0.7, 0.96))
-        return Qt.rgba(1, 1, 1, shellStyle === 1 ? pick(0.05, 0.05, 0.05, 0.025, 0.045, 0.04) : 0.05)
-    }
+    readonly property color sidebarBackground: isLight
+        ? (shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.18)
+            : shellStyle === 2 ? Qt.rgba(0.98, 0.99, 1, 0.28)
+            : Qt.rgba(0.985, 0.987, 0.994, 0.96))
+        : Qt.rgba(1, 1, 1, 0.05)
     readonly property color sidebarWash: isLight
         ? (shellStyle === 0 ? Qt.rgba(1, 1, 1, 0.04)
             : shellStyle === 2 ? Qt.rgba(1, 1, 1, 0.10)
-            : polished ? "transparent" : Qt.rgba(1, 1, 1, 0.04))
-        : (polished ? "transparent" : Qt.rgba(1, 1, 1, 0.015))
+            : Qt.rgba(1, 1, 1, 0.04))
+        : Qt.rgba(1, 1, 1, 0.015)
     readonly property color sidebarBorder: isLight
         ? (shellStyle === 0 ? Qt.rgba(0, 0, 0, 0.08)
             : shellStyle === 2 ? Qt.rgba(0, 0, 0, 0.10)
-            : Qt.rgba(0, 0, 0, pick(0.09, 0.07, 0.07, 0.0, 0.0, 0.10)))
-        : Qt.rgba(1, 1, 1, shellStyle === 1 ? pick(0.08, 0.07, 0.09, 0.0, 0.0, 0.08) : 0.08)
-    readonly property real sidebarRadius: pick(20, 18, 20, 12, 24, 10)
+            : Qt.rgba(0, 0, 0, 0.09))
+        : Qt.rgba(1, 1, 1, 0.08)
 
     // ── Design variants ──────────────────────────────────────────────────
-    // "" is the stock Astrea look. A theme pack can choose one polish
-    // direction with `style.designVariant`; each is token values plus a few
-    // component switches. Switches gate whole elements (visible/Loader), so a
-    // variant that is not in use costs only the bindings that read it.
+    // Refined is the default look. A theme pack can choose another polish
+    // direction with `style.designVariant` ("stock" is the look from before
+    // the polish); each is token values plus a few component switches.
+    // Switches gate whole elements (visible/Loader), so a variant that is not
+    // in use costs only the bindings that read it.
     //   refined: top light edge, contact shadow, gradient primary, larger switch
     //   glass:   translucent, accent-tinted surfaces with light edges
     //   quiet:   flat; hairlines, type and space carry the hierarchy
     //   soft:    large radii, pill controls, diffuse shadows
     //   dense:   compact metrics for power use
-    readonly property string designVariant: tokens.value("designVariant", "")
-    readonly property bool polished: designVariant !== ""
+    readonly property string designVariant: tokens.value("designVariant", "refined")
+    readonly property bool polished: vRefined || vGlass || vQuiet || vSoft || vDense
     readonly property bool vRefined: designVariant === "refined"
     readonly property bool vGlass: designVariant === "glass"
     readonly property bool vQuiet: designVariant === "quiet"
@@ -243,8 +238,8 @@ QtObject {
     readonly property real menuItemHeight: pick(36, 32, 32, 32, 40, 26)
     readonly property bool pillControls: vSoft
     function controlRadiusFor(height) { return pillControls ? height / 2 : controlRadius }
-    readonly property real rowHeight: pick(52, 52, 52, 56, 56, 40)
-    readonly property real rowHeightWithSublabel: pick(64, 64, 64, 68, 70, 50)
+    readonly property real rowHeight: pick(52, 56, 52, 56, 56, 40)
+    readonly property real rowHeightWithSublabel: pick(64, 70, 64, 68, 70, 50)
     readonly property real rowInset: pick(18, 18, 18, 18, 20, 12)
     readonly property int rowLabelWeight: pick(-1, Font.Medium, Font.Medium, Font.Normal, Font.Normal, Font.Normal)
     readonly property color rowDivider: polished ? (vQuiet ? (isLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.07)) : hairline)
@@ -266,9 +261,9 @@ QtObject {
     readonly property int titlePixelSize: pick(-1, 30, 30, 24, 32, 20)
     readonly property int titleWeight: pick(-1, Font.Bold, Font.Bold, Font.DemiBold, Font.Bold, Font.DemiBold)
     readonly property real titleTracking: pick(0, -0.6, -0.6, -0.3, -0.8, -0.2)
-    readonly property int sectionPixelSize: pick(-1, 11, 11, 12, 12, 10)
-    readonly property int sectionWeight: pick(-1, Font.DemiBold, Font.DemiBold, Font.Medium, Font.DemiBold, Font.Bold)
-    readonly property real sectionTracking: pick(0, 0.9, 0.9, 0.5, 0.3, 0.8)
+    readonly property int sectionPixelSize: pick(-1, 12, 11, 12, 12, 10)
+    readonly property int sectionWeight: pick(-1, Font.Medium, Font.DemiBold, Font.Medium, Font.DemiBold, Font.Bold)
+    readonly property real sectionTracking: pick(0, 0.5, 0.9, 0.5, 0.3, 0.8)
     // 0 none, 1 fading accent-less rule (stock), 2 solid hairline.
     readonly property int sectionRule: pick(1, 0, 0, 0, 0, 2)
     readonly property real sectionIndent: pick(0, 2, 2, 0, rowInset, 0)
@@ -292,15 +287,6 @@ QtObject {
         : vQuiet ? (isLight ? Qt.rgba(0, 0, 0, 0.14) : Qt.rgba(1, 1, 1, 0.13))
         : cardBorder
     readonly property real pressScale: pick(1, 0.985, 0.985, 1, 0.97, 1)
-
-    // Navigation rows. navStyle: classic (stock: bar, tinted fill with a
-    // border, glowing icon), pill (accent tint only), plain (neutral fill, no
-    // accent), solid (filled accent), bar (neutral fill and a slim accent bar).
-    readonly property string navStyle: pick("classic", "pill", "pill", "plain", "solid", "bar")
-    readonly property real navRowHeight: pick(40, 38, 38, 34, 42, 30)
-    readonly property real navRadius: pick(8, 9, 10, 6, 11, 4)
-    readonly property real navTileSize: pick(28, 26, 26, 0, 28, 0)
-    readonly property bool navTileGradient: vRefined || vGlass
 
     // Menus (select popups).
     readonly property bool drawnGlyphs: polished

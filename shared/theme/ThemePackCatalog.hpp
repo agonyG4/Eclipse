@@ -307,8 +307,8 @@ inline QVariantMap styleTokens(const QString &id)
 
     // Polish direction of the app components (AppTheme.designVariant).
     static const QStringList designVariants{
-        QStringLiteral("refined"), QStringLiteral("glass"), QStringLiteral("quiet"),
-        QStringLiteral("soft"), QStringLiteral("dense")
+        QStringLiteral("stock"), QStringLiteral("refined"), QStringLiteral("glass"),
+        QStringLiteral("quiet"), QStringLiteral("soft"), QStringLiteral("dense")
     };
     const QString designVariant = style.value(QStringLiteral("designVariant")).toString();
     if (designVariants.contains(designVariant))

@@ -81,10 +81,11 @@ are `accent`, `accentForeground`, `textPrimary`, `textSecondary`, `textTertiary`
 `altTabRadius`, `contextMenuRadius`, `focusRingWidth` and `focusRingGap`.
 
 `style.designVariant` picks a polish direction for the shared app components
-(Settings and anything built on `AppTheme`): `refined`, `glass`, `quiet`, `soft` or
-`dense`. Any other value, or none, keeps the stock look. A variant changes token
-defaults (radii, control and row heights, surface fills, switch geometry, title and
-section type) and a few component switches; explicit `metrics` and `colors` still win.
+(Settings and anything built on `AppTheme`): `refined` (the default), `glass`, `quiet`,
+`soft`, `dense`, or `stock` for the look from before the polish. Any other value keeps
+the default. A variant changes token defaults (radii, control and row heights, surface
+fills, switch geometry, title and section type) and a few component switches; explicit
+`metrics` and `colors` still win. The sidebar keeps its own look in every direction.
 
 `style.typography` accepts nonempty family names (up to 80 characters, without path
 separators or control characters) for `fontFamily`, `monoFontFamily`,

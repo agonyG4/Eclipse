@@ -355,23 +355,42 @@ QQC2.Slider {
             color: root.thumbShadow
         }
 
-        // Polished: a soft shadow made of concentric translucent pills, so it
-        // fades out like a blur without an offscreen pass. Held, it spreads
-        // wider and sits lower, which is what lifts the thumb off the track.
+        // Polished shadow. At rest it is the macOS knob's: a crisp hairline
+        // that sits one pixel low (box-shadow 0 1 1 1 at 10% black, drawn as
+        // two stacked pills). Held, the iOS-style diffuse shadow (0 3 8 at
+        // 15%) fades in under it, so the thumb comes forward. Plain pills
+        // stand in for the blur, so there is no offscreen pass.
         Loader {
             active: root.theme.polished && root.theme.sliderThumbShadow
-            sourceComponent: Repeater {
-                model: 5
-                Rectangle {
-                    required property int index
-                    readonly property real spread: (index + 1) / 5 * (2.5 + 2.5 * handleItem.lift)
-                    x: -spread
-                    y: 1 + handleItem.lift - spread
-                    width: handleItem.width + 2 * spread
-                    height: handleItem.height + 2 * spread
-                    radius: height / 2
-                    color: Qt.rgba(0, 0, 0, (root.theme.isLight ? 0.035 : 0.09)
-                                            * (1 + 0.5 * handleItem.lift))
+            sourceComponent: Item {
+                readonly property real k: root.theme.isLight ? 1 : 1.8
+
+                Repeater {
+                    model: [ { spread: 1.0, alpha: 0.075 }, { spread: 1.75, alpha: 0.03 } ]
+                    Rectangle {
+                        required property var modelData
+                        x: -modelData.spread
+                        y: 1 - modelData.spread
+                        width: handleItem.width + 2 * modelData.spread
+                        height: handleItem.height + 2 * modelData.spread
+                        radius: height / 2
+                        color: Qt.rgba(0, 0, 0, modelData.alpha * parent.k)
+                    }
+                }
+
+                Repeater {
+                    model: 5
+                    Rectangle {
+                        required property int index
+                        readonly property real spread: (index + 1) / 5 * 7
+                        visible: handleItem.lift > 0
+                        x: -spread
+                        y: 3 - spread
+                        width: handleItem.width + 2 * spread
+                        height: handleItem.height + 2 * spread
+                        radius: height / 2
+                        color: Qt.rgba(0, 0, 0, 0.016 * parent.k * handleItem.lift)
+                    }
                 }
             }
         }
@@ -382,7 +401,8 @@ QQC2.Slider {
             radius: height / 2
             color: root.thumbSurface
             border.width: 1
-            border.color: root.theme.vQuiet && root.theme.isLight ? Qt.rgba(0, 0, 0, 0.22) : root.thumbBorder
+            border.color: root.theme.vQuiet && root.theme.isLight ? Qt.rgba(0, 0, 0, 0.22)
+                : (root.theme.polished && root.theme.isLight ? Qt.rgba(0, 0, 0, 0.05) : root.thumbBorder)
             gradient: root.theme.vRefined || root.theme.vGlass ? thumbGradient : null
             Gradient {
                 id: thumbGradient

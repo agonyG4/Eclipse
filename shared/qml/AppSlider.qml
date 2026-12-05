@@ -341,13 +341,8 @@ QQC2.Slider {
             : (root.hovered ? root.theme.sliderThumbHoverScale : 1.0))
         opacity: root.enabled ? 1 : root.theme.opacityMuted
 
-        // 0 at rest, 1 while held. Held, the thumb turns into a clear lens: it
-        // grows, its fill drops to a faint wash so the track shows through,
-        // and its shadow spreads out and almost disappears.
+        // 0 at rest, 1 while held; drives the shadow so the thumb reads as lifted.
         property real lift: root.pressed && root.theme.polished ? 1 : 0
-        readonly property color bodyFill: Qt.rgba(
-            root.thumbSurface.r, root.thumbSurface.g, root.thumbSurface.b,
-            root.thumbSurface.a * (1 - (root.theme.isLight ? 0.72 : 0.88) * lift))
 
         // Stock keeps its single offset rectangle.
         Rectangle {
@@ -361,22 +356,22 @@ QQC2.Slider {
         }
 
         // Polished: a soft shadow made of concentric translucent pills, so it
-        // fades out like a blur without an offscreen pass. Held, it widens and
-        // fades, so it never shows through the translucent body.
+        // fades out like a blur without an offscreen pass. Held, it spreads
+        // wider and sits lower, which is what lifts the thumb off the track.
         Loader {
             active: root.theme.polished && root.theme.sliderThumbShadow
             sourceComponent: Repeater {
                 model: 5
                 Rectangle {
                     required property int index
-                    readonly property real spread: (index + 1) / 5 * (2.5 + 3 * handleItem.lift)
+                    readonly property real spread: (index + 1) / 5 * (2.5 + 2.5 * handleItem.lift)
                     x: -spread
-                    y: 1 + 0.5 * handleItem.lift - spread
+                    y: 1 + handleItem.lift - spread
                     width: handleItem.width + 2 * spread
                     height: handleItem.height + 2 * spread
                     radius: height / 2
                     color: Qt.rgba(0, 0, 0, (root.theme.isLight ? 0.035 : 0.09)
-                                            * (1 - 0.8 * handleItem.lift))
+                                            * (1 + 0.5 * handleItem.lift))
                 }
             }
         }
@@ -385,26 +380,15 @@ QQC2.Slider {
             id: handleBody
             anchors.fill: parent
             radius: height / 2
-            color: handleItem.bodyFill
+            color: root.thumbSurface
             border.width: 1
             border.color: root.theme.vQuiet && root.theme.isLight ? Qt.rgba(0, 0, 0, 0.22) : root.thumbBorder
             gradient: root.theme.vRefined || root.theme.vGlass ? thumbGradient : null
             Gradient {
                 id: thumbGradient
-                GradientStop { position: 0; color: handleItem.bodyFill }
-                GradientStop { position: 1; color: Qt.darker(handleItem.bodyFill, root.theme.isLight ? 1.04 : 1.08) }
+                GradientStop { position: 0; color: root.thumbSurface }
+                GradientStop { position: 1; color: Qt.darker(root.thumbSurface, root.theme.isLight ? 1.04 : 1.08) }
             }
-        }
-
-        // Inner rim of the glass lens, only present while held.
-        Rectangle {
-            visible: handleItem.lift > 0
-            anchors.fill: parent
-            anchors.margins: 1
-            radius: height / 2
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, (root.theme.isLight ? 0.8 : 0.35) * handleItem.lift)
         }
 
         // Grabbing settles with a small overshoot; letting go returns plainly.
@@ -441,7 +425,7 @@ QQC2.Slider {
         width: tooltipSurface.width
         height: tooltipSurface.height
         x: root.handle.x + root.handle.width / 2 - width / 2
-        y: root.handle.y - height - (root.theme.polished ? 12 : 6)
+        y: root.handle.y - height - 6
         opacity: visible ? 1 : 0
 
         Rectangle {

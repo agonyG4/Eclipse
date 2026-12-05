@@ -47,6 +47,11 @@ Dialog {
         color: Qt.rgba(root.theme.popupBg.r, root.theme.popupBg.g, root.theme.popupBg.b, 1)
         border.width: 1
         border.color: root.theme.isLight ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.10)
+        AppEdgeHighlight {
+            theme: root.theme
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            radius: parent.radius
+        }
         layer.enabled: true
         layer.effect: MultiEffect {
             shadowEnabled: true

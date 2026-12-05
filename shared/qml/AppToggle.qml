@@ -3,8 +3,8 @@ Item {
     id: toggle
 
     property var theme: AppThemeDefault
-    implicitWidth: 48
-    implicitHeight: 32
+    implicitWidth: Math.max(48, theme.toggleTrackWidth + 8)
+    implicitHeight: Math.max(32, theme.toggleTrackHeight + 8)
     width: implicitWidth
     height: implicitHeight
     property bool checked: false
@@ -38,9 +38,9 @@ Item {
 
     Rectangle {
         id: track
-        width: 36
-        height: 20
-        radius: toggle.theme.controlRadius
+        width: toggle.theme.toggleTrackWidth
+        height: toggle.theme.toggleTrackHeight
+        radius: toggle.theme.polished ? height / 2 : toggle.theme.controlRadius
         anchors.centerIn: parent
         color: toggle.checked ? toggle.theme.accent : toggle.theme.toggleTrackOff
         Behavior on color { ColorAnimation { duration: toggle.theme.animationFast; easing: Motion.curve("curves.standard") } }
@@ -48,13 +48,29 @@ Item {
 
     Rectangle {
         id: knob
+        readonly property real inset: (track.height - height) / 2
         // The knob stretches toward its travel while pressed, like macOS.
-        width: toggleArea.pressed ? 18 : 14
-        height: 14
+        width: toggleArea.pressed ? height + 4 : height
+        height: toggle.theme.toggleKnobSize
         radius: height / 2
         color: toggle.theme.toggleKnob
         anchors.verticalCenter: track.verticalCenter
-        x: track.x + (toggle.checked ? track.width - width - 3 : 3)
+        x: track.x + (toggle.checked ? track.width - width - inset : inset)
+
+        // Contact shadow: two plain rectangles, no offscreen pass.
+        Rectangle {
+            visible: toggle.theme.toggleKnobShadow
+            z: -1
+            x: -0.5; y: 1; width: parent.width + 1; height: parent.height + 0.5
+            radius: height / 2
+            color: Qt.rgba(0, 0, 0, 0.16)
+            Rectangle {
+                x: -0.5; y: 0.5; width: parent.width + 1; height: parent.height + 1
+                radius: height / 2
+                color: Qt.rgba(0, 0, 0, 0.08)
+                z: -1
+            }
+        }
         Behavior on x { NumberAnimation { duration: toggle.theme.animationFast; easing: Motion.curve("curves.standard") } }
         Behavior on width { NumberAnimation { duration: toggle.theme.animationQuick; easing: Motion.curve("curves.standard") } }
     }

@@ -36,9 +36,9 @@ QQC2.Slider {
         : 0
     rightPadding: showValueLabel ? valueLabelWidth + valueLabelGap : leftPadding
 
-    readonly property real trackHeight: 4
-    readonly property real thumbWidth: 28
-    readonly property real thumbHeight: 18
+    readonly property real trackHeight: root.theme.sliderTrackHeight
+    readonly property real thumbWidth: root.theme.sliderThumbWidth
+    readonly property real thumbHeight: root.theme.sliderThumbHeight
     readonly property real endpointSize: 18
     readonly property real endpointGap: 13
     readonly property real handleTravel: Math.max(0, availableWidth - thumbWidth)
@@ -339,12 +339,13 @@ QQC2.Slider {
         opacity: root.enabled ? 1 : root.theme.opacityMuted
 
         Rectangle {
-            x: 0
-            y: 2
-            width: parent.width
-            height: parent.height
+            visible: root.theme.sliderThumbShadow
+            x: root.theme.polished ? -0.5 : 0
+            y: root.theme.polished ? 1 : 2
+            width: parent.width + (root.theme.polished ? 1 : 0)
+            height: parent.height + (root.theme.polished ? 0.5 : 0)
             radius: height / 2
-            color: root.thumbShadow
+            color: root.theme.polished ? Qt.rgba(0, 0, 0, root.theme.isLight ? 0.14 : 0.36) : root.thumbShadow
         }
 
         Rectangle {
@@ -353,7 +354,13 @@ QQC2.Slider {
             radius: height / 2
             color: root.thumbSurface
             border.width: 1
-            border.color: root.thumbBorder
+            border.color: root.theme.vQuiet && root.theme.isLight ? Qt.rgba(0, 0, 0, 0.22) : root.thumbBorder
+            gradient: root.theme.vRefined || root.theme.vGlass ? thumbGradient : null
+            Gradient {
+                id: thumbGradient
+                GradientStop { position: 0; color: root.thumbSurface }
+                GradientStop { position: 1; color: Qt.darker(root.thumbSurface, root.theme.isLight ? 1.04 : 1.08) }
+            }
         }
 
         Behavior on scale {

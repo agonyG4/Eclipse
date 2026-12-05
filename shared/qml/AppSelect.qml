@@ -27,17 +27,17 @@ Item {
     // opaque, so the rows underneath do not show through the list.
     property color popupBg: Qt.rgba(sel.theme.popupBg.r, sel.theme.popupBg.g, sel.theme.popupBg.b, 1)
 
-    implicitHeight: Math.max(36, Math.ceil(sel.theme.typography.role("label").pixelSize * sel.theme.typography.role("label").lineHeight) + 16)
+    implicitHeight: sel.theme.polished ? sel.theme.selectHeight : Math.max(36, Math.ceil(sel.theme.typography.role("label").pixelSize * sel.theme.typography.role("label").lineHeight) + 16)
 
     readonly property int maxVisible: 5
-    readonly property int itemH:      36
+    readonly property int itemH:      sel.theme.menuItemHeight
     readonly property int popupPad:   sel.theme.spacingSmall
     readonly property int visibleRows: Math.min(sel.options.length, sel.maxVisible)
     // Rows are separated by the list spacing, so it counts toward the height.
     readonly property int listH: sel.visibleRows * sel.itemH
         + Math.max(0, sel.visibleRows - 1) * sel.theme.spacingMicro + popupPad * 2
     readonly property bool isLight: sel.theme.themeMode === 1
-    readonly property color restingBg: sel.cardBg
+    readonly property color restingBg: sel.theme.polished ? sel.theme.buttonFill : sel.cardBg
     readonly property color hoverBg: sel.theme.controlHoverFill
     readonly property color popupHoverBg: isLight ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.08)
     readonly property color popupBorder: isLight ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.10)
@@ -66,14 +66,22 @@ Item {
     Rectangle {
         id: btnRect
         anchors.fill: parent
-        radius: sel.theme.controlRadius
+        radius: sel.theme.pillControls ? height / 2 : sel.theme.controlRadius
+        scale: btnArea.pressed ? sel.theme.pressScale : 1
+        Behavior on scale { enabled: sel.theme.pressScale < 1; NumberAnimation { duration: sel.theme.animationQuick; easing.type: Easing.OutCubic } }
         color: !sel.enabled ? sel.cardBg
             : (btnArea.containsMouse ? sel.hoverBg : sel.restingBg)
         border.width: 1
         border.color: sel.enabled && (dropdown.visible || btnArea.pressed || sel.activeFocus)
-            ? sel.accent : sel.cardBorder
+            ? sel.accent : (sel.theme.polished ? sel.theme.buttonBorder : sel.cardBorder)
 
         Behavior on color { ColorAnimation { duration: sel.theme.animationNormal } }
+
+        AppEdgeHighlight {
+            theme: sel.theme
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            radius: parent.radius
+        }
         Behavior on border.color { ColorAnimation { duration: sel.theme.animationNormal } }
 
         AppPressTint {
@@ -97,8 +105,16 @@ Item {
                 elide: Text.ElideRight
                 Behavior on color { ColorAnimation { duration: sel.theme.animationFast } }
             }
+            Loader {
+                active: sel.theme.drawnGlyphs && !sel.isButton && sel.showChevron && sel.enabled
+                visible: active
+                Layout.alignment: Qt.AlignVCenter
+                sourceComponent: AppChevron {
+                    color: dropdown.visible ? sel.accent : sel.textSecondary
+                }
+            }
             Text {
-                visible: !sel.isButton && sel.showChevron && sel.enabled
+                visible: !sel.theme.drawnGlyphs && !sel.isButton && sel.showChevron && sel.enabled
                 text: dropdown.visible ? "⌃" : "⌄"
                 color: dropdown.visible ? sel.accent : sel.textSecondary
                 font.pixelSize: 13
@@ -155,6 +171,12 @@ Item {
             border.width: 1
             border.color: sel.popupBorder
 
+            AppEdgeHighlight {
+                theme: sel.theme
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                radius: parent.radius
+            }
+
             // Drop shadow directly attached using layer if MultiEffect isn't globally available here
             layer.enabled: true
             layer.effect: MultiEffect {
@@ -195,30 +217,64 @@ Item {
             }
 
             delegate: Rectangle {
+                id: menuRow
                 readonly property bool active: sel.selectedIndex === index
+                readonly property bool polished: sel.theme.polished
+                // Accent-filled hover (dense) inverts the row's ink.
+                readonly property bool inverted: sel.theme.menuHoverAccent && (rowArea.containsMouse || rowArea.pressed)
+                readonly property color ink: inverted ? sel.theme.accentForeground
+                    : active && !polished ? sel.accent : sel.textPrimary
                 width: listView.width
                 height: sel.itemH
-                radius: sel.theme.cornerRadiusSmall
-                color: rowArea.pressed
-                       ? Qt.rgba(sel.accent.r, sel.accent.g, sel.accent.b, 0.25)
-                       : (active ? Qt.rgba(sel.accent.r, sel.accent.g, sel.accent.b, 0.15)
-                                 : (rowArea.containsMouse ? sel.popupHoverBg : "transparent"))
+                radius: sel.theme.pillControls ? height / 2 : sel.theme.cornerRadiusSmall
+                color: {
+                    if (!polished)
+                        return rowArea.pressed
+                            ? Qt.rgba(sel.accent.r, sel.accent.g, sel.accent.b, 0.25)
+                            : (active ? Qt.rgba(sel.accent.r, sel.accent.g, sel.accent.b, 0.15)
+                                      : (rowArea.containsMouse ? sel.popupHoverBg : "transparent"))
+                    if (inverted)
+                        return sel.accent
+                    if (rowArea.pressed)
+                        return Qt.rgba(sel.accent.r, sel.accent.g, sel.accent.b, 0.22)
+                    if (rowArea.containsMouse || (sel.theme.vQuiet || sel.theme.vSoft) && active)
+                        return sel.theme.vQuiet || sel.theme.vSoft ? sel.popupHoverBg
+                            : Qt.rgba(sel.accent.r, sel.accent.g, sel.accent.b, 0.14)
+                    return "transparent"
+                }
 
                 // Menu rows highlight instantly, as on macOS.
 
                 RowLayout {
-                    anchors { fill: parent; leftMargin: sel.theme.spacingMedium; rightMargin: sel.theme.spacingMedium }
+                    anchors { fill: parent; leftMargin: polished && sel.theme.menuCheckLeading ? sel.theme.spacing : sel.theme.spacingMedium; rightMargin: sel.theme.spacingMedium }
+                    spacing: polished ? sel.theme.spacingSmall : 5
+                    // Leading check column (macOS menus); keeps labels aligned.
+                    Item {
+                        visible: polished && sel.theme.menuCheckLeading
+                        Layout.preferredWidth: 14
+                        Layout.preferredHeight: 10
+                        Loader {
+                            anchors.centerIn: parent
+                            active: polished && sel.theme.menuCheckLeading && menuRow.active
+                            sourceComponent: AppCheckGlyph { color: menuRow.ink }
+                        }
+                    }
                     Text {
                         Layout.fillWidth: true
                         text: modelData
-                        color: active ? sel.accent : sel.textPrimary
+                        color: menuRow.ink
                         font.family: sel.theme.typography.role("label").family
                         font.pixelSize: sel.theme.typography.role("label").pixelSize
-                        font.weight: active ? sel.theme.fontWeightDemiBold : sel.theme.fontWeightMedium
-                        Behavior on color { ColorAnimation { duration: sel.theme.animationFast } }
+                        font.weight: active && !polished ? sel.theme.fontWeightDemiBold : sel.theme.fontWeightMedium
+                        Behavior on color { enabled: !menuRow.polished; ColorAnimation { duration: sel.theme.animationFast } }
+                    }
+                    Loader {
+                        active: polished && !sel.theme.menuCheckLeading && menuRow.active
+                        visible: active
+                        sourceComponent: AppCheckGlyph { color: sel.accent }
                     }
                     Text {
-                        visible: active
+                        visible: active && !polished
                         text: "✓"
                         color: sel.accent
                         font.pixelSize: sel.theme.typography.role("label").pixelSize

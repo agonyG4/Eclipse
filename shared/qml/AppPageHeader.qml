@@ -43,8 +43,12 @@ Item {
                 objectName: header.titleObjectName
                 Layout.fillWidth: true
                 text: header.title
-                font.pixelSize: header.theme.typography.role("display").pixelSize
-                font.weight: header.theme.typography.role("display").weight
+                font.pixelSize: header.theme.titlePixelSize > 0 ? header.theme.titlePixelSize
+                    : header.theme.typography.role("display").pixelSize
+                font.weight: header.theme.titleWeight >= 0 ? header.theme.titleWeight
+                    : header.theme.typography.role("display").weight
+                font.letterSpacing: header.theme.polished ? header.theme.titleTracking
+                    : header.theme.typography.role("display").letterSpacing
                 elide: Text.ElideRight
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
